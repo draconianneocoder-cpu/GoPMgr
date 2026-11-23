@@ -51,6 +51,14 @@ its affected pages and updating their source commit and hash deliberately.
 source snapshot includes it. Reviewers must inspect changes before updating the
 register. Tests use disposable directories and never authorize publication.
 
+## Search failure feedback
+
+The local `assets/js/search-dialog.js` shadows the matching MIT-licensed
+Hextra asset. It shows and announces an unavailable index separately from a
+valid query with no matches. A later query can retry the index load, and
+dismissing search invalidates responses still in flight. When updating Hextra,
+review the override against the new upstream asset before changing the pin.
+
 ## Acceptance stages
 
 Development checks cover each changed slice. Publication acceptance additionally
