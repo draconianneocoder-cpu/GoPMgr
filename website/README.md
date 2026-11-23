@@ -51,13 +51,24 @@ its affected pages and updating their source commit and hash deliberately.
 source snapshot includes it. Reviewers must inspect changes before updating the
 register. Tests use disposable directories and never authorize publication.
 
-## Search failure feedback
+## Local search behavior
 
 The local `assets/js/search-dialog.js` shadows the matching MIT-licensed
 Hextra asset. It shows and announces an unavailable index separately from a
-valid query with no matches. A later query can retry the index load, and
-dismissing search invalidates responses still in flight. When updating Hextra,
-review the override against the new upstream asset before changing the pin.
+valid query with no matches. A later query can retry the index load. Editing or
+clearing a query removes the previous options immediately. Dismissing the
+dialog discards replies still in flight and reissues the unfinished query when
+search reopens. When updating Hextra, compare the override with the new
+upstream asset before changing the pin.
+
+To check stale-result navigation on a local production preview, search for
+`calendar`, then use browser developer tools to hold the search engine's
+reply for `release` while leaving the dialog code intact. Replace the query
+with `release` and press Enter before releasing the reply. The URL should stay
+the same, the field should retain focus, and no old options should be exposed
+to the keyboard or pointer. Release the reply and use Enter to open a current
+match. Repeat with Escape and reopen while the reply is still held, then
+complete the new request and verify that the canceled reply has no effect.
 
 ## Acceptance stages
 

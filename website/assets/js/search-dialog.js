@@ -27,8 +27,8 @@
   let innerEl;
   let closeAnimationListener = null;
   let closeTimer = null;
-  let collapseTimer = null;
   let searchRequest = 0;
+  let searchNeedsRefresh = false;
 
   document.addEventListener('DOMContentLoaded', init);
 
@@ -141,22 +141,22 @@
   function openDialog() {
     // Mid-dismiss? Cancel the close animation and stay open — the in animation
     // re-plays so the dialog visibly snaps back instead of completing the fade.
-    if (dialog.open && dialog.dataset.state === 'closing') {
+    if (dialog.open) {
+      if (dialog.dataset.state !== 'closing') return;
       cancelClose();
       input.focus();
       input.select();
-      return;
+    } else {
+      dialog.showModal();
+      input.setAttribute('aria-expanded', 'true');
+      // Select the existing query so typing immediately replaces it.
+      requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
+      if (window.hextraSearch) window.hextraSearch.preload().catch(() => {});
     }
-    if (dialog.open) return;
-    dialog.showModal();
-    input.setAttribute('aria-expanded', 'true');
-    // showModal autofocuses the first focusable element, but be explicit.
-    // Select existing query so typing immediately replaces it.
-    requestAnimationFrame(() => {
-      input.focus();
-      input.select();
-    });
-    if (window.hextraSearch) window.hextraSearch.preload().catch(() => {});
+    if (searchNeedsRefresh) runSearch();
   }
 
   function cancelClose() {
@@ -174,7 +174,6 @@
   function closeDialog() {
     if (!dialog.open || dialog.dataset.state === 'closing') return;
     searchRequest++;
-    cancelCollapse();
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
@@ -213,13 +212,6 @@
   function setViewportExpanded(expanded) {
     if (!viewportEl) return;
     viewportEl.dataset.expanded = expanded ? 'true' : 'false';
-  }
-
-  function cancelCollapse() {
-    if (collapseTimer !== null) {
-      clearTimeout(collapseTimer);
-      collapseTimer = null;
-    }
   }
 
   function clearResults() {
@@ -322,25 +314,17 @@
   }
 
   async function runSearch(e) {
-    if (e && e.isComposing) return;
-
     const request = ++searchRequest;
     const query = input.value.trim();
-    if (!query) {
-      setActiveDescendant();
-      if (statusEl) statusEl.textContent = '';
-      setViewportExpanded(false);
-      // Defer DOM clear until the viewport finishes collapsing — otherwise the
-      // results vanish first and the viewport snaps to the inner padding before
-      // animating the last few pixels to 0.
-      cancelCollapse();
-      collapseTimer = setTimeout(() => {
-        collapseTimer = null;
-        clearResults();
-        if (emptyEl) emptyEl.hidden = true;
-      }, 250);
-      return;
-    }
+    searchNeedsRefresh = !!query;
+    // The old options must stop accepting input as soon as the query changes.
+    setActiveDescendant();
+    if (statusEl) statusEl.textContent = '';
+    if (emptyEl) emptyEl.hidden = true;
+    clearResults();
+    if (!query) setViewportExpanded(false);
+    if (!query || (e && e.isComposing)) return;
+
     let results;
     let emptyMessage = noResultsText;
     try {
@@ -355,6 +339,7 @@
       emptyMessage = 'Search is temporarily unavailable. Edit your query to try again.';
       results = [];
     }
+    searchNeedsRefresh = false;
     renderResults(results, query, emptyMessage);
   }
 
@@ -416,8 +401,6 @@
   }
 
   function renderResults(results, query, emptyMessage) {
-    cancelCollapse();
-    clearResults();
     if (innerEl) innerEl.scrollTop = 0;
 
     if (!results.length) {

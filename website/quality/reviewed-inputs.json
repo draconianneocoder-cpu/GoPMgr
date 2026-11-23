@@ -3,8 +3,8 @@
   "reviewer": "GoPMgr website implementation author",
   "files": {
     "README.md": {
-      "sha256": "fa901deffb54031d1b7e94967c8b8a06e9f94bb1956685ab43b950a07d80101a",
-      "size": 10983,
+      "sha256": "8d3d2e80661a83ad186809ae1e8ec331a0acb83e2490f4636c075008119d9f46",
+      "size": 11706,
       "mode": "100644"
     },
     "assets/css/custom.css": {
@@ -18,8 +18,8 @@
       "mode": "100644"
     },
     "assets/js/search-dialog.js": {
-      "sha256": "d1f9dffa24ac4f0768ed04bddd7d70cdc53d20c473ae0e278b54a4e8a7b2d0d8",
-      "size": 17212,
+      "sha256": "9a418c2318877511fc22f9884d244eaf1b447a8806e3131d09ea59d0e3d8f54c",
+      "size": 16787,
       "mode": "100644"
     },
     "assets/js/vendor/flexsearch.bundle.min.js": {
