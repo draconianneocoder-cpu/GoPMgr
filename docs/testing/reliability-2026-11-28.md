@@ -68,14 +68,25 @@ Results in this session (Linux container, 4 CPUs):
   from the layered shell) and passed restored.
 - Full vitest: 842/842. Five shuffled seeds over the chart, project and Sigma
   suites: 371/371 each.
-- Race timing: a single race pass of `internal/desktop` and `internal/users`
-  with `-timeout 40m` was still running when this record was written; its
-  result is added below when it finishes.
+- Race timing: one race pass (`go test -race -shuffle=on -count=1 -timeout 40m`)
+  passed both packages with no race reported: `internal/desktop` in 704.1 s,
+  `internal/users` in 565.1 s (11 min 47 s wall). The two-pass timeouts above
+  were budget, not a hang.
 
 Zero failures in these runs is evidence, not proof: the shuffled runs share
 one machine and are not independent trials.
 
 ## Remaining
+
+- **Owner decision: release race gate on small hosts.** `make race`,
+  `scripts/check-release.sh` and the release-gate scope check run
+  `go test -race -p=1 -count=1` with Go's default ten-minute package deadline,
+  and the scope check pins that recipe. On this 4-CPU container
+  `internal/desktop` needs 704 s under race, so the gate would fail on time
+  alone; the 10-CPU macOS host recorded in
+  [account race assurance](account-race-assurance.md) finished the account
+  package in 475 s. Raising the deadline, or the Argon2 test parameters, is a
+  release-policy change (ADR-013) and was not made here.
 
 - Other forms that save while the user keeps typing (documents, Sigma views)
   were not audited for out-of-order responses in this pass.
