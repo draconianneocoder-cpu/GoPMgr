@@ -66,6 +66,7 @@ protects.
 | DOC-0210 | [`native-sprint-update-2026-10-19.md`](native-sprint-update-2026-10-19.md) | evidence | historical | Saved-sprint native update recovery, 2026-10-19 |
 | DOC-0212 | [`read-only-project-access.md`](read-only-project-access.md) | evidence | historical | Read-only project access: implementation and evidence |
 | DOC-0215 | [`reliability-2026-10-12.md`](reliability-2026-10-12.md) | evidence | historical | Reliability repairs, 2026-10-12 |
+| DOC-0257 | [`reliability-2026-11-28.md`](reliability-2026-11-28.md) | evidence | current | Reliability repairs, 2026-11-28: chart editor request ordering |
 | DOC-0222 | [`sprint-save-feedback.md`](sprint-save-feedback.md) | evidence | historical | Sprint save feedback, 2026-10-19 |
 | DOC-0224 | [`sqlcipher-4.20-upgrade.md`](sqlcipher-4.20-upgrade.md) | evidence | historical | SQLCipher 4.20.0 upgrade evidence (2026-11-10) |
 | DOC-0253 | [`sqlcipher-cleanup-corrections.md`](sqlcipher-cleanup-corrections.md) | evidence | historical | SQLCipher cleanup corrections: Three corrections to SQLCipher connection cleanup after failed transactions. |

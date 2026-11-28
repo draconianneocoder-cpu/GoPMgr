@@ -15,6 +15,7 @@ import (
 // guard on every thin App wrapper in this file's slice, without a
 // per-method test each duplicating the same assertion.
 func TestAppMethodsRequireOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -58,6 +59,7 @@ func TestAppMethodsRequireOpenProject(t *testing.T) {
 // Evaluate call and its error path are dead code under the current wiring,
 // not merely untested by this slice.
 func TestLaunchpadEvaluateFallsBackWithoutTemplatesEngine(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	seeds, err := app.LaunchpadEvaluate("construction", "waterfall")
 	if err != nil {
@@ -69,6 +71,7 @@ func TestLaunchpadEvaluateFallsBackWithoutTemplatesEngine(t *testing.T) {
 }
 
 func TestListDocumentsAndGetDocument(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -102,6 +105,7 @@ func TestListDocumentsAndGetDocument(t *testing.T) {
 }
 
 func TestStakeholderCRUDFiltersByCategory(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -148,6 +152,7 @@ func TestStakeholderCRUDFiltersByCategory(t *testing.T) {
 }
 
 func TestResourceCalendarCRUD(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -188,6 +193,7 @@ func TestResourceCalendarCRUD(t *testing.T) {
 // business-calendar policy does not support is rejected without changing
 // the stored project.
 func TestUpdateProjectMetaReclassifiesProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -226,6 +232,7 @@ func TestUpdateProjectMetaReclassifiesProject(t *testing.T) {
 }
 
 func TestListHolidays(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -258,6 +265,7 @@ func TestListHolidays(t *testing.T) {
 }
 
 func TestComputeBudgetIncludesStakeholderContractValue(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -287,6 +295,7 @@ func TestComputeBudgetIncludesStakeholderContractValue(t *testing.T) {
 // profile selection) is already covered at the reporting package level
 // (internal/reporting/reporting_test.go), so this doesn't re-test that.
 func TestPreflightCombinedReport(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -303,6 +312,7 @@ func TestPreflightCombinedReport(t *testing.T) {
 }
 
 func TestBuildTimelineOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

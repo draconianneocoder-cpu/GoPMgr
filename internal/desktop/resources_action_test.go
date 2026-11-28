@@ -103,6 +103,7 @@ func storedLevelledInputs(t *testing.T, d *db.Database, chartID string) string {
 }
 
 func TestLevelChartResourcesPinsDelayedTask(t *testing.T) {
+	t.Parallel()
 	app, d, c := newResourceTestApp(t)
 
 	res, err := app.LevelChartResources(c.ID, "", false, false)
@@ -184,6 +185,7 @@ func TestLevelChartResourcesPinsDelayedTask(t *testing.T) {
 // keeps: saved without it, the ALAP pass would put Q back on day 5, on top
 // of M. Violated after and not before: F and S.
 func TestLevelChartResourcesNeverChangesConstraints(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Constrained", Data: `{
 		"nodes": [
@@ -231,6 +233,7 @@ func TestLevelChartResourcesNeverChangesConstraints(t *testing.T) {
 }
 
 func TestLevelChartResourcesHonoursStakeholderAvailability(t *testing.T) {
+	t.Parallel()
 	app, d, c := newResourceTestApp(t)
 
 	// alice is a two-person pool: both tasks fit in parallel, so
@@ -258,6 +261,7 @@ func TestLevelChartResourcesHonoursStakeholderAvailability(t *testing.T) {
 // unplaceable task by ID and label so the UI can warn the user. This is the
 // production-path counterpart to the kernel's ErrLevelingHorizonExceeded.
 func TestLevelChartResourcesReportsUnplaceableTasks(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 
 	// C demands 2 units of alice (a one-person default resource): it can
@@ -290,6 +294,7 @@ func TestLevelChartResourcesReportsUnplaceableTasks(t *testing.T) {
 }
 
 func TestStakeholderAvailabilityRoundTrip(t *testing.T) {
+	t.Parallel()
 	_, d, _ := newResourceTestApp(t)
 
 	s, err := d.SaveStakeholder(db.Stakeholder{
@@ -313,6 +318,7 @@ func TestStakeholderAvailabilityRoundTrip(t *testing.T) {
 }
 
 func TestLevelChartResourcesNeedsStartDate(t *testing.T) {
+	t.Parallel()
 	app, d, c := newResourceTestApp(t)
 	if _, err := d.UpsertProject(db.Project{ID: "project-1", Name: "Resource Test", StartDate: ""}); err != nil {
 		t.Fatalf("clear start date: %v", err)
@@ -327,6 +333,7 @@ func TestLevelChartResourcesNeedsStartDate(t *testing.T) {
 // task under EDF than under the default LTF. A depends on P (early
 // deadline); B is a long low-slack task; both need alice.
 func TestLevelChartResourcesStrategyDivergence(t *testing.T) {
+	t.Parallel()
 	// Dependencies are expressed via `edges` (from->to); the CPM chart model
 	// does not read node-level `precedents`. A->P gives A its float; B is a
 	// low-slack 5-day task; LP is the long pole. A and B contend for alice.
@@ -379,6 +386,7 @@ func TestLevelChartResourcesStrategyDivergence(t *testing.T) {
 // chart model stores precedence; node-level `precedents` is not read by
 // cpmChartDataToKernelTasks.
 func TestLevelChartResourcesPriorityCriticalFlipsPersistedOutcome(t *testing.T) {
+	t.Parallel()
 	// C (dur 5, alice) is the critical pole. F (dur 1, alice) feeds G
 	// (dur 3) via an edge, so F floats but has an earlier late-finish than
 	// C; plain EDF therefore delays the critical C.
@@ -425,6 +433,7 @@ func TestLevelChartResourcesPriorityCriticalFlipsPersistedOutcome(t *testing.T) 
 // reports which tasks activity splitting would interrupt and that the split
 // plan is conflict-free, without persisting anything (constraints unchanged).
 func TestPreviewSplitLevelingReportsSplitTasks(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 
 	// alice is unavailable on the project's second working day (a one-day
@@ -488,6 +497,7 @@ func TestPreviewSplitLevelingReportsSplitTasks(t *testing.T) {
 // on split nodes and reports them, and that they survive reload into the
 // Gantt layout as absolute bar pieces.
 func TestLevelChartResourcesAppliesAndPersistsSplitSegments(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 
 	// alice unavailable on odd days: a 3-day task must split to 0,2,4.
@@ -551,6 +561,7 @@ func TestLevelChartResourcesAppliesAndPersistsSplitSegments(t *testing.T) {
 // absolute work_segments the SVG draws. Guards the persist -> LayoutChart
 // -> body.layout join, not just the two halves in isolation.
 func TestLayoutChartExposesSplitSegmentsEndToEnd(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	if _, err := d.SaveResourceCalendar(db.ResourceCalendar{
 		ProjectID: "project-1", Resource: "alice", DefaultCapacity: 1,
@@ -611,6 +622,7 @@ func TestLayoutChartExposesSplitSegmentsEndToEnd(t *testing.T) {
 }
 
 func TestGenerateResourceHistogram(t *testing.T) {
+	t.Parallel()
 	app, d, c := newResourceTestApp(t)
 
 	hist, err := app.GenerateResourceHistogram(c.ID)
@@ -646,6 +658,7 @@ func TestGenerateResourceHistogram(t *testing.T) {
 }
 
 func TestGenerateResourceHistogramNoAssignments(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	c, err := d.SaveChart(db.Chart{
 		ProjectID: "project-1",
@@ -666,6 +679,7 @@ func TestGenerateResourceHistogramNoAssignments(t *testing.T) {
 // the logic puts it, so levelling stores no levelled start. A (0.5 day),
 // B (0.4) and C (0.5) run 0 to 1.4: day 0 holds exactly 1 day of work.
 func TestLevelChartResourcesLeavesAFittingPartDayChain(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Part days", Data: `{
 		"nodes": [
@@ -698,6 +712,7 @@ func TestLevelChartResourcesLeavesAFittingPartDayChain(t *testing.T) {
 // carry an empty skill-tag list, which saving drops); changing a duration
 // makes it stale (owner decision 2026-11-21).
 func TestLevelledChartIsStaleOnlyAfterAScheduleEdit(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Tags", Data: `{
 		"nodes": [
@@ -752,6 +767,7 @@ func TestLevelledChartIsStaleOnlyAfterAScheduleEdit(t *testing.T) {
 // chart (a calendar for alice exists from the start), changes one thing,
 // and lays the chart out again.
 func TestLevellingGoesStaleWhenItsContextChanges(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		edit  func(t *testing.T, d *db.Database)
@@ -838,6 +854,7 @@ func layoutReportsStale(t *testing.T, app *App, chartID string) bool {
 // task its levelled start and flags nothing. Project from Monday
 // 2026-06-01, weekdays.
 func TestLevelledChartLaysOutAsLevelled(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		data     string

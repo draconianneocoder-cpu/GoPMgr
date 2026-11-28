@@ -14,6 +14,7 @@ import (
 )
 
 func TestSignInDelaySchedule(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		failures int
 		want     time.Duration
@@ -53,6 +54,7 @@ var errTestInvalid = errors.New("invalid credentials")
 func isTestInvalid(err error) bool { return errors.Is(err, errTestInvalid) }
 
 func TestSignInThrottleDelaysRepeatedFailures(t *testing.T) {
+	t.Parallel()
 	errDisabled := errors.New("disabled")
 	type step struct {
 		result  error
@@ -143,6 +145,7 @@ func TestSignInThrottleDelaysRepeatedFailures(t *testing.T) {
 // Attempts sent together queue: the second does not start its password
 // check until the first has finished its delay.
 func TestSignInThrottleRunsOneAttemptAtATime(t *testing.T) {
+	t.Parallel()
 	throttle := signInThrottle{failures: signInFreeFailures, lastFailure: time.Now()}
 	waiting := make(chan struct{})
 	release := make(chan struct{})
@@ -182,6 +185,7 @@ func TestSignInThrottleRunsOneAttemptAtATime(t *testing.T) {
 // Through Login, an unknown username counts toward the delay exactly as a
 // wrong password does, and gets the same message.
 func TestLoginDelaysUnknownNamesLikeWrongPasswords(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -217,6 +221,7 @@ func TestLoginDelaysUnknownNamesLikeWrongPasswords(t *testing.T) {
 // Quitting the app cancels its context, which ends a delay at once; the
 // failure is still returned.
 func TestSignInDelayEndsWhenTheAppQuits(t *testing.T) {
+	t.Parallel()
 	throttle := signInThrottle{failures: 10, lastFailure: time.Now()}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -233,6 +238,7 @@ func TestSignInDelayEndsWhenTheAppQuits(t *testing.T) {
 // A wrong recovery code on the sign-in screen counts toward the same
 // delay as a failed sign-in.
 func TestRecoveryResetCountsTowardTheSignInDelay(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	clock := &fakeSignInClock{now: time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)}
 	clock.install(&app.signIns)

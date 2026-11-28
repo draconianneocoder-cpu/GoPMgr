@@ -22,7 +22,7 @@ JSON.stringified back to db.charts.data.
 -->
 <script lang="ts" generics="TDoc">
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -99,23 +99,21 @@ JSON.stringified back to db.charts.data.
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
     layoutError = '';
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      );
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      layout = res.body as StatsLayout;
-    } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as StatsLayout;
+    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
   }
+
 
   async function save() {
     if (!chart) return false;
@@ -123,10 +121,7 @@ JSON.stringified back to db.charts.data.
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data,
-      });
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

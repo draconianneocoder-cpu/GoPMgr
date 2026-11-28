@@ -181,6 +181,7 @@ func verifyNativeBridgeShutdown(app *App, store *users.Store, passed, failed <-c
 }
 
 func TestNativeProductionBridge(t *testing.T) {
+	t.Parallel()
 	assets := os.Getenv("GOPMGR_NATIVE_WIRE_ASSETS")
 	if assets == "" {
 		t.Skip("set GOPMGR_NATIVE_WIRE_ASSETS to the Vite-built testdata/index.html fixture")
@@ -206,6 +207,7 @@ func TestNativeProductionBridge(t *testing.T) {
 }
 
 func TestNativeAboutDismissalAndQuitRetry(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("GOPMGR_NATIVE_OS_UI") != "1" || os.Getenv("GOPMGR_NATIVE_WIRE_ASSETS") == "" {
 		t.Skip("requires explicit native UI qualification and built bridge fixture")
 	}

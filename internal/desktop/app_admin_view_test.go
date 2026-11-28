@@ -82,6 +82,7 @@ func viewerFixtureAppWithPreparation(t *testing.T, prepare func(*db.Database)) (
 }
 
 func TestAdminViewShowsTheScheduleInOrderWithDates(t *testing.T) {
+	t.Parallel()
 	app, _ := viewerFixtureApp(t)
 	schedules, err := app.AdminViewSchedule()
 	if err != nil {
@@ -115,6 +116,7 @@ func TestAdminViewShowsTheScheduleInOrderWithDates(t *testing.T) {
 }
 
 func TestAdminViewShowsCostsAndDocumentTitlesOnly(t *testing.T) {
+	t.Parallel()
 	app, _ := viewerFixtureApp(t)
 	costs, err := app.AdminViewCosts()
 	if err != nil {
@@ -144,6 +146,7 @@ func TestAdminViewShowsCostsAndDocumentTitlesOnly(t *testing.T) {
 // checked against the App's exported AdminView* methods, so a new one must
 // be added here.
 func TestEveryAdminViewMethodIsRefusedWithoutAccess(t *testing.T) {
+	t.Parallel()
 	calls := map[string]func(app *App, path string) error{
 		"AdminListUserProjects": func(app *App, _ string) error { _, err := app.AdminListUserProjects(); return err },
 		"AdminViewUserProject":  func(app *App, path string) error { _, err := app.AdminViewUserProject(path); return err },
@@ -187,6 +190,7 @@ func TestEveryAdminViewMethodIsRefusedWithoutAccess(t *testing.T) {
 }
 
 func TestAdminViewWarnsAboutABrokenAuditTrail(t *testing.T) {
+	t.Parallel()
 	app, path := adminAccessApp(t)
 	switchUser(t, app, "bob")
 	project, err := app.OpenProject(path)

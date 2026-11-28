@@ -45,6 +45,7 @@ func signIn(t *testing.T, app *App, username string) {
 }
 
 func TestCreateAccount_BlockedForNonAdminOnceSomeoneIsAdmin(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	// First account: admin.
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
@@ -62,6 +63,7 @@ func TestCreateAccount_BlockedForNonAdminOnceSomeoneIsAdmin(t *testing.T) {
 }
 
 func TestCreateAccount_AllowedForAdminSession(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount first: %v", err)
@@ -86,6 +88,7 @@ func seedAccountsWithoutAdmin(t *testing.T, app *App, usernames ...string) {
 }
 
 func TestBecomeAdmin_SucceedsWhenNoAdminExists(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	seedAccountsWithoutAdmin(t, app, "alice")
 	if _, err := app.Login("alice", "passphrase-long"); err != nil {
@@ -116,6 +119,7 @@ func TestBecomeAdmin_SucceedsWhenNoAdminExists(t *testing.T) {
 }
 
 func TestBecomeAdmin_ErrorsWhenAdminAlreadyExists(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount admin: %v", err)
@@ -131,6 +135,7 @@ func TestBecomeAdmin_ErrorsWhenAdminAlreadyExists(t *testing.T) {
 }
 
 func TestAdminPurgeUser_CannotDeleteSelf(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -144,6 +149,7 @@ func TestAdminPurgeUser_CannotDeleteSelf(t *testing.T) {
 }
 
 func TestAdminSetUserRole_CannotChangeSelf(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -157,6 +163,7 @@ func TestAdminSetUserRole_CannotChangeSelf(t *testing.T) {
 }
 
 func TestAdminPurgeUser_RejectsNonAdmin(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount admin: %v", err)
@@ -172,6 +179,7 @@ func TestAdminPurgeUser_RejectsNonAdmin(t *testing.T) {
 }
 
 func TestCreateAccount_FirstAccountIsAlwaysAdmin(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	acc, err := app.CreateAccount("alice", "Alice", "passphrase-long", false)
 	if err != nil {
@@ -189,6 +197,7 @@ func TestCreateAccount_FirstAccountIsAlwaysAdmin(t *testing.T) {
 // whose accounts predate the first-account rule: nobody may add an account
 // until someone claims the administrator role.
 func TestCreateAccount_RefusedWhenAccountsExistWithoutAdmin(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	seedAccountsWithoutAdmin(t, app, "alice")
 
@@ -211,6 +220,7 @@ func TestCreateAccount_RefusedWhenAccountsExistWithoutAdmin(t *testing.T) {
 }
 
 func TestAccountSetupReportsFirstRunState(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		seed func(t *testing.T, app *App)
@@ -242,6 +252,7 @@ func TestAccountSetupReportsFirstRunState(t *testing.T) {
 }
 
 func TestAdminPurgeUser_RequiresTheExactUsername(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount alice: %v", err)
@@ -274,6 +285,7 @@ func TestAdminPurgeUser_RequiresTheExactUsername(t *testing.T) {
 }
 
 func TestAdminSetUserDisabled_BlocksAndRestoresSignIn(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount alice: %v", err)
@@ -331,6 +343,7 @@ func TestAdminSetUserDisabled_BlocksAndRestoresSignIn(t *testing.T) {
 }
 
 func TestChangePassword_KeepsSessionAndEncryptedProjects(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "original-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -373,6 +386,7 @@ func TestChangePassword_KeepsSessionAndEncryptedProjects(t *testing.T) {
 }
 
 func TestChangePassword_RequiresASession(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if err := app.ChangePassword("anything-long", "replacement-password"); err == nil {
 		t.Fatal("ChangePassword with no session: got nil, want error")
@@ -380,6 +394,7 @@ func TestChangePassword_RequiresASession(t *testing.T) {
 }
 
 func TestCreateAccount_RefusesAShortPasswordInPlainWords(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "short", false); err == nil || err.Error() != "password must be at least 8 characters" {
 		t.Fatalf("CreateAccount with a short password: err = %v", err)
@@ -389,6 +404,7 @@ func TestCreateAccount_RefusesAShortPasswordInPlainWords(t *testing.T) {
 // TestChangePassword_ReportsACorruptWrapInPlainWords corrupts the stored
 // password wrap through a second connection to system.db.
 func TestChangePassword_ReportsACorruptWrapInPlainWords(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "original-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -414,6 +430,7 @@ func TestChangePassword_ReportsACorruptWrapInPlainWords(t *testing.T) {
 // store re-checks inside the transaction that the caller is still an
 // enabled administrator. So the Admin panel never needs to explain it.
 func TestAdminMethodsNeverReachTheLastAdministratorGuard(t *testing.T) {
+	t.Parallel()
 	const lastAdmin = "only administrator who can sign in"
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
@@ -473,6 +490,7 @@ func TestAdminMethodsNeverReachTheLastAdministratorGuard(t *testing.T) {
 }
 
 func TestCreateAccount_ExplainsAWindowsDeviceName(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	_, err := app.CreateAccount("Con", "Con", "passphrase-long", false)
 	want := `"Con" is a name Windows keeps for devices, so it can't be a folder; choose another username`

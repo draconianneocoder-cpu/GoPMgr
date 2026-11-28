@@ -44,6 +44,7 @@ import (
 // two-row-ambiguous "open project" via the same GetProject() call and
 // misattribute the new Sigma project to the first row.
 func TestSigmaAppMethods_RejectSigmaProjectFromAnotherProjectRowInSameFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -145,6 +146,7 @@ func TestSigmaAppMethods_RejectSigmaProjectFromAnotherProjectRowInSameFile(t *te
 // same two-project-row-in-one-open-database fixture as the sibling test
 // above, for the same reason documented there.
 func TestSigmaListProjects_AppLayerScopesToOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -191,6 +193,7 @@ func TestSigmaListProjects_AppLayerScopesToOpenProject(t *testing.T) {
 // export, so a fixed currency passed in its place fails this test.
 // internal/export's tests check how the currency prints.
 func TestSigmaExportProjectReportUsesTheProjectCurrency(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

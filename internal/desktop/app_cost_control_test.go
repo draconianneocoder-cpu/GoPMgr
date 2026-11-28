@@ -15,6 +15,7 @@ import (
 )
 
 func TestParseMoneyDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"", "1.234", "1e2", "NaN", " 1.00", "9,000.00", "92233720368547758.08"} {
 		if _, err := parseMoneyDecimal(input); err == nil {
 			t.Errorf("parseMoneyDecimal(%q) accepted invalid input", input)
@@ -30,6 +31,7 @@ func TestParseMoneyDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
 }
 
 func TestParseQuantityDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"1.2345", "1e2", "NaN", " 1.000", "9,000.000", "-1.000", "-0.001", "01.000"} {
 		if _, err := parseQuantityDecimal(input); err == nil {
 			t.Errorf("parseQuantityDecimal(%q) accepted invalid input", input)
@@ -63,6 +65,7 @@ func TestParseQuantityDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
 }
 
 func TestCostControlWireUsesSnakeCaseStringMoney(t *testing.T) {
+	t.Parallel()
 	body, err := json.Marshal(CostSummaryWire{CurrencyCode: "USD", LegacyBudget: "90071992547409.91", CostBaseline: "90071992547409.91"})
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +84,7 @@ func TestCostControlWireUsesSnakeCaseStringMoney(t *testing.T) {
 // Whole-yen amounts read without decimals, and the project is now editable
 // (ADR-009).
 func TestLegacyJPYCostControlKeepsValuesAndAcceptsEdits(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -147,6 +151,7 @@ func TestLegacyJPYCostControlKeepsValuesAndAcceptsEdits(t *testing.T) {
 // Reserves read like entries: whole yen for a yen project, two decimals
 // otherwise, and an older fractional value exactly as stored (ADR-009).
 func TestCostReservesReadInTheProjectCurrency(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ currency, saved, legacy string }{
 		{"JPY", "2000000", "123.45"},
 		{"USD", "2000000.00", "123.45"},
@@ -210,6 +215,7 @@ func countCostControlRows(t *testing.T, d *db.Database) (entries, reserves, base
 }
 
 func TestCostClassificationWireUsesSnakeCaseStringMoney(t *testing.T) {
+	t.Parallel()
 	body, err := json.Marshal(CostClassificationSummaryWire{Attribution: []CostClassificationRowWire{{Value: "direct", Planned: "90071992547409.91", Commitment: "0.00", Actual: "0.00"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +230,7 @@ func TestCostClassificationWireUsesSnakeCaseStringMoney(t *testing.T) {
 }
 
 func TestComputeCostSummarySeparatesLegacyBudgetFromCostControl(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -270,6 +277,7 @@ func TestComputeCostSummarySeparatesLegacyBudgetFromCostControl(t *testing.T) {
 }
 
 func TestSaveCostEntryWiresStructuredFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -298,6 +306,7 @@ func TestSaveCostEntryWiresStructuredFieldsRoundTrip(t *testing.T) {
 }
 
 func TestSearchCostEntriesApp(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -327,6 +336,7 @@ func TestSearchCostEntriesApp(t *testing.T) {
 }
 
 func TestAggregateCostEntryQuantitiesApp(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -352,6 +362,7 @@ func TestAggregateCostEntryQuantitiesApp(t *testing.T) {
 }
 
 func TestComputeCostClassificationSummaryReconcilesIndependentLenses(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -436,6 +447,7 @@ func assertClassificationLensReconciles(t *testing.T, rows []CostClassificationR
 }
 
 func TestCostBaselineWireRejectsOverflow(t *testing.T) {
+	t.Parallel()
 	maxInt64 := int64(^uint64(0) >> 1)
 	if _, err := costBaselineWire(db.CostBaselineSnapshot{ID: "overflow", PlannedMinorUnits: maxInt64, ContingencyMinorUnits: 1}); !errors.Is(err, money.ErrOverflow) {
 		t.Fatalf("costBaselineWire overflow error = %v", err)
@@ -443,6 +455,7 @@ func TestCostBaselineWireRejectsOverflow(t *testing.T) {
 }
 
 func TestClassifyCostEntriesFailsClosedForInvalidTypeOrOverflow(t *testing.T) {
+	t.Parallel()
 	t.Run("cost type outside the open project", func(t *testing.T) {
 		_, err := classifyCostEntries([]db.CostEntry{{ID: "entry", CostTypeID: "foreign", Kind: "planned", AmountMinorUnits: 1}}, map[string]db.CostType{}, "USD")
 		if err == nil || !strings.Contains(err.Error(), "outside the open project") {

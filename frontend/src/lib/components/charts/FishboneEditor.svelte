@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // FishboneEditor edits an Ishikawa diagram: one central Effect plus
   // N Categories, each containing a list of Causes.
   //
@@ -95,22 +95,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      );
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      layout = res.body as FishboneLayout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as FishboneLayout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   // Used `confirm()` — silently a no-op in the packaged macOS build, since
   // Wails v2.17.0's darwin WKUIDelegate implements none of the JS
@@ -195,10 +193,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data,
-      });
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

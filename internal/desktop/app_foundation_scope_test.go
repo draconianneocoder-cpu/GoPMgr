@@ -11,6 +11,7 @@ import (
 )
 
 func TestStakeholderAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
+	t.Parallel()
 	app, d, openProject := newSameFileProjectScopeFixture(t)
 	foreign, err := d.SaveStakeholder(db.Stakeholder{ProjectID: "prj-foreign", Name: "Foreign"})
 	if err != nil {
@@ -40,6 +41,7 @@ func TestStakeholderAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 }
 
 func TestResourceCalendarAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
+	t.Parallel()
 	app, d, openProject := newSameFileProjectScopeFixture(t)
 	foreign, err := d.SaveResourceCalendar(db.ResourceCalendar{ProjectID: "prj-foreign", Resource: "Foreign"})
 	if err != nil {

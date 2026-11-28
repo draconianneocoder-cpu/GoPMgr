@@ -33,6 +33,7 @@ func superApp(t *testing.T) *App {
 }
 
 func TestAppSubordinatesManageStandardAccountsOnly(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	if roles, err := app.AdminRoles(); err != nil || roles.Super != "alice" {
 		t.Fatalf("AdminRoles = %+v, %v; want alice", roles, err)
@@ -76,6 +77,7 @@ func TestAppSubordinatesManageStandardAccountsOnly(t *testing.T) {
 }
 
 func TestAppHandOverMovesTheRoleAndEndsOpenAccess(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	if err := app.AdminOpenUserData("carol", "checking"); err != nil {
 		t.Fatalf("AdminOpenUserData: %v", err)
@@ -124,6 +126,7 @@ func isZero(b []byte) bool {
 }
 
 func TestAppStandbyAndTakeover(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	for _, tc := range []struct {
 		standby string
@@ -221,6 +224,7 @@ func TestAppStandbyAndTakeover(t *testing.T) {
 }
 
 func TestAppStandbyRolesNeedAnAdministrator(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	switchUser(t, app, "carol")
 	for name, call := range map[string]func() error{
@@ -235,6 +239,7 @@ func TestAppStandbyRolesNeedAnAdministrator(t *testing.T) {
 }
 
 func TestAppReplaceEscrowKeyAndPendingReplacement(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	conn := systemDB(t, app)
 	retired := func() int {
@@ -293,6 +298,7 @@ func TestAppReplaceEscrowKeyAndPendingReplacement(t *testing.T) {
 // A hand-over leaves the key waiting for the new super administrator's
 // sign-in, and the Admin panel can say so.
 func TestAppHandOverLeavesTheKeyReplacementPending(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	if _, err := app.AdminHandOverSuper("bob"); err != nil {
 		t.Fatalf("AdminHandOverSuper(bob): %v", err)
@@ -307,6 +313,7 @@ func TestAppHandOverLeavesTheKeyReplacementPending(t *testing.T) {
 }
 
 func TestAppRecoveryCode(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	code, err := app.AdminCreateEscrowRecoveryCode()
 	if err != nil || len(code) != 35 {
@@ -354,6 +361,7 @@ func TestAppRecoveryCode(t *testing.T) {
 // A new key is made only when nobody holds the old one, and each account is
 // told at its next sign-in, which seals its data to the new key.
 func TestAppNewEscrowKey(t *testing.T) {
+	t.Parallel()
 	app := superApp(t)
 	conn := systemDB(t, app)
 	if _, err := app.AdminCreateNewEscrowKey("lost"); err == nil || err.Error() != "you hold the administrator key, so it isn't lost; replace it instead" {
@@ -422,6 +430,7 @@ func TestAppNewEscrowKey(t *testing.T) {
 }
 
 func TestAppPrintsTheRecoveryCodeOnlyAfterCheckingIt(t *testing.T) {
+	requireSerial(t)
 	type job struct{ printer, title, text string }
 	var jobs []job
 	oldPrinters, oldPrint := printers, printText
@@ -481,6 +490,7 @@ func TestAppPrintsTheRecoveryCodeOnlyAfterCheckingIt(t *testing.T) {
 }
 
 func TestAppPrintersWithoutAPrintService(t *testing.T) {
+	requireSerial(t)
 	oldPrinters := printers
 	t.Cleanup(func() { printers = oldPrinters })
 	printers = func(context.Context) ([]printing.Printer, error) { return nil, printing.ErrUnsupported }

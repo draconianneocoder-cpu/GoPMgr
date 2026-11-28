@@ -13,6 +13,7 @@ import (
 )
 
 func TestRunPortfolioAnalyticsRequiresOneReportingCurrency(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	app.ctx = context.Background()
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
@@ -48,6 +49,7 @@ func TestRunPortfolioAnalyticsRequiresOneReportingCurrency(t *testing.T) {
 }
 
 func TestRunPortfolioAnalyticsDoesNotUpgradeAProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	app.ctx = context.Background()
 	if _, err := app.CreateAccount("ada", "Ada", "ada-strong-password", false); err != nil {

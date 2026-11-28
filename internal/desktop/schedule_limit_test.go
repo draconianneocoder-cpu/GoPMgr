@@ -48,6 +48,7 @@ func assertScheduleTooLong(t *testing.T, what string, err error) {
 }
 
 func TestSaveChartRejectsAnOverlongSchedule(t *testing.T) {
+	t.Parallel()
 	app, d := scheduleLimitApp(t)
 	for _, kind := range []string{"cpm", "gantt"} {
 		_, err := app.SaveChart(db.Chart{Kind: kind, Title: "Too long", Data: overlongChartData})
@@ -59,6 +60,7 @@ func TestSaveChartRejectsAnOverlongSchedule(t *testing.T) {
 }
 
 func TestImportRefusesAnOverlongScheduleAndStoresNothing(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "schedule-limit-import.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -93,6 +95,7 @@ func TestImportRefusesAnOverlongScheduleAndStoresNothing(t *testing.T) {
 // A chart stored before the limit existed, or arriving in a restored
 // backup, bypasses SaveChart. Every reader of it must stay bounded.
 func TestStoredOverlongChartIsRefusedByEveryReader(t *testing.T) {
+	t.Parallel()
 	app, d := scheduleLimitApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Legacy", Data: overlongChartData})
 	if err != nil {
@@ -122,6 +125,7 @@ func TestStoredOverlongChartIsRefusedByEveryReader(t *testing.T) {
 // every date, and earned value computed from cleared dates would count the
 // successor as planned from day one. Reports must refuse instead.
 func TestReportsRefuseAChainBeyondTheLimit(t *testing.T) {
+	t.Parallel()
 	app, d := scheduleLimitApp(t)
 	const chain = `{"nodes":[{"id":"A","label":"Long lead","duration":18250},` +
 		`{"id":"B","label":"Fit out","duration":1,"budgeted_cost":100}],"edges":[{"from":"A","to":"B"}]}`
@@ -154,6 +158,7 @@ func TestReportsRefuseAChainBeyondTheLimit(t *testing.T) {
 }
 
 func TestReportsRefuseACyclicSchedule(t *testing.T) {
+	t.Parallel()
 	app, d := scheduleLimitApp(t)
 	const cyclic = `{"nodes":[{"id":"A","label":"A","duration":1,"budgeted_cost":100},{"id":"B","label":"B","duration":1}],` +
 		`"edges":[{"from":"A","to":"B"},{"from":"B","to":"A"}]}`

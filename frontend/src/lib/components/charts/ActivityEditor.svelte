@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // ActivityEditor renders a UML 2.5 activity diagram with horizontal
   // swimlanes. Each swimlane is an actor / role / team; activities
   // assigned to a swimlane render in its column.
@@ -120,23 +120,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
     layoutError = '';
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      );
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      layout = res.body as Layout;
-    } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as Layout;
+    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
   }
+
 
   // Swimlane CRUD
   function newSwimID(): string {
@@ -241,10 +239,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data,
-      });
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

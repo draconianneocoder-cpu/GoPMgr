@@ -35,6 +35,7 @@ func seedHeadlessProject(t *testing.T) *db.Database {
 }
 
 func TestParseHeadlessFormat(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in      string
 		want    export.ExportFormat
@@ -67,6 +68,7 @@ func TestParseHeadlessFormat(t *testing.T) {
 }
 
 func TestRunHeadlessExportWritesFile(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	out := filepath.Join(t.TempDir(), "schedule.csv")
 	cfg := &cli.Config{ExportPath: out, ExportFormat: "csv"}
@@ -88,6 +90,7 @@ func TestRunHeadlessExportWritesFile(t *testing.T) {
 // CLI headless path (a separate call site from the Wails-bound schedule
 // and combined-report exports covered in report_evm_test.go).
 func TestRunHeadlessExportPropagatesEVMOverflow(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	proj, err := d.GetProject()
 	if err != nil {
@@ -124,6 +127,7 @@ func TestRunHeadlessExportPropagatesEVMOverflow(t *testing.T) {
 // --export path's own call site: earned value reads in the project's
 // reporting currency, with thousands separators.
 func TestRunHeadlessExportPrintsEarnedValueInTheProjectCurrency(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	proj, err := d.GetProject()
 	if err != nil {
@@ -181,6 +185,7 @@ func TestRunHeadlessExportEncrypts(t *testing.T) {
 }
 
 func TestRunHeadlessExportEncryptRequiresPassword(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	out := filepath.Join(t.TempDir(), "schedule.csv.enc")
 	cfg := &cli.Config{ExportPath: out, ExportFormat: "csv", EncryptExport: true}
@@ -190,6 +195,7 @@ func TestRunHeadlessExportEncryptRequiresPassword(t *testing.T) {
 }
 
 func TestPrintHeadlessStatsSucceeds(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	if err := printHeadlessStats(d); err != nil {
 		t.Fatalf("printHeadlessStats: %v", err)
@@ -201,6 +207,7 @@ func TestPrintHeadlessStatsSucceeds(t *testing.T) {
 // full render path (the 2026-07-05/07-11 reviews flagged the renderers as
 // not dynamically covered).
 func TestRunHeadlessExportFormats(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"pdf", "docx", "odt", "xlsx", "csv", "html", "mspdi"} {
 		t.Run(format, func(t *testing.T) {
 			d := seedHeadlessProject(t)
@@ -223,6 +230,7 @@ func TestRunHeadlessExportFormats(t *testing.T) {
 // TestRunHeadlessExportRejectsBadFormat confirms an unsupported --format is
 // rejected before anything is written.
 func TestRunHeadlessExportRejectsBadFormat(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	out := filepath.Join(t.TempDir(), "schedule.bogus")
 	cfg := &cli.Config{ExportPath: out, ExportFormat: "bogus"}
@@ -272,6 +280,7 @@ func TestHeadlessExportPassword(t *testing.T) {
 // the missing-username case are covered in headless_encryption_test.go; this
 // adds the plaintext branch and the remaining credential-failure modes.)
 func TestOpenHeadlessDBUnencrypted(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "project.pmforge")
 	d, err := db.InitDB(path)
 	if err != nil {
@@ -315,6 +324,7 @@ func TestOpenHeadlessDBEncryptedCredentialFailures(t *testing.T) {
 // how to use it. It never changes the project file and never tells the
 // user to call an internal function.
 func TestRunHeadlessRepairExplainsTheRebuiltCopy(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "project.gopmgr")
 	d, err := db.InitDB(path)
 	if err != nil {
@@ -408,6 +418,7 @@ func seedHeadlessProjectFile(t *testing.T) string {
 // its deferred Close runs on every path; a reintroduced exit would end this
 // test binary rather than fail one case.
 func TestRunHeadlessReturnsExitStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  func(path string) *cli.Config

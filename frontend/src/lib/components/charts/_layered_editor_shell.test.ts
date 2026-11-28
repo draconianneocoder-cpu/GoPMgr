@@ -185,3 +185,41 @@ describe('_layered_editor_shell stale-levelling note', () => {
     await waitFor(() => expect(queryByText(note)).toBeNull());
   });
 });
+
+// REL-03. The shell replaces its document with the one a layout returns
+// (PERT and CPM annotate nodes). A layout requested before the user typed
+// came back after it and put the old label back on screen; auto-save then
+// saw a "change" and could write the old document over the new one.
+describe('_layered_editor_shell stale layout responses (via NetworkEditor)', () => {
+  it('keeps text typed while a layout was in flight', async () => {
+    let saved = JSON.stringify({ nodes: [], edges: [] });
+    const held: Array<() => void> = [];
+    const app = installApp({
+      SaveChart: vi.fn(async (c: { data: string }) => {
+        saved = c.data;
+        return c;
+      }),
+      LayoutChart: vi.fn(() => {
+        // The backend lays out, and echoes, the document stored at request time.
+        const doc = JSON.parse(saved);
+        const body = { layout: { nodes: [], edges: [], width: 0, height: 0 }, doc };
+        if (app.LayoutChart.mock.calls.length === 1) return Promise.resolve({ body });
+        return new Promise((resolve) => held.push(() => resolve({ body })));
+      }),
+    });
+    const { getByRole } = render(NetworkEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(held.length).toBe(1));
+    const label = getByRole('textbox', { name: 'Label' }) as HTMLInputElement;
+    await fireEvent.input(label, { target: { value: 'Typed while waiting' } });
+
+    held.shift()!();
+    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((getByRole('textbox', { name: 'Label' }) as HTMLInputElement).value).toBe('Typed while waiting');
+    // The typed label is then saved, not the one the old layout carried.
+    await waitFor(() => expect(saved).toContain('Typed while waiting'));
+  });
+});

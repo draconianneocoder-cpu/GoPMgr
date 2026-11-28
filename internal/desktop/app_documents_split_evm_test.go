@@ -13,6 +13,7 @@ import (
 )
 
 func TestCpmChartDataToKernelTasksPreservesSplitPlanForEVM(t *testing.T) {
+	t.Parallel()
 	tasks, err := cpmChartDataToKernelTasks(`{
 		"nodes": [
 			{"id": "P", "label": "Predecessor", "duration": 2},
@@ -57,6 +58,7 @@ func TestCpmChartDataToKernelTasksPreservesSplitPlanForEVM(t *testing.T) {
 }
 
 func TestCpmChartDataToKernelTasksRejectsOverlappingSplitSegments(t *testing.T) {
+	t.Parallel()
 	_, err := cpmChartDataToKernelTasks(`{
 		"nodes": [{
 			"id": "A",
@@ -76,6 +78,7 @@ func TestCpmChartDataToKernelTasksRejectsOverlappingSplitSegments(t *testing.T) 
 }
 
 func TestLoadCurrentProjectScheduleRejectsInvalidCurrentChart(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "invalid-split.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)

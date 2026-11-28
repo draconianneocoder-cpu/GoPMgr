@@ -10,6 +10,7 @@ import (
 )
 
 func TestProjectMetaSaveIncludesClassificationAndRollsBackWithAudit(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

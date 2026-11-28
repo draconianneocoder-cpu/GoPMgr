@@ -84,6 +84,7 @@ func corruptByteAt(t *testing.T, path string, pristine []byte, offset int) {
 // VACUUM INTO snapshot pass and heals it, after which the project is
 // fully queryable again.
 func TestRepairAndSwapHealsReachableLightCorruption(t *testing.T) {
+	t.Parallel()
 	app, path, pristine, _ := seedRepairFixtureProject(t)
 	const page3Offset = 3*4096 + 1
 	corruptByteAt(t, path, pristine, page3Offset)
@@ -132,6 +133,7 @@ func TestRepairAndSwapHealsReachableLightCorruption(t *testing.T) {
 // change that makes healing silently give up (or start succeeding) here
 // is a deliberate, reviewed change rather than an unnoticed regression.
 func TestRepairAndSwapCanFailToHealEvenWhenReached(t *testing.T) {
+	t.Parallel()
 	app, path, pristine, indexOffset := seedRepairFixtureProject(t)
 	corruptByteAt(t, path, pristine, indexOffset)
 
@@ -168,6 +170,7 @@ func TestRepairAndSwapCanFailToHealEvenWhenReached(t *testing.T) {
 // in any .bak it found, so a valid stale snapshot silently rolled a healthy
 // project back, and an invalid one produced a "Swap failed" error.
 func TestRepairAndSwapIgnoresALeftoverSnapshotOnAHealthyProject(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		plant func(t *testing.T, app *App, path string)
@@ -217,6 +220,7 @@ func TestRepairAndSwapIgnoresALeftoverSnapshotOnAHealthyProject(t *testing.T) {
 // for the whole operation, so the close must wait; without the lock it would
 // run first and the swap would install a handle for a project no longer open.
 func TestRepairAndSwapBlocksOtherCallsUntilTheSwapIsDone(t *testing.T) {
+	requireSerial(t)
 	app, path, pristine, _ := seedRepairFixtureProject(t)
 	corruptByteAt(t, path, pristine, 3*4096+1)
 	if _, err := app.OpenProject(path); err != nil {
@@ -255,6 +259,7 @@ func TestRepairAndSwapBlocksOtherCallsUntilTheSwapIsDone(t *testing.T) {
 // failSwapWith replaces swapSnapshot for one test with a swap that runs
 // fail (which may close the live handle or move files) and returns its error.
 func failSwapWith(t *testing.T, fail func(d *db.Database, path string) error) {
+	requireSerial(t)
 	t.Helper()
 	previous := swapSnapshot
 	t.Cleanup(func() { swapSnapshot = previous })

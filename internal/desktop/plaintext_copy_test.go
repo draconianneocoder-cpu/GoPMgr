@@ -14,6 +14,7 @@ import (
 // The unencrypted copy can be deleted only once the encrypted project has
 // opened in this session, and deleting it does not disturb the open project.
 func TestDeletePlaintextCopyNeedsTheEncryptedProjectOpen(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatal(err)

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // The editor keeps the complete risk/issue/opportunity record in chart data;
   // the backend is authoritative for validation, score bands, and cell order.
   // Keeping scoring out of the component prevents screen, PDF, and report
@@ -70,24 +70,28 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
+  const writer = createChartWriter();
+
   async function persistAndLayout(showSavedStatus = false) {
     if (!chart) return;
-    const data = JSON.stringify(doc);
-    const stored = await saveChartWhenDocumentChanges(
-      chart,
-      data,
-      cleanDocument,
-      (next) => desktopApi.SaveChart(next),
-      showSavedStatus,
-    );
-    chart = stored.chart;
-    cleanDocument = stored.clean;
-    const savedAt = stored.wrote ? new Date() : null;
-    if (savedAt) lastSavedAt = savedAt;
-    const result = await desktopApi.LayoutChart(chart.id);
-    layout = result.body as RiskLayout;
-    if (showSavedStatus && savedAt) status = `Saved at ${savedAt.toLocaleTimeString()}.`;
+    const r = await writer.refresh({
+      chart: () => chart!,
+      data: () => JSON.stringify(doc),
+      clean: () => cleanDocument,
+      force: showSavedStatus,
+    });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) {
+        lastSavedAt = new Date();
+        if (showSavedStatus) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
+      }
+    }
+    if (r.error) throw r.error;
+    if (r.layout) layout = r.layout.body as RiskLayout;
   }
+
 
   async function refreshLayout() {
     try {

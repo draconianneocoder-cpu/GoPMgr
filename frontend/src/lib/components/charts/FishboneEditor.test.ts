@@ -48,7 +48,13 @@ beforeEach(() => {
   session.editingId = 'chart-1';
 });
 
+// REL-05: the first test turns on fake timers. Without restoring real ones
+// here they leaked into every later test, where waitFor's polling never
+// fires; those tests passed only while their condition held on the first
+// synchronous check, and timed out after a one-microtask timing change.
 afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

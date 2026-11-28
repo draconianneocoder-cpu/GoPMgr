@@ -86,5 +86,5 @@ a kind and a status. The rules that keep it organized are in section 6 of the
 | [`release-notes/`](release-notes/) | 2 |
 | [`releases/`](releases/) | 2 |
 | [`review/`](review/) | 27 |
-| [`testing/`](testing/) | 75 |
+| [`testing/`](testing/) | 76 |
 <!-- ledger:end -->

@@ -1,5 +1,5 @@
 {
-  "next_id": 257,
+  "next_id": 258,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -1867,6 +1867,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/reliability-2026-10-12.md",
       "summary": "Reliability repairs, 2026-10-12"
+    },
+    {
+      "id": "DOC-0257",
+      "path": "docs/testing/reliability-2026-11-28.md",
+      "kind": "evidence",
+      "status": "current",
+      "status_evidence": "docs/testing/reliability-2026-11-28.md",
+      "summary": "Reliability repairs, 2026-11-28: chart editor request ordering"
     },
     {
       "id": "DOC-0216",
