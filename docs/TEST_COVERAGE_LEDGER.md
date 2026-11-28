@@ -1081,13 +1081,14 @@ Six Sigma Pareto chart calculation.
 | --- | --- | --- | --- | --- |
 | `enums_test.go` | 1 | Sigma enum string values | unit | Enum string values are persisted to the DB and JSON — a renamed constant's *string value* changing would silently corrupt or orphan existing stored data even though the Go identifier looks unchanged. |
 
-## `internal/sigma/service` — 84.2%
+## `internal/sigma/service` — 88.4%
 
 Six Sigma project service layer (DMAIC phase data, tool-completion status).
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
 | `service_test.go` | 9 | Input validation (empty title/project ID) across every Save* method | table-driven | Every mutating method must reject an empty required ID/title before touching the database — a consistent validation contract checked uniformly. |
+| `ids_test.go` (added 2026-11-28) | 3 (6 with table cases) | Row IDs of the Control Plan, Solutions, SIPOC and VoC lists (`assignRowIDs`): a new row next to a kept row gets an ID no other row has, the kept row keeps its ID; a list stored with a repeated ID reads back with the first row keeping it, every row and its content kept; new rows take the lowest free numbers around those in use, the same way each save | integration (real project database), table-driven, fault seeding | SIG-01: rows got `<prefix>-<project>-<index>`, so after a saved row above was deleted a new row took the surviving row's ID; the SIPOC and VoC lists are keyed by ID on screen. The first two tests fail on the old code (the second also with repair on read removed). The third passes on the old code by coincidence of positions and pins the chosen numbering against other fixes (random or highest-plus-one IDs). Gap: the screens keep `''` for a new row until reloaded, so its stored ID can change between saves; nothing refers to these IDs. |
 | `status_test.go` | 14 | `GetToolStatus` per DMAIC phase (Define/Analyze/Improve/Control), `GetProjectReportData` | table-driven | Each phase's "not started / active / completed" status has distinct, phase-specific criteria (e.g. Analyze needs a Fishbone branch *with* a cause, not just an empty branch) — each threshold independently verified since a wrong status misleads the user about real project readiness. |
 
 ## `internal/sigma/stats` — 100%
