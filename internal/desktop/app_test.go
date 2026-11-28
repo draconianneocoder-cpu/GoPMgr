@@ -191,7 +191,9 @@ func TestGenerateBugReport_NoLogDir(t *testing.T) {
 // (see internal/debug/report_test.go's resetRecentReports, which only
 // package debug's own tests can use).
 func TestGenerateBugReport_IncludesRecentStructuredReports(t *testing.T) {
-	t.Parallel()
+	// Not parallel: debug's ring buffer keeps the last 5 reports, and tests
+	// running alongside could capture enough between this test's Capture and
+	// its GenerateBugReport to push its report out.
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "gopmgr-x.log")
 	if err := os.WriteFile(logPath, []byte("line1\n"), 0o600); err != nil {
@@ -230,7 +232,9 @@ func TestGenerateBugReport_IncludesRecentStructuredReports(t *testing.T) {
 // TestSecureArchive_PropagatesSettingsLoadError does: close the DB before
 // calling SecureArchive.
 func TestSecureArchive_CapturesReportForBugReport(t *testing.T) {
-	t.Parallel()
+	// Not parallel: debug's ring buffer keeps the last 5 reports, and tests
+	// running alongside could capture enough between this test's Capture and
+	// its GenerateBugReport to push its report out.
 	app := newEncryptionProjectTestApp(t)
 	logDir := t.TempDir()
 	app.logDir = logDir

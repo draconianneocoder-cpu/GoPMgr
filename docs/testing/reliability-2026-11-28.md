@@ -94,6 +94,12 @@ serial tests took 19 s of the old 122 s of test time.
 Argon2 is limited by memory bandwidth, so parallel tests gain less than the
 core count suggests.
 
+Running in parallel exposed one test-isolation risk: two bug-report tests
+capture a diagnostic and expect to find it in `debug`'s process-wide ring
+buffer of five reports, which parallel tests could fill in between. They stay
+serial. The same change cost the bug report's "none captured" branch its
+incidental coverage (desktop heading 76.7% to 76.6% on CI's macOS runner).
+
 The race run now fits the gate's ten-minute package deadline on this host,
 with about 89 s to spare. The margin is thin; the next step, if a slower host
 needs more, is the second half of the precedent: build the shared signed-in
