@@ -76,6 +76,27 @@ Results in this session (Linux container, 4 CPUs):
 Zero failures in these runs is evidence, not proof: the shuffled runs share
 one machine and are not independent trials.
 
+## SIG-01: repeated Six Sigma row IDs
+
+The planned audit of document and Sigma save paths for out-of-order responses
+found a deterministic defect first. The Control Plan, Solutions, SIPOC and
+VoC services gave a new row the ID `<prefix>-<project>-<index>`. After a saved
+row above was deleted, a new row took the surviving row's ID (reproduced for
+all four lists by `internal/sigma/service/ids_test.go`); the SIPOC and VoC
+screens key their lists by ID. `assignRowIDs` keeps a row's ID unless an
+earlier row has it and gives the others the lowest free number, on save and
+on read, so lists already stored with a repeated ID read back unique and are
+repaired on the next save. Nothing refers to these IDs (checked: domain
+types, tollgate, status, report export), so renumbering a repeat changes no
+meaning. An adversarial review before and after the change found no defect
+in the fix; its points (repair on read, first row keeps the ID, wider tests,
+a STATUS entry, one assertion that could not fail) were applied.
+
+Still open from the planned audit: the out-of-order question itself. The
+four Sigma tools save on an explicit button and do not apply the response to
+the screen, so REL-03's mechanism does not apply to them; document editors
+were not re-audited in this pass.
+
 ## Faster desktop tests (owner choice, 2026-11-28)
 
 To keep the race gate inside its deadline on smaller hosts, the owner chose
