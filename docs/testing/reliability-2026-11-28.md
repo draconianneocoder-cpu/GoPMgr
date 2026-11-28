@@ -89,22 +89,28 @@ serial tests took 19 s of the old 122 s of test time.
 | Run (4-CPU Linux container) | Before | After |
 | --- | --- | --- |
 | `go test -count=1 ./internal/desktop/` | 150 s | 99 s |
-| `go test -race -count=1 ./internal/desktop/` | 704 s | measuring |
+| `go test -race -shuffle=on -count=1 ./internal/desktop/` | 704 s | 511 s, no race reported |
 
 Argon2 is limited by memory bandwidth, so parallel tests gain less than the
 core count suggests.
 
+The race run now fits the gate's ten-minute package deadline on this host,
+with about 89 s to spare. The margin is thin; the next step, if a slower host
+needs more, is the second half of the precedent: build the shared signed-in
+setups once in `TestMain` and copy them per test.
+
 ## Remaining
 
-- **Owner decision: release race gate on small hosts.** `make race`,
+- **Release race gate on small hosts.** `make race`,
   `scripts/check-release.sh` and the release-gate scope check run
   `go test -race -p=1 -count=1` with Go's default ten-minute package deadline,
   and the scope check pins that recipe. On this 4-CPU container
-  `internal/desktop` needs 704 s under race, so the gate would fail on time
-  alone; the 10-CPU macOS host recorded in
+  `internal/desktop` needed 704 s under race, so the gate would have failed on
+  time alone; the 10-CPU macOS host recorded in
   [account race assurance](account-race-assurance.md) finished the account
-  package in 475 s. Raising the deadline, or the Argon2 test parameters, is a
-  release-policy change (ADR-013) and was not made here.
+  package in 475 s. The deadline and the Argon2 parameters were left alone.
+  Resolved the same day by the owner's choice of faster tests (above): 511 s,
+  with a thin margin.
 
 - Other forms that save while the user keeps typing (documents, Sigma views)
   were not audited for out-of-order responses in this pass.
