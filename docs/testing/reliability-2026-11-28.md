@@ -1,0 +1,73 @@
+<!--
+SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GFDL-1.3-or-later
+-->
+
+# Reliability repairs, 2026-11-28
+
+Baseline: `0ccd47b`. Scope: chart editors' save and layout requests, and test
+isolation. No database, wire-format, dependency or toolchain change. This is
+bounded remediation, not a claim that the repository is flakiness-free.
+
+The 2026-11-24 sweep (see the beta backlog) found no flaky failure under race,
+shuffle, repeated runs and extreme time zones. This pass looked at a class it
+did not cover: async responses that arrive out of order.
+
+## Confirmed mechanisms and repairs
+
+| ID | Impact | Mechanism | Repair and evidence |
+| --- | --- | --- | --- |
+| REL-03 | High: typed text lost | The layered editors (CPM, PERT, Network) replace their document with the one a layout returns. A layout requested before an edit and answered after it put the old text back on screen; auto-save then saw a change and could write the old document over the new one. | Layout requests are numbered and only the newest applies; a response for a document that changed since its save is dropped and the newer document laid out. `_layered_editor_shell.test.ts` holds a layout, types a label, releases it: the label reverted to "New activity" before the fix and is kept, then saved, after. |
+| REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked, each reading the document when its turn comes, and numbers layout requests so only the newest is drawn. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
+| REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
+
+The WBS editor already ordered its writes and coalesced edits (its own tests),
+and the layered shell's writes already pass through the auto-save coordinator,
+which waits for a save in flight; REL-03 there was about applying responses.
+
+## Checked and left
+
+- The Go `time.Sleep` calls in `internal/desktop/clipboard_guard_test.go` run
+  inside `testing/synctest` bubbles, so they advance fake time.
+- `CPMEditor.test.ts` waits 400 ms of real time to show that no save follows
+  the 300 ms debounce. Timers fire in due order and the mocked save chain is
+  microtasks only, so the assertion is deterministic; fake timers would be
+  cleaner.
+- `go test -race -shuffle=on -count=2 . ./internal/...` stopped
+  `internal/desktop` and `internal/users` at the default 10-minute package
+  timeout. The goroutine dumps show the running tests 1–2 s in, with no
+  blocked worker: the race-instrumented password hashing in two passes on a
+  4-CPU container exceeds the budget. See the timing below. All other
+  packages passed (44 `ok`), with no data race reported.
+
+## Reproduction and verification
+
+```sh
+npm --prefix frontend test -- src/lib/components/charts/_stats_editor_shell.test.ts src/lib/components/charts/_layered_editor_shell.test.ts src/lib/components/charts/FishboneEditor.test.ts
+for seed in 11 2026 90210 4242 777; do
+  npm --prefix frontend test -- src/lib/components/charts src/lib/components/project src/lib/components/sigma --sequence.shuffle --sequence.seed=$seed
+done
+go test -race -shuffle=on -count=2 . ./internal/...
+```
+
+Results in this session (Linux container, 4 CPUs):
+
+- Each new test failed with its fault seeded (write queue removed, request
+  check removed from the stats shell, request and document checks removed
+  from the layered shell) and passed restored.
+- Full vitest: 842/842. Five shuffled seeds over the chart, project and Sigma
+  suites: 371/371 each.
+- Race timing: a single race pass of `internal/desktop` and `internal/users`
+  with `-timeout 40m` was still running when this record was written; its
+  result is added below when it finishes.
+
+Zero failures in these runs is evidence, not proof: the shuffled runs share
+one machine and are not independent trials.
+
+## Remaining
+
+- Other forms that save while the user keeps typing (documents, Sigma views)
+  were not audited for out-of-order responses in this pass.
+- REL-04's database-ordering half depends on Wails running concurrent calls
+  in parallel; a backend version check on `SaveChart` would close it at the
+  source.

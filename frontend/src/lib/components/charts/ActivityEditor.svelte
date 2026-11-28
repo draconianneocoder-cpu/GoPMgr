@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   // ActivityEditor renders a UML 2.5 activity diagram with horizontal
   // swimlanes. Each swimlane is an actor / role / team; activities
   // assigned to a swimlane render in its column.
@@ -120,21 +120,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  // Writes run in order and only the newest layout applies (REL-04).
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
+    const current = writer.begin();
     layoutError = '';
     try {
       const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
+      const stored = await writer.write(() => saveChartWhenDocumentChanges(chart!, data, cleanDocument, (next) =>
         desktopApi.SaveChart(next),
-      );
+      ));
       chart = stored.chart;
       cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
       const res = await desktopApi.LayoutChart(chart.id);
+      if (!current()) return;
       layout = res.body as Layout;
     } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+      if (current()) layoutError = String(err?.message ?? err);
     }
   }
 
@@ -241,10 +246,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
+      const updated = await writer.write(() => desktopApi.SaveChart({
+        ...chart!,
         data,
-      });
+      }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

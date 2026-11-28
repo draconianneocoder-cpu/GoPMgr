@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
   // full schedule (typed links + lag, constraints, overallocation,
@@ -89,25 +89,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshBaseline();
   }
 
+  // Writes run in order and only the newest layout applies (REL-04).
+  const writer = createChartWriter();
+
   async function refreshLayout(): Promise<boolean> {
     if (!chart) return false;
+    const current = writer.begin();
     status = '';
     try {
-      const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
+      const stored = await writer.write(() =>
+        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) =>
+          desktopApi.SaveChart(next),
+        ),
       );
       chart = stored.chart;
       cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
       const res = await desktopApi.LayoutChart(chart.id);
+      // Saved; a newer request draws its own layout.
+      if (!current()) return true;
       const body = res.body as { layout?: GanttLayout; doc?: { levelling_stale?: boolean } } | GanttLayout;
       layout = (body as any).layout ?? (body as GanttLayout);
       levellingStale = !!(body as any).doc?.levelling_stale;
       if (!levellingStale) staleDismissed = false;
       return true;
     } catch (err: any) {
-      status = String(err?.message ?? err);
+      if (current()) status = String(err?.message ?? err);
       return false;
     }
   }

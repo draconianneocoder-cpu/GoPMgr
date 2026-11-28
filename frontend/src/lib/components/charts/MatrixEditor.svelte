@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   // MatrixEditor renders the generic m × n grid chart used for
   // requirements traceability, prioritization matrices, decision
   // matrices, etc.
@@ -107,14 +107,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.cells = grid;
   }
 
+  // Writes run in order and only the newest layout applies (REL-04).
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
     normalize();
     try {
       const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
+      const stored = await writer.write(() => saveChartWhenDocumentChanges(chart!, data, cleanDocument, (next) =>
         desktopApi.SaveChart(next),
-      );
+      ));
       chart = stored.chart;
       cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
@@ -189,10 +192,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       normalize();
       const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
+      const updated = await writer.write(() => desktopApi.SaveChart({
+        ...chart!,
         data,
-      });
+      }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

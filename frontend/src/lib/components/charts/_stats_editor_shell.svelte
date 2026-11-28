@@ -22,7 +22,7 @@ JSON.stringified back to db.charts.data.
 -->
 <script lang="ts" generics="TDoc">
   import { desktopApi } from '../../desktop-api';
-  import { saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -99,21 +99,28 @@ JSON.stringified back to db.charts.data.
     );
   });
 
+  // Writes run in order, each reading the document when its turn comes, and
+  // only the newest layout is drawn (REL-04; see createChartWriter).
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
+    const current = writer.begin();
     layoutError = '';
     try {
-      const data = JSON.stringify(doc);
-      const stored = await saveChartWhenDocumentChanges(chart, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
+      const stored = await writer.write(() =>
+        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) =>
+          desktopApi.SaveChart(next),
+        ),
       );
       chart = stored.chart;
       cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
       const res = await desktopApi.LayoutChart(chart.id);
+      if (!current()) return;
       layout = res.body as StatsLayout;
     } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+      if (current()) layoutError = String(err?.message ?? err);
     }
   }
 
@@ -122,10 +129,9 @@ JSON.stringified back to db.charts.data.
     saving = true;
     status = '';
     try {
-      const data = JSON.stringify(doc);
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data,
+      const { updated, data } = await writer.write(async () => {
+        const data = JSON.stringify(doc);
+        return { updated: await desktopApi.SaveChart({ ...chart!, data }), data };
       });
       chart = updated;
       cleanDocument = data;

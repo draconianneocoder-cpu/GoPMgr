@@ -206,20 +206,36 @@ not routed directly.
     await loadChart();
   }
 
+  // Each layout request is numbered, and only the newest applies. A layout
+  // replaces the document (PERT and CPM annotate nodes), so one requested
+  // before an edit and answered after it put the old text back on screen,
+  // and auto-save could then write the old document over the new one
+  // (REL-03). A response for a document that has changed since its save is
+  // dropped, and the newer document is laid out instead.
+  let layoutRequest = 0;
+
   async function refreshLayout() {
     if (!chart) return;
+    const request = ++layoutRequest;
+    const current = () => request === layoutRequest;
     layoutError = '';
     try {
+      const sent = snapshotDoc();
       // Opening a chart does not save. After registration, persist a user
       // edit through auto-save before layout reads the stored chart.
       if (stopAutosave) {
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
-          layoutError = autosave.lastError || 'Save failed';
+          if (current()) layoutError = autosave.lastError || 'Save failed';
           return;
         }
       }
       const res = await desktopApi.LayoutChart(chart.id);
+      if (!current()) return;
+      if (snapshotDoc() !== sent) {
+        void refreshLayout();
+        return;
+      }
       // For layered kinds the body shape is {layout, doc}.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
@@ -229,7 +245,7 @@ not routed directly.
         layout = body;
       }
     } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+      if (current()) layoutError = String(err?.message ?? err);
     }
   }
 
