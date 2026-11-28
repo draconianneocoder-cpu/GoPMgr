@@ -136,6 +136,7 @@ func mustCopy(t *testing.T, g *clipboardGuard, text string) {
 }
 
 func TestClipboardClearsCopiedCodesAfterSixtySeconds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		after func(clip *fakeClipboard) // during the 60 s
@@ -170,6 +171,7 @@ func TestClipboardClearsCopiedCodesAfterSixtySeconds(t *testing.T) {
 }
 
 func TestClipboardClearsOnlyTheLatestCopy(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, _ *testMainLoop) {
 		mustCopy(t, g, codesA)
 		time.Sleep(30 * time.Second)
@@ -190,6 +192,7 @@ func TestClipboardClearsOnlyTheLatestCopy(t *testing.T) {
 // A failed Copy keeps the earlier Copy's clearing, so codes already on the
 // clipboard are still cleared.
 func TestClipboardFailedCopyKeepsTheEarlierClearing(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, _ *testMainLoop) {
 		mustCopy(t, g, codesA)
 		clip.configure(func(c *fakeClipboard) { c.failSet = true })
@@ -208,6 +211,7 @@ func TestClipboardFailedCopyKeepsTheEarlierClearing(t *testing.T) {
 // GTK's read spins a nested loop. A Copy whose write runs inside it must not
 // be wiped by the clear that was reading.
 func TestClipboardClearSparesACopyMadeDuringItsRead(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, loop *testMainLoop) {
 		mustCopy(t, g, codesA)
 		copied := make(chan error, 1)
@@ -231,6 +235,7 @@ func TestClipboardClearSparesACopyMadeDuringItsRead(t *testing.T) {
 // A second clear running inside the first one's read (a quit while the timer
 // reads) clears once; the first must not clear again over a newer copy.
 func TestClipboardClearRunsOnceWhenTwoOverlap(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, _ *testMainLoop) {
 		mustCopy(t, g, codesA)
 		clip.configure(func(c *fakeClipboard) {
@@ -248,6 +253,7 @@ func TestClipboardClearRunsOnceWhenTwoOverlap(t *testing.T) {
 }
 
 func TestClipboardQuitClearsNowAndClosesTheGuard(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, _ *testMainLoop) {
 		mustCopy(t, g, codesA)
 		g.flush()
@@ -268,6 +274,7 @@ func TestClipboardQuitClearsNowAndClosesTheGuard(t *testing.T) {
 
 // A Copy whose write is in progress when quit begins is cleared at once.
 func TestClipboardQuitDuringACopyClearsIt(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, loop *testMainLoop) {
 		g.onMain = func(fn func()) {
 			loop.run(func() {
@@ -286,6 +293,7 @@ func TestClipboardQuitDuringACopyClearsIt(t *testing.T) {
 
 // Through the close hook's bootstrap path, a quit clears copied codes.
 func TestNativeQuitClearsCopiedRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		loop, stop := startTestMainLoop()
 		defer stop()
@@ -304,6 +312,7 @@ func TestNativeQuitClearsCopiedRecoveryCodes(t *testing.T) {
 }
 
 func TestCopyRecoveryCodesWiring(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
 		t.Fatal(err)
@@ -329,6 +338,7 @@ func TestCopyRecoveryCodesWiring(t *testing.T) {
 // A timer that fired just before a new Copy (so stopping it came too late)
 // must not clear the new codes when its clear reaches the main thread.
 func TestClipboardLateTimerSparesTheNextCopy(t *testing.T) {
+	t.Parallel()
 	guardTest(t, func(t *testing.T, g *clipboardGuard, clip *fakeClipboard, loop *testMainLoop) {
 		var (
 			holdMu sync.Mutex

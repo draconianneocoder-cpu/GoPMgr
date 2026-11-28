@@ -14,6 +14,7 @@ import (
 )
 
 func TestDocumentAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -89,6 +90,7 @@ func TestDocumentAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 }
 
 func TestSaveDocumentBindsNewDocumentToOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -120,6 +122,7 @@ func TestSaveDocumentBindsNewDocumentToOpenProject(t *testing.T) {
 }
 
 func TestSyncRiskRegisterRejectsForeignLinkedChart(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

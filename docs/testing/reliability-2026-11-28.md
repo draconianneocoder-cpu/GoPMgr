@@ -76,6 +76,24 @@ Results in this session (Linux container, 4 CPUs):
 Zero failures in these runs is evidence, not proof: the shuffled runs share
 one machine and are not independent trials.
 
+## Faster desktop tests (owner choice, 2026-11-28)
+
+To keep the race gate inside its deadline on smaller hosts, the owner chose
+faster password-hashing tests over a longer timeout. `internal/desktop`
+follows the 2026-11-09 `internal/users` precedent: no test-only Argon2 cost
+override and no production change. Tests that replace a package hook call
+`requireSerial` (`serial_test.go`), whose `t.Setenv` panics in a parallel
+test; the other 371 of 409 top-level tests call `t.Parallel()`. The 38
+serial tests took 19 s of the old 122 s of test time.
+
+| Run (4-CPU Linux container) | Before | After |
+| --- | --- | --- |
+| `go test -count=1 ./internal/desktop/` | 150 s | 99 s |
+| `go test -race -count=1 ./internal/desktop/` | 704 s | measuring |
+
+Argon2 is limited by memory bandwidth, so parallel tests gain less than the
+core count suggests.
+
 ## Remaining
 
 - **Owner decision: release race gate on small hosts.** `make race`,

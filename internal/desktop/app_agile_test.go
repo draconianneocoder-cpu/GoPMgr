@@ -14,6 +14,7 @@ import (
 )
 
 func TestSprintTimestampJSON(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		payload string
@@ -47,6 +48,7 @@ func TestSprintTimestampJSON(t *testing.T) {
 }
 
 func TestWorkItemTimestampJSON(t *testing.T) {
+	t.Parallel()
 	const zero = "0001-01-01T00:00:00Z"
 	fields := []string{"created_at", "updated_at", "closed_at"}
 	for _, tc := range []struct {
@@ -116,6 +118,7 @@ func withAgilePackEnabled(t *testing.T) {
 }
 
 func TestAgileStore_RequiresOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -134,6 +137,7 @@ func TestAgileStore_RequiresOpenProject(t *testing.T) {
 // future unification of the two guards is a deliberate change, not a
 // silent one.
 func TestDeleteWorkItem_RequiresOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -144,6 +148,7 @@ func TestDeleteWorkItem_RequiresOpenProject(t *testing.T) {
 }
 
 func TestAgileEnabled_NoProjectOpenReturnsCachedValue(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 
@@ -175,6 +180,7 @@ func TestAgileEnabled_NoProjectOpenReturnsCachedValue(t *testing.T) {
 // OpenProject does not touch agile.PackEnabled itself, so the atomic-desync
 // step after each reopen still does real work.
 func TestAgileEnabled_SetPersistsToProjectSettingsAndReloads(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
@@ -206,6 +212,7 @@ func TestAgileEnabled_SetPersistsToProjectSettingsAndReloads(t *testing.T) {
 }
 
 func TestColumnAndWorkItem_AppMethodsRoundTrip(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
@@ -293,6 +300,7 @@ func TestColumnAndWorkItem_AppMethodsRoundTrip(t *testing.T) {
 }
 
 func TestSprint_AppMethodsRoundTrip(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
@@ -358,6 +366,7 @@ func TestSprint_AppMethodsRoundTrip(t *testing.T) {
 }
 
 func TestDeployment_AppMethodsRoundTrip(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
@@ -400,6 +409,7 @@ func TestDeployment_AppMethodsRoundTrip(t *testing.T) {
 // silently changing. Pinning it here means a future switch to a strict
 // parse error is a deliberate, tested change, not an incidental one.
 func TestListDeployments_SinceISOParsing(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
@@ -444,6 +454,7 @@ func TestListDeployments_SinceISOParsing(t *testing.T) {
 // result: not filtered out by classification, but never fetched from the
 // database in the first place.
 func TestComputeDORA_FetchWindowMatchesClassificationWindow(t *testing.T) {
+	t.Parallel()
 	withAgilePackEnabled(t)
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {

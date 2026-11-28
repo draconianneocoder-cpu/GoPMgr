@@ -54,6 +54,7 @@ func newTimelineMoveTestApp(t *testing.T) (*App, *db.Database, agile.Sprint) {
 }
 
 func TestMoveTimelineEntry_UpdatesProjectAndSprintDates(t *testing.T) {
+	t.Parallel()
 	app, d, sprint := newTimelineMoveTestApp(t)
 
 	entries, err := app.MoveTimelineEntry("project_start", "project-1", "2026-01-03")
@@ -88,6 +89,7 @@ func TestMoveTimelineEntry_UpdatesProjectAndSprintDates(t *testing.T) {
 }
 
 func TestMoveTimelineEntry_RejectsReadOnlyAndInvalidMoves(t *testing.T) {
+	t.Parallel()
 	app, _, _ := newTimelineMoveTestApp(t)
 
 	if _, err := app.MoveTimelineEntry("deployment", "deploy-1", "2026-01-03"); err == nil {
@@ -113,6 +115,7 @@ func TestMoveTimelineEntry_RejectsReadOnlyAndInvalidMoves(t *testing.T) {
 // instead creates the document through App.NewDocument so the kind string
 // comes from the registry, the same as a real user action would.
 func TestBuildTimeline_CharterMilestonesReachTimelineThroughRealDocumentCreation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"charter_word", "charter_excel"} {
 		t.Run(kind, func(t *testing.T) {
 			app, _, _ := newTimelineMoveTestApp(t)
@@ -151,6 +154,7 @@ func TestBuildTimeline_CharterMilestonesReachTimelineThroughRealDocumentCreation
 // BuildTimeline -- the unit tests in internal/timeline exercise Build()
 // directly given a []timeline.Milestone, but not the JSON-extraction path.
 func TestBuildTimeline_IncludesCharterMilestones(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newTimelineMoveTestApp(t)
 
 	_, err := d.SaveDocument(db.Document{
@@ -213,6 +217,7 @@ func TestBuildTimeline_IncludesCharterMilestones(t *testing.T) {
 // {#each entries} keying (source_id + kind + date) would collide on if the
 // index weren't part of the ID.
 func TestBuildTimeline_TwoIdenticalMilestonesGetDistinctSourceIDs(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newTimelineMoveTestApp(t)
 
 	_, err := d.SaveDocument(db.Document{
@@ -248,6 +253,7 @@ func TestBuildTimeline_TwoIdenticalMilestonesGetDistinctSourceIDs(t *testing.T) 
 }
 
 func TestBuildTimeline_IncludesScheduledChartMilestones(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newTimelineMoveTestApp(t)
 	project, err := d.GetProject()
 	if err != nil {
@@ -331,6 +337,7 @@ func TestBuildTimeline_IncludesScheduledChartMilestones(t *testing.T) {
 }
 
 func TestBuildTimeline_OmitsChartMilestonesWithoutProjectStart(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newTimelineMoveTestApp(t)
 	project, err := d.GetProject()
 	if err != nil {
@@ -366,6 +373,7 @@ func TestBuildTimeline_OmitsChartMilestonesWithoutProjectStart(t *testing.T) {
 // ExportProjectICS derives its VEVENT UID from SourceID+Kind independently
 // of the Timeline view.
 func TestExportProjectICS_IncludesMilestone(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newTimelineMoveTestApp(t)
 	app.user = &users.Account{Username: "alice", DataDir: t.TempDir()}
 
@@ -434,6 +442,7 @@ func TestExportProjectICS_IncludesMilestone(t *testing.T) {
 // point-in-time end entry to prove the nil branch still correctly omits
 // DTEND at the full pipeline level, not just inside package timeline.
 func TestExportProjectICS_EndDatePresence(t *testing.T) {
+	t.Parallel()
 	app, _, _ := newTimelineMoveTestApp(t)
 	app.user = &users.Account{Username: "alice", DataDir: t.TempDir()}
 

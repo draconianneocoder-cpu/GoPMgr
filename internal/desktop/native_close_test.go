@@ -9,6 +9,7 @@ import (
 )
 
 func TestAcceptedCloseRemainsAuthorizedAcrossNativeHooks(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	app.EnableNativeCloseGuard()
 	if err := app.completeNativeClose(func(context.Context) {}); err != nil {
@@ -26,6 +27,7 @@ func TestAcceptedCloseRemainsAuthorizedAcrossNativeHooks(t *testing.T) {
 }
 
 func TestCloseCompletionDispatchesOnceForAcceptedTerminalCycle(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	app.EnableNativeCloseGuard()
 	calls := 0
@@ -40,6 +42,7 @@ func TestCloseCompletionDispatchesOnceForAcceptedTerminalCycle(t *testing.T) {
 }
 
 func TestCloseCompletionRefusesCanceledLifetimeBeforeDispatch(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	app := &App{ctx: ctx}

@@ -15,6 +15,7 @@ import (
 // Complements deferred-commit component tests with the real Wails-facing
 // methods and a file-backed database. This is not a native transport test.
 func TestWBSChartAppCommitAndLayoutRoundTrip(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "wbs.gopmgr")
 	d, err := db.InitDB(path)
 	if err != nil {

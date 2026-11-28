@@ -33,6 +33,7 @@ const sampleImportXML = `<?xml version="1.0" encoding="UTF-8"?>
 var allMSPDIFields = export.MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true, IncludeConstraints: true}
 
 func TestImportMSPDIFromBytes(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-import.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -112,6 +113,7 @@ func TestImportMSPDIFromBytes(t *testing.T) {
 }
 
 func TestImportMSPDIWithOptionsPersistsMappingReceipt(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-import-options.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -141,6 +143,7 @@ func TestImportMSPDIWithOptionsPersistsMappingReceipt(t *testing.T) {
 }
 
 func TestImportMSPDIKeepsExistingStartDate(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-import2.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -168,6 +171,7 @@ func TestImportMSPDIKeepsExistingStartDate(t *testing.T) {
 // its link and needs no start of its own. Y's delay, Monday 08:00 to
 // Friday 15:00, is 6180 elapsed minutes, written in tenths: 61800.
 func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newResourceTestApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Levelled", Data: `{"nodes":[
 		{"id":"X","label":"X","duration":4.75,"assignments":[{"resource":"alice"}]},
@@ -235,6 +239,7 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 // Without a project start date the delays cannot be placed on dates: they
 // are counted as skipped, and nothing is stored.
 func TestMSPDIImportSkipsLevelingDelaysWithoutAStartDate(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-delay.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)

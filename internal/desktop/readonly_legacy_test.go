@@ -18,6 +18,7 @@ import (
 )
 
 func TestHeadlessPlaintextReadsPreserveLegacyFile(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"check", "stats", "schema", "audit", "export"} {
 		t.Run(command, func(t *testing.T) {
 			d := seedHeadlessProject(t)
@@ -59,6 +60,7 @@ func TestHeadlessPlaintextReadsPreserveLegacyFile(t *testing.T) {
 }
 
 func TestReadOnlySourceTraversalKeepsProjectAndExportIdentity(t *testing.T) {
+	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		name := "plaintext"
 		if encrypted {
@@ -153,6 +155,7 @@ func TestReadOnlySourceTraversalKeepsProjectAndExportIdentity(t *testing.T) {
 }
 
 func TestLegacyPortfolioPreservesContractAndFractionalLabour(t *testing.T) {
+	t.Parallel()
 	for _, missing := range [][]string{{"hourly_rate_minor_units"}, {"contract_value_minor_units"}, {"availability"}, {"hourly_rate_minor_units", "contract_value_minor_units", "availability"}} {
 		t.Run(strings.Join(missing, ","), func(t *testing.T) {
 			d, project := newPortfolioEVMTestProject(t, "2026-01-05")
@@ -233,6 +236,7 @@ func TestLegacyPortfolioPreservesContractAndFractionalLabour(t *testing.T) {
 }
 
 func TestLegacyScheduleKeepsChronologyAndHeadlessExportData(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "current", true: "legacy"}[legacy], func(t *testing.T) {
 			d, project := newPortfolioEVMTestProject(t, "2026-01-05")
@@ -276,6 +280,7 @@ func TestLegacyScheduleKeepsChronologyAndHeadlessExportData(t *testing.T) {
 }
 
 func TestBrokenScheduleIsNotAnEmptyExportOrUnavailableEVM(t *testing.T) {
+	t.Parallel()
 	for _, broken := range []string{"chart data", "chart schema"} {
 		t.Run(broken, func(t *testing.T) {
 			d, project := newPortfolioEVMTestProject(t, "2026-01-05")
@@ -299,6 +304,7 @@ func TestBrokenScheduleIsNotAnEmptyExportOrUnavailableEVM(t *testing.T) {
 }
 
 func TestAdminLegacyCostsKeepAmountsAndDefaultOnlyMissingDetail(t *testing.T) {
+	t.Parallel()
 	optional := []string{"quantity_milli_units", "unit", "item_name", "sku", "supplier_name", "invoice_reference"}
 	cases := append([]string{}, optional...)
 	cases = append(cases, "all", "missing entries", "missing baselines", "malformed entries", "malformed baselines")
@@ -366,6 +372,7 @@ func TestAdminLegacyCostsKeepAmountsAndDefaultOnlyMissingDetail(t *testing.T) {
 }
 
 func TestLegacyStatsAndAuditExportDoNotRequireAdditiveColumnsOrTables(t *testing.T) {
+	t.Parallel()
 	d := seedHeadlessProject(t)
 	for _, table := range []string{"charts", "documents"} {
 		omitAppSQLiteColumn(t, d, table, "updated_at_unixnano")
@@ -403,6 +410,7 @@ func TestLegacyStatsAndAuditExportDoNotRequireAdditiveColumnsOrTables(t *testing
 }
 
 func TestStatsRejectsMalformedPresentTablesEvenWhenEmpty(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"charts", "documents", "stakeholders", "audit_events"} {
 		for _, populated := range []bool{false, true} {
 			t.Run(table+map[bool]string{false: "/empty", true: "/populated"}[populated], func(t *testing.T) {
@@ -428,6 +436,7 @@ func TestStatsRejectsMalformedPresentTablesEvenWhenEmpty(t *testing.T) {
 }
 
 func TestHeadlessExportsCannotOverwriteProjectFiles(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"schedule", "audit"} {
 		for _, alias := range []string{"direct", "symlink", "hardlink", "parent symlink", "dangling symlink", "symlink parent traversal", "relative dangling traversal", "-wal", "-shm", "-journal", "-WAL", "-SHM", "-JOURNAL"} {
 			t.Run(kind+"/"+alias, func(t *testing.T) {

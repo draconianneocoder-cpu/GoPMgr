@@ -42,6 +42,7 @@ func fakeSaveDialog(path string, got *application.SaveFileDialogOptions, calls *
 }
 
 func TestSaveRecoveryCodesFileWritesThePrivateFileTheUserChose(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	remembered := t.TempDir()
 	app.rememberExportDirectory(remembered)
@@ -84,6 +85,7 @@ func TestSaveRecoveryCodesFileWritesThePrivateFileTheUserChose(t *testing.T) {
 }
 
 func TestSaveRecoveryCodesFileRefusesAnythingButRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	nine := append(append([]string{}, codes...), codes[0])
 	for _, tc := range []struct {
@@ -120,6 +122,7 @@ func TestSaveRecoveryCodesFileRefusesAnythingButRecoveryCodes(t *testing.T) {
 }
 
 func TestSaveRecoveryCodesFileCancelWritesNothing(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	calls := 0
 	if _, err := app.saveRecoveryCodesFileWithRuntime("alice", codes, fakeSaveDialog("", nil, &calls)); !errors.Is(err, ErrExportCancelled) {
@@ -128,6 +131,7 @@ func TestSaveRecoveryCodesFileCancelWritesNothing(t *testing.T) {
 }
 
 func TestSaveRecoveryCodesFileNeverOverwritesAFile(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	dest := filepath.Join(t.TempDir(), "existing.txt")
 	if err := os.WriteFile(dest, []byte("keep me"), 0o600); err != nil {
@@ -145,6 +149,7 @@ func TestSaveRecoveryCodesFileNeverOverwritesAFile(t *testing.T) {
 // Renewal shows codes from PrepareRecoveryCodes before they are confirmed;
 // the save method must accept that set too, not only the first one.
 func TestSaveRecoveryCodesFileAcceptsRenewedCodes(t *testing.T) {
+	t.Parallel()
 	app, _ := recoveryFileApp(t)
 	renewed, err := app.PrepareRecoveryCodes("correct horse battery staple")
 	if err != nil {
@@ -162,6 +167,7 @@ func TestSaveRecoveryCodesFileAcceptsRenewedCodes(t *testing.T) {
 }
 
 func TestSaveRecoveryCodesFileExtension(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	dir := t.TempDir()
 	calls := 0
@@ -182,6 +188,7 @@ func TestSaveRecoveryCodesFileExtension(t *testing.T) {
 }
 
 func TestSaveRecoveryCodesFileNeedsTheWindow(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	if _, err := app.SaveRecoveryCodesFile("alice", codes); err == nil {
 		t.Fatal("SaveRecoveryCodesFile with no window succeeded, want a refusal")
@@ -189,6 +196,7 @@ func TestSaveRecoveryCodesFileNeedsTheWindow(t *testing.T) {
 }
 
 func TestSaveRecoverySheetPDFWritesAPrivatePrintableSheet(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	dest := filepath.Join(t.TempDir(), "sheet.pdf")
 	var opts application.SaveFileDialogOptions
@@ -216,6 +224,7 @@ func TestSaveRecoverySheetPDFWritesAPrivatePrintableSheet(t *testing.T) {
 }
 
 func TestSaveRecoverySheetPDFExtensionAndChecks(t *testing.T) {
+	t.Parallel()
 	app, codes := recoveryFileApp(t)
 	dir := t.TempDir()
 	calls := 0
@@ -245,6 +254,7 @@ func TestSaveRecoverySheetPDFExtensionAndChecks(t *testing.T) {
 // The public methods pick the format; reach them with a stand-in window and
 // dialog to check each saves the format its name promises.
 func TestPublicRecoverySaveMethodsUseTheirOwnFormat(t *testing.T) {
+	requireSerial(t)
 	app, codes := recoveryFileApp(t)
 	app.ctx = context.Background()
 	t.Cleanup(func() { app.ctx = nil })

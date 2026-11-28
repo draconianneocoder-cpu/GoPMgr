@@ -10,6 +10,7 @@ import (
 // countOpenChecks counts how many integrity checks CheckOpenProject runs, by
 // the beforeOpenCheckStored seam that each run passes through.
 func countOpenChecks(t *testing.T, also func()) *int {
+	requireSerial(t)
 	t.Helper()
 	n := 0
 	previous := beforeOpenCheckStored
@@ -53,6 +54,7 @@ func TestCheckOpenProjectSkipsWhenTheSettingIsOff(t *testing.T) {
 }
 
 func TestCheckOpenProjectReportsAHealthyProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -115,6 +117,7 @@ func TestCheckOpenProjectDiscardsAResultFromAnEarlierOpen(t *testing.T) {
 // Check and repair leaves a healthy project, so the next check on open runs
 // again instead of reporting the old damage.
 func TestCheckOpenProjectRechecksAfterARepair(t *testing.T) {
+	t.Parallel()
 	app, _ := openHealableProject(t)
 	if got := mustCheckOpenProject(t, app); !got.Damaged {
 		t.Fatalf("before repair: %+v, want damaged", got)
@@ -139,6 +142,7 @@ func TestCheckOpenProjectRechecksAfterARepair(t *testing.T) {
 }
 
 func TestCheckOpenProjectNeedsAnOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CheckOpenProject(); err == nil {
 		t.Fatal("CheckOpenProject with no project open: got nil, want error")

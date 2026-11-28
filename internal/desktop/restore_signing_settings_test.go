@@ -65,6 +65,7 @@ func restoredSettings(t *testing.T, archive string) (db.UserSettings, int) {
 // A backup's signing settings name files, keys and a server chosen by
 // whoever made it, so a restored project must not keep them.
 func TestRestoreClearsTheBackupsSigningSettings(t *testing.T) {
+	t.Parallel()
 	kept := db.DefaultUserSettings()
 	kept.ExportTheme = "classic"
 	kept.DefaultFont = "Noto Sans"
@@ -106,6 +107,7 @@ func TestRestoreClearsTheBackupsSigningSettings(t *testing.T) {
 
 // A backup with no signing set up restores unchanged and records nothing.
 func TestRestoreKeepsSettingsThatAreNotAboutSigning(t *testing.T) {
+	t.Parallel()
 	stored := db.DefaultUserSettings()
 	stored.ExportTheme = "archival"
 	stored.AutoRepair = false

@@ -58,6 +58,7 @@ func sessionDEK(app *App) []byte {
 }
 
 func TestAdminAccessViewsACopyAndLeavesTheOwnersFileAlone(t *testing.T) {
+	t.Parallel()
 	app, path := adminAccessApp(t)
 	beforeDigest, beforeMode := fileDigest(t, path)
 	aliceDEK := sessionDEK(app)
@@ -114,6 +115,7 @@ func TestAdminAccessViewsACopyAndLeavesTheOwnersFileAlone(t *testing.T) {
 
 // The target's key is zeroed and the copy removed whichever way access ends.
 func TestAdminAccessIsClearedOnEveryExit(t *testing.T) {
+	t.Parallel()
 	for name, exit := range map[string]func(t *testing.T, app *App){
 		"stop":     func(t *testing.T, app *App) { _ = app.AdminStopUserData() },
 		"sign-out": func(t *testing.T, app *App) { _ = app.Logout() },
@@ -155,6 +157,7 @@ func TestAdminAccessIsClearedOnEveryExit(t *testing.T) {
 }
 
 func TestAdminViewIsConfinedToTheTargetsProjects(t *testing.T) {
+	t.Parallel()
 	app, bobPath := adminAccessApp(t)
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
@@ -215,6 +218,7 @@ func TestAdminViewIsConfinedToTheTargetsProjects(t *testing.T) {
 }
 
 func TestAdminAccessStopsWhenTheAdministratorLosesTheSuperRole(t *testing.T) {
+	t.Parallel()
 	app, path := adminAccessApp(t)
 	if _, err := app.CreateAccount("carol", "Carol", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(carol): %v", err)
@@ -241,6 +245,7 @@ func TestAdminAccessStopsWhenTheAdministratorLosesTheSuperRole(t *testing.T) {
 // Copy folders older than a day are left over from a crash and removed;
 // newer ones may be open in another GoPMgr process and are kept.
 func TestAdminAccessRemovesOnlyStaleLeftoverCopies(t *testing.T) {
+	t.Parallel()
 	app, path := adminAccessApp(t)
 	bobDir := filepath.Dir(filepath.Dir(filepath.Dir(path)))
 	stale := filepath.Join(bobDir, adminViewDirPrefix+"stale")
@@ -268,6 +273,7 @@ func TestAdminAccessRemovesOnlyStaleLeftoverCopies(t *testing.T) {
 // During access the administrator's own key still opens their own catalog
 // and deletion log.
 func TestAdminAccessLeavesTheAdministratorsOwnDataOpen(t *testing.T) {
+	t.Parallel()
 	app, _ := adminAccessApp(t)
 	if err := app.AdminOpenUserData("bob", "checking"); err != nil {
 		t.Fatalf("AdminOpenUserData: %v", err)
@@ -283,6 +289,7 @@ func TestAdminAccessLeavesTheAdministratorsOwnDataOpen(t *testing.T) {
 // A project its owner has open from another process has recent changes in
 // its -wal file; the copy includes them.
 func TestAdminViewIncludesChangesStillInTheWriteAheadLog(t *testing.T) {
+	t.Parallel()
 	app, path := adminAccessApp(t)
 	_, _, bobDEK, err := app.store.SignInHeadless("bob", escrowTestPassword)
 	if err != nil {
@@ -314,6 +321,7 @@ func TestAdminViewIncludesChangesStillInTheWriteAheadLog(t *testing.T) {
 }
 
 func TestAdminAccessRefusalsInPlainWords(t *testing.T) {
+	t.Parallel()
 	app, _ := adminAccessApp(t)
 	if _, err := app.store.CreateAccount("dave", "Dave", escrowTestPassword, false); err != nil {
 		t.Fatalf("create dave: %v", err)

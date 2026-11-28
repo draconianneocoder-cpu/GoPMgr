@@ -74,6 +74,7 @@ func TestOpenHeadlessDBUnlocksEncryptedProjectWithPasswordEnv(t *testing.T) {
 }
 
 func TestOpenHeadlessDBEncryptedProjectRequiresCredentials(t *testing.T) {
+	t.Parallel()
 	projectPath, _ := createHeadlessEncryptedProject(t)
 
 	_, err := openHeadlessDB(&cli.Config{

@@ -18,6 +18,7 @@ import (
 // fail before any network access, since there is no DataDir to publish the
 // artifact under.
 func TestDownloadAndInstallUpdate_RequiresSignIn(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	_, err := app.DownloadAndInstallUpdate()
 	if err == nil || !strings.Contains(err.Error(), "not signed in") {
@@ -33,6 +34,7 @@ func TestDownloadAndInstallUpdate_RequiresSignIn(t *testing.T) {
 // configured" — this test only needs to reach past the sign-in guard, not
 // exercise a real download.
 func TestDownloadAndInstallUpdate_UsesUserScopedUpdatesDir(t *testing.T) {
+	t.Parallel()
 	oldURL, oldKey := update.ManifestURL, update.UpdateChannelPublicKey
 	update.ManifestURL, update.UpdateChannelPublicKey = "", ""
 	t.Cleanup(func() { update.ManifestURL, update.UpdateChannelPublicKey = oldURL, oldKey })

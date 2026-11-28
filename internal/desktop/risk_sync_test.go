@@ -29,6 +29,7 @@ func newRiskSyncTestApp(t *testing.T) (*App, *db.Database, db.Project) {
 }
 
 func TestSyncRiskRegisterToMatrixMapsDocumentRows(t *testing.T) {
+	t.Parallel()
 	app, _, project := newRiskSyncTestApp(t)
 	chart, err := app.SaveChart(db.Chart{
 		ProjectID: project.ID,
@@ -86,6 +87,7 @@ func TestSyncRiskRegisterToMatrixMapsDocumentRows(t *testing.T) {
 }
 
 func TestSyncRiskRegisterToMatrixRefusesWrongChartKind(t *testing.T) {
+	t.Parallel()
 	app, _, project := newRiskSyncTestApp(t)
 	chart, err := app.SaveChart(db.Chart{
 		ProjectID: project.ID,
@@ -112,6 +114,7 @@ func TestSyncRiskRegisterToMatrixRefusesWrongChartKind(t *testing.T) {
 }
 
 func TestSyncRiskRegisterToMatrixLeavesChartUnchangedOnInvalidRows(t *testing.T) {
+	t.Parallel()
 	app, d, project := newRiskSyncTestApp(t)
 	const original = `{"items":[{"id":"R-old","title":"Keep me","kind":"risk","probability":2,"impact":2}]}`
 	chart, err := app.SaveChart(db.Chart{

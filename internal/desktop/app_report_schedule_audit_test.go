@@ -51,6 +51,7 @@ func openAuditReportProject(t *testing.T) (*App, string) {
 // audit on the stored chart and records, in its provenance manifest, the
 // chart and inputs that audit read.
 func TestCombinedReportRecordsTheScheduleAuditItRan(t *testing.T) {
+	t.Parallel()
 	app, chartID := openAuditReportProject(t)
 	d := app.requireDB()
 

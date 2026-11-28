@@ -79,6 +79,7 @@ func encryptedProjectCount(t *testing.T, app *App) int {
 }
 
 func TestEncryptingPathsRefuseWithoutRecoveryCodesOrAcceptance(t *testing.T) {
+	t.Parallel()
 	for name := range encryptingPaths(t, newReadinessApp(t)) {
 		t.Run(name, func(t *testing.T) {
 			app := newReadinessApp(t)
@@ -111,6 +112,7 @@ func TestEncryptingPathsRefuseWithoutRecoveryCodesOrAcceptance(t *testing.T) {
 }
 
 func TestEncryptingPathsRefuseLegacyCodesEvenWhenAccepted(t *testing.T) {
+	t.Parallel()
 	for name := range encryptingPaths(t, newReadinessApp(t)) {
 		t.Run(name, func(t *testing.T) {
 			app := newReadinessApp(t)
@@ -131,6 +133,7 @@ func TestEncryptingPathsRefuseLegacyCodesEvenWhenAccepted(t *testing.T) {
 }
 
 func TestEncryptingPathsNeedNoAcceptanceWithWorkingCodes(t *testing.T) {
+	t.Parallel()
 	for name := range encryptingPaths(t, newReadinessApp(t)) {
 		t.Run(name, func(t *testing.T) {
 			app := newReadinessApp(t)
@@ -147,6 +150,7 @@ func TestEncryptingPathsNeedNoAcceptanceWithWorkingCodes(t *testing.T) {
 // TestAcceptanceLastsOnlyForTheSessionThatGaveIt signs out and back in, as
 // the same user and as another, after accepting.
 func TestAcceptanceLastsOnlyForTheSessionThatGaveIt(t *testing.T) {
+	t.Parallel()
 	app := newReadinessApp(t)
 	if _, err := app.CreateAccount("bob", "Bob", "bob-password", false); err != nil {
 		t.Fatalf("create bob: %v", err)
@@ -187,6 +191,7 @@ func TestAcceptanceLastsOnlyForTheSessionThatGaveIt(t *testing.T) {
 }
 
 func TestAcceptEncryptionWithoutRecoveryCodesNeedsASession(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err == nil {
 		t.Fatal("AcceptEncryptionWithoutRecoveryCodes with no session: got nil, want error")

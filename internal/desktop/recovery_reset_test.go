@@ -53,6 +53,7 @@ func signInAndOpen(t *testing.T, app *App, password, projectPath string) {
 }
 
 func TestRecoveryResetKeepsEncryptedProjectsReadable(t *testing.T) {
+	t.Parallel()
 	app, projectPath, codes := newResetTestApp(t)
 
 	if err := app.ResetWithRecoveryCode("alice", codes[0], "reset-password"); err != nil {
@@ -68,6 +69,7 @@ func TestRecoveryResetKeepsEncryptedProjectsReadable(t *testing.T) {
 // off: after one reset the used code is refused and every other code still
 // resets the password and keeps the encrypted project readable.
 func TestRecoveryResetLeavesTheOtherCodesWorking(t *testing.T) {
+	t.Parallel()
 	app, projectPath, codes := newResetTestApp(t)
 
 	if err := app.ResetWithRecoveryCode("alice", codes[0], "first-reset"); err != nil {
@@ -91,6 +93,7 @@ func TestRecoveryResetLeavesTheOtherCodesWorking(t *testing.T) {
 // refused and the account is left as it was: the old password still signs
 // in and the project still opens.
 func TestRecoveryResetWithLegacyCodeLeavesAccountUnchanged(t *testing.T) {
+	t.Parallel()
 	app, projectPath, _ := newResetTestApp(t)
 	legacy, err := app.store.IssueRecoveryCodes("alice", nil)
 	if err != nil {

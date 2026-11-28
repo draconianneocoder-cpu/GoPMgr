@@ -39,6 +39,7 @@ func onlyDeletion(t *testing.T, app *App) ProjectDeletionWire {
 // The project's own audit chain is removed with the project, so the record
 // must outlive it and pin the chain's final state.
 func TestDeleteProjectLeavesDurableRecord(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Bridge Retrofit", "")
@@ -73,6 +74,7 @@ func TestDeleteProjectLeavesDurableRecord(t *testing.T) {
 // projectPathFor refused missing files) could not be deleted, because the
 // old delete step needed the project row. It holds no project data.
 func TestDeleteProjectRemovesUninitialisedFile(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	projects := filepath.Join(app.requireUser().DataDir, "projects")
 	if err := os.MkdirAll(projects, 0o700); err != nil {
@@ -109,6 +111,7 @@ func TestDeleteProjectRemovesUninitialisedFile(t *testing.T) {
 // A file the user's key cannot open may still be recoverable, so it is not
 // deleted and no deletion is recorded.
 func TestDeleteProjectRefusesUnreadableFileWithoutRecording(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	projects := filepath.Join(app.requireUser().DataDir, "projects")
 	if err := os.MkdirAll(projects, 0o700); err != nil {
@@ -133,6 +136,7 @@ func TestDeleteProjectRefusesUnreadableFileWithoutRecording(t *testing.T) {
 // A tampered chain must not stop the user deleting their project; the record
 // shows the chain did not verify.
 func TestDeleteProjectRecordsTamperedAuditChain(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Tampered", "")
@@ -162,6 +166,7 @@ func TestDeleteProjectRecordsTamperedAuditChain(t *testing.T) {
 
 // No record, no deletion: if the log cannot be written, the project stays.
 func TestDeleteProjectKeepsProjectWhenLogUnavailable(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Kept", "")
@@ -183,6 +188,7 @@ func TestDeleteProjectKeepsProjectWhenLogUnavailable(t *testing.T) {
 // Opening the log is not enough: if the "requested" entry cannot be written,
 // nothing is removed.
 func TestDeleteProjectKeepsProjectWhenRequestCannotBeRecorded(t *testing.T) {
+	requireSerial(t)
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Kept too", "")
@@ -207,6 +213,7 @@ func TestDeleteProjectKeepsProjectWhenRequestCannotBeRecorded(t *testing.T) {
 // finds it gone. Without serialisation the second could recreate an empty
 // file through the pre-delete read and log a deletion that never mattered.
 func TestConcurrentDeletesOfOneProjectRecordOnce(t *testing.T) {
+	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Raced", "")
@@ -249,6 +256,7 @@ func TestConcurrentDeletesOfOneProjectRecordOnce(t *testing.T) {
 // When removal fails the log records the failure and its cause. Removal is
 // not atomic, so "failed" can mean some files were already removed.
 func TestDeleteProjectRecordsFailedRemoval(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
@@ -288,6 +296,7 @@ func TestDeleteProjectRecordsFailedRemoval(t *testing.T) {
 // If the project is gone but the final log write fails, the deletion still
 // succeeded; the log shows the request with no outcome rather than a lie.
 func TestDeleteProjectSucceedsWhenOutcomeCannotBeRecorded(t *testing.T) {
+	requireSerial(t)
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Outcome lost", "")

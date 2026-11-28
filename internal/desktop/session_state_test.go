@@ -20,6 +20,7 @@ import (
 // gap named op (session_state.go): after it captured the session and
 // before it uses or publishes it.
 func atGap(t *testing.T, op string, change func()) {
+	requireSerial(t)
 	t.Helper()
 	old := sessionGap
 	ran := false
@@ -116,6 +117,7 @@ func TestALateSignInDoesNotOvertakeAnotherSignIn(t *testing.T) {
 // The session holds the identity its sign-in or creation established, and
 // nothing after sign-out.
 func TestTheSessionHoldsTheSignedInIdentity(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	conn := systemDB(t, app)
 	if _, err := app.CreateAccount("alice", "Alice", escrowTestPassword, true); err != nil {
@@ -187,6 +189,7 @@ func TestAdministratorAccessIsNotKeptAfterSignOut(t *testing.T) {
 // Access belongs to the session that opened it, even if a session change
 // somehow left it in place.
 func TestAdministratorAccessBelongsToItsSession(t *testing.T) {
+	t.Parallel()
 	app := aliceAndBob(t)
 	if err := app.AdminOpenUserData("bob", "checking"); err != nil {
 		t.Fatal(err)
@@ -201,6 +204,7 @@ func TestAdministratorAccessBelongsToItsSession(t *testing.T) {
 
 // The same holds for a project copy being viewed.
 func TestAViewedProjectBelongsToItsSession(t *testing.T) {
+	t.Parallel()
 	app := aliceAndBob(t)
 	switchUser(t, app, "bob")
 	acceptNoRecoveryCodes(t, app)
@@ -318,6 +322,7 @@ func TestOpeningAcrossASessionSwitchOpensNothing(t *testing.T) {
 
 // A sign-in over another session drops that session's prepared codes.
 func TestSigningInDropsThePreviousSessionsPreparedCodes(t *testing.T) {
+	t.Parallel()
 	app := aliceAndBob(t)
 	if _, err := app.PrepareRecoveryCodes(escrowTestPassword); err != nil {
 		t.Fatal(err)

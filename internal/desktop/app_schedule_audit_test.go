@@ -69,6 +69,7 @@ func ruleStatus(t *testing.T, r schedaudit.Result, rule schedaudit.RuleID) sched
 // The chart row, its revision, the project's charts and baselines and the
 // tamper-evident audit log are all unchanged afterwards.
 func TestAuditScheduleLeavesTheEncryptedProjectUnchanged(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -138,6 +139,7 @@ func TestAuditScheduleLeavesTheEncryptedProjectUnchanged(t *testing.T) {
 // SQA-029: with two CPM charts, auditing the older one audits that chart and
 // labels the result with its ID and revision, not the newest chart's.
 func TestAuditScheduleAuditsTheNamedChart(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	older := auditChart(t, d, p.ID, "Older", `{"nodes":[
 		{"id":"O1","label":"Old one","duration":2},{"id":"O2","label":"Old two","duration":2}],"edges":[]}`)
@@ -168,6 +170,7 @@ func TestAuditScheduleAuditsTheNamedChart(t *testing.T) {
 }
 
 func TestAuditScheduleRefusesWhatItCannotAudit(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	good := auditChart(t, d, p.ID, "Plan", `{"nodes":[{"id":"A","label":"A","duration":1}],"edges":[]}`)
 	empty := auditChart(t, d, p.ID, "Empty", `{"nodes":[],"edges":[]}`)
@@ -203,6 +206,7 @@ func TestAuditScheduleRefusesWhatItCannotAudit(t *testing.T) {
 }
 
 func TestAuditScheduleSelectsTheProfileByKey(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	c := auditChart(t, d, p.ID, "Plan", `{"nodes":[{"id":"A","label":"A","duration":1}],"edges":[]}`)
 	for key, name := range map[string]string{
@@ -235,6 +239,7 @@ func TestAuditScheduleSelectsTheProfileByKey(t *testing.T) {
 // carries "xyz", a type the scheduler does not know (stored lower case, as
 // hand-edited data may be).
 func TestAuditScheduleJudgesTheScheduleTheAppReports(t *testing.T) {
+	t.Parallel()
 	for _, start := range []string{
 		"2026-06-01",
 		"2026-06-01T00:00:00Z",
@@ -319,6 +324,7 @@ func auditMatchesTheApp(t *testing.T, start string) {
 // here is a Monday: for a weekend start the app shows the next working day,
 // so the oracle would no longer be the stored date.
 func TestAuditProjectStartIsTheDisplayedDate(t *testing.T) {
+	t.Parallel()
 	for _, stored := range []string{
 		"2026-06-01",
 		"2026-06-01T00:00:00Z",
@@ -346,6 +352,7 @@ func TestAuditProjectStartIsTheDisplayedDate(t *testing.T) {
 // SQ-16 must check demand against the plan the chart itself uses: the
 // stakeholder's availability, not a default of one.
 func TestAuditScheduleUsesTheProjectsCapacityPlan(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	c := auditChart(t, d, p.ID, "Plan", `{"nodes":[
 		{"id":"A","label":"A","duration":2,"assignments":[{"resource":"alice"}]},
@@ -373,6 +380,7 @@ func TestAuditScheduleUsesTheProjectsCapacityPlan(t *testing.T) {
 
 // SQ-18 notes a missing baseline only while the audited chart has none.
 func TestAuditScheduleReadsTheChartsBaselines(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	c := auditChart(t, d, p.ID, "Plan", `{"nodes":[{"id":"A","label":"A","duration":1}],"edges":[]}`)
 	other := auditChart(t, d, p.ID, "Other", `{"nodes":[{"id":"X","label":"X","duration":1}],"edges":[]}`)
@@ -409,6 +417,7 @@ func TestAuditScheduleReadsTheChartsBaselines(t *testing.T) {
 // The frontend reads findings, metrics and rule statuses as arrays, never
 // null, including when there is nothing to report.
 func TestAuditScheduleWireShape(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	c := auditChart(t, d, p.ID, "Plan", `{"nodes":[{"id":"A","label":"A","duration":1}],"edges":[]}`)
 	r, err := app.AuditSchedule(context.Background(), c.ID, "2026-06-10", "")
@@ -438,6 +447,7 @@ func TestAuditScheduleWireShape(t *testing.T) {
 // A cancelled call stops: the context the frontend's call carries reaches
 // the audit.
 func TestAuditScheduleStopsWhenCancelled(t *testing.T) {
+	t.Parallel()
 	app, d, p := newAuditTestApp(t, "2026-06-01")
 	c := auditChart(t, d, p.ID, "Plan", `{"nodes":[{"id":"A","label":"A","duration":1}],"edges":[]}`)
 	ctx, cancel := context.WithCancel(context.Background())

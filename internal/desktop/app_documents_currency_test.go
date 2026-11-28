@@ -13,6 +13,7 @@ import (
 
 // DOCX and ODT exports render with the open project's reporting currency.
 func TestExportDocumentAs_RendersInTheProjectCurrency(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

@@ -86,6 +86,7 @@ func newMonteCarloTestApp(t *testing.T) (*App, *db.Database, db.Chart) {
 }
 
 func TestRunChartMonteCarloReturnsRiskMetrics(t *testing.T) {
+	t.Parallel()
 	app, _, chart := newMonteCarloTestApp(t)
 
 	result, err := app.RunChartMonteCarlo(chart.ID, 200, 4)
@@ -124,6 +125,7 @@ func TestRunChartMonteCarloReturnsRiskMetrics(t *testing.T) {
 }
 
 func TestRunChartMonteCarloIsWorkerStable(t *testing.T) {
+	t.Parallel()
 	app, _, chart := newMonteCarloTestApp(t)
 
 	serial, err := app.RunChartMonteCarlo(chart.ID, 150, 1)
@@ -141,6 +143,7 @@ func TestRunChartMonteCarloIsWorkerStable(t *testing.T) {
 }
 
 func TestRunChartMonteCarloRejectsNonCPMChart(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newMonteCarloTestApp(t)
 	chart, err := d.SaveChart(db.Chart{
 		ProjectID: "project-1",
@@ -158,6 +161,7 @@ func TestRunChartMonteCarloRejectsNonCPMChart(t *testing.T) {
 }
 
 func TestExportChartMonteCarloRiskReportWritesPrivatePDF(t *testing.T) {
+	t.Parallel()
 	app, _, chart := newMonteCarloTestApp(t)
 
 	outPath, err := app.ExportChartMonteCarloRiskReport(chart.ID, 200, 3)
@@ -200,6 +204,7 @@ func TestExportChartMonteCarloRiskReportWritesPrivatePDF(t *testing.T) {
 //   - no project start: constraints are not applied, as in the schedule:
 //     the SNET chart finishes at 3.
 func TestRunChartMonteCarloSchedulesAsTheChart(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, start, data string
 		want              float64
@@ -236,6 +241,7 @@ func TestRunChartMonteCarloSchedulesAsTheChart(t *testing.T) {
 // out puts the task beyond the kernel's schedule limit
 // (kernel.ErrScheduleTooLong), although every duration and lag is small.
 func TestRunChartMonteCarloRefusesAScheduleBeyondTheLimit(t *testing.T) {
+	t.Parallel()
 	app, d, _ := newMonteCarloTestApp(t)
 	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Far", Data: `{"nodes":[
 		{"id":"A","label":"A","duration":1,"constraint":"SNET","constraint_date":"2126-06-01"}],"edges":[]}`})

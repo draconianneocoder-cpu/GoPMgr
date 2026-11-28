@@ -15,6 +15,7 @@ import (
 )
 
 func TestPortfolioSummaryWireUsesExactDecimalStrings(t *testing.T) {
+	t.Parallel()
 	wire, err := portfolioSummaryWire(analytics.PortfolioSummary{
 		ProjectCount:                 2,
 		EVMProjectCount:              1,
@@ -50,6 +51,7 @@ func TestPortfolioSummaryWireUsesExactDecimalStrings(t *testing.T) {
 }
 
 func TestPortfolioSummaryWireEmptyPortfolioHasNoCurrency(t *testing.T) {
+	t.Parallel()
 	wire, err := portfolioSummaryWire(analytics.PortfolioSummary{}, "")
 	if err != nil {
 		t.Fatalf("portfolioSummaryWire: %v", err)
@@ -60,6 +62,7 @@ func TestPortfolioSummaryWireEmptyPortfolioHasNoCurrency(t *testing.T) {
 }
 
 func TestPortfolioSummaryWirePreservesNegativeRemaining(t *testing.T) {
+	t.Parallel()
 	wire, err := portfolioSummaryWire(analytics.PortfolioSummary{
 		TotalBudgetedCostMinorUnits:  1,
 		TotalCommittedCostMinorUnits: 2,
@@ -73,6 +76,7 @@ func TestPortfolioSummaryWirePreservesNegativeRemaining(t *testing.T) {
 }
 
 func TestPortfolioSummaryWireRejectsRemainingOverflow(t *testing.T) {
+	t.Parallel()
 	_, err := portfolioSummaryWire(analytics.PortfolioSummary{
 		TotalBudgetedCostMinorUnits:  math.MaxInt64,
 		TotalCommittedCostMinorUnits: -1,

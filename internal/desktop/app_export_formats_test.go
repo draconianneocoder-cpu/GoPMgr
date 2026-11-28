@@ -21,6 +21,7 @@ import (
 // on the cheapest fixture that still proves each format actually renders
 // and reaches disk, not just that no error was returned.
 func TestExportScheduleReportAllFormats(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -65,6 +66,7 @@ func TestExportScheduleReportAllFormats(t *testing.T) {
 // currency, so a yen project prints whole yen with thousands separators.
 // The schedule export used to pass no currency at all.
 func TestExportScheduleReportPrintsEarnedValueInTheProjectCurrency(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -106,6 +108,7 @@ func TestExportScheduleReportPrintsEarnedValueInTheProjectCurrency(t *testing.T)
 // callers of the shared, previously wholly-uncovered exportDocumentAs —
 // through a real document render.
 func TestExportDocumentAllFormats(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

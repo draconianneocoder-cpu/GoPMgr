@@ -20,6 +20,7 @@ import (
 )
 
 func TestAttachCostEntryFileAtPathStoresAndLists(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -54,6 +55,7 @@ func TestAttachCostEntryFileAtPathStoresAndLists(t *testing.T) {
 }
 
 func TestExportCostEntryAttachmentsZipWritesManifestAndFiles(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -170,6 +172,7 @@ func TestExportCostEntryAttachmentsZipWritesManifestAndFiles(t *testing.T) {
 // attachments/ and never overwrite each other on a case-insensitive
 // filesystem, while the manifest keeps each original filename.
 func TestExportCostEntryAttachmentsZipUsesPortableUniqueEntryNames(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -274,6 +277,7 @@ func TestExportCostEntryAttachmentsZipUsesPortableUniqueEntryNames(t *testing.T)
 }
 
 func TestUniqueAttachmentZipEntryNameDisambiguatesIgnoringCase(t *testing.T) {
+	t.Parallel()
 	seen := make(map[string]bool)
 	steps := []struct{ filename, id, want string }{
 		{"Invoice.pdf", "attachment_1", "attachments/Invoice.pdf"},
@@ -291,6 +295,7 @@ func TestUniqueAttachmentZipEntryNameDisambiguatesIgnoringCase(t *testing.T) {
 }
 
 func TestExportCostEntryAttachmentsZipRejectsWhenNoAttachments(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -310,6 +315,7 @@ func TestExportCostEntryAttachmentsZipRejectsWhenNoAttachments(t *testing.T) {
 // sentinel. TestReadBoundedFileRejectsOversizedFile below isolates
 // readBoundedFile specifically to close that gap.
 func TestAttachCostEntryFileAtPathRejectsOversizedFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -349,6 +355,7 @@ func TestAttachCostEntryFileAtPathRejectsOversizedFile(t *testing.T) {
 // end-to-end test passes even with it removed, because
 // SaveCostEntryAttachment's downstream check catches the same case.
 func TestReadBoundedFileRejectsOversizedFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "big.bin")
 	if err := os.WriteFile(path, []byte("this content is more than ten bytes long"), 0o600); err != nil {
 		t.Fatalf("write fixture file: %v", err)
@@ -362,6 +369,7 @@ func TestReadBoundedFileRejectsOversizedFile(t *testing.T) {
 // not `>=`: a file exactly at limit bytes must be accepted and returned in
 // full.
 func TestReadBoundedFileAcceptsFileExactlyAtLimit(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "exact.bin")
 	content := []byte("0123456789") // exactly 10 bytes
 	if err := os.WriteFile(path, content, 0o600); err != nil {
@@ -400,6 +408,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // source far larger than the limit and asserts at most limit+1 bytes were
 // ever consumed.
 func TestReadBoundedReaderStopsReadingAtLimit(t *testing.T) {
+	t.Parallel()
 	const limit = 16
 	const sourceSize = 10 << 20 // 10 MiB, far over the 16-byte limit
 	source := &countingReader{r: bytes.NewReader(bytes.Repeat([]byte("x"), sourceSize))}

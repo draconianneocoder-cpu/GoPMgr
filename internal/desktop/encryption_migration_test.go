@@ -61,6 +61,7 @@ func createPlaintextProjectForMigration(t *testing.T, app *App) string {
 }
 
 func TestEncryptProjectAtRestRequiresWrappedRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -87,6 +88,7 @@ func TestEncryptProjectAtRestRequiresWrappedRecoveryCodes(t *testing.T) {
 }
 
 func TestEncryptProjectAtRestMigratesAfterRecoveryCodeReissue(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -144,6 +146,7 @@ func TestEncryptProjectAtRestMigratesAfterRecoveryCodeReissue(t *testing.T) {
 // Project Settings path: legacy codes block encryption, preparing new codes
 // changes nothing, and only confirming them lets encryption run.
 func TestEncryptProjectAtRestStaysRefusedUntilNewCodesAreConfirmed(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
