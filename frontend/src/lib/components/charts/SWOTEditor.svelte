@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // SWOTEditor renders the canonical 2×2 SWOT grid as four cards:
   //
   //   Strengths       | Weaknesses
@@ -94,27 +94,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopAutosave?.();
   });
 
-  // Writes run in order and only the newest layout applies (REL-04).
   const writer = createChartWriter();
 
   async function refreshLayout() {
     if (!chart) return;
-    const current = writer.begin();
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await writer.write(() => saveChartWhenDocumentChanges(chart!, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      ));
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      if (!current()) return;
-      layout = res.body as SWOTLayout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as SWOTLayout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   // Each quadrant's items live in a specific slice on `doc`. Look it
   // up by quadrant key so add/remove operations route correctly.
@@ -185,10 +178,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({
-        ...chart!,
-        data,
-      }));
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

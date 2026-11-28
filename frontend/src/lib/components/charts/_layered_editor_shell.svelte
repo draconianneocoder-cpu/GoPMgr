@@ -16,6 +16,7 @@ not routed directly.
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
   import { t } from '../../i18n/i18n.svelte';
+  import { createChartWriter } from './chart-document';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import Button from '../Button.svelte';
   import type { Snippet } from 'svelte';
@@ -212,12 +213,11 @@ not routed directly.
   // and auto-save could then write the old document over the new one
   // (REL-03). A response for a document that has changed since its save is
   // dropped, and the newer document is laid out instead.
-  let layoutRequest = 0;
+  const writer = createChartWriter();
 
   async function refreshLayout() {
     if (!chart) return;
-    const request = ++layoutRequest;
-    const current = () => request === layoutRequest;
+    const current = writer.begin();
     layoutError = '';
     try {
       const sent = snapshotDoc();

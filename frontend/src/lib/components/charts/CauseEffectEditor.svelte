@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
   // (which has a fixed effect + categories + causes structure), this
   // chart represents an arbitrary tree of nested causes — useful for
@@ -97,27 +97,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
-  // Writes run in order and only the newest layout applies (REL-04).
   const writer = createChartWriter();
 
   async function refreshLayout() {
     if (!chart) return;
-    const current = writer.begin();
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await writer.write(() => saveChartWhenDocumentChanges(chart!, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      ));
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      if (!current()) return;
-      layout = res.body as Layout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as Layout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   function findById(n: CauseNode | null, id: string): CauseNode | null {
     if (!n) return null;
@@ -185,10 +178,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({
-        ...chart!,
-        data,
-      }));
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

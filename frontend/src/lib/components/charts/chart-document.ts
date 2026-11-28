@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { desktopApi } from '../../desktop-api';
+
 // saveChartWhenDocumentChanges writes a chart only when `data` differs from
 // the document string the editor already accepted. Opening a chart accepts
 // the loaded document, so a layout refresh does not write it.
@@ -31,20 +33,59 @@ export interface ChartWriter {
   // begin numbers a layout request. The returned function reports whether it
   // is still the newest one; only the newest result may be applied.
   begin(): () => boolean;
+  // refresh saves the document if it changed, in write order, then lays the
+  // chart out. The getters are read when the write's turn comes, so a queued
+  // refresh saves the newest document and one with nothing new skips its write.
+  refresh(read: RefreshInputs): Promise<RefreshResult>;
+}
+
+export interface RefreshInputs {
+  chart: () => ChartRecord;
+  data: () => string;
+  clean: () => string;
+  // force writes even when the document is unchanged (an explicit save).
+  force?: boolean;
+}
+
+export interface RefreshResult {
+  // Set when this request's save step succeeded. Apply it even when a newer
+  // request has started: writes settle in order, so it is the newest stored
+  // chart so far.
+  stored?: { chart: ChartRecord; clean: string; wrote: boolean };
+  // Set only for the newest request: its layout, or why it failed. A
+  // superseded request skips the layout call; the newer one lays out.
+  layout?: Awaited<ReturnType<typeof desktopApi.LayoutChart>>;
+  error?: unknown;
 }
 
 export function createChartWriter(): ChartWriter {
   let tail: Promise<unknown> = Promise.resolve();
   let latest = 0;
+  const write = <T>(save: () => Promise<T>): Promise<T> => {
+    const run = tail.then(save, save);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+  const begin = () => {
+    const request = ++latest;
+    return () => request === latest;
+  };
   return {
-    write<T>(save: () => Promise<T>): Promise<T> {
-      const run = tail.then(save, save);
-      tail = run.catch(() => undefined);
-      return run;
-    },
-    begin() {
-      const request = ++latest;
-      return () => request === latest;
+    write,
+    begin,
+    async refresh(read) {
+      const current = begin();
+      let stored: RefreshResult['stored'];
+      try {
+        stored = await write(() =>
+          saveChartWhenDocumentChanges(read.chart(), read.data(), read.clean(), (next) => desktopApi.SaveChart(next), read.force),
+        );
+        if (!current()) return { stored };
+        const layout = await desktopApi.LayoutChart(stored.chart.id);
+        return current() ? { stored, layout } : { stored };
+      } catch (error) {
+        return current() ? { stored, error } : { stored };
+      }
     },
   };
 }

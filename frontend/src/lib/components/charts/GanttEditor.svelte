@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
   // full schedule (typed links + lag, constraints, overallocation,
@@ -89,35 +89,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshBaseline();
   }
 
-  // Writes run in order and only the newest layout applies (REL-04).
   const writer = createChartWriter();
 
+  // Reports whether the chart saved; a newer refresh draws its own layout.
   async function refreshLayout(): Promise<boolean> {
     if (!chart) return false;
-    const current = writer.begin();
     status = '';
-    try {
-      const stored = await writer.write(() =>
-        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) =>
-          desktopApi.SaveChart(next),
-        ),
-      );
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      // Saved; a newer request draws its own layout.
-      if (!current()) return true;
-      const body = res.body as { layout?: GanttLayout; doc?: { levelling_stale?: boolean } } | GanttLayout;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
+    }
+    if (r.error) {
+      status = String((r.error as any)?.message ?? r.error);
+      return false;
+    }
+    if (r.layout) {
+      const body = r.layout.body as { layout?: GanttLayout; doc?: { levelling_stale?: boolean } } | GanttLayout;
       layout = (body as any).layout ?? (body as GanttLayout);
       levellingStale = !!(body as any).doc?.levelling_stale;
       if (!levellingStale) staleDismissed = false;
-      return true;
-    } catch (err: any) {
-      if (current()) status = String(err?.message ?? err);
-      return false;
     }
+    return !!r.stored;
   }
+
 
   async function refreshBaseline() {
     if (!session.editingId) return;

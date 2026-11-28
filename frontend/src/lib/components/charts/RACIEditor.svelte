@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // RACIEditor renders a Roles × Tasks grid with R/A/C/I dropdowns
   // per cell. The backend's LayoutRACI runs validation (each task
   // must have exactly one A; should have at least one R) and the
@@ -110,27 +110,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopAutosave?.();
   });
 
-  // Writes run in order and only the newest layout applies (REL-04).
   const writer = createChartWriter();
 
   async function refreshLayout() {
     if (!chart) return;
-    const current = writer.begin();
-    try {
-      const data = JSON.stringify(doc);
-      const stored = await writer.write(() => saveChartWhenDocumentChanges(chart!, data, cleanDocument, (next) =>
-        desktopApi.SaveChart(next),
-      ));
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      if (!current()) return;
-      layout = res.body as RACILayout;
-    } catch (err: any) {
-      status = t('raci.layoutFailed', { error: String(err) });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as RACILayout;
+    if (r.error) status = t('raci.layoutFailed', { error: String(r.error) });
   }
+
 
   function newTaskID(): string {
     return 't_' + Math.random().toString(36).slice(2, 7);
@@ -217,10 +210,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({
-        ...chart!,
-        data,
-      }));
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

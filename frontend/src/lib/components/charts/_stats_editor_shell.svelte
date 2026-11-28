@@ -22,7 +22,7 @@ JSON.stringified back to db.charts.data.
 -->
 <script lang="ts" generics="TDoc">
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -99,40 +99,29 @@ JSON.stringified back to db.charts.data.
     );
   });
 
-  // Writes run in order, each reading the document when its turn comes, and
-  // only the newest layout is drawn (REL-04; see createChartWriter).
   const writer = createChartWriter();
 
   async function refreshLayout() {
     if (!chart) return;
-    const current = writer.begin();
     layoutError = '';
-    try {
-      const stored = await writer.write(() =>
-        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) =>
-          desktopApi.SaveChart(next),
-        ),
-      );
-      chart = stored.chart;
-      cleanDocument = stored.clean;
-      if (stored.wrote) lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(chart.id);
-      if (!current()) return;
-      layout = res.body as StatsLayout;
-    } catch (err: any) {
-      if (current()) layoutError = String(err?.message ?? err);
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as StatsLayout;
+    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
   }
+
 
   async function save() {
     if (!chart) return false;
     saving = true;
     status = '';
     try {
-      const { updated, data } = await writer.write(async () => {
-        const data = JSON.stringify(doc);
-        return { updated: await desktopApi.SaveChart({ ...chart!, data }), data };
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

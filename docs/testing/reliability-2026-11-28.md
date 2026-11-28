@@ -18,12 +18,23 @@ did not cover: async responses that arrive out of order.
 | ID | Impact | Mechanism | Repair and evidence |
 | --- | --- | --- | --- |
 | REL-03 | High: typed text lost | The layered editors (CPM, PERT, Network) replace their document with the one a layout returns. A layout requested before an edit and answered after it put the old text back on screen; auto-save then saw a change and could write the old document over the new one. | Layout requests are numbered and only the newest applies; a response for a document that changed since its save is dropped and the newer document laid out. `_layered_editor_shell.test.ts` holds a layout, types a label, releases it: the label reverted to "New activity" before the fix and is kept, then saved, after. |
-| REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked, each reading the document when its turn comes, and numbers layout requests so only the newest is drawn. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
+| REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked and numbers layout requests. Its `refresh` owns the whole step (save, layout, newest-request check, error gate): a queued refresh reads the document when its turn comes, so one with nothing new skips its write, and a superseded one skips its layout call. Each editor only applies the result. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
 | REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
 
 The WBS editor already ordered its writes and coalesced edits (its own tests),
 and the layered shell's writes already pass through the auto-save coordinator,
 which waits for a save in flight; REL-03 there was about applying responses.
+
+## Review
+
+A four-angle review (reuse, simplification, efficiency, altitude) of the first
+version found the save-and-layout step copied into eleven editors with
+drifting details (when the document was read, whether errors were gated) and
+the layered shell keeping its own request counter. Both now go through
+`createChartWriter`. Not taken: replacing the queue with the auto-save
+coordinator (the editors' timed saves already call the queued `save`), and a
+backend version check on `SaveChart`, the root fix for lost writes, which
+needs a schema and conflict handling and is recorded under Remaining.
 
 ## Checked and left
 
