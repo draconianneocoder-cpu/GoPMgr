@@ -5,7 +5,7 @@ weight = 70
 layout = "wide"
 [params]
 status = "development"
-applies_to = "Development snapshot 88b92cf935c7; manual review d704af051d60"
+applies_to = "Development snapshot 6090c342c049; manual review d704af051d60"
 last_reviewed = "2026-11-16"
 claim_ids = ["page.community"]
 [[params.sources]]

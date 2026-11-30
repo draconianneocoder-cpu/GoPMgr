@@ -25,6 +25,7 @@ as written; later decisions are new records, not edits.
 | DOC-0144 | [`PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md`](PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md) | decision | historical | Professional scheduling and project controls: maintainer decision |
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
 | DOC-0148 | [`architecture-directive-2026-10-27.md`](architecture-directive-2026-10-27.md) | decision | historical | Maintainer architecture directive, 2026-10-27: addendum and baseline |
+| DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0131 | [`ADR-010-G1-authorization-clarification-2026-10-28.md`](ADR-010-G1-authorization-clarification-2026-10-28.md) | review | historical | ADR-010 G1: authorization clarification, 2026-10-28 |
 | DOC-0134 | [`ADR-010-v2.2-integration-review.md`](ADR-010-v2.2-integration-review.md) | review | historical | ADR-010 v2.2 integration review |
