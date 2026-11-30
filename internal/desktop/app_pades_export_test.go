@@ -79,6 +79,7 @@ func TestExportDocumentPDFSignedWithRuntimeWritesVerifiedPAdEST(t *testing.T) {
 }
 
 func TestExportCombinedReportSignedWithRuntimeWritesUnevaluatedPAdEST(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
