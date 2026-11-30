@@ -3,8 +3,8 @@
   "reviewer": "GoPMgr website implementation author",
   "files": {
     "README.md": {
-      "sha256": "346efc6c895e25fd8279849f9c9faa3f6f8e73fa5dd2915ebdb3f0149ffebcae",
-      "size": 10577,
+      "sha256": "71f20e2c5f7743c3ac3bbb707e024e3d5efbf6b32af3428eea4237beac0c64a3",
+      "size": 10622,
       "mode": "100644"
     },
     "assets/css/custom.css": {
@@ -93,7 +93,7 @@
       "mode": "100644"
     },
     "hugo.yaml": {
-      "sha256": "ca460716d0f65cc2f507a9bc0f0577641ed4e6242953a76873fbc717511cf2c5",
+      "sha256": "6b351fe5c8df387771941b970f5f3655342839a48e67a506ddd1a37a56fc769c",
       "size": 2260,
       "mode": "100644"
     },
@@ -138,8 +138,8 @@
       "mode": "100644"
     },
     "quality/dependencies.json": {
-      "sha256": "55213d8333f915099b87dd082104bea224213d105b9060542992f2ce5c00937e",
-      "size": 2926,
+      "sha256": "7354f9d08fddcd69c530f280cb67ec53eecd870e27d3d6ff9964f000e3d416d5",
+      "size": 2922,
       "mode": "100644"
     },
     "quality/flexsearch-package.json": {
@@ -233,7 +233,7 @@
       "mode": "100644"
     },
     "tools/site.py": {
-      "sha256": "843197af8753769250438a0139c8e2994fc1b311383864b77e5a6a0a9d4f2fac",
+      "sha256": "40d9fdd736976cedd70f038a9da199acdfeee0434c1d894cbd11e313b986c86e",
       "size": 19609,
       "mode": "100644"
     },

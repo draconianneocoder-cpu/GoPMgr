@@ -16,7 +16,7 @@ outputs:
   page: [html]
 module:
   hugoVersion:
-    min: "0.170.0"
+    min: "0.170.1"
   imports:
     - path: github.com/imfing/hextra
       # Import theme components, excluding its unused stock static branding.

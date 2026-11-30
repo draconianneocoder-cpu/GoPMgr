@@ -732,8 +732,8 @@ func validateWebsiteHugo(config map[string]any) error {
 		return fmt.Errorf("unexpected website module")
 	}
 	version, _ := stringMap(module["hugoVersion"])
-	if version["min"] != "0.170.0" {
-		return fmt.Errorf("website requires Hugo 0.170.0")
+	if version["min"] != "0.170.1" {
+		return fmt.Errorf("website requires Hugo 0.170.1")
 	}
 	if _, retired := version["extended"]; retired {
 		return fmt.Errorf("website must remove the retired extended setting for Hugo 0.170.0")
