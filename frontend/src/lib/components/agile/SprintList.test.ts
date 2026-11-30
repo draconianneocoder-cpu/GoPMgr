@@ -152,6 +152,24 @@ describe('SprintList timestamp boundary', () => {
     expect(navigation.pending).toBeNull();
   });
 
+  // Out-of-order audit (reliability record 2026-11-30): nothing can be typed
+  // while a save is in flight, so its response cannot overwrite an edit.
+  it('locks the draft while a save is in flight', async () => {
+    let release!: () => void;
+    app.SaveSprint.mockImplementationOnce(() => new Promise<AgileSprint>((resolve) => {
+      release = () => resolve(saved);
+    }));
+    await newDraft();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await fireEvent.click(findButton(dialog, 'Save'));
+    await waitFor(() => expect(app.SaveSprint).toHaveBeenCalledTimes(1));
+    const controls = document.querySelectorAll('[role="dialog"] input, [role="dialog"] textarea');
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect((control as HTMLInputElement).disabled).toBe(true);
+    release();
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  });
+
   it('retains the new draft and identical payload through a rejected save and explicit retry', async () => {
     app.SaveSprint.mockRejectedValueOnce(new Error('database is locked')).mockResolvedValueOnce(saved);
     await newDraft();
