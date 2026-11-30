@@ -125,6 +125,11 @@ jobs:
           mkdir -p .tmp/wails-v3/bin
           GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
+      # The repository keeps generated bindings; a Go API change must commit
+      # them regenerated, so check before the next step overwrites them.
+      - name: Check committed Wails service bindings are current
+        run: GOPMGR_BINDINGS_PRODUCTION=1 bash scripts/wails-v3-qualification.sh check
+
       - name: Generate actual Wails service bindings
         run: GOPMGR_BINDINGS_PRODUCTION=1 bash scripts/wails-v3-qualification.sh generate
 

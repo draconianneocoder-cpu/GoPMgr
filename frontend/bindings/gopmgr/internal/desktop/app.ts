@@ -531,7 +531,8 @@ export function ComputeDORA(windowDays: number): $CancellablePromise<agile$0.DOR
 
 /**
  * ComputeScheduleEVM derives earned-value metrics for a CPM chart at
- * a status date ("" = today, else YYYY-MM-DD). EVM needs the project
+ * a status date (YYYY-MM-DD, counted through the end of that day; "" =
+ * the previous working day). The result names the status date it used. EVM needs the project
  * start date to place the status date on the schedule's working-day
  * axis, so projects without one get a clear error instead of numbers
  * that look right but mean nothing.
