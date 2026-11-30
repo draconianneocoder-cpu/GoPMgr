@@ -354,6 +354,37 @@ describe('WorkItemEditor close guard', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  // The title stays editable during a save, so a change typed then must
+  // survive the save's response and remain unsaved (out-of-order audit,
+  // reliability record 2026-11-30).
+  it('keeps a title typed while a save is in flight and saves it next', async () => {
+    let release!: () => void;
+    app.SaveWorkItem = vi.fn()
+      .mockImplementationOnce((wi: AgileWorkItem) => new Promise<AgileWorkItem>((resolve) => {
+        release = () => resolve(wi);
+      }))
+      .mockImplementation(async (wi: AgileWorkItem) => wi);
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const utils = render(WorkItemEditor, { item: makeItem(), onClose, onSaved, onDeleted: vi.fn() });
+    const titleInput = utils.container.querySelector('input') as HTMLInputElement;
+
+    await fireEvent.input(titleInput, { target: { value: 'First edit' } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(app.SaveWorkItem).toHaveBeenCalledTimes(1));
+    await fireEvent.input(titleInput, { target: { value: 'Typed during the save' } });
+    release();
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(titleInput.value).toBe('Typed during the save');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(autosave.hasDirty()).toBe(true);
+
+    await fireEvent.click(utils.getByRole('button', { name: 'Save', exact: true }));
+    await waitFor(() => expect(app.SaveWorkItem).toHaveBeenCalledTimes(2));
+    expect(app.SaveWorkItem.mock.calls[1][0]).toEqual(expect.objectContaining({ title: 'Typed during the save' }));
+  });
+
   it('keeps a dirty draft pending during guarded navigation until its snapshot saves', async () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();

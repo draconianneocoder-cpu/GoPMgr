@@ -97,6 +97,34 @@ four Sigma tools save on an explicit button and do not apply the response to
 the screen, so REL-03's mechanism does not apply to them; document editors
 were not re-audited in this pass.
 
+## Amendment, 2026-11-30: out-of-order saves, audit closed
+
+Every editor that registers with the auto-save coordinator was checked for
+the REL-03 risk, text typed while a save is in flight being replaced by the
+save's response:
+
+| Editor | Protection | Evidence |
+| --- | --- | --- |
+| Chart editors (layered and stats shells and ten others) | `createChartWriter` (REL-03, REL-04) | Above |
+| WBS | Ordered, coalesced writes | Its own tests |
+| `CharterEditor`, the only document editor (every kind) | One save at a time; `rebaseEditableChanges` keeps edits made during a save, which stay unsaved | `CharterEditor.test.ts`: "preserves … while saving", "does not overlap a guarded save…" |
+| `ProjectSettings` | Inputs stay editable; `rebaseEditableChanges` keeps edits made during a save | "stays dirty … if the user edits again while a slow save is in flight", "retains newer edits … when an in-flight write fails" |
+| `WorkItemEditor` | Inputs stay editable; `rebaseEditableChanges` | "keeps a late edit open and dirty after guarded save rebases a newly-created item"; added: "keeps a title typed while a save is in flight and saves it next" (manual save of an existing item) |
+| `StakeholderManager` | Inputs are disabled while a save is in flight; `rebaseEditableChanges` behind it | "ignores a close request made while a save is still in flight" checks every control is disabled |
+| `SprintList` | Inputs are disabled while a save is in flight; `rebaseEditableChanges` behind it | "preserves programmatic edits made during a save…"; added: "locks the draft while a save is in flight" |
+| `ScenarioChartEditor` | Inputs are disabled while a save is in flight; no rebase | Was untested; added: "locks the inputs while a save is in flight" |
+| Six Sigma tools | Explicit save button; the response is not applied to the screen | Above |
+| `Dashboard` | Does not register | — |
+
+No defect was found. The gaps were in evidence. `ScenarioChartEditor`
+replaces its fields with the stored chart and marks itself clean after a save,
+so only its input lock prevents a silent loss, and nothing tested the lock;
+`SprintList`'s lock and `WorkItemEditor`'s manual-save path were untested
+too. Each new test fails when its protection is removed.
+
+The backend half of REL-04, two `SaveChart` calls landing out of order, is
+unchanged: it needs a version check on `SaveChart`, an owner decision.
+
 ## Faster desktop tests (owner choice, 2026-11-28)
 
 To keep the race gate inside its deadline on smaller hosts, the owner chose

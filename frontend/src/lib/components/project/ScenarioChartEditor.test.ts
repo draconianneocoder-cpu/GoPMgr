@@ -140,6 +140,31 @@ describe('ScenarioChartEditor unsaved changes', () => {
     await waitFor(() => expect(session.view).toBe('project_settings'));
   });
 
+  // A save replaces the title, data and config with what was stored and
+  // marks the editor clean, so text typed while it is in flight would be
+  // lost without notice. The inputs are locked for that time instead.
+  it('locks the inputs while a save is in flight', async () => {
+    const { utils, dataBox } = await openEditor();
+    let release!: (chart: ScenarioChart) => void;
+    app.SaveScenarioChart = vi.fn((chart: ScenarioChart) => new Promise<ScenarioChart>((resolve) => {
+      release = () => resolve(chart);
+    }));
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });
+    const inputs = [
+      utils.getByLabelText(/Scenario chart title/i),
+      dataBox,
+      utils.getByLabelText(/Scenario chart config JSON/i),
+    ];
+
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    await waitFor(() => expect(app.SaveScenarioChart).toHaveBeenCalledTimes(1));
+    for (const input of inputs) expect(input).toBeDisabled();
+
+    release(app.SaveScenarioChart.mock.calls[0][0] as ScenarioChart);
+    await utils.findByText('Saved.');
+    for (const input of inputs) expect(input).toBeEnabled();
+  });
+
   it('keeps the draft and says why when leaving with invalid JSON', async () => {
     const { dataBox } = await openEditor();
     await fireEvent.input(dataBox, { target: { value: '{"tasks":' } });
