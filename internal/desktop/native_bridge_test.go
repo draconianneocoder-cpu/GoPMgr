@@ -32,7 +32,14 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	code, err := runWithAccountTemplates(m)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "desktop account templates:", err)
+		if code == 0 {
+			code = 1
+		}
+	}
+	os.Exit(code)
 }
 
 func runNativeBridgeFixture() error {

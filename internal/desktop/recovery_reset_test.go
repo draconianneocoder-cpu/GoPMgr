@@ -17,14 +17,8 @@ import (
 // returning its path and a set of working recovery codes.
 func newResetTestApp(t *testing.T) (app *App, projectPath string, codes []string) {
 	t.Helper()
-	app = newEncryptionProjectTestApp(t)
-	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
-		t.Fatalf("CreateAccount: %v", err)
-	}
-	codes, err := app.IssueRecoveryCodes()
-	if err != nil {
-		t.Fatalf("IssueRecoveryCodes: %v", err)
-	}
+	// alice with working recovery codes, from the account template.
+	app, codes = appFromTemplate(t, accountTemplates.withCodes)
 	file, err := app.CreateProject("Secret Plan", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
