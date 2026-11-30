@@ -22,10 +22,10 @@ import (
 	"gopmgr/internal/users"
 )
 
-// Account templates with working recovery codes. Issuing codes hashes each
-// one with the full Argon2id cost (311 ms normally and 2.7 s under the race
-// detector, against 0.34 s to sign in), so TestMain issues them once per
-// test binary and each test signs in to a copy. Plain accounts are not
+// An account template with working recovery codes. Issuing codes hashes
+// each one with the full Argon2id cost (311 ms normally, 2.7 s under the
+// race detector on arm64; signing in costs 39 ms and 0.34 s), so TestMain
+// issues them once per test binary and each test signs in to a copy. Plain accounts are not
 // templated: under the race detector signing in costs as much as creating
 // the account. This follows internal/users/fixture_test.go; the copy code
 // is repeated here because that package's helpers are unexported.
@@ -40,13 +40,11 @@ type accountTemplate struct {
 var accountTemplates struct {
 	// alice, password "alice-password", with working recovery codes.
 	withCodes *accountTemplate
-	// alice, password "correct horse battery staple", with working codes.
-	withCodesHorse *accountTemplate
 }
 
-// runWithAccountTemplates builds the templates before any test runs, so no
+// runWithAccountTemplates builds the template before any test runs, so no
 // test can have replaced a package hook or crypto/rand yet, runs the tests,
-// and fails the run if any test changed a template.
+// and fails the run if any test changed the template.
 func runWithAccountTemplates(m *testing.M) (code int, err error) {
 	dir, err := os.MkdirTemp("", "gopmgr-desktop-templates-")
 	if err != nil {
@@ -57,29 +55,18 @@ func runWithAccountTemplates(m *testing.M) (code int, err error) {
 			err = removeErr
 		}
 	}()
-	builders := []struct {
-		slot     **accountTemplate
-		password string
-	}{
-		{&accountTemplates.withCodes, "alice-password"},
-		{&accountTemplates.withCodesHorse, "correct horse battery staple"},
+	tmpl, err := buildCodesTemplate(filepath.Join(dir, "root"), "alice-password")
+	if err != nil {
+		return 1, fmt.Errorf("build account template: %w", err)
 	}
-	for i, b := range builders {
-		tmpl, err := buildCodesTemplate(filepath.Join(dir, fmt.Sprint(i), "root"), b.password)
-		if err != nil {
-			return 1, fmt.Errorf("build account template %d: %w", i, err)
-		}
-		*b.slot = tmpl
-	}
+	accountTemplates.withCodes = tmpl
 	code = m.Run()
-	for _, b := range builders {
-		sum, err := treeChecksum((*b.slot).root)
-		if err != nil {
-			return code, err
-		}
-		if sum != (*b.slot).sum {
-			return code, fmt.Errorf("a test changed the account template at %s; tests must use copies", (*b.slot).root)
-		}
+	sum, err := treeChecksum(tmpl.root)
+	if err != nil {
+		return code, err
+	}
+	if sum != tmpl.sum {
+		return code, fmt.Errorf("a test changed the account template at %s; tests must use copies", tmpl.root)
 	}
 	return code, nil
 }
@@ -152,12 +139,14 @@ func copyAccountTemplate(tmpl *accountTemplate, root string) error {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err := conn.Exec(`UPDATE users SET data_dir = ? || substr(data_dir, ?)`, root, len(tmpl.root)+1); err != nil {
+	// length() counts characters, as substr() does, so a non-ASCII temporary
+	// path is cut in the right place.
+	if _, err := conn.Exec(`UPDATE users SET data_dir = ?1 || substr(data_dir, length(?2) + 1)`, root, tmpl.root); err != nil {
 		return err
 	}
 	var stale int
 	if err := conn.QueryRow(
-		`SELECT COUNT(*) FROM users WHERE substr(data_dir, 1, ?) = ?`, len(tmpl.root), tmpl.root,
+		`SELECT COUNT(*) FROM users WHERE substr(data_dir, 1, length(?1)) = ?1`, tmpl.root,
 	).Scan(&stale); err != nil {
 		return err
 	}
@@ -363,5 +352,5 @@ func TestAccountTemplateMatchesAFreshSetup(t *testing.T) {
 
 func isUnder(path, root string) bool {
 	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !filepath.IsAbs(rel) && (len(rel) < 3 || rel[:3] != "../")
+	return err == nil && filepath.IsLocal(rel)
 }

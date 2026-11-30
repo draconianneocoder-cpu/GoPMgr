@@ -132,8 +132,8 @@ The next step named above was measured before it was built. Under the race
 detector, signing in to a copied account cost as much as creating one
 (341 ms against 344 ms on an arm64 Mac), so templating plain accounts would
 save nothing. Issuing recovery codes cost 2.7 s, because each code is hashed
-with the full Argon2id cost. `internal/desktop`'s `TestMain` now builds two
-stores with alice and working codes once per test binary, and the tests that
+with the full Argon2id cost. `internal/desktop`'s `TestMain` now builds a
+store with alice and working codes once per test binary, and the tests that
 only need codes as setup sign in to a copy (`account_template_test.go`,
 with the same safeguards as `internal/users`). Six long tests also run their
 independent subtests in parallel, and the one remaining serial test with no

@@ -20,7 +20,7 @@ import (
 // The codes were issued once for the test binary (account_template_test.go).
 func recoveryFileApp(t *testing.T) (*App, []string) {
 	t.Helper()
-	return appFromTemplate(t, accountTemplates.withCodesHorse)
+	return appFromTemplate(t, accountTemplates.withCodes)
 }
 
 // fakeSaveDialog answers with path and records the options it was given.
@@ -144,7 +144,7 @@ func TestSaveRecoveryCodesFileNeverOverwritesAFile(t *testing.T) {
 func TestSaveRecoveryCodesFileAcceptsRenewedCodes(t *testing.T) {
 	t.Parallel()
 	app, _ := recoveryFileApp(t)
-	renewed, err := app.PrepareRecoveryCodes("correct horse battery staple")
+	renewed, err := app.PrepareRecoveryCodes(accountTemplates.withCodes.password)
 	if err != nil {
 		t.Fatalf("PrepareRecoveryCodes: %v", err)
 	}
