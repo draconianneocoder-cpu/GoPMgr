@@ -1,5 +1,5 @@
 {
-  "next_id": 259,
+  "next_id": 260,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2487,6 +2487,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/evm-status-date-owner-decision.md",
       "summary": "Earned-value status date: through the end of the day"
+    },
+    {
+      "id": "DOC-0259",
+      "path": "docs/review/owner-decisions-2026-11-30.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-11-30.md",
+      "summary": "Owner decisions, 2026-11-30"
     }
   ],
   "planned": [
