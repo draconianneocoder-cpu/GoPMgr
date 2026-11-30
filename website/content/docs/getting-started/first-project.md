@@ -4,12 +4,12 @@ description = "Create a small fictional workspace through the Launchpad."
 weight = 40
 [params]
 status = "development"
-applies_to = "Development snapshot 88b92cf935c7; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
+applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
 last_reviewed = "2026-11-23"
 claim_ids = ["page.docs.getting-started.first-project"]
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/f96f79c549d49d529948cd208eb06b24aceee517/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408/docs/INSTALL.md"

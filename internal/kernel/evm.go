@@ -34,7 +34,12 @@ type TaskEV struct {
 // EAC uses the classic BAC/CPI formula, falling back to BAC when CPI
 // is unavailable.
 type EVMetrics struct {
+	// AsOfDay is the status day: working days completed through the end of
+	// StatusDate.
 	AsOfDay float64 `json:"as_of_day"`
+	// StatusDate is the status date the figures run through (YYYY-MM-DD),
+	// set by the caller.
+	StatusDate string `json:"status_date,omitempty"`
 
 	BAC           float64 `json:"bac"` // budget at completion (Σ task budgets)
 	PV            float64 `json:"pv"`  // planned value (BCWS)
@@ -62,15 +67,17 @@ type EVMetrics struct {
 	Tasks []TaskEV `json:"tasks"`
 }
 
-// ComputeEVM derives earned-value metrics from a scheduled task map
-// at a status date expressed as a working-day offset (same indexing
-// as ES/EF; convert a calendar date with DayOffset).
+// ComputeEVM derives earned-value metrics from a scheduled task map at
+// status day asOfDay: the number of working days completed, in the same
+// indexing as ES/EF. Convert a status date with StatusDay, which counts it
+// through the end of the day; planned value covers the days before
+// asOfDay. The caller sets StatusDate on the result.
 //
 // Per task: PV = BudgetedCost × planned-fraction-complete at asOfDay.
 // Ordinary tasks accrue linearly across ES..EF; split tasks accrue only
 // inside their persisted PlannedWorkSegments, so planned value pauses
 // during idle gaps. A zero-duration milestone is fully planned once
-// asOfDay reaches its ES. EV = BudgetedCost × PercentComplete/100.
+// its own day ES is complete (asOfDay > ES). EV = BudgetedCost × PercentComplete/100.
 // AC = ActualCost. CalculateCPM must have run first so ES/EF are
 // populated; PercentComplete is assumed clamped. An unrepresentable aggregate,
 // derived difference, or EAC ratio returns an error wrapping money.ErrOverflow.
@@ -217,7 +224,9 @@ func taskActualAmount(t *Task) money.Amount {
 // duration is used, as the schedule does.
 func plannedFraction(t *Task, asOfDay float64) float64 {
 	if t.Duration <= 0 {
-		if asOfDay >= t.ES {
+		// A milestone is shown on day ES; it is planned once that day is
+		// complete, as the status day counts.
+		if asOfDay > t.ES {
 			return 1
 		}
 		return 0

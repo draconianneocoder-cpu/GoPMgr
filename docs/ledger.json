@@ -1,5 +1,5 @@
 {
-  "next_id": 258,
+  "next_id": 259,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2479,6 +2479,14 @@
           "sha256": "10aa2aff126ddadaa6798d0ac5d8bb39aedb0fd0250411322ac604dcbe986b41"
         }
       ]
+    },
+    {
+      "id": "DOC-0258",
+      "path": "docs/review/evm-status-date-owner-decision.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/evm-status-date-owner-decision.md",
+      "summary": "Earned-value status date: through the end of the day"
     }
   ],
   "planned": [
