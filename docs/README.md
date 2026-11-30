@@ -85,6 +85,6 @@ a kind and a status. The rules that keep it organized are in section 6 of the
 | [`interoperability/`](interoperability/) | 5 |
 | [`release-notes/`](release-notes/) | 2 |
 | [`releases/`](releases/) | 2 |
-| [`review/`](review/) | 28 |
+| [`review/`](review/) | 29 |
 | [`testing/`](testing/) | 76 |
 <!-- ledger:end -->

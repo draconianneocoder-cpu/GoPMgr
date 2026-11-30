@@ -69,7 +69,7 @@ installed-app and screen-reader qualification remain unverified.
 | Website tests in hosted CI | Checker CI implemented (PR 206). Production build implemented (PR 207). All 14 hosted checks passed on its final revision `f27c989` on 2026-11-13 (run 43336827515). A configuration guard preserves the reviewed execution contract. Website check is not required for merging | `.github/workflows/ci.yml` |
 | Website build on Linux | Historical verification: Ubuntu 26.04.1 and PR 207 hosted CI at `709a31d`, with Go 1.27.4 and Hugo 0.169.0. Hugo 0.170.0 archive and executable provenance is recorded. Since then, hosted CI builds the production site with the pinned Linux Hugo 0.170.0 on Ubuntu 26.04 for every pull request (for example run 45513566175, 2026-11-24) | `website/quality/dependencies.json` |
 | `main` protected on GitHub: pull requests only, merge commits only, no force-push or deletion, four required checks | Implemented 2026-11-12 as repository ruleset "Protect main", with no bypass list. A setting, not a file in this repository | GitHub repository settings |
-| GitHub Actions limited to pinned or allow-listed actions | Open: the repository allows any action | GitHub repository settings |
+| GitHub Actions limited to pinned or allow-listed actions | Implemented 2026-11-30: only GitHub-owned actions and `golangci/golangci-lint-action` may run; workflows pin each by commit hash ([decisions 2026-11-30](review/owner-decisions-2026-11-30.md)) | GitHub repository settings |
 | Vulnerability reports go to GitHub's private form | Implemented (PR 203) | [SECURITY.md](SECURITY.md), Reporting |
 
 ## Limits that are easy to confuse
@@ -98,7 +98,7 @@ the [2026-11-10 evaluation](review/independent-evaluation-2026-11-10.md).
 | SEC-01 | Engine trusts file schemas | Fixed, PR 199 |
 | SEC-02 | Tables a restored backup defines are trusted | Fixed 2026-11-11: restore compares the file's tables, columns, column types, constraints, conflict and collation clauses and indexes with the schema this build creates, read-only, before opening it for writing. Empty project files made by v0.9.0-alpha, v0.9.1-alpha, v1.1.0-alpha.1 and v1.1.0-alpha.2 pass, before and after migration (run once on 2026-11-11; not kept as fixtures). Not covered: fuzzed malformed files (NEW-01), backups of projects with data from old releases, and a constraint the backup has removed, which passes by design ([note](../internal/db/schema_allowlist.go)) |
 | SEC-03 | Backups contain the private signing key | Fixed 2026-11-11: excluded unless the user ticks the option for that backup; inclusion is audited. Backups made earlier still contain it |
-| SEC-04 | 16 low-severity scan items | Triaged 2026-11-13, all sixteen ([triage](review/sec-04-triage.md)). Four were fixed by earlier work, three small defects are fixed (a named-pipe hang in attachment import, `#` in project names, the plaintext opener's `?` guard), the plaintext-copy notice is corrected, one is refuted and one is SEC-09. Decided 2026-11-14 ([decisions](review/owner-decisions-2026-11-14.md)): an increasing sign-in delay without lock-out, the same Argon2id work for an unknown username as for a wrong password, and clearing copied recovery codes after 60 s (or at quit) if the clipboard still holds them are implemented (the clipboard round trip is unverified on the release hosts), and so is offering a confirmed deletion of the plaintext copy once the encrypted project has opened. Open: two further confirmed findings held privately |
+| SEC-04 | 16 low-severity scan items | Triaged 2026-11-13, all sixteen ([triage](review/sec-04-triage.md)). Four were fixed by earlier work, three small defects are fixed (a named-pipe hang in attachment import, `#` in project names, the plaintext opener's `?` guard), the plaintext-copy notice is corrected, one is refuted and one is SEC-09. Decided 2026-11-14 ([decisions](review/owner-decisions-2026-11-14.md)): an increasing sign-in delay without lock-out, the same Argon2id work for an unknown username as for a wrong password, and clearing copied recovery codes after 60 s (or at quit) if the clipboard still holds them are implemented (the clipboard round trip is unverified on the release hosts), and so is offering a confirmed deletion of the plaintext copy once the encrypted project has opened. Open: two further confirmed findings held privately; fixes chosen 2026-11-30 and tracked in private advisory drafts ([decisions 2026-11-30](review/owner-decisions-2026-11-30.md)) |
 | SEC-05 | Windows build of the engine and its random source | Unverified |
 | SEC-06 | No advisory check for the vendored C engine | Check implemented, PR 209 (2026-11-13) ([procedure](engineering/engine-advisories.md)). Offline: `make test` fails when the engine is not the reviewed one. Online: `make engine-advisories` fails on an NVD advisory without a disposition; passed 2026-11-13 with one `not_affected` (CVE-2026-119586, CLI shell only). Since 2026-11-14 ([decision](review/owner-decisions-2026-11-14.md)) the scan is required in `make check-release`, so in every tag's hosted preflight too, and fails on a review more than 90 UTC days old or dated after today; `make release-scope` fails if it is removed or simply weakened (a Makefile written to evade the check is left to review). Not yet run as part of a real tag. Not covered: CVEs NVD has not analysed |
 | SEC-07 | Power-loss and hostile-input qualification of migration and restore | Open; depends on the new format |
@@ -203,16 +203,18 @@ authorizes only the slice named; the last column says which are implemented.
 | Decision | Chosen | Authorizes |
 | --- | --- | --- |
 | DEC-ADVISORY-SCAN | Release gate, review at most 90 days old | `make engine-advisories` in `check-release`: implemented |
-| DEC-AUDIT | Approve the bridge design | Design written in ADR-011 Amendment 2. Implementation needs approval |
-| DEC-FORMAT | Finish the design, then ratify | Amendment 2 is the specification. Not ratified. No format change |
-| DEC-HARDWARE | Two profiles: mid-range laptop minimum, Apple Silicon reference | PS-00 fixtures and measurement; budgets after measuring |
-| DEC-INTEROP | G1 only | MPXJ worker supervisor and bridge, inactive behind a flag |
+| DEC-AUDIT | Approve the bridge design; 2026-11-30: implement with the format work | First slice of the ratified format work. Not started |
+| DEC-FORMAT | Finish the design, then ratify; 2026-11-30: ratify after a walkthrough | Amendment 2 is the specification. Walkthrough with the owner pending; not ratified. No format change |
+| DEC-HARDWARE | Two profiles: mid-range laptop minimum, Apple Silicon reference; 2026-11-30: the 4-CPU x86-64 Linux server is the minimum | PS-00 fixtures and measurement; budgets after measuring |
+| DEC-INTEROP | G1 only; 2026-11-30: G2 and G3 deferred until the levelling-delay import is checked against a Microsoft Project file | MPXJ worker supervisor and bridge, inactive behind a flag |
 | DEC-WINDOWS | Unsupported preview | Windows artifacts labelled unverified; no support claims: implemented |
 
 SEC-04's security choices of the same day are in the SEC-04 row above.
 
-Still waiting: SEC-04 items 14 and 15 (held privately), numeric performance
-budgets, and approval of G2, G3 and the audit bridge's implementation.
+Decided 2026-11-30 ([decisions 2026-11-30](review/owner-decisions-2026-11-30.md)): fixes for SEC-04 items 14 and 15, a `SaveChart`
+version column (REL-04), the GitHub Actions allow-list, Hugo 0.170.1 for the
+website, and the rows marked 2026-11-30 above. Still waiting: the ADR-011
+Amendment 2 walkthrough and ratification, and numeric performance budgets.
 
 ## Proposed additions not yet taken up
 
