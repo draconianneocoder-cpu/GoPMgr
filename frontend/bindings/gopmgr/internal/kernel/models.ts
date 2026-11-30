@@ -12,7 +12,17 @@
  * is unavailable.
  */
 export interface EVMetrics {
+    /**
+     * AsOfDay is the status day: working days completed through the end of
+     * StatusDate.
+     */
     "as_of_day": number;
+
+    /**
+     * StatusDate is the status date the figures run through (YYYY-MM-DD),
+     * set by the caller.
+     */
+    "status_date"?: string;
 
     /**
      * budget at completion (Σ task budgets)
