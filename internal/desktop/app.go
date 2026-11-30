@@ -91,6 +91,10 @@ type App struct {
 
 	nativeCloseGuardReady bool
 	nativeClosePermit     bool
+
+	// signIns runs Login attempts one at a time and delays repeated
+	// failures (sign_in_delay.go).
+	signIns signInThrottle
 }
 
 // NewApp constructs an App at process start. It opens the system DB
@@ -367,6 +371,7 @@ func Main(assets fs.FS) {
 	gui := application.New(buildAppOptions(app, assets))
 	window := gui.Window.NewWithOptions(mainWindowOptions())
 	app.native.app, app.native.window = gui, window
+	app.native.clipboard.clip, app.native.clipboard.onMain = gui.Clipboard, application.InvokeSync
 	gui.Menu.Set(buildAppMenu(app, runtime.GOOS))
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		if app.beforeClose(app.ctx) {
@@ -600,7 +605,7 @@ func runHeadlessExport(cfg *cli.Config, d *db.Database) error {
 	if err := scheduleProjectTasks(proj, tasks); err != nil {
 		return fmt.Errorf("schedule for export: %w", err)
 	}
-	payload := export.ReportPayload{Tasks: tasks, Currency: proj.CurrencyCode}
+	payload := export.ReportPayload{Tasks: tasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, tasks)}
 	evm, err := reportEVM(proj, tasks, time.Now())
 	if err != nil {
 		return err

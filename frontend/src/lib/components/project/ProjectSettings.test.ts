@@ -135,6 +135,51 @@ describe('project PAdES timestamp settings', () => {
   });
 });
 
+// SET-01: when the stored export and signing settings could not be read,
+// the form showed defaults and Save wrote them over the real settings,
+// clearing the certificate, timestamping and compliance mode. Saving now
+// waits until the settings have loaded.
+describe('export settings that failed to load', () => {
+  it('does not save defaults over them, and saves normally after a retry', async () => {
+    const stored = { ...timestampSettings, cert_path: '/keys/signer.p12', compliance_mode: true };
+    app.GetSettings = vi.fn()
+      .mockRejectedValueOnce(new Error('database is locked'))
+      .mockImplementation(async () => ({ ...stored }));
+    const { container, findByRole, findByText, getByRole } = render(ProjectSettings);
+    await findByRole('tablist');
+    await switchTab(container, /exports & signing/i);
+
+    const message = await findByText(/Could not load the export and signing settings: database is locked/);
+    expect(message.closest('[role="alert"]')).not.toBeNull();
+    const save = getByRole('button', { name: /save export settings/i });
+    expect(save).toBeDisabled();
+    await fireEvent.click(save);
+    expect(app.SaveSettings).not.toHaveBeenCalled();
+
+    await fireEvent.click(getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(save).toBeEnabled());
+    await fireEvent.click(save);
+    await waitFor(() => expect(app.SaveSettings).toHaveBeenCalledOnce());
+    expect(app.SaveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ cert_path: '/keys/signer.p12', compliance_mode: true, timestamp_enabled: true }),
+    );
+  });
+});
+
+describe('certificate file picker', () => {
+  it('shows a picker failure instead of treating it as a cancel', async () => {
+    app.ChooseCertFile = vi.fn(async () => {
+      throw new Error('native file dialog is not ready');
+    });
+    const { container, findByRole, findByText, getAllByRole } = render(ProjectSettings);
+    await findByRole('tablist');
+    await switchTab(container, /exports & signing/i);
+    await fireEvent.click(getAllByRole('button', { name: 'Browse…' })[0]);
+
+    expect(await findByText('Could not open the file picker: native file dialog is not ready')).toBeInTheDocument();
+  });
+});
+
 describe('tab wiring', () => {
   it('defaults to the General tab and hides the other tabs’ content', async () => {
     const { findByRole, queryByText } = render(ProjectSettings);
@@ -682,10 +727,15 @@ function codesBackend(initial: { unused: number; legacy: boolean }) {
   };
 }
 
+const COPY = '/tmp/gopmgr/plan.gopmgr.pre-encryption.bak';
+
 async function openProtection(backend: ReturnType<typeof codesBackend>, extra: Record<string, unknown> = {}) {
   Object.assign(app, backend, {
     IsProjectEncrypted: vi.fn(async () => false),
-    EncryptProjectAtRest: vi.fn(async () => '/tmp/gopmgr/plan.gopmgr.pre-encryption.bak'),
+    EncryptProjectAtRest: vi.fn(async () => COPY),
+    OpenProject: vi.fn(async () => ({ id: 'p1', name: 'Plan' })),
+    PlaintextCopyPath: vi.fn(async () => COPY),
+    DeletePlaintextCopy: vi.fn(async () => COPY),
     ...extra,
   });
   session.projectPath = '/tmp/gopmgr/plan.gopmgr';
@@ -711,11 +761,29 @@ describe('database encryption and recovery codes', () => {
     expect(await utils.findByText('Database encrypted.')).toBeInTheDocument();
     expect(app.EncryptProjectAtRest).toHaveBeenCalledOnce();
     expect(utils.queryByRole('region', { name: /save a way back in/i })).not.toBeInTheDocument();
-    // The kept copy is plaintext: the notice names the file and says so.
-    const notice = utils.getByTestId('encryption-backup-notice');
-    expect(notice).toHaveTextContent('/tmp/gopmgr/plan.gopmgr.pre-encryption.bak');
+    // Encrypting closes the project; it is opened again, encrypted.
+    expect(app.OpenProject).toHaveBeenCalledWith('/tmp/gopmgr/plan.gopmgr');
+    // The kept copy is plaintext: the notice names the file and says so,
+    // and deleting it is offered once the encrypted project has opened.
+    const notice = await utils.findByTestId('encryption-backup-notice');
+    expect(notice).toHaveTextContent(COPY);
     expect(notice).toHaveTextContent(/unencrypted copy/);
-    expect(notice).toHaveTextContent(/delete the copy/);
+    expect(notice).toHaveTextContent(/Delete the copy once/);
+    expect(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
+  });
+
+  it('when the encrypted project does not open again, says so, keeps the copy and closes the project', async () => {
+    const utils = await openProtection(codesBackend({ unused: 8, legacy: false }), {
+      OpenProject: vi.fn(async () => { throw new Error('audit verification failed'); }),
+    });
+    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
+    const alert = await utils.findByText(/did not open again: audit verification failed/);
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(utils.getByTestId('encryption-backup-notice')).toHaveTextContent(COPY);
+    expect(utils.queryByRole('button', { name: 'Delete the unencrypted copy…' })).not.toBeInTheDocument();
+    expect(app.DeletePlaintextCopy).not.toHaveBeenCalled();
+    expect(session.projectPath).toBeNull();
+    expect(session.project).toBeNull();
   });
 
   it('with legacy codes, guides through new codes and then encrypts, never offering to skip', async () => {
@@ -916,5 +984,72 @@ describe('project backup and the signing certificate', () => {
     expect(queryByRole('checkbox', { name: /include my signing certificate file/i })).toBeNull();
     await fireEvent.click(getByRole('button', { name: /create backup/i }));
     await waitFor(() => expect(app.SecureArchive).toHaveBeenCalledWith('/projects/p/project.gopmgr', false));
+  });
+});
+
+describe('deleting the unencrypted copy', () => {
+  async function encryptedWithCopy(extra: Record<string, unknown> = {}) {
+    return openProtection(codesBackend({ unused: 8, legacy: false }), {
+      IsProjectEncrypted: vi.fn(async () => true),
+      ...extra,
+    });
+  }
+
+  it('offers it for an open encrypted project that still has one, and not otherwise', async () => {
+    let utils = await encryptedWithCopy();
+    expect(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
+    utils.unmount();
+    utils = await encryptedWithCopy({ PlaintextCopyPath: vi.fn(async () => '') });
+    await utils.findByText('Encrypted');
+    expect(utils.queryByRole('button', { name: 'Delete the unencrypted copy…' })).not.toBeInTheDocument();
+  });
+
+  it('deletes it after confirmation and says so', async () => {
+    const utils = await encryptedWithCopy();
+    await fireEvent.click(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' }));
+    const dialog = await utils.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent(COPY);
+    expect(dialog).toHaveTextContent(/Secure Archive/);
+    (app.PlaintextCopyPath as ReturnType<typeof vi.fn>).mockResolvedValue('');
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete the copy' }));
+
+    expect(app.DeletePlaintextCopy).toHaveBeenCalledWith('/tmp/gopmgr/plan.gopmgr');
+    const status = await utils.findByText('The unencrypted copy was deleted.');
+    expect(status).toHaveFocus();
+    expect(utils.queryByRole('button', { name: 'Delete the unencrypted copy…' })).not.toBeInTheDocument();
+    expect(utils.queryByText(/The unencrypted copy was kept/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the offer and says why when the copy could not be deleted', async () => {
+    const utils = await encryptedWithCopy({
+      DeletePlaintextCopy: vi.fn(async () => { throw new Error('the encrypted project failed its integrity check'); }),
+    });
+    await fireEvent.click(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' }));
+    await fireEvent.click(within(await utils.findByRole('alertdialog')).getByRole('button', { name: 'Delete the copy' }));
+
+    expect(await utils.findByText('The unencrypted copy was kept: the encrypted project failed its integrity check')).toHaveAttribute('role', 'alert');
+    expect(utils.getByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
+  });
+
+  it('never reports a refused deletion as done, even when the follow-up finds no copy', async () => {
+    // The backend refuses when the project is no longer open, and then also
+    // answers "no copy to offer": that must not read as "deleted".
+    const utils = await encryptedWithCopy({
+      DeletePlaintextCopy: vi.fn(async () => { throw new Error('open the encrypted project first'); }),
+    });
+    await fireEvent.click(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' }));
+    (app.PlaintextCopyPath as ReturnType<typeof vi.fn>).mockResolvedValue('');
+    await fireEvent.click(within(await utils.findByRole('alertdialog')).getByRole('button', { name: 'Delete the copy' }));
+
+    expect(await utils.findByText('The unencrypted copy was kept: open the encrypted project first')).toHaveAttribute('role', 'alert');
+    expect(utils.queryByText('The unencrypted copy was deleted.')).not.toBeInTheDocument();
+  });
+
+  it('does nothing when the confirmation is cancelled', async () => {
+    const utils = await encryptedWithCopy();
+    await fireEvent.click(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' }));
+    await fireEvent.click(within(await utils.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(app.DeletePlaintextCopy).not.toHaveBeenCalled();
+    expect(utils.getByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
   });
 });

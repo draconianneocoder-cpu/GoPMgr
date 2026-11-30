@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
   // (which has a fixed effect + categories + causes structure), this
   // chart represents an arbitrary tree of nested causes — useful for
@@ -63,6 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -86,6 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { effect: '', root: { id: 'r', label: 'Root cause', children: [] } };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -94,21 +97,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      layout = res.body as Layout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as Layout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   function findById(n: CauseNode | null, id: string): CauseNode | null {
     if (!n) return null;
@@ -175,11 +177,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
@@ -322,7 +323,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {n.title.length > 22 ? n.title.slice(0, 21) + '…' : n.title}
               </text>
               {#if n.note}
-                <text x="8" y="38" font-size="9" fill="#94a3b8">
+                <text x="8" y="38" font-size="9" fill="#cbd5e1">
                   {n.note.length > 28 ? n.note.slice(0, 27) + '…' : n.note}
                 </text>
               {/if}

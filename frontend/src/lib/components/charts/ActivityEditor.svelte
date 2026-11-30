@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // ActivityEditor renders a UML 2.5 activity diagram with horizontal
   // swimlanes. Each swimlane is an actor / role / team; activities
   // assigned to a swimlane render in its column.
@@ -86,6 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -108,6 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { swimlanes: [], nodes: [], edges: [] };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -116,22 +120,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
     layoutError = '';
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      layout = res.body as Layout;
-    } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as Layout;
+    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
   }
+
 
   // Swimlane CRUD
   function newSwimID(): string {
@@ -235,11 +238,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
@@ -482,10 +484,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         Swimlanes
       </h2>
       <ul class="space-y-2 mb-6">
-        {#each doc.swimlanes as s (s.id)}
+        {#each doc.swimlanes as s, si (s.id)}
           <li class="flex gap-2 items-center">
             <input
               bind:value={s.name}
+              aria-label={t('activity.swimlaneName', { n: si + 1 })}
               class="flex-1 bg-slate-950 border border-slate-800 p-2 text-xs rounded focus:border-cyan-500 outline-none"
             />
             <Button
@@ -525,8 +528,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </label>
           <label class="block">
             <span class="text-xs text-slate-500 uppercase">Swimlane</span>
+            <!-- One-way plus onchange: bind:value on a <select> writes its first option into a field the stored chart omits, so selecting an item saved the chart. -->
             <select
-              bind:value={selectedNode.swimlane_id}
+              value={selectedNode.swimlane_id ?? ''}
+              onchange={(e) => (selectedNode.swimlane_id = e.currentTarget.value)}
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded"
             >
               <option value="">(unassigned)</option>
@@ -558,6 +563,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     </div>
                     <input
                       placeholder="Edge condition (e.g. approved)"
+                      aria-label={t('activity.edgeCondition')}
                       bind:value={doc.edges[e.idx].label}
                       onblur={refreshLayout}
                       class="w-full mt-1 bg-slate-900 border border-slate-800 p-1 text-xs rounded focus:border-cyan-500 outline-none"

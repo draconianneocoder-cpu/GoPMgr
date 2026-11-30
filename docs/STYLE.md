@@ -37,12 +37,22 @@ changed.
 - Use Svelte 5 and TypeScript patterns already present in `frontend/src`.
 - Keep desktop workflows dense, clear, and operational. Avoid
   marketing-page composition for app screens.
-- Keep Wails bridge types in `frontend/src/wails-window.d.ts` synchronized
-  with exported backend methods.
+- Call the backend through `frontend/src/lib/desktop-api.ts`, which exports
+  the generated bindings in `frontend/bindings/` and turns a Go error into a
+  `BackendError` that reads as its message, so `${e}` needs no prefix trimming. Regenerate them when an
+  exported App method or its doc comment changes; never hand-edit them or
+  restore the old `window.go` declarations.
 - Put Svelte runes only in Svelte-aware files: `.svelte`, `.svelte.ts`,
   or `.svelte.js`.
 - Validate important UI changes with runtime smoke or browser testing, not
   only type checks.
+- Do not `bind:checked` a checkbox or `bind:value` a `<select>` to a stored
+  field that may be missing. Svelte writes the input's state (unchecked, or
+  the first option) into a missing field on mount, so an editor saves a
+  chart the user did not change. Show the effective default one way
+  (`checked={x ?? false}`, `value={x || 'low'}`) and write in `onchange`.
+- Give Chart.js a `$state.snapshot` of reactive data; it writes into its
+  data arrays, which Svelte state proxies refuse.
 - Put interface text in `frontend/src/lib/i18n/messages/en.ts` and show it
   with `t('key')`, never as literal text in markup; full sentences with
   `{placeholders}`, never joined fragments. `hardcoded-text.test.ts` fails

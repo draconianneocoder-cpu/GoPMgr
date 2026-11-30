@@ -52,6 +52,7 @@ func projectsFolderEntries(t *testing.T, app *App) []string {
 }
 
 func TestRestoreRefusesAnArchiveWithAPlantedTrigger(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("ada", "Ada", "ada-strong-password", false); err != nil {
 		t.Fatal(err)
@@ -104,6 +105,7 @@ func TestRestoreRefusesAnArchiveWithAPlantedTrigger(t *testing.T) {
 // silently delete every stakeholder. The backup must be refused before the
 // project is opened for writing.
 func TestRestoreRefusesAnArchiveWithARedefinedTable(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("ada", "Ada", "ada-strong-password", false); err != nil {
 		t.Fatal(err)

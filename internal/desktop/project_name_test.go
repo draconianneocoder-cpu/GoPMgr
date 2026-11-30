@@ -18,6 +18,7 @@ import (
 // '#' or '?' (they would be read as connection options). The folder name is
 // now made safe for that; the project keeps the name the user typed.
 func TestCreateProjectAcceptsAHashInItsName(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("user1", "User One", "a-strong-password-123", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -46,6 +47,7 @@ func TestCreateProjectAcceptsAHashInItsName(t *testing.T) {
 // the folder it had reserved behind, empty. Here the account's own data
 // folder contains '#', so the encrypted database refuses every project path.
 func TestCreateProjectRemovesTheFolderItCouldNotUse(t *testing.T) {
+	t.Parallel()
 	store, err := users.Open(filepath.Join(t.TempDir(), "root#data"))
 	if err != nil {
 		t.Fatalf("users.Open: %v", err)

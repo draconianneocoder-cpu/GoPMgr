@@ -18,6 +18,7 @@ import (
 )
 
 func TestResolvedEVMForChartsComputesCPMReferences(t *testing.T) {
+	t.Parallel()
 	charts := map[string]documents.ResolvedChart{
 		"chart-1": {
 			Kind: "cpm",
@@ -53,6 +54,7 @@ func TestResolvedEVMForChartsComputesCPMReferences(t *testing.T) {
 }
 
 func TestResolvedEVMForChartsReportsOverflow(t *testing.T) {
+	t.Parallel()
 	charts := map[string]documents.ResolvedChart{
 		"z-last": {
 			Kind: "cpm",
@@ -88,6 +90,7 @@ func TestResolvedEVMForChartsReportsOverflow(t *testing.T) {
 // exercises the thin pass-through wiring one level up, through the full
 // App-level export path a real signed-report request takes.
 func TestExportCombinedReportSignedWithRuntimePropagatesEVMOverflow(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -151,6 +154,7 @@ func TestExportCombinedReportSignedWithRuntimePropagatesEVMOverflow(t *testing.T
 // overflow error rather than silently writing a schedule report file with
 // missing or wrong EVM data.
 func TestExportScheduleReportPropagatesEVMOverflow(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

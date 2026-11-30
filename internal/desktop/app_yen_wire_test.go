@@ -15,6 +15,7 @@ import (
 // other currencies with two decimals, from the same stored hundredths
 // (ADR-009).
 func TestWiresShowYenAsWholeNumbers(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		currency, whole, fraction string
 	}{

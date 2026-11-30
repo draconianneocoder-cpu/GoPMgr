@@ -28,6 +28,7 @@ import (
 // startup path instead (or vice versa), which is why this earns a test
 // despite having no guard of its own.
 func TestHeadlessProjectMode(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		cfg  cli.Config
@@ -73,6 +74,7 @@ func buildTestLog(t *testing.T, path string, n int) []string {
 }
 
 func TestLogTail_ReturnsAllLinesWhenUnderLimit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test.log")
 	buildTestLog(t, path, 10)
@@ -90,6 +92,7 @@ func TestLogTail_ReturnsAllLinesWhenUnderLimit(t *testing.T) {
 }
 
 func TestLogTail_TruncatesExcessLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test.log")
 	buildTestLog(t, path, 300) // 300 lines, limit 200
@@ -109,6 +112,7 @@ func TestLogTail_TruncatesExcessLines(t *testing.T) {
 }
 
 func TestLogTail_MissingFile(t *testing.T) {
+	t.Parallel()
 	_, err := logTail(filepath.Join(t.TempDir(), "nope.log"), 200)
 	if err == nil {
 		t.Fatal("logTail with a missing file should return an error")
@@ -116,6 +120,7 @@ func TestLogTail_MissingFile(t *testing.T) {
 }
 
 func TestGenerateBugReport_WritesReport(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "gopmgr-x.log")
 	// Write a small log file so the tail section is non-empty.
@@ -148,6 +153,7 @@ func TestGenerateBugReport_WritesReport(t *testing.T) {
 }
 
 func TestGenerateBugReport_TailIsLast200Lines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "gopmgr-x.log")
 	buildTestLog(t, logPath, 300)
@@ -169,6 +175,7 @@ func TestGenerateBugReport_TailIsLast200Lines(t *testing.T) {
 }
 
 func TestGenerateBugReport_NoLogDir(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	_, err := app.GenerateBugReport()
 	if err == nil {
@@ -184,6 +191,9 @@ func TestGenerateBugReport_NoLogDir(t *testing.T) {
 // (see internal/debug/report_test.go's resetRecentReports, which only
 // package debug's own tests can use).
 func TestGenerateBugReport_IncludesRecentStructuredReports(t *testing.T) {
+	// Not parallel: debug's ring buffer keeps the last 5 reports, and tests
+	// running alongside could capture enough between this test's Capture and
+	// its GenerateBugReport to push its report out.
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "gopmgr-x.log")
 	if err := os.WriteFile(logPath, []byte("line1\n"), 0o600); err != nil {
@@ -222,6 +232,9 @@ func TestGenerateBugReport_IncludesRecentStructuredReports(t *testing.T) {
 // TestSecureArchive_PropagatesSettingsLoadError does: close the DB before
 // calling SecureArchive.
 func TestSecureArchive_CapturesReportForBugReport(t *testing.T) {
+	// Not parallel: debug's ring buffer keeps the last 5 reports, and tests
+	// running alongside could capture enough between this test's Capture and
+	// its GenerateBugReport to push its report out.
 	app := newEncryptionProjectTestApp(t)
 	logDir := t.TempDir()
 	app.logDir = logDir
@@ -289,6 +302,7 @@ func findMenuItem(m *application.Menu, label string) *application.MenuItem {
 }
 
 func TestBuildAppMenu_Darwin(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Wails v3 macOS role construction is native-platform-specific")
 	}
@@ -316,6 +330,7 @@ func TestBuildAppMenu_Darwin(t *testing.T) {
 }
 
 func TestBuildAppMenu_NonDarwin(t *testing.T) {
+	t.Parallel()
 	application.New(application.Options{Name: "GoPMgr"})
 	for _, goos := range []string{"windows", "linux"} {
 		t.Run(goos, func(t *testing.T) {
@@ -339,6 +354,7 @@ func TestBuildAppMenu_NonDarwin(t *testing.T) {
 }
 
 func TestBuildAppOptionsPreservesNativeWindowContract(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	opts := buildAppOptions(app, fstest.MapFS{})
 	t.Cleanup(func() {
@@ -362,6 +378,7 @@ func TestBuildAppOptionsPreservesNativeWindowContract(t *testing.T) {
 }
 
 func TestNativeCloseGuardKeepsTerminalPermitAcrossHooks(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	if app.shouldPreventNativeClose() {
 		t.Fatal("native close was prevented before the frontend guard was ready")
@@ -391,6 +408,7 @@ func TestNativeCloseGuardKeepsTerminalPermitAcrossHooks(t *testing.T) {
 }
 
 func TestCompleteNativeCloseRequiresRuntimeAndGuard(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	if err := app.completeNativeClose(func(context.Context) {}); err == nil {
 		t.Fatal("complete native close without runtime succeeded")
@@ -421,6 +439,7 @@ func TestCompleteNativeCloseRequiresRuntimeAndGuard(t *testing.T) {
 // actually exercises the concurrent path the race detector needs to see —
 // see TEST_COVERAGE_LEDGER.md's entry for this file for the full result.
 func TestNativeCloseGuard_ConcurrentAccessRaceFree(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 
 	const n = 200
@@ -445,6 +464,7 @@ func TestNativeCloseGuard_ConcurrentAccessRaceFree(t *testing.T) {
 
 // Late enables must not revoke a terminal decision observed by both hooks.
 func TestNativeCloseGuardConcurrentEnableCannotRevokeTerminalPermit(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	app.EnableNativeCloseGuard()
 	if err := app.completeNativeClose(func(context.Context) {}); err != nil {

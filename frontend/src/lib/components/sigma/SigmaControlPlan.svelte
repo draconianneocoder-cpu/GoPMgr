@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
+  import { t } from '../../i18n/i18n.svelte';
 
   let {
     projectID,
@@ -107,6 +108,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.process_step}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.processStep'), row: index + 1 })}
                   placeholder="Process step"
                   oninput={() => updateItem(index, 'process_step', item.process_step)}
                 />
@@ -115,6 +117,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.metric}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.metric'), row: index + 1 })}
                   placeholder="Metric to monitor"
                   oninput={() => updateItem(index, 'metric', item.metric)}
                 />
@@ -123,6 +126,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.specification}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.specification'), row: index + 1 })}
                   placeholder="Target / spec limits"
                   oninput={() => updateItem(index, 'specification', item.specification)}
                 />
@@ -131,6 +135,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.measurement_method}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.measurementMethod'), row: index + 1 })}
                   placeholder="How to measure"
                   oninput={() => updateItem(index, 'measurement_method', item.measurement_method)}
                 />
@@ -139,6 +144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.frequency}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.frequency'), row: index + 1 })}
                   placeholder="e.g., Every hour, Daily"
                   oninput={() => updateItem(index, 'frequency', item.frequency)}
                 />
@@ -147,6 +153,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.owner}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.owner'), row: index + 1 })}
                   placeholder="Owner name"
                   oninput={() => updateItem(index, 'owner', item.owner)}
                 />
@@ -155,12 +162,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="text"
                   bind:value={item.response_plan}
+                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.responsePlan'), row: index + 1 })}
                   placeholder="Action if out of control"
                   oninput={() => updateItem(index, 'response_plan', item.response_plan)}
                 />
               </td>
               <td>
-                <Button variant="danger" size="sm" onclick={() => removeItem(index)}>×</Button>
+                <Button variant="danger" size="sm" onclick={() => removeItem(index)} aria-label={t('sigma.controlPlan.remove', { number: index + 1 })}>×</Button>
               </td>
             </tr>
           {/each}
@@ -194,22 +202,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   th, td {
     padding: 0.5rem;
-    border: 1px solid var(--border-color, #ccc);
+    border: 1px solid rgb(var(--slate-700));
     text-align: left;
   }
   th {
-    background: var(--bg-secondary, #f5f5f5);
+    background: rgb(var(--slate-900));
     font-weight: 600;
   }
   input[type="text"] {
     width: 100%;
     padding: 0.25rem;
-    border: 1px solid var(--border-color, #ccc);
+    border: 1px solid rgb(var(--slate-700));
     border-radius: 4px;
+    background: rgb(var(--slate-950));
   }
   .empty-state {
     text-align: center;
     padding: 2rem;
-    color: var(--text-muted, #666);
+    color: rgb(var(--slate-400));
   }
 </style>

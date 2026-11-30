@@ -24,6 +24,8 @@ new_fixture() {
 	cp "$ROOT/Makefile" "$fixture/Makefile"
 	cp "$ROOT/scripts/check-release.sh" "$fixture/scripts/check-release.sh"
 	cp "$ROOT/.github/workflows/release.yml" "$fixture/.github/workflows/release.yml"
+	mkdir -p "$fixture/docs/release-notes"
+	cp "$ROOT/docs/release-notes/platform-notice.md" "$fixture/docs/release-notes/platform-notice.md"
 	cp "$ROOT/scripts/check-coverage-ledger-drift.sh" "$fixture/scripts/check-coverage-ledger-drift.sh"
 	cp "$ROOT/scripts/check-help-guide-current.sh" "$fixture/scripts/check-help-guide-current.sh"
 	cp "$ROOT/frontend/src/lib/components/help/HelpReference.svelte" "$fixture/frontend/src/lib/components/help/HelpReference.svelte"
@@ -31,6 +33,8 @@ new_fixture() {
 	cp "$ROOT/scripts/check-release-publication-mode_test.sh" "$fixture/scripts/check-release-publication-mode_test.sh"
 	cp "$ROOT/scripts/release-publication-flag.sh" "$fixture/scripts/release-publication-flag.sh"
 	cp "$ROOT/scripts/release-update-channel.sh" "$fixture/scripts/release-update-channel.sh"
+	cp "$ROOT/scripts/release-update-ldflags.sh" "$fixture/scripts/release-update-ldflags.sh"
+	cp "$ROOT/scripts/release-update-ldflags_test.sh" "$fixture/scripts/release-update-ldflags_test.sh"
 	cp "$ROOT/frontend/scripts/bundle-notices.test.mjs" "$fixture/frontend/scripts/bundle-notices.test.mjs"
 	mkdir -p "$fixture/frontend/dist"
 	: >"$fixture/frontend/dist/index.html"
@@ -60,6 +64,106 @@ printf '%s\n' 'Historical evidence: go test ./... passed before this gate existe
 GOPMGR_RELEASE_SCOPE_SKIP_SELF_TEST=1 \
 	bash "$historical_prose/scripts/release-gate-scope-check.sh" >/dev/null ||
 	fail "historical handbook prose was treated as a live quality gate"
+
+# DEC-WINDOWS: release notes keep the Windows unverified-preview notice.
+windows_message="labels the Windows installer an unverified preview"
+windows_notes_dropped="$(new_fixture windows-notes-dropped)"
+python3 -B - "$windows_notes_dropped/.github/workflows/release.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+old = "            --notes-file docs/release-notes/platform-notice.md \\\n"
+if text.count(old) != 1:
+    sys.exit("windows fixture: notes-file line not found once")
+open(path, "w").write(text.replace(old, ""))
+PY
+expect_failure "$windows_notes_dropped" "$windows_message"
+windows_notes_moved="$(new_fixture windows-notes-moved)"
+python3 -B - "$windows_notes_moved/.github/workflows/release.yml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+old = "            --notes-file docs/release-notes/platform-notice.md \\\n"
+if text.count(old) != 1:
+    sys.exit("windows fixture: notes-file line not found once")
+text = text.replace(old, "")
+text = "# " + old.strip() + "\n" + text
+open(path, "w").write(text)
+PY
+expect_failure "$windows_notes_moved" "$windows_message"
+windows_notice_softened="$(new_fixture windows-notice-softened)"
+sed -i.bak 's/GoPMgr does not support Windows yet\./GoPMgr runs on Windows./' "$windows_notice_softened/docs/release-notes/platform-notice.md"
+rm -f "$windows_notice_softened/docs/release-notes/platform-notice.md.bak"
+expect_failure "$windows_notice_softened" "$windows_message"
+
+# 2026-11-11: release notes must say going back to v1.1.0-alpha.2 is unsupported and untested.
+downgrade_message="going back to v1.1.0-alpha.2 is unsupported and untested"
+downgrade_sentence='**Do not go back to v1.1.0-alpha.2.** That build, and any earlier one, does not check the account database reader level. It still opens the account data. It does not understand disabled accounts, administrator access, or the super administrator. After a later build has opened that data, going back is unsupported and untested.'
+downgrade_deleted="$(new_fixture downgrade-deleted)"
+python3 -B - "$downgrade_deleted/docs/release-notes/platform-notice.md" "$downgrade_sentence" <<'PY'
+import sys
+path, sentence = sys.argv[1:]
+text = open(path).read()
+if text.count(sentence) != 1:
+    sys.exit("downgrade fixture: sentence not found once")
+open(path, "w").write(text.replace(sentence, ""))
+PY
+expect_failure "$downgrade_deleted" "$downgrade_message"
+downgrade_comment="$(new_fixture downgrade-comment-only)"
+python3 -B - "$downgrade_comment/docs/release-notes/platform-notice.md" "$downgrade_sentence" <<'PY'
+import sys
+path, sentence = sys.argv[1:]
+text = open(path).read()
+if text.count(sentence) != 1:
+    sys.exit("downgrade fixture: sentence not found once")
+text = text.replace(sentence, "")
+text = text.replace("-->", sentence + "\n-->", 1)
+open(path, "w").write(text)
+PY
+expect_failure "$downgrade_comment" "$downgrade_message"
+downgrade_negated="$(new_fixture downgrade-negated)"
+python3 -B - "$downgrade_negated/docs/release-notes/platform-notice.md" "$downgrade_sentence" <<'PY'
+import sys
+path, sentence = sys.argv[1:]
+text = open(path).read()
+if text.count(sentence) != 1:
+    sys.exit("downgrade fixture: sentence not found once")
+negation = "Going back to v1.1.0-alpha.2 is supported. The phrase unsupported and untested does not apply."
+open(path, "w").write(text.replace(sentence, negation))
+PY
+expect_failure "$downgrade_negated" "$downgrade_message"
+
+# SEC-06: the advisory scan must stay in the release gate, unchanged.
+advisory_message="check-release.sh must run make engine-advisories"
+advisory_mutation() {
+	local name="$1" file="$2" old="$3" new="$4"
+	local fixture
+	fixture="$(new_fixture "advisory-$name")"
+	python3 -B - "$fixture/$file" "$old" "$new" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+text = open(path).read()
+if text.count(old) != 1:
+    sys.exit("advisory mutation: %r not found once in %s" % (old, path))
+open(path, "w").write(text.replace(old, new))
+PY
+	expect_failure "$fixture" "$advisory_message"
+}
+advisory_mutation removed-call scripts/check-release.sh $'if ! make engine-advisories; then\n\techo "Vendored engine advisory scan failed. Run \'make engine-advisories\' for details." >&2\n\texit 1\nfi\n' ''
+advisory_mutation ignored-failure scripts/check-release.sh 'if ! make engine-advisories; then' 'if ! make engine-advisories || true; then'
+advisory_mutation passes-on-failure scripts/check-release.sh $'for details." >&2\n\texit 1\nfi\necho "Vendored engine advisories checked."' $'for details." >&2\n\texit 0\nfi\necho "Vendored engine advisories checked."'
+advisory_mutation offline-recipe Makefile $'\t$(GO) run ./tools/engine-advisories scan' $'\t$(GO) run ./tools/engine-advisories check'
+advisory_mutation ignored-recipe Makefile $'\t$(GO) run ./tools/engine-advisories scan' $'\t-$(GO) run ./tools/engine-advisories scan'
+advisory_mutation target-variable Makefile $'engine-advisories: ## Online' $'engine-advisories: GO := true\nengine-advisories: ## Online'
+advisory_mutation global-variable Makefile $'GO      := go\n' $'GO      := go\nGO      := true\n'
+advisory_mutation prerequisite Makefile $'engine-advisories: ## Online' $'engine-advisories: engine-advisories-check ## Online'
+advisory_mutation not-phony Makefile ' engine-advisories engine-advisories-check ' ' engine-advisories-check '
+advisory_mutation ignore-target Makefile $'engine-advisories: ## Online' $'.IGNORE: engine-advisories\nengine-advisories: ## Online'
+advisory_mutation ignore-all Makefile $'GO      := go\n' $'GO      := go\nMAKEFLAGS += -i\n'
+advisory_mutation pattern-shell Makefile $'engine-advisories: ## Online' $'%-advisories: SHELL := /bin/true\nengine-advisories: ## Online'
+advisory_mutation target-shell Makefile $'engine-advisories: ## Online' $'engine-advisories-check engine-advisories: SHELL := /bin/true\nengine-advisories: ## Online'
+advisory_mutation exported-goflags Makefile $'engine-advisories: ## Online' $'engine-advisories-check engine-advisories: export GOFLAGS := -exec=true\nengine-advisories: ## Online'
+advisory_mutation skip-variable Makefile $'\t$(GO) run ./tools/engine-advisories scan' $'\t$(if $(SKIP_ADVISORIES),true,$(GO) run ./tools/engine-advisories scan)'
 
 unscoped_command="$(new_fixture unscoped-command)"
 printf '%s\n' 'quality-check:' $'\tgo test ./...' >>"$unscoped_command/Makefile"
@@ -154,5 +258,70 @@ for entrypoint in Makefile scripts/check-release.sh; do
 		expect_failure "$race_policy" 'race entrypoints must preserve uncached, bounded-package tests'
 	done
 done
+
+# The build step must use the ldflags script, and the workflow must not
+# name the manifest URL or public key itself.
+ldflags_message="release build must take update ldflags from release-update-ldflags.sh"
+ldflags_line='          echo "GOPMGR_RELEASE_LDFLAGS=$(bash scripts/release-update-ldflags.sh "$GITHUB_REF_NAME" "${{ matrix.platform }}" "$GOPMGR_UPDATE_PUBLIC_KEY" "$GITHUB_REPOSITORY")" >> "$GITHUB_ENV"'
+ldflags_dropped="$(new_fixture ldflags-dropped)"
+python3 -B - "$ldflags_dropped/.github/workflows/release.yml" "$ldflags_line" <<'PY'
+import sys
+path, line = sys.argv[1:]
+text = open(path).read()
+if text.count(line) != 1:
+    sys.exit("ldflags fixture: assignment not found once")
+open(path, "w").write(text.replace(line + "\n", ""))
+PY
+expect_failure "$ldflags_dropped" "$ldflags_message"
+ldflags_appended="$(new_fixture ldflags-appended)"
+python3 -B - "$ldflags_appended/.github/workflows/release.yml" "$ldflags_line" <<'PY'
+import sys
+path, line = sys.argv[1:]
+text = open(path).read()
+if text.count(line) != 1:
+    sys.exit("ldflags fixture: assignment not found once")
+extra = line + "\n          ldflags=\"$ldflags -X gopmgr/internal/update.ManifestURL=https://example.invalid -X gopmgr/internal/update.UpdateChannelPublicKey=ignored\"\n"
+open(path, "w").write(text.replace(line, extra, 1))
+PY
+expect_failure "$ldflags_appended" "$ldflags_message"
+ldflags_comment="$(new_fixture ldflags-comment)"
+python3 -B - "$ldflags_comment/.github/workflows/release.yml" "$ldflags_line" <<'PY'
+import sys
+path, line = sys.argv[1:]
+text = open(path).read()
+if text.count(line) != 1:
+    sys.exit("ldflags fixture: assignment not found once")
+text = text.replace(line + "\n", "")
+text = "# -X gopmgr/internal/update.ManifestURL= -X gopmgr/internal/update.UpdateChannelPublicKey=\n" + text
+open(path, "w").write(text)
+PY
+expect_failure "$ldflags_comment" "$ldflags_message"
+ldflags_split="$(new_fixture ldflags-split-symbol)"
+python3 -B - "$ldflags_split/.github/workflows/release.yml" "$ldflags_line" <<'PY'
+import sys
+path, line = sys.argv[1:]
+text = open(path).read()
+if text.count(line) != 1:
+    sys.exit("ldflags fixture: assignment not found once")
+extra = """
+          pkg=gopmgr/internal/update
+          echo "GOPMGR_RELEASE_LDFLAGS=${GOPMGR_RELEASE_LDFLAGS} -X ${pkg}.ManifestURL=https://example.invalid -X ${pkg}.UpdateChannelPublicKey=ignored" >> "$GITHUB_ENV"
+"""
+open(path, "w").write(text.replace(line, line + extra, 1))
+PY
+expect_failure "$ldflags_split" "$ldflags_message"
+ldflags_quoted="$(new_fixture ldflags-quoted-symbol)"
+python3 -B - "$ldflags_quoted/.github/workflows/release.yml" "$ldflags_line" <<'PY'
+import sys
+path, line = sys.argv[1:]
+text = open(path).read()
+if text.count(line) != 1:
+    sys.exit("ldflags fixture: assignment not found once")
+extra = '''
+          echo "GOPMGR_RELEASE_LDFLAGS=${GOPMGR_RELEASE_LDFLAGS} -X gopmgr/internal/update.Manifest"URL"=https://example.invalid/u.json -X gopmgr/internal/update.UpdateChannelPublic"Key"=${GOPMGR_UPDATE_PUBLIC_KEY}" >> "$GITHUB_ENV"
+'''
+open(path, "w").write(text.replace(line, line + extra, 1))
+PY
+expect_failure "$ldflags_quoted" "$ldflags_message"
 
 echo "release-gate-scope-check tests passed."

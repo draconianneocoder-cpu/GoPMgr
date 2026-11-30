@@ -9,6 +9,7 @@ import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
 import { session, goto } from '../../session.svelte';
 import { showToast } from '../../toast.svelte';
+import { t } from '../../i18n/i18n.svelte';
 import SignCertificateModal from '../SignCertificateModal.svelte';
 import BudgetPanel from './BudgetPanel.svelte';
 import CostControlPanel from './CostControlPanel.svelte';
@@ -184,8 +185,9 @@ import Button from '../Button.svelte';
     try {
       await desktopApi.SetAgileEnabled(next);
       agileEnabled = next;
-    } catch {
-      // Binding missing; do nothing.
+    } catch (err: any) {
+      // The switch stays as stored; say why it did not change.
+      showToast(t('dashboard.agile.toggleFailed', { error: String(err?.message ?? err) }), 'error');
     }
   }
 
@@ -271,7 +273,13 @@ import Button from '../Button.svelte';
     control: 'control',
   };
 
+  // A new chart or document gets its ID from the backend, so a second
+  // click while one is being created would make a duplicate.
+  let creating = false;
+
   async function newChart(kind: string, title: string) {
+    if (creating) return;
+    creating = true;
     try {
       const starter = chartStarters[kind]?.() ?? {};
       const c = await desktopApi.SaveChart({
@@ -288,6 +296,8 @@ import Button from '../Button.svelte';
       goto(chartRoutes[kind] ?? 'charts', c.id);
     } catch (err: any) {
       showToast(`Could not create chart: ${err}`, 'error');
+    } finally {
+      creating = false;
     }
   }
 
@@ -295,6 +305,8 @@ import Button from '../Button.svelte';
   let importDependencies = $state(true);
   let importProgress = $state(true);
   let importAssignments = $state(true);
+  let importConstraints = $state(true);
+  let importLevelingDelay = $state(true);
 
   async function importMSPDI() {
     importMsg = '';
@@ -303,6 +315,8 @@ import Button from '../Button.svelte';
         include_dependencies: importDependencies,
         include_progress: importProgress,
         include_assignments: importAssignments,
+        include_constraints: importConstraints,
+        include_leveling_delay: importLevelingDelay,
       });
       goto(chartRoutes['cpm'] ?? 'charts', c.id);
     } catch (err: any) {
@@ -312,6 +326,8 @@ import Button from '../Button.svelte';
   }
 
   async function newDocument(kind: string, defaultTitle: string) {
+    if (creating) return;
+    creating = true;
     try {
       const d = await desktopApi.NewDocument(kind, defaultTitle);
       // Both routes use the structured document editor today, but retaining
@@ -319,6 +335,8 @@ import Button from '../Button.svelte';
       goto(kind.startsWith('charter') ? 'charter' : 'documents', d.id);
     } catch (err: any) {
       showToast(`Could not create document: ${err}`, 'error');
+    } finally {
+      creating = false;
     }
   }
 
@@ -632,6 +650,8 @@ import Button from '../Button.svelte';
           <label class="flex items-center gap-1"><input type="checkbox" bind:checked={importDependencies} /> Dependencies</label>
           <label class="flex items-center gap-1"><input type="checkbox" bind:checked={importProgress} /> Progress</label>
           <label class="flex items-center gap-1"><input type="checkbox" bind:checked={importAssignments} /> Resource assignments</label>
+          <label class="flex items-center gap-1" title={t('dashboard.import.constraints.hint')}><input type="checkbox" bind:checked={importConstraints} /> {t('dashboard.import.constraints')}</label>
+          <label class="flex items-center gap-1" title={t('dashboard.import.levelingDelay.hint')}><input type="checkbox" bind:checked={importLevelingDelay} /> {t('dashboard.import.levelingDelay')}</label>
           <span class="text-slate-500">A mapping receipt is retained with the imported chart.</span>
         </div>
         {#if !loading && !loadError}
@@ -698,7 +718,7 @@ import Button from '../Button.svelte';
             onclick={toggleAgile}
             disabled={loading}
             title={loading ? 'Waiting for the project to finish loading…' : undefined}
-            class="text-xs {agileEnabled ? 'bg-slate-800 hover:bg-slate-700' : 'bg-cyan-600 hover:bg-cyan-500 text-white'} disabled:opacity-50 px-3 py-1 rounded"
+            class="text-xs {agileEnabled ? 'bg-slate-800 hover:bg-slate-700' : 'bg-cyan-700 hover:bg-cyan-800 text-white'} disabled:opacity-50 px-3 py-1 rounded"
           >
             {agileEnabled ? 'Disable' : 'Enable Agile Pack'}
           </button>

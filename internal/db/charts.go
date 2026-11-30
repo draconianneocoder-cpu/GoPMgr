@@ -50,7 +50,10 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 	if protectedWBSPayload(c.Kind, c.Data) {
 		return Chart{}, ErrWBSProtected
 	}
-	if c.ID == "" {
+	// generated records whether this save creates a record under a new ID;
+	// such a create must not update an existing record (BL-2).
+	generated := c.ID == ""
+	if generated {
 		id, err := newID("chart")
 		if err != nil {
 			return Chart{}, fmt.Errorf("generate chart id: %w", err)
@@ -78,6 +81,10 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 	} else if err != nil {
 		return Chart{}, err
 	}
+	if generated && !isCreate {
+		err = ErrGeneratedIDCollision
+		return Chart{}, err
+	}
 	if !isCreate {
 		protected, checkErr := protectedWBSChartTx(tx, before)
 		if checkErr != nil {
@@ -85,6 +92,15 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 		}
 		if protected {
 			return Chart{}, ErrWBSProtected
+		}
+		// Same stored content is not a new revision. updated_at is that revision.
+		if before.ProjectID == c.ProjectID &&
+			before.Kind == c.Kind &&
+			before.Title == c.Title &&
+			before.Data == c.Data &&
+			before.Config == c.Config &&
+			before.TemplateID == c.TemplateID {
+			return before, nil
 		}
 	}
 

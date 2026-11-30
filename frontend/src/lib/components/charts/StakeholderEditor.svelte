@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // StakeholderEditor: Power × Interest 2x2 plot.
   //
   // Each stakeholder has a Power (low/high) and Interest (low/high)
@@ -64,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -89,6 +91,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { stakeholders: [] };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -97,21 +100,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      layout = res.body as StakeholderLayout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as StakeholderLayout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   function newID(): string {
     return 'sh_' + Math.random().toString(36).slice(2, 7);
@@ -152,11 +154,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
@@ -210,7 +211,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
-  <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+  <header class="border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <div class="flex items-center gap-4">
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
@@ -234,7 +235,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         onclick={save}
         disabled={saving}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}
       </button>
@@ -243,7 +244,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   <div class="flex">
     <!-- Stakeholder list -->
-    <aside class="w-96 border-r border-slate-800 p-4 overflow-y-auto h-[calc(100vh-50px)]">
+    <aside class="w-72 lg:w-96 shrink-0 border-r border-slate-800 p-4 overflow-y-auto h-[calc(100vh-50px)]">
       <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-3">
         Stakeholders
       </h2>
@@ -291,8 +292,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <div class="grid grid-cols-2 gap-2">
             <label class="block">
               <span class="text-xs text-slate-500 uppercase">Power</span>
+              <!-- One-way plus onchange: bind:value on a <select> writes its first option into a field the stored chart omits, so selecting an item saved the chart. -->
               <select
-                bind:value={selected.power}
+                value={selected.power || 'low'}
+                onchange={(e) => (selected.power = e.currentTarget.value)}
                 class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded"
               >
                 <option value="low">Low</option>
@@ -302,7 +305,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <label class="block">
               <span class="text-xs text-slate-500 uppercase">Interest</span>
               <select
-                bind:value={selected.interest}
+                value={selected.interest || 'low'}
+                onchange={(e) => (selected.interest = e.currentTarget.value)}
                 class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded"
               >
                 <option value="low">Low</option>
@@ -329,7 +333,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </aside>
 
     <!-- Plot -->
-    <main class="flex-1 p-6">
+    <!-- min-w-0 lets the plot scroll inside main; without it the fixed-width
+         grid widened the page past the window and squeezed the list away. -->
+    <main class="flex-1 min-w-0 overflow-auto p-6">
       {#if status}
         <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
       {/if}
@@ -341,11 +347,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         class="bg-slate-900 border border-slate-800 rounded"
       >
         <!-- Axis labels -->
-        <text x={40 + W / 2} y="20" font-size="11" fill="#67e8f9" text-anchor="middle" font-weight="bold"
+        <text x={40 + W / 2} y="20" font-size="11" class="fill-cyan-300" text-anchor="middle" font-weight="bold"
               style="text-transform: uppercase; letter-spacing: 2px;">
           Interest →
         </text>
-        <text x="20" y={40 + H / 2} font-size="11" fill="#67e8f9" text-anchor="middle" font-weight="bold"
+        <text x="20" y={40 + H / 2} font-size="11" class="fill-cyan-300" text-anchor="middle" font-weight="bold"
               transform={`rotate(-90 20 ${40 + H / 2})`}
               style="text-transform: uppercase; letter-spacing: 2px;">
           Power →
@@ -361,15 +367,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
               y={y}
               width={W / 2}
               height={H / 2}
-              class={quadrantTone(q.power, q.interest)}
-              stroke="#334155"
+              class="{quadrantTone(q.power, q.interest)} stroke-slate-700"
               stroke-width="1"
             />
-            <text x={x + 10} y={y + 18} font-size="10" fill="#94a3b8"
+            <text x={x + 10} y={y + 18} font-size="10" class="fill-slate-400"
                   style="text-transform: uppercase; letter-spacing: 1px;">
               {q.title}
             </text>
-            <text x={x + 10} y={y + 36} font-size="14" fill="#f1f5f9" font-weight="bold">
+            <text x={x + 10} y={y + 36} font-size="14" class="fill-slate-100" font-weight="bold">
               {q.strategy}
             </text>
           {/each}
@@ -379,9 +384,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <line x1="0" y1={H / 2} x2={W} y2={H / 2} stroke="#475569" stroke-width="1.5" />
 
           <!-- Axis tick labels -->
-          <text x="6" y={H - 6} font-size="9" fill="#64748b">low</text>
-          <text x={W - 26} y={H - 6} font-size="9" fill="#64748b">high</text>
-          <text x="6" y={H - 6 - H / 4} font-size="9" fill="#64748b"></text>
+          <text x="6" y={H - 6} font-size="9" class="fill-slate-400">low</text>
+          <text x={W - 26} y={H - 6} font-size="9" class="fill-slate-400">high</text>
+          <text x="6" y={H - 6 - H / 4} font-size="9" class="fill-slate-400"></text>
 
           <!-- Stakeholder points -->
           {#each layout.points as p (p.id)}
@@ -409,7 +414,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <text y="4" font-size="10" fill="#f1f5f9" text-anchor="middle" font-weight="bold">
                 {p.name.charAt(0).toUpperCase()}
               </text>
-              <text y="32" font-size="10" fill="#cbd5e1" text-anchor="middle">
+              <text y="32" font-size="10" class="fill-slate-300" text-anchor="middle">
                 {p.name.length > 16 ? p.name.slice(0, 15) + '…' : p.name}
               </text>
             </g>

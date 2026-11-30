@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
   import Button from '../Button.svelte';
+  import ConfirmDialog from '../ConfirmDialog.svelte';
   import RecoveryCodesPanel from '../auth/RecoveryCodesPanel.svelte';
   import RecoveryCodesGate from '../auth/RecoveryCodesGate.svelte';
   import ProjectRepairPanel from './ProjectRepairPanel.svelte';
@@ -151,6 +152,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let encryptionStatus = $state('');
   let encryptionError = $state('');
   let encryptionBackupPath = $state('');
+  // SEC-04 item 2: the unencrypted copy encryption keeps, offered for
+  // deletion only while the encrypted project is open (the backend checks).
+  let plaintextCopyPath = $state('');
+  let copyDeleteConfirming = $state(false);
+  let copyDeleteBusy = $state(false);
+  let copyDeleteStatus = $state('');
+  let copyDeleteError = $state('');
+  let copyStatusEl = $state<HTMLElement>();
   let archiveBusy = $state(false);
   // Asked for again on every backup: the certificate file holds the private
   // signing key, so including it is never a remembered default.
@@ -288,21 +297,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch (err: any) {
       error = `Could not load project: ${err}`;
     }
-    try {
-      const s = await desktopApi.GetSettings();
-      exportTheme = exportThemeValue(s.export_theme);
-      autoRepair = s.auto_repair;
-      certPath = s.cert_path ?? '';
-      signatureMethod = signatureMethodValue(s.signature_method, s.signature_enabled);
-      gpgKeyID = s.gpg_key_id ?? '';
-      timestampEnabled = s.timestamp_enabled ?? false;
-      tsaEndpoint = s.tsa_endpoint ?? '';
-      tsaPolicyOID = s.tsa_policy_oid ?? '';
-      tsaRootCertPath = s.tsa_root_cert_path ?? '';
-      complianceMode = s.compliance_mode ?? false;
-    } catch {
-      // non-fatal; leave defaults
-    }
+    await loadExportSettings();
     try {
       fonts = ((await desktopApi.ListFonts()) ?? []).map(normaliseFont);
       defaultFont = (await desktopApi.GetDefaultFont()) ?? '';
@@ -377,7 +372,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (original) draft = { ...original };
   }
 
+  // Set when the stored export and signing settings could not be read. The
+  // form then shows defaults, and saving them would overwrite the stored
+  // certificate, timestamping and compliance mode (SET-01), so saving waits
+  // until a load succeeds.
+  let settingsLoadError = $state('');
+
+  async function loadExportSettings() {
+    try {
+      const s = await desktopApi.GetSettings();
+      exportTheme = exportThemeValue(s.export_theme);
+      autoRepair = s.auto_repair;
+      certPath = s.cert_path ?? '';
+      signatureMethod = signatureMethodValue(s.signature_method, s.signature_enabled);
+      gpgKeyID = s.gpg_key_id ?? '';
+      timestampEnabled = s.timestamp_enabled ?? false;
+      tsaEndpoint = s.tsa_endpoint ?? '';
+      tsaPolicyOID = s.tsa_policy_oid ?? '';
+      tsaRootCertPath = s.tsa_root_cert_path ?? '';
+      complianceMode = s.compliance_mode ?? false;
+      settingsLoadError = '';
+    } catch (err: any) {
+      settingsLoadError = t('projectSettings.exportSettings.loadFailed', { error: String(err?.message ?? err) });
+    }
+  }
+
   async function saveExportSettings() {
+    if (settingsLoadError) return;
     settingsBusy = true;
     settingsStatus = '';
     settingsError = '';
@@ -427,6 +448,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       defaultFont = defaults.default_font || DEFAULT_DOCUMENT_FONT;
       fontStatus = '';
       fontError = '';
+      settingsLoadError = '';
       settingsStatus = 'Defaults restored.';
     } catch (err: any) {
       settingsError = `Reset failed: ${err}`;
@@ -463,10 +485,54 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // Asks the backend whether an unencrypted copy is still there to offer.
+  // Only the open encrypted project can answer yes.
+  async function refreshPlaintextCopy() {
+    if (!session.projectPath || encryptionState !== 'encrypted') {
+      plaintextCopyPath = '';
+      return;
+    }
+    try {
+      plaintextCopyPath = await desktopApi.PlaintextCopyPath(session.projectPath);
+    } catch {
+      plaintextCopyPath = '';
+    }
+  }
+
+  async function deletePlaintextCopy() {
+    if (!session.projectPath || copyDeleteBusy) return;
+    copyDeleteBusy = true;
+    copyDeleteError = '';
+    copyDeleteStatus = '';
+    // Only the backend's success says the copy is gone (it reports a copy
+    // already gone as deleted); a refusal stays an alert whatever the
+    // follow-up query finds, since an empty answer can also mean the project
+    // is not open or the check failed.
+    let deleted = false;
+    try {
+      await desktopApi.DeletePlaintextCopy(session.projectPath);
+      deleted = true;
+      copyDeleteStatus = t('projectSettings.encryption.copyDeleted');
+    } catch (err: any) {
+      copyDeleteError = t('projectSettings.encryption.copyDeleteFailed', { error: String(err?.message ?? err) });
+    } finally {
+      copyDeleteBusy = false;
+      copyDeleteConfirming = false;
+    }
+    await refreshPlaintextCopy();
+    if (deleted) {
+      encryptionBackupPath = '';
+      // The Delete button is gone; keep focus somewhere meaningful.
+      copyStatusEl?.focus();
+    }
+  }
+
   async function loadEncryptionState() {
     encryptionStatus = '';
     encryptionError = '';
     encryptionBackupPath = '';
+    copyDeleteStatus = '';
+    copyDeleteError = '';
     if (!session.projectPath) {
       encryptionState = 'unknown';
       encryptionError = 'Open this project from the project list before checking database encryption.';
@@ -479,6 +545,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       encryptionState = 'unknown';
       encryptionError = `Could not check encryption: ${err}`;
     }
+    await refreshPlaintextCopy();
   }
 
   async function encryptDatabase() {
@@ -510,6 +577,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // The backend refuses when codes changed since the check; ask again.
       encryptGate = await recoveryGateNeeded();
       if (!encryptGate) encryptionError = String(err?.message ?? err);
+      encryptionBusy = false;
+      return;
+    }
+    // Encrypting closes the project; open it again, encrypted, so the rest
+    // of GoPMgr keeps working on it. Its copy is offered for deletion only
+    // after this open succeeds.
+    try {
+      session.project = await desktopApi.OpenProject(session.projectPath);
+      await refreshPlaintextCopy();
+    } catch (err: any) {
+      encryptionError = t('projectSettings.encryption.reopenFailed', { error: String(err?.message ?? err) });
+      session.project = null;
+      session.projectPath = null;
     } finally {
       encryptionBusy = false;
     }
@@ -553,12 +633,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     encryptionStatus = 'New recovery codes are in use. You can encrypt the database now.';
   }
 
+  // A cancelled picker returns an empty path, so an error here is a real
+  // failure (for example the window is not ready) and is shown.
   async function chooseCert() {
     try {
       const p = await desktopApi.ChooseCertFile();
       if (p) certPath = p;
-    } catch {
-      // user cancelled
+    } catch (err: any) {
+      settingsError = t('projectSettings.exportSettings.pickFailed', { error: String(err?.message ?? err) });
     }
   }
 
@@ -566,8 +648,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const path = await desktopApi.ChooseTSARootCertFile();
       if (path) tsaRootCertPath = path;
-    } catch {
-      // Closing a native file picker is not an actionable settings error.
+    } catch (err: any) {
+      settingsError = t('projectSettings.exportSettings.pickFailed', { error: String(err?.message ?? err) });
     }
   }
 
@@ -1073,7 +1155,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         onclick={save}
         disabled={!dirty || busy}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {busy ? 'Saving details…' : 'Save details'}
       </button>
@@ -1363,7 +1445,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <button
               onclick={saveScenario}
               disabled={scenarioBusy}
-              class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+              class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
             >
               {scenarioBusy ? 'Saving…' : scenarioDraft.id ? 'Update scenario' : 'Add scenario'}
             </button>
@@ -1435,7 +1517,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <button
                 onclick={branchScenarioChart}
                 disabled={scenarioCopyBusy || !scenarioCopyDraft.scenario_id || !scenarioCopyDraft.chart_id}
-                class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+                class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
               >
                 {scenarioCopyBusy ? 'Copying…' : 'Copy chart into scenario'}
               </button>
@@ -1551,7 +1633,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             <button
                               onclick={saveScenarioChart}
                               disabled={scenarioChartEditBusy}
-                              class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+                              class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
                             >
                               {scenarioChartEditBusy ? 'Saving…' : 'Save scenario edits'}
                             </button>
@@ -1706,7 +1788,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
              <button
                onclick={saveResourceCalendar}
                disabled={resourceCalendarBusy}
-               class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+               class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
              >
                {resourceCalendarBusy
                  ? 'Saving…'
@@ -1785,7 +1867,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                <button
                  onclick={encryptDatabase}
                  disabled={encryptionBusy || recoveryCodesPending || encryptGate !== null}
-                 class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+                 class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
                >
                  {encryptionBusy ? 'Encrypting…' : 'Encrypt database'}
                </button>
@@ -1810,13 +1892,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
              {/if}
            {/if}
 
-           {#if encryptionBackupPath}
+           {#if plaintextCopyPath || encryptionBackupPath}
              <!-- SEC-04: the kept copy is the whole project unencrypted, so say
-                  so, and say when it is safe to delete. -->
+                  so, and offer to delete it once the encrypted project is open. -->
              <p class="text-xs text-amber-300" data-testid="encryption-backup-notice">
-               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: encryptionBackupPath }) as part}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
+               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
              </p>
+             {#if plaintextCopyPath}
+               <Button variant="danger" size="compact" onclick={() => (copyDeleteConfirming = true)} disabled={copyDeleteBusy}>
+                 {t('projectSettings.encryption.deleteCopy')}
+               </Button>
+             {/if}
            {/if}
+           <p class="text-xs text-cyan-400 min-h-[1rem]" role="status" tabindex="-1" bind:this={copyStatusEl}>{copyDeleteStatus}</p>
+           {#if copyDeleteError}
+             <p class="text-xs text-red-400" role="alert">{copyDeleteError}</p>
+           {/if}
+           <ConfirmDialog
+             open={copyDeleteConfirming}
+             title={t('projectSettings.encryption.deleteCopyTitle')}
+             message={t('projectSettings.encryption.deleteCopyBody', { path: plaintextCopyPath })}
+             confirmLabel={t('projectSettings.encryption.deleteCopyConfirm')}
+             busy={copyDeleteBusy}
+             onConfirm={deletePlaintextCopy}
+             onCancel={() => (copyDeleteConfirming = false)}
+           />
            {#if encryptionStatus}
              <p class="text-xs text-cyan-400">{encryptionStatus}</p>
            {/if}
@@ -1984,10 +2084,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
            {#if signatureMethod === 'pades'}
            <div class="space-y-3">
              <div>
-               <span class="text-xs text-slate-500 uppercase">Certificate path</span>
+               <span id="pades-cert-path-label" class="text-xs text-slate-500 uppercase">Certificate path</span>
                <div class="flex gap-2 mt-1">
                  <input
                    bind:value={certPath}
+                   aria-labelledby="pades-cert-path-label"
                    placeholder="Path to .p12 / .pfx certificate"
                    class="flex-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
                  />
@@ -2050,12 +2151,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                  </label>
 
                  <div>
-                   <span class="text-xs text-slate-500 uppercase">
+                   <span id="tsa-root-cert-label" class="text-xs text-slate-500 uppercase">
                      TSA trust root certificate (optional PEM)
                    </span>
                    <div class="flex gap-2 mt-1">
                      <input
                        bind:value={tsaRootCertPath}
+                       aria-labelledby="tsa-root-cert-label"
                        autocomplete="off"
                        spellcheck="false"
                        placeholder="Path to TSA root .pem / .crt"
@@ -2094,10 +2196,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
            </p>
            {/if}
 
+           {#if settingsLoadError}
+             <div class="rounded border border-red-900/70 bg-red-950/30 p-3 text-xs text-red-200" role="alert">
+               <p>{settingsLoadError}</p>
+               <button type="button" onclick={() => void loadExportSettings()} class="mt-2 rounded border border-red-700/70 px-3 py-1 font-bold hover:bg-red-950/40">
+                 {t('projectSettings.exportSettings.retry')}
+               </button>
+             </div>
+           {/if}
            <button
              onclick={saveExportSettings}
-             disabled={settingsBusy || settingsResetting}
-             class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-1.5 rounded"
+             disabled={settingsBusy || settingsResetting || settingsLoadError !== ''}
+             class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-1.5 rounded"
            >
              {settingsBusy ? 'Saving…' : 'Save export settings'}
            </button>
@@ -2159,7 +2269,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
            <button
              onclick={applyFont}
              disabled={fontBusy || !defaultFont}
-             class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
+             class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
            >
              Apply font
            </button>

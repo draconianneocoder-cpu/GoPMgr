@@ -19,10 +19,12 @@ import (
 // and the kernel.Task shape (used by the scheduler).
 //
 // LayoutCPM mutates the input document in place. Date-bearing
-// constraints (SNET/FNLT/MFO) are ignored on this un-anchored path;
-// use LayoutCPMScheduledWithPlan when a project start date is available.
+// constraints (SNET, SNLT, MSO, FNET, FNLT, MFO) are ignored on this
+// un-anchored path and marked unapplied (no_start); use
+// LayoutCPMScheduledWithPlan when a project start date is available.
 func LayoutCPM(doc LayeredDocument) (Layout, error) {
 	tasks := cpmTasksFromDoc(doc)
+	kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
 	if err := scheduleCPM(tasks); err != nil {
 		return Layout{}, err
 	}
@@ -49,13 +51,18 @@ func LayoutCPMScheduledWithPlan(doc LayeredDocument, projectStart time.Time, isW
 	return LayoutLayered(doc, DefaultLayeredOptions())
 }
 
-// scheduleCPM runs the kernel's CPM passes. A cyclic network is reported
-// as this package's ErrCycle, as it always has been; any other refusal
+// scheduleCPM runs the kernel's CPM passes and restores the working days
+// of tasks levelling split (kernel.RebuildSplitDays), so detection and the
+// dates see them as levelled. A cyclic network is reported as this
+// package's ErrCycle, as it always has been; any other refusal
 // (kernel.ErrScheduleTooLong) is returned as the kernel gave it.
 func scheduleCPM(tasks map[string]*kernel.Task) error {
 	err := kernel.ScheduleCPM(tasks)
 	if errors.Is(err, kernel.ErrSchedulingCycle) {
 		return ErrCycle
+	}
+	if err == nil {
+		kernel.RebuildSplitDays(tasks)
 	}
 	return err
 }
@@ -80,16 +87,17 @@ func cpmTasksFromDoc(doc LayeredDocument) map[string]*kernel.Task {
 			ActualCost:             n.ActualCost,
 			ActualCostMinorUnits:   n.ActualCostMinorUnits,
 			Assignments:            n.Assignments,
+			LevelStart:             n.LevelStart,
+			LevelStartFraction:     n.LevelStartFraction,
 		}
-		switch kernel.ConstraintType(strings.ToUpper(strings.TrimSpace(n.Constraint))) {
-		case kernel.AsLateAsPossible:
+		for _, seg := range n.WorkSegments {
+			t.PlannedWorkSegments = append(t.PlannedWorkSegments, kernel.WorkSegment{Start: seg.Start, End: seg.End})
+		}
+		switch c := kernel.ConstraintType(strings.ToUpper(strings.TrimSpace(n.Constraint))); {
+		case c == kernel.AsLateAsPossible:
 			t.Constraint = kernel.AsLateAsPossible
-		case kernel.StartNoEarlierThan:
-			t.Constraint, t.ConstraintDate = kernel.StartNoEarlierThan, n.ConstraintDate
-		case kernel.FinishNoLaterThan:
-			t.Constraint, t.ConstraintDate = kernel.FinishNoLaterThan, n.ConstraintDate
-		case kernel.MustFinishOn:
-			t.Constraint, t.ConstraintDate = kernel.MustFinishOn, n.ConstraintDate
+		case kernel.IsDateConstraint(c):
+			t.Constraint, t.ConstraintDate = c, n.ConstraintDate
 		}
 		tasks[n.ID] = t
 	}
@@ -123,6 +131,7 @@ func copyCPMResults(doc LayeredDocument, tasks map[string]*kernel.Task) {
 		doc.Nodes[i].StartDate = t.StartDate
 		doc.Nodes[i].FinishDate = t.FinishDate
 		doc.Nodes[i].ConstraintViolated = t.ConstraintViolated
+		doc.Nodes[i].ConstraintUnapplied = string(t.ConstraintUnapplied)
 		doc.Nodes[i].Overallocated = t.Overallocated
 	}
 }

@@ -8,6 +8,7 @@ import "testing"
 // alice opens bob's data; bob then sees it, and only his own accesses,
 // until he acknowledges.
 func TestAppTellsUsersAboutAccessToTheirOwnDataOnly(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(alice): %v", err)
@@ -58,6 +59,7 @@ func TestAppTellsUsersAboutAccessToTheirOwnDataOnly(t *testing.T) {
 }
 
 func TestAccessNoticeMethodsNeedASignedInUser(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.MyDataAccessNotices(); err == nil {
 		t.Error("MyDataAccessNotices without a session succeeded")

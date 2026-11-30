@@ -188,14 +188,18 @@ func layoutChartForProject(d *db.Database, c db.Chart, proj db.Project) (charts.
 		projectStart time.Time
 		isWorkday    kernel.WorkdayFunc
 		capacityPlan kernel.ResourceCapacityPlan
+		context      string
 	)
 	if start, ok := parseProjectDate(proj.StartDate); ok {
 		projectStart = start
 		isWorkday = calendar.For(proj.CountryCode).IsWorkday
 		capacityPlan = resourceCapacityPlan(d, proj.ID)
+		if doc, err := dag.ParseLayered(c.Data); err == nil {
+			context = levellingContext(proj, capacityPlan, doc)
+		}
 	}
 
-	res, err := charts.LayoutWithSchedulePlan(charts.Kind(c.Kind), c.Data, projectStart, isWorkday, capacityPlan)
+	res, err := charts.LayoutWithSchedulePlan(charts.Kind(c.Kind), c.Data, projectStart, isWorkday, capacityPlan, context)
 	if err != nil && !errors.Is(err, charts.ErrEngineNotImplemented) {
 		return charts.LayoutResult{}, scheduleTooLongErr(err)
 	}
@@ -409,6 +413,30 @@ func (a *App) RunChartMonteCarlo(chartID string, iterations int, workers int) (k
 	if len(tasks) == 0 {
 		return kernel.SimResult{}, errors.New("chart has no tasks")
 	}
+	// Each simulated run schedules as the chart does (owner decision
+	// 2026-11-21): date constraints and levelled starts are armed against
+	// the project start and calendar, and without a start date they are
+	// not applied, as in the schedule itself.
+	if start, ok := parseProjectDate(proj.StartDate); ok {
+		kernel.ApplyConstraintDates(tasks, start, calendar.For(proj.CountryCode).IsWorkday)
+	} else {
+		kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
+	}
+	// The simulation refuses what scheduling refuses: a constraint or
+	// levelled start can put the schedule beyond the kernel's limit, which
+	// the simulation's own input checks do not see. Check a copy, so the
+	// simulated tasks keep their inputs.
+	check := make(map[string]*kernel.Task, len(tasks))
+	for id, t := range tasks {
+		copied := *t
+		check[id] = &copied
+	}
+	if err := kernel.ScheduleCPM(check); err != nil {
+		if errors.Is(err, kernel.ErrSchedulingCycle) {
+			return kernel.SimResult{}, errScheduleCycle
+		}
+		return kernel.SimResult{}, scheduleTooLongErr(err)
+	}
 	result := kernel.RunMonteCarlo(tasks, iterations, workers)
 	if !result.Valid {
 		return result, errors.New(result.Error)
@@ -463,10 +491,10 @@ func (a *App) ExportChartMonteCarloRiskReport(chartID string, iterations int, wo
 }
 
 // LevelResult is the outcome of LevelChartResources: how many tasks were
-// pinned to a levelled SNET start, plus any tasks whose demand could not be
-// fit within resource capacity. Unplaceable tasks are returned by ID and by
-// human-readable label so the UI can warn that the schedule stays
-// overallocated for them.
+// given a levelled start (node level_start), plus any tasks whose demand
+// could not be fit within resource capacity. Unplaceable tasks are
+// returned by ID and by human-readable label so the UI can warn that the
+// schedule stays overallocated for them.
 type LevelResult struct {
 	Pinned          int      `json:"pinned"`
 	UnplacedTaskIDs []string `json:"unplaced_task_ids,omitempty"`
@@ -474,6 +502,11 @@ type LevelResult struct {
 	// SplitLabels names tasks that allowSplitting placed on non-contiguous
 	// days (persisted as node WorkSegments and rendered as split Gantt bars).
 	SplitLabels []string `json:"split_labels,omitempty"`
+	// ConstraintViolationTaskIDs and ConstraintViolationLabels name the
+	// tasks whose SNLT, FNLT, MSO or MFO date levelling broke: violated
+	// after levelling and not before.
+	ConstraintViolationTaskIDs []string `json:"constraint_violation_task_ids,omitempty"`
+	ConstraintViolationLabels  []string `json:"constraint_violation_labels,omitempty"`
 }
 
 // relativeWorkSegments collapses a split task's absolute working-day offsets
@@ -481,27 +514,11 @@ type LevelResult struct {
 // first working day, for persistence on a LayeredNode. Returns nil for a
 // non-split task so ordinary contiguous tasks carry no segments.
 func relativeWorkSegments(workDays []int) []dag.WorkSegment {
-	if len(workDays) == 0 {
-		return nil
-	}
-	base := workDays[0]
 	var segs []dag.WorkSegment
-	runStart := 0
-	prev := 0
-	for idx, w := range workDays {
-		rel := w - base
-		if idx == 0 {
-			runStart, prev = rel, rel
-			continue
-		}
-		if rel == prev+1 {
-			prev = rel
-			continue
-		}
-		segs = append(segs, dag.WorkSegment{Start: float64(runStart), End: float64(prev + 1)})
-		runStart, prev = rel, rel
+	for _, r := range kernel.DayRuns(workDays) {
+		base := float64(workDays[0])
+		segs = append(segs, dag.WorkSegment{Start: r.Start - base, End: r.End - base})
 	}
-	segs = append(segs, dag.WorkSegment{Start: float64(runStart), End: float64(prev + 1)})
 	return segs
 }
 
@@ -518,12 +535,15 @@ func levelingStrategyFor(s string) kernel.LevelingStrategy {
 }
 
 // LevelChartResources runs the kernel's serial resource-levelling
-// pass on a CPM chart and PERSISTS the result: every task that
-// levelling delayed beyond its precedence-earliest start gets a SNET
-// constraint at its levelled start date. Nodes with a user-set
-// constraint other than SNET are never touched (links and user intent
-// win); previously levelled SNET pins are recomputed. Requires a
-// project start date to express levelled offsets as dates.
+// pass on a CPM chart and PERSISTS the result: every task the saved chart
+// would otherwise start earlier than levelling placed it gets its levelled
+// start, as the day it starts in (node level_start) and the share of that
+// day already passed (level_start_fraction; owner decision 2026-11-23); every other task's is cleared, including successors their
+// links move as far. Levelling ignores the previous run's levelled starts
+// and never changes a constraint (owner decision 2026-11-18). An ALAP task
+// levelling places keeps its levelled start, and the ALAP pass leaves it
+// there (owner decision 2026-11-23).
+// Requires a project start date to express levelled offsets as dates.
 //
 // Returns a LevelResult with the number of tasks pinned and any tasks
 // whose demand could not be fit within capacity (still overallocated).
@@ -563,13 +583,17 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 
 	cal := calendar.For(proj.CountryCode)
 
-	// Baseline pass: precedence-only ES per task.
+	// Baseline pass: the logic and the user's constraints, without any
+	// earlier levelled start, anchored for the date comparison below.
 	plain, err := cpmChartDataToKernelTasks(c.Data)
 	if err != nil {
 		return LevelResult{}, err
 	}
 	if len(plain) == 0 {
 		return LevelResult{}, errors.New("chart has no tasks")
+	}
+	for _, t := range plain {
+		t.LevelStart = ""
 	}
 	kernel.ApplyConstraintDates(plain, start, cal.IsWorkday)
 	if err := kernel.ScheduleCPM(plain); err != nil {
@@ -578,6 +602,7 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		}
 		return LevelResult{}, scheduleTooLongErr(err)
 	}
+	kernel.AnchorSchedule(plain, start, cal.IsWorkday)
 
 	// Levelling pass on a fresh copy.
 	levelled, err := cpmChartDataToKernelTasks(c.Data)
@@ -585,8 +610,9 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		return LevelResult{}, err
 	}
 	kernel.ApplyConstraintDates(levelled, start, cal.IsWorkday)
+	capacity := resourceCapacityPlan(d, proj.ID)
 	levelOutcome, levelErr := kernel.LevelResourcesWithOptions(
-		levelled, resourceCapacityPlan(d, proj.ID),
+		levelled, capacity,
 		kernel.LevelingOptions{
 			Strategy:         levelingStrategyFor(strategy),
 			PriorityCritical: priorityCritical,
@@ -603,8 +629,16 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		return LevelResult{}, scheduleTooLongErr(levelErr)
 	}
 	kernel.AnchorSchedule(levelled, start, cal.IsWorkday)
+	// The levelled starts the saved chart needs: those of the
+	// tasks the saved chart would otherwise start earlier than levelling
+	// placed them. Successors their links move as far get none.
+	keep, ok := kernel.LevelStartsToKeep(levelled)
+	if !ok {
+		return LevelResult{}, errors.New("chart contains a dependency cycle")
+	}
 
 	pinned := 0
+	var violated []string
 	for i := range doc.Nodes {
 		n := &doc.Nodes[i]
 		lt, lok := levelled[n.ID]
@@ -613,20 +647,31 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 			continue
 		}
 		// Persist (or clear) the split working-day runs regardless of the
-		// start-pin logic below, so the Gantt can draw split bars.
+		// levelled start below, so the Gantt can draw split bars.
 		n.WorkSegments = relativeWorkSegments(lt.WorkDays)
-		existing := strings.ToUpper(strings.TrimSpace(n.Constraint))
-		if existing != "" && existing != string(kernel.StartNoEarlierThan) {
-			continue // never override a user-set non-SNET constraint
+		if lt.ConstraintViolated && !pt.ConstraintViolated {
+			violated = append(violated, n.ID)
 		}
-		if lt.ES > pt.ES+1e-9 {
-			n.Constraint = string(kernel.StartNoEarlierThan)
-			n.ConstraintDate = lt.StartDate
+		n.LevelStart, n.LevelStartFraction = "", 0
+		if _, keepIt := keep[n.ID]; keepIt {
+			// Stored as the day it starts in and the share of that day
+			// already passed (owner decision D-STORE, 2026-11-23).
+			_, fraction := kernel.SplitDayOffset(lt.ES)
+			n.LevelStart, n.LevelStartFraction = lt.StartDate, fraction
 			pinned++
-		} else if existing == string(kernel.StartNoEarlierThan) && n.ConstraintDate != "" {
-			// A previous levelling pin that's no longer needed.
-			n.Constraint = ""
-			n.ConstraintDate = ""
+		}
+	}
+	sort.Strings(violated)
+
+	// Record what levelling read, so the editors can warn when the
+	// schedule changes before the next levelling (owner decision
+	// 2026-11-21). Nothing levelled, nothing to go stale.
+	doc.LevelledInputs = ""
+	for _, n := range doc.Nodes {
+		if n.LevelStart != "" || len(n.WorkSegments) > 0 {
+			layered := dag.LayeredDocument{Nodes: doc.Nodes, Edges: doc.Edges}
+			doc.LevelledInputs = dag.LevellingInputsDigest(layered, levellingContext(proj, capacity, layered))
+			break
 		}
 	}
 
@@ -664,6 +709,10 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		out.UnplacedLabels = labelsFor(levelOutcome.UnplacedTaskIDs)
 	}
 	out.SplitLabels = labelsFor(levelOutcome.SplitTaskIDs)
+	if len(violated) > 0 {
+		out.ConstraintViolationTaskIDs = violated
+		out.ConstraintViolationLabels = labelsFor(violated)
+	}
 	return out, nil
 }
 
@@ -686,9 +735,9 @@ type SplitLevelingPreview struct {
 
 // PreviewSplitLeveling reports what activity splitting would do to a CPM
 // chart's schedule without changing anything on disk. It is the read-only
-// counterpart to LevelChartResources: because a split (interrupted) task
-// can't be expressed as the single SNET start pin the chart model persists,
-// splitting is surfaced as guidance rather than applied.
+// counterpart to LevelChartResources: the CPM editor applies levelled
+// starts only, so splitting is surfaced there as guidance; the Gantt view
+// applies it through LevelChartResources with allowSplitting.
 func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -804,16 +853,7 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	}
 	categories := make([]string, horizon)
 	if start, ok := parseProjectDate(proj.StartDate); ok {
-		cal := calendar.For(proj.CountryCode)
-		dayTasks := make(map[string]*kernel.Task, horizon)
-		for i := 0; i < horizon; i++ {
-			id := fmt.Sprintf("d%d", i)
-			dayTasks[id] = &kernel.Task{ID: id, Duration: 1, ES: float64(i), EF: float64(i + 1)}
-		}
-		kernel.AnchorSchedule(dayTasks, start, cal.IsWorkday)
-		for i := 0; i < horizon; i++ {
-			categories[i] = dayTasks[fmt.Sprintf("d%d", i)].StartDate
-		}
+		categories = kernel.WorkdayDates(start, calendar.For(proj.CountryCode).IsWorkday, horizon)
 	} else {
 		for i := 0; i < horizon; i++ {
 			categories[i] = fmt.Sprintf("Day %d", i+1)
@@ -887,6 +927,9 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 type dagDoc struct {
 	Nodes []dag.LayeredNode `json:"nodes"`
 	Edges []dag.LayeredEdge `json:"edges"`
+	// LevelledInputs is dag.LayeredDocument's stored levelling digest;
+	// LevelChartResources sets it.
+	LevelledInputs string `json:"levelled_inputs,omitempty"`
 }
 
 // ImportMSPDIChartWithOptions opens a file dialog for a Microsoft Project Data
@@ -1047,6 +1090,8 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 			Milestone:       t.Milestone,
 			PercentComplete: t.PercentComplete,
 			Assignments:     t.Assignments,
+			Constraint:      string(t.Constraint),
+			ConstraintDate:  t.ConstraintDate,
 		})
 		for _, l := range t.Links {
 			doc.Edges = append(doc.Edges, dag.LayeredEdge{
@@ -1057,6 +1102,18 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 		}
 	}
 
+	// The project start the chart will be scheduled from: the project's,
+	// or the file's when the project has none (adopted below).
+	startProj := proj
+	if _, ok := parseProjectDate(proj.StartDate); !ok && imported.StartDate != "" {
+		startProj.StartDate = imported.StartDate
+	}
+	levelled := applyImportedLevelingDelays(&doc, &imported, startProj)
+	if levelled {
+		layered := dag.LayeredDocument{Nodes: doc.Nodes, Edges: doc.Edges}
+		doc.LevelledInputs = dag.LevellingInputsDigest(layered, levellingContext(startProj, resourceCapacityPlan(d, proj.ID), layered))
+	}
+
 	blob, err := json.Marshal(doc)
 	if err != nil {
 		return db.Chart{}, err
@@ -1064,9 +1121,19 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 	// Refuse a file whose schedule is beyond the kernel's limit before
 	// anything is stored, including the project start date below. Other
 	// layout errors (a dependency cycle) are left for the editor, where
-	// they can be corrected.
+	// they can be corrected. Levelled starts count: they are checked on
+	// the anchored schedule.
 	if _, err := charts.Layout(charts.KindCPM, string(blob)); errors.Is(err, kernel.ErrScheduleTooLong) {
 		return db.Chart{}, fmt.Errorf("this file was not imported: %w", scheduleTooLongErr(err))
+	}
+	if levelled {
+		tasks, err := cpmChartDataToKernelTasks(string(blob))
+		if err != nil {
+			return db.Chart{}, err
+		}
+		if err := scheduleProjectTasks(startProj, tasks); err != nil && !errors.Is(err, errScheduleCycle) {
+			return db.Chart{}, fmt.Errorf("this file was not imported: %w", err)
+		}
 	}
 
 	title := imported.Title
@@ -1093,4 +1160,115 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 		Data:      string(blob),
 		Config:    string(receipt),
 	})
+}
+
+// applyImportedLevelingDelays turns the levelling delays read from an MSPDI
+// file into levelled starts on doc's nodes (date and share of the day),
+// measured on the file's full network (imported.LevelingNetwork) with
+// proj's start date and calendar, so the starts are the same whether or
+// not links and constraints were imported. Delays it cannot apply (no
+// start date, a cycle, an ALAP task, beyond the schedule limit) are
+// counted in the receipt. It reports whether any start was set.
+func applyImportedLevelingDelays(doc *dagDoc, imported *export.ImportedProject, proj db.Project) bool {
+	delays := map[string]kernel.LevelingDelay{}
+	tasks := map[string]*kernel.Task{}
+	for _, t := range imported.LevelingNetwork {
+		tasks[t.UID] = &kernel.Task{ID: t.UID, Duration: t.DurationDays, Milestone: t.Milestone,
+			Links: t.Links, Constraint: t.Constraint, ConstraintDate: t.ConstraintDate}
+		if t.LevelingDelay != nil {
+			delays[t.UID] = *t.LevelingDelay
+		}
+	}
+	if len(delays) == 0 {
+		return false
+	}
+	receipt := &imported.Receipt
+	start, ok := parseProjectDate(proj.StartDate)
+	if !ok {
+		receipt.SkippedLevelingDelays += len(delays)
+		receipt.Transformations = append(receipt.Transformations, "levelling delays not applied: the project has no start date")
+		return false
+	}
+	isWorkday := calendar.For(proj.CountryCode).IsWorkday
+	kernel.ApplyConstraintDates(tasks, start, isWorkday)
+	starts, skipped, ok := kernel.ApplyLevelingDelays(tasks, delays, start, isWorkday)
+	if !ok {
+		receipt.SkippedLevelingDelays += len(delays)
+		receipt.Transformations = append(receipt.Transformations, "levelling delays not applied: the file's links form a cycle")
+		return false
+	}
+	receipt.SkippedLevelingDelays += len(skipped)
+	if len(starts) == 0 {
+		return false
+	}
+	// The date of each start's day, as the editors show it.
+	last := 0
+	for _, at := range starts {
+		day, _ := kernel.SplitDayOffset(at)
+		last = max(last, day)
+	}
+	dates := kernel.WorkdayDates(start, isWorkday, last+1)
+	for i := range doc.Nodes {
+		n := &doc.Nodes[i]
+		if at, ok := starts[n.ID]; ok {
+			day, fraction := kernel.SplitDayOffset(at)
+			n.LevelStart, n.LevelStartFraction = dates[max(day, 0)], fraction
+		}
+	}
+	return true
+}
+
+// levellingContext is what resource levelling reads from outside a chart,
+// in a canonical form for dag.LevellingInputsDigest: the project start date
+// (normalised), the work calendar (calendar.For's country code) and the
+// capacity of every resource and calendar the chart's assignments name —
+// base capacity, and calendar default, weekly and override capacities.
+// Notes, skill tags and resources the chart does not use are left out, so
+// editing them does not make levelling look out of date. LevelChartResources
+// and the layout path both build it here.
+func levellingContext(proj db.Project, plan kernel.ResourceCapacityPlan, doc dag.LayeredDocument) string {
+	type calendarCapacity struct {
+		Default  float64         `json:"default"`
+		Weekly   map[int]float64 `json:"weekly"`
+		Override map[int]float64 `json:"overrides"`
+	}
+	type resourceCapacity struct {
+		Base     float64           `json:"base"`
+		Calendar *calendarCapacity `json:"calendar"`
+	}
+	calendarOf := func(key string) *calendarCapacity {
+		cal, ok := plan.Calendars[key]
+		if !ok {
+			return nil
+		}
+		return &calendarCapacity{cal.DefaultCapacity, cal.WeeklyCapacity, cal.Overrides}
+	}
+	ctx := struct {
+		Start     string                       `json:"start"`
+		Calendar  string                       `json:"calendar"`
+		Default   float64                      `json:"default"`
+		Resources map[string]resourceCapacity  `json:"resources"`
+		Calendars map[string]*calendarCapacity `json:"calendars"`
+	}{
+		Calendar:  calendar.For(proj.CountryCode).CountryCode,
+		Default:   plan.DefaultCapacity,
+		Resources: map[string]resourceCapacity{},
+		Calendars: map[string]*calendarCapacity{},
+	}
+	if start, ok := parseProjectDate(proj.StartDate); ok {
+		ctx.Start = start.Format(kernel.DateLayout)
+	}
+	for _, n := range doc.Nodes {
+		for _, a := range n.Assignments {
+			if a.Resource == "" {
+				continue
+			}
+			ctx.Resources[a.Resource] = resourceCapacity{plan.Capacities[a.Resource], calendarOf(a.Resource)}
+			if a.CalendarID != "" {
+				ctx.Calendars[a.CalendarID] = calendarOf(a.CalendarID)
+			}
+		}
+	}
+	raw, _ := json.Marshal(ctx) // maps of numbers and strings: cannot fail; keys are sorted
+	return string(raw)
 }

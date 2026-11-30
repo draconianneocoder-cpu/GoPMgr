@@ -18,12 +18,14 @@ import (
 // auto-save on at 60s. If this flips to 0 (off) by accident, new users would
 // silently lose the timed safety net.
 func TestDefaultAppSettingsEnablesAutoSave(t *testing.T) {
+	t.Parallel()
 	if got := defaultAppSettings().AutoSaveSeconds; got != 60 {
 		t.Fatalf("default AutoSaveSeconds = %d, want 60", got)
 	}
 }
 
 func TestSaveSettingsRejectsEnabledTimestampingOutsidePAdES(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "project.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -42,6 +44,7 @@ func TestSaveSettingsRejectsEnabledTimestampingOutsidePAdES(t *testing.T) {
 }
 
 func TestSaveSettingsPersistsValidatedTimestampConfiguration(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "project.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)
@@ -78,6 +81,7 @@ func TestSaveSettingsPersistsValidatedTimestampConfiguration(t *testing.T) {
 // loadGlobalAppSettings hands back the defaults rather than a zero struct that
 // would read as auto-save off.
 func TestLoadGlobalAppSettingsFallsBackToDefaults(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	s := app.loadGlobalAppSettings()
 	if s.AutoSaveSeconds != 60 {
@@ -86,6 +90,7 @@ func TestLoadGlobalAppSettingsFallsBackToDefaults(t *testing.T) {
 }
 
 func TestResetAppSettingsRemovesSavedPreferences(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	app := &App{user: &users.Account{Username: "alice", DataDir: dir}}
 	if err := app.SaveAppSettings(AppSettings{
@@ -110,6 +115,7 @@ func TestResetAppSettingsRemovesSavedPreferences(t *testing.T) {
 }
 
 func TestResetProjectSettingsRestoresDefaults(t *testing.T) {
+	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "project.pmforge"))
 	if err != nil {
 		t.Fatalf("InitDB: %v", err)

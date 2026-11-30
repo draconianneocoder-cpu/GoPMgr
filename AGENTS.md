@@ -79,8 +79,14 @@ Do not infer new runtime, hosted-CI or release authority from this direction.
 - Read existing files before editing. Do not guess APIs, versions,
   flags, commit SHAs, or package names; verify by reading code or
   documentation first.
-- Add or update focused tests when behavior changes. Documentation-only
-  changes should still be checked with `git diff --check`.
+- For behavior changes, inspect existing coverage and apply the testing rules
+  below. Documentation-only changes still need `git diff --check`.
+- Every file under `docs/` has an entry in `docs/ledger.json` (rules:
+  `docs/design/docs-reorganization-plan.md` §6). Add, move, merge or remove a
+  document together with its entry, then run `make docs-ledger`.
+  `make verify` (and so CI) runs `make docs-ledger-check`; before a PR, also
+  run `make docs-ledger-history`, which needs full history. CI's Verify job
+  runs it too.
 - Preserve REUSE/SPDX compliance. New tracked files need SPDX metadata
   directly or a `REUSE.toml` annotation when inline metadata is not
   possible.
@@ -89,8 +95,68 @@ Do not infer new runtime, hosted-CI or release authority from this direction.
   otherwise.
 - Stage intentionally by path or hunk. Avoid broad `git add .` in a
   dirty worktree.
+- Before opening or updating a pull request, inspect the affected coverage
+  evidence and
+  `docs/TEST_COVERAGE_LEDGER.md`, and run `make coverage-ledger-current`
+  and `make coverage-ledger-drift` on the exact source to be submitted. Repeat
+  affected checks after subsequent changes. `make verify` alone does not run
+  the measured-coverage drift check. Correct stale entries against measured
+  results; never weaken assertions or add tests merely to match a percentage.
+  Record the commands, source revision and platform; if the required coverage
+  baseline cannot be verified, report the blocker before submitting the PR.
+- Pull request titles and bodies do not address the owner by personal name.
 - Be concise in public documentation. Summarize long generated output
   and point to the command or artifact that reproduces it.
+
+| Rule | What enforces it |
+| --- | --- |
+| Pull request titles and bodies do not address the owner by personal name. | `scripts/check-pr-text.sh` reads that name from this file's SPDX copyright line. `make verify` runs the script's self-test. The Verify job runs the script on the pull request title and body. |
+
+## Testing rules (anti-slop)
+
+Do not add tests by default or to increase a test count or coverage percentage.
+Add or extend a test only when all of these are true:
+
+1. It protects an observable behavior, invariant or contract against a specific
+   failure that existing tests do not already detect. Inspect those tests first;
+   prefer extending the primary owner test over creating another one.
+2. It would fail for a credible regression, not merely a harmless refactor,
+   rename or formatting change. Name the regression; when practical, demonstrate
+   that the test fails with that defect present and passes after the fix.
+3. It exercises the strongest practical real boundary for that contract. Give
+   each contract one primary owner test; do not replay the same assertion across
+   layers. Additional layers must expose a distinct failure, such as incorrect
+   wiring, serialization, persistence or platform behavior.
+4. Its oracle is independent of the implementation and its mocks. Hardcode
+   known expected values or use independently reviewed fixtures. Property-based,
+   fuzz and differential tests may use independently specified invariants or
+   reference implementations; never reproduce the production algorithm to
+   calculate its own expected answer.
+
+Reject and do not write:
+
+- Self-comparisons, tautologies or probes that only assert "does not throw".
+- Implementation-shape or source-grep assertions used as substitutes for
+  behavior. Static inspection is appropriate only when the inspected structure
+  is itself an explicit contract, such as a build or security policy; identify
+  that contract and the bypass being prevented.
+- Duplicate contracts already covered elsewhere without a distinct failure mode.
+- Test-only production seams, flags or injection hooks with no real caller.
+- Mocks that supply the behavior being asserted. Mock external boundaries only;
+  keep the decision or transformation under test real.
+- Change-detector tests or snapshots that break on expected data updates without
+  protecting a semantic contract. Never regenerate expected output blindly.
+
+When changing tests, prefer consolidating or deleting demonstrated low-value
+tests over adding more. Preserve every distinct useful failure detector; do not
+delete or weaken tests merely to make a change pass. A behavior-preserving
+refactor should leave contract assertions unchanged. Adapt necessary imports or
+setup without rewriting expectations to match the implementation.
+
+If unsure whether an additional test adds value, skip it and state why in the
+summary. An uncovered critical requirement is a verification gap to resolve or
+report as blocked, not permission to claim completion. These rules govern test
+selection; they do not waive existing required verification or release gates.
 
 ## Go Engineering Rules
 
@@ -122,9 +188,10 @@ Do not infer new runtime, hosted-CI or release authority from this direction.
 - `go.mod` requires Go 1.27.4 or later and pins Wails v3.1.0. CGO is required.
 - The root `main.go` embeds repo-root `frontend/dist` through `go:embed` and
   calls `desktop.Main`. The Wails service `App` lives in `internal/desktop`;
-  its 209 exported methods are frontend API, listed in `code-map/app-api.json`.
-  `frontend/src/lib/desktop-api.ts` re-exports the generated App namespace from
-  `frontend/bindings/gopmgr/internal/desktop/index.ts`. Generate real bindings
+  its 212 exported methods are frontend API, listed in `code-map/app-api.json`.
+  `frontend/src/lib/desktop-api.ts` exports the generated App namespace from
+  `frontend/bindings/gopmgr/internal/desktop/index.ts`, turning a Go method's
+  `RuntimeError` into a `BackendError` that reads as its message. Generate real bindings
   before frontend checks; do not restore ambient `window.go` declarations.
   `domain-types.d.ts` contains frontend editor views, and `desktop-dtos.ts`
   explicitly normalizes nullable collections for those views. Raw generated
@@ -191,3 +258,30 @@ local website build. The owner-approved hosted website job runs checker tests
 and `make website-ci`, including the pinned Linux Hugo production build and
 output checks. It does not publish or authorize deployment. Follow
 `website/README.md` for evidence and blockers.
+
+## Reporting and extension plan work
+
+For reporting/lifecycle modernization or new extension capabilities, start with
+`docs/design/reporting-extension/implementation-plan.md`, ADR-014, ADR-015 and
+`docs/testing/reporting-extension-assurance.md`. Rebase the requirement registers
+against actual code; retain every original reporting/EXT identifier and explicit
+applicability. These detailed plans are proposed, not implementation authority.
+Existing authorized ADR-010/G1 slices retain their conditions. Host-native reports
+need not await Wasm; plugin writes cannot bypass ADR-011/format/audit/receipt gates.
+Distinguish RILD evidence levels from EXT trust profiles, preserve imported facts,
+exact calculations, historical audit bytes and original issued artifacts. Record
+missing decisions and unrun qualification honestly; do not reduce report scope or
+weaken tests to make a slice appear complete.
+
+## Resource resilience
+
+For new or materially expanded memory-intensive work, and the inventory of existing
+heavy paths, read `docs/design/resource-resilience.md` and
+`docs/testing/resource-resilience-assurance.md`. Apply MEM-01–12 and the per-slice
+handoff before completion; missing mandatory evidence blocks the affected claim.
+MR-1 estimation/admission/cancellation protects existing host paths without waiting
+for G1. MR-2 isolation reuses its approved supervisor; MR-3 new durable schemas keep
+format/audit/retention gates. No numeric budget, runtime mechanism or implementation
+is authorized by a planning link. Preserve exact results, source facts, critical
+save capacity and honest queued/committed/checkpoint states; never claim fatal-OOM
+containment or every-keystroke durability from input caps or a green unit test.

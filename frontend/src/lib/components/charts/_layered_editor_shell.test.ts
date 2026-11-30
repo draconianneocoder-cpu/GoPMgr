@@ -2,13 +2,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { render, waitFor, fireEvent } from '@testing-library/svelte';
 
-// autosave.register sets up a timer; stub it so the mounted editor doesn't
-// leave a live interval running through the test.
-vi.mock('../../autosave.svelte', () => ({
-  autosave: { register: () => () => {} },
-}));
+// The real auto-save module starts a timer. This stub saves a dirty
+// document and leaves an unchanged document unsaved.
+const autosaveMock = vi.hoisted(() => {
+  let persist: () => Promise<boolean> = async () => true;
+  let read: () => string = () => '';
+  let last = '';
+  return {
+    register: (snapshot: () => string, save: () => Promise<boolean>) => {
+      read = snapshot;
+      persist = save;
+      last = snapshot();
+      return () => {};
+    },
+    saveRegisteredIfDirty: async () => {
+      if (read() === last) return true;
+      const ok = await persist();
+      if (ok) last = read();
+      return ok;
+    },
+    saveRegisteredNow: async () => {
+      const ok = await persist();
+      if (ok) last = read();
+      return ok;
+    },
+    lastError: '',
+  };
+});
+vi.mock('../../autosave.svelte', () => ({ autosave: autosaveMock }));
 
 import NetworkEditor from './NetworkEditor.svelte';
 import { session } from '../../session.svelte';
@@ -121,9 +144,82 @@ describe('_layered_editor_shell migrated load-error "Back to dashboard" button (
 
     const btn = await findByText('Back to dashboard');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase'
+      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase'
         .split(/\s+/)
         .sort(),
     );
+  });
+});
+
+// Owner decision 2026-11-21: after levelling, an edit to the schedule shows
+// a dismissible note. The note comes from the layout's annotated document;
+// the shell saves levelling's stored digest (levelled_inputs) back with
+// the chart, never the computed levelling_stale flag, and opening the
+// chart writes nothing.
+describe('_layered_editor_shell stale-levelling note', () => {
+  it('shows the note from the layout, keeps the stored digest on save, and never saves the computed flag', async () => {
+    const stored = { nodes: [{ id: 'A', label: 'A' }], edges: [], levelled_inputs: 'v1:abc' };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'network', title: 'N', data: JSON.stringify(stored) })),
+      LayoutChart: vi.fn(async () => ({
+        body: {
+          layout: { nodes: [{ id: 'A', title: 'A', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 },
+          doc: { ...stored, levelling_stale: true },
+        },
+      })),
+    });
+    const { findByText, getByRole, queryByText } = render(NetworkEditor);
+    const note = 'The schedule changed since levelling. Level again to update the levelled starts.';
+    expect(await findByText(note)).toBeTruthy();
+    expect(app.SaveChart).not.toHaveBeenCalled();
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    for (const [chart] of app.SaveChart.mock.calls) {
+      const saved = JSON.parse((chart as { data: string }).data);
+      expect(saved.levelled_inputs).toBe('v1:abc');
+      expect('levelling_stale' in saved).toBe(false);
+    }
+
+    await fireEvent.click(getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(queryByText(note)).toBeNull());
+  });
+});
+
+// REL-03. The shell replaces its document with the one a layout returns
+// (PERT and CPM annotate nodes). A layout requested before the user typed
+// came back after it and put the old label back on screen; auto-save then
+// saw a "change" and could write the old document over the new one.
+describe('_layered_editor_shell stale layout responses (via NetworkEditor)', () => {
+  it('keeps text typed while a layout was in flight', async () => {
+    let saved = JSON.stringify({ nodes: [], edges: [] });
+    const held: Array<() => void> = [];
+    const app = installApp({
+      SaveChart: vi.fn(async (c: { data: string }) => {
+        saved = c.data;
+        return c;
+      }),
+      LayoutChart: vi.fn(() => {
+        // The backend lays out, and echoes, the document stored at request time.
+        const doc = JSON.parse(saved);
+        const body = { layout: { nodes: [], edges: [], width: 0, height: 0 }, doc };
+        if (app.LayoutChart.mock.calls.length === 1) return Promise.resolve({ body });
+        return new Promise((resolve) => held.push(() => resolve({ body })));
+      }),
+    });
+    const { getByRole } = render(NetworkEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(held.length).toBe(1));
+    const label = getByRole('textbox', { name: 'Label' }) as HTMLInputElement;
+    await fireEvent.input(label, { target: { value: 'Typed while waiting' } });
+
+    held.shift()!();
+    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((getByRole('textbox', { name: 'Label' }) as HTMLInputElement).value).toBe('Typed while waiting');
+    // The typed label is then saved, not the one the old layout carried.
+    await waitFor(() => expect(saved).toContain('Typed while waiting'));
   });
 });

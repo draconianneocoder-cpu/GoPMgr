@@ -45,6 +45,7 @@ func switchUser(t *testing.T, app *App, username string) {
 }
 
 func TestAppEnrollsEveryAccountInEscrow(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(alice): %v", err)
@@ -88,6 +89,7 @@ func TestAppEnrollsEveryAccountInEscrow(t *testing.T) {
 // key. (Intentional change from phase 1, where promotion and enabling
 // granted it.)
 func TestAppPromotionAndStatusChangesNeverGrantTheKey(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(alice): %v", err)
@@ -122,6 +124,7 @@ func TestAppPromotionAndStatusChangesNeverGrantTheKey(t *testing.T) {
 // account itself, never grants the escrow key to an account made an
 // administrator by editing system.db.
 func TestAppSignInNeverGrantsTheEscrowKey(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(alice): %v", err)

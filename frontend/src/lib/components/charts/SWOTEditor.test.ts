@@ -61,6 +61,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('SWOTEditor open', () => {
+  it('lays out the stored chart and does not write it', async () => {
+    const app = installApp();
+    render(SWOTEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledWith('chart-1'));
+    expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
 describe('SWOTEditor migrated header "&larr; Dashboard" button', () => {
   it('Button variant="nav"', async () => {
     const app = installApp();
@@ -81,7 +90,7 @@ describe('SWOTEditor migrated load-error "Back to dashboard" button', () => {
 
     const btn = await findByText('Back to dashboard');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase'
+      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase'
         .split(/\s+/)
         .sort(),
     );

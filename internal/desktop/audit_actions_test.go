@@ -90,6 +90,7 @@ func combinedReportSignatureEvent(t *testing.T, app *App, projectID, reportID st
 }
 
 func TestCombinedReportCheckpointIDIsStableAndOrderSensitive(t *testing.T) {
+	t.Parallel()
 	sections := []documents.ReportSection{
 		{DocumentID: "doc-a", Title: "A", Description: "First"},
 		{DocumentID: "doc-b", Title: "B", Description: "Second"},
@@ -173,6 +174,7 @@ func TestPAdESAuditOutcomeDistinguishesBaselineAndTimestampTrust(t *testing.T) {
 // miss data that was committed to the WAL but not yet checkpointed to the main
 // file.
 func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -223,6 +225,7 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 // TestDeleteChart_WritesAuditLog confirms that DeleteChart records a
 // delete_chart entry in the audit_log before removing the chart.
 func TestDeleteChart_WritesAuditLog(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -246,6 +249,7 @@ func TestDeleteChart_WritesAuditLog(t *testing.T) {
 // TestDeleteDocument_WritesAuditLog confirms that DeleteDocument records a
 // delete_document entry in the audit_log before removing the document.
 func TestDeleteDocument_WritesAuditLog(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -267,6 +271,7 @@ func TestDeleteDocument_WritesAuditLog(t *testing.T) {
 }
 
 func TestExportDocumentPDFSignedFailureWritesAuditEvent(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -291,6 +296,7 @@ func TestExportDocumentPDFSignedFailureWritesAuditEvent(t *testing.T) {
 }
 
 func TestExportCombinedReportSignedFailureWritesAuditEvent(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -332,6 +338,7 @@ func TestExportCombinedReportSignedFailureWritesAuditEvent(t *testing.T) {
 }
 
 func TestExportAuditVerificationReportWritesPrivateJSONArtifact(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -391,6 +398,7 @@ func TestExportAuditVerificationReportWritesPrivateJSONArtifact(t *testing.T) {
 }
 
 func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -476,6 +484,7 @@ func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 // TestDeleteWorkItem_WritesAuditLog confirms that DeleteWorkItem records a
 // delete_work_item entry in the audit_log before removing the work item.
 func TestDeleteWorkItem_WritesAuditLog(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

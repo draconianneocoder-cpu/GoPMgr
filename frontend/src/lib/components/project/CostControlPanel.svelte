@@ -4,7 +4,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { createDraftGuard } from '../../draft-guard';
   import Spinner from '../Spinner.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
 
@@ -122,19 +123,57 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function approveBaseline() {
 	if (saving || mutationDisabled || !approvalNote.trim()) return;
     saving = true; error = '';
-    try { await desktopApi.ApproveCostBaseline(approvalNote.trim()); approvalNote = ''; await load(); }
+    try { await desktopApi.ApproveCostBaseline(approvalNote.trim()); approvalNote = ''; approvalGuard.arm(); await load(); }
     catch (err) { error = String(err); } finally { saving = false; approvalConfirmOpen = false; }
   }
 
-  async function saveReserve() {
-	if (saving || mutationDisabled) return;
+  async function saveReserve(): Promise<boolean> {
+	if (saving || mutationDisabled) return false;
     saving = true; error = '';
     try {
       await desktopApi.SaveCostReserve({ kind: reserveKind, amount: reserveAmount, description: reserveDescription });
-      reserveAmount = ''; reserveDescription = ''; await load();
-    } catch (err) { error = String(err); } finally { saving = false; }
+      reserveAmount = ''; reserveDescription = ''; reserveGuard.arm(); await load();
+      return true;
+    } catch (err) { error = String(err); return false; } finally { saving = false; }
   }
-  onMount(load);
+
+  // Typed drafts are protected by the unsaved-changes guard: leaving the
+  // view or closing the window asks before discarding them. Pickers with
+  // defaults (type, kind, date) are not drafts on their own.
+  const notSaved = () => error || summary?.mutation_disabled_reason || '';
+  // The prompt saves every draft at once, but entry and reserve saves share
+  // the saving flag, so they run one after the other.
+  let promptSaves: Promise<unknown> = Promise.resolve();
+  function oneAtATime(saveDraft: () => Promise<boolean>): Promise<boolean> {
+    const run = promptSaves.then(saveDraft);
+    promptSaves = run;
+    return run;
+  }
+  const entryGuard = createDraftGuard(
+    () => JSON.stringify([amount, description, quantity, unit, itemName, sku, supplierName, invoiceReference]),
+    () => oneAtATime(save),
+    () => notSaved() || (typeID ? '' : 'Choose a cost type for the entry.'),
+  );
+  const reserveGuard = createDraftGuard(
+    () => JSON.stringify([reserveAmount, reserveDescription]),
+    () => oneAtATime(saveReserve),
+    notSaved,
+  );
+  // Saving the note approves the baseline, which needs its own
+  // confirmation, so the leave prompt never does it.
+  const approvalGuard = createDraftGuard(
+    () => approvalNote,
+    async () => false,
+    () => 'Approve the cost baseline in Cost Control, or discard the note.',
+  );
+  const guards = [entryGuard, reserveGuard, approvalGuard];
+  onMount(() => {
+    for (const guard of guards) guard.arm();
+    void load();
+  });
+  onDestroy(() => {
+    for (const guard of guards) guard.disarm();
+  });
 
   async function findCatalogItems() {
     const query = catalogItemQuery.trim();
@@ -231,13 +270,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     catalogSupplierInFlightQuery = '';
   }
 
-  async function save() {
-	if (!typeID || saving || mutationDisabled) return;
+  async function save(): Promise<boolean> {
+	if (!typeID || saving || mutationDisabled) return false;
     saving = true; error = '';
     try {
       await desktopApi.SaveCostEntry({ id: '', cost_type_id: typeID, kind, amount, description, cost_date: costDate, quantity, unit, item_name: itemName, sku, supplier_name: supplierName, invoice_reference: invoiceReference });
-      amount = ''; description = ''; quantity = ''; unit = ''; itemName = ''; sku = ''; supplierName = ''; invoiceReference = ''; clearCatalogSelections(); await load();
-    } catch (err) { error = String(err); } finally { saving = false; }
+      amount = ''; description = ''; quantity = ''; unit = ''; itemName = ''; sku = ''; supplierName = ''; invoiceReference = ''; clearCatalogSelections(); entryGuard.arm(); await load();
+      return true;
+    } catch (err) { error = String(err); return false; } finally { saving = false; }
   }
   async function exportFinancialReport() {
     if (exporting) return;
@@ -262,7 +302,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="mt-1 text-xs text-slate-400"><span class="tabular-nums text-slate-100">{summary.currency_code} {summary.legacy_budget}</span><span class="ml-2 text-slate-500">Shown for context only; it is not included in Cost Control baseline or authorised funding.</span></p>
     </section>
     <section aria-labelledby="cost-summary-heading">
-      <div class="mb-2 flex items-baseline justify-between gap-3"><h3 id="cost-summary-heading" class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Cost Control summary</h3><span class="text-[10px] uppercase tracking-widest text-slate-600">{summary.currency_code} reporting currency</span></div>
+      <div class="mb-2 flex items-baseline justify-between gap-3"><h3 id="cost-summary-heading" class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Cost Control summary</h3><span class="text-[10px] uppercase tracking-widest text-slate-500">{summary.currency_code} reporting currency</span></div>
       <div class="grid grid-cols-2 gap-2 text-xs tabular-nums md:grid-cols-4">
       {#each [['Base plan', summary.planned], ['Contingency reserve', summary.contingency], ['Cost baseline', summary.cost_baseline], ['Management reserve', summary.management_reserve], ['Authorised funding', summary.authorised_funding], ['Committed', summary.commitment], ['Actual', summary.actual]] as [label, value]}
         <div class="rounded border border-slate-800 bg-slate-950 p-3"><div class="uppercase tracking-widest text-[10px] text-slate-500">{label}</div><div class="mt-1 font-bold text-slate-100">{summary.currency_code} {value}</div></div>
@@ -315,7 +355,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <label class="text-xs text-slate-400">Quantity<input disabled={mutationDisabled} bind:value={quantity} inputmode="decimal" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="0.000" /></label>
         <label class="text-xs text-slate-400">Unit<input disabled={mutationDisabled} bind:value={unit} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="each, kg, hr" /></label>
       </div>
-      <button disabled={saving || mutationDisabled || !typeID} class="md:col-span-5 rounded bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 p-2 text-xs font-bold text-white">{saving ? 'Saving…' : 'Add ledger entry'}</button>
+      <button disabled={saving || mutationDisabled || !typeID} class="md:col-span-5 rounded bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 p-2 text-xs font-bold text-white">{saving ? 'Saving…' : 'Add ledger entry'}</button>
     </form>
     </section>
     <section aria-labelledby="reserve-governance-heading" class="border-t border-slate-800 pt-3">

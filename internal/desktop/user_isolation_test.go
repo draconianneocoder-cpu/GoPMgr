@@ -17,6 +17,7 @@ import (
 // (ListProjects / ProjectsOverview read the per-user DataDir, and the
 // session user/DEK is switched on login).
 func TestProjectsAreIsolatedPerUser(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 
 	// Alice creates a project.
@@ -69,6 +70,7 @@ func TestProjectsAreIsolatedPerUser(t *testing.T) {
 // name, possibly for someone else. The deleted account's folder stays on
 // disk; the new account must not be handed it.
 func TestRecreatedUsernameDoesNotInheritDeletedAccountsFolder(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount alice: %v", err)

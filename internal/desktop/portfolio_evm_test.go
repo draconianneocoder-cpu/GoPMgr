@@ -72,6 +72,7 @@ func mustPortfolioProjectMetrics(
 }
 
 func TestPortfolioProjectMetricsPreservesCostsWithoutAddingAMissingStakeholderColumn(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	omitAppSQLiteColumn(t, d, "stakeholders", "hourly_rate_minor_units")
 	got, err := portfolioProjectMetrics(d, project, "", time.Date(2026, 1, 12, 12, 0, 0, 0, time.UTC))
@@ -91,6 +92,7 @@ func TestPortfolioProjectMetricsPreservesCostsWithoutAddingAMissingStakeholderCo
 }
 
 func TestPortfolioProjectMetricsKeepsCommittedAndEVMActualCostSeparate(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	savePortfolioEVMChart(t, d, project.ID, `{
 		"nodes":[{
@@ -130,6 +132,7 @@ func TestPortfolioProjectMetricsKeepsCommittedAndEVMActualCostSeparate(t *testin
 }
 
 func TestPortfolioProjectMetricsMarksUnanchoredScheduleUnavailable(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "")
 	savePortfolioEVMChart(t, d, project.ID, `{
 		"nodes":[{
@@ -167,6 +170,7 @@ func TestPortfolioProjectMetricsMarksUnanchoredScheduleUnavailable(t *testing.T)
 }
 
 func TestPortfolioProjectMetricsRejectsCyclicSchedule(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	savePortfolioEVMChart(t, d, project.ID, `{
 		"nodes":[
@@ -192,6 +196,7 @@ func TestPortfolioProjectMetricsRejectsCyclicSchedule(t *testing.T) {
 }
 
 func TestPortfolioProjectMetricsReportsEVMOverflow(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	savePortfolioEVMChart(t, d, project.ID, `{
 		"nodes":[
@@ -214,6 +219,7 @@ func TestPortfolioProjectMetricsReportsEVMOverflow(t *testing.T) {
 // from the EVM overflow cases above: it fires before portfolioScheduleEVM
 // is ever called, so no schedule chart is needed here.
 func TestPortfolioProjectMetricsReportsCommittedCostOverflow(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	// newPortfolioEVMTestProject already saves one vendor stakeholder with
 	// ContractValueMinorUnits=20_000; add a second whose contract value
@@ -234,6 +240,7 @@ func TestPortfolioProjectMetricsReportsCommittedCostOverflow(t *testing.T) {
 }
 
 func TestPortfolioProjectMetricsReportsEVMEstimateOverflow(t *testing.T) {
+	t.Parallel()
 	d, project := newPortfolioEVMTestProject(t, "2026-01-05")
 	savePortfolioEVMChart(t, d, project.ID, `{
 		"nodes":[{

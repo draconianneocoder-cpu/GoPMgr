@@ -28,6 +28,7 @@ import (
 	"gopmgr/internal/rfc3161"
 	"gopmgr/internal/sigma/service"
 	"gopmgr/internal/signing"
+	"gopmgr/internal/update"
 	"gopmgr/internal/users"
 )
 
@@ -264,7 +265,7 @@ func (a *App) PreflightCombinedReport(sections []documents.ReportSection, option
 	if d == nil {
 		return documents.ReportPreflight{}, errors.New("no project open")
 	}
-	return reporting.Service{Database: d}.Preflight(sections, reporting.Options{
+	return reportService(d).Preflight(sections, reporting.Options{
 		ProfileID: options.ProfileID,
 		Mode:      options.Mode,
 	})
@@ -291,6 +292,18 @@ func (a *App) DeleteDocument(id string) error {
 	}
 	_ = d.LogAction(actor, "delete_document", id, "")
 	return d.DeleteDocument(id)
+}
+
+// reportService is the combined-report service for the open project: linked
+// charts get their earned value, and schedule-audit sections run the PS-02
+// audit with the same inputs as AuditSchedule.
+func reportService(d *db.Database) reporting.Service {
+	return reporting.Service{
+		Database:     d,
+		ResolveEVM:   resolvedEVMForCharts,
+		ResolveAudit: reportAuditResolver(d),
+		AppVersion:   update.CurrentVersion,
+	}
 }
 
 // ExportCombinedReport assembles a draft report using the project-derived
@@ -323,7 +336,7 @@ func (a *App) ExportCombinedReportWithOptions(reportTitle, subtitle string, sect
 }
 
 func (a *App) exportCombinedReportToPath(d *db.Database, u *users.Account, reportTitle, subtitle string, sections []documents.ReportSection, options CombinedReportOptions, outputPath string) (string, error) {
-	return reporting.Service{Database: d, ResolveEVM: resolvedEVMForCharts}.Export(reporting.ExportRequest{
+	return reportService(d).Export(reporting.ExportRequest{
 		ReportTitle: reportTitle,
 		Subtitle:    subtitle,
 		Sections:    sections,
@@ -371,100 +384,78 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	if len(sections) == 0 {
 		return "", errors.New("report has no sections")
 	}
-
 	proj, err := d.GetProject()
 	if err != nil {
 		return "", err
 	}
 	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
+	fail := func(stage string, err error) {
+		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("%s: %v", stage, err), "")
+	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	outPath, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), fmt.Sprintf("%s-%s-signed.pdf", sanitizeFilename(reportTitle), stamp), ".pdf", "Export signed combined report")
 	if err != nil {
 		return "", err
 	}
-	if err := ensureExportDestinationsAvailable(outPath); err != nil {
+	if err := ensureExportDestinationsAvailable(outPath, outPath+".manifest.json"); err != nil {
 		return "", err
 	}
 	timestampConfig, err := runtime.timestamp(d)
 	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("timestamp settings: %v", err), "")
+		fail("timestamp settings", err)
 		return "", fmt.Errorf("timestamp settings: %w", err)
 	}
-
-	// Resolve sections + charts (same logic as unsigned version)
-	resolved := make([]documents.ResolvedSection, 0, len(sections))
-	chartIDs := make(map[string]struct{})
-	for _, s := range sections {
-		doc, err := documentForProject(d, proj.ID, s.DocumentID)
-		if err != nil {
-			logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("section %s: %v", s.DocumentID, err), "")
-			return "", fmt.Errorf("section %s: %w", s.DocumentID, err)
-		}
-		if s.Title == "" {
-			s.Title = doc.Title
-		}
-		resolved = append(resolved, documents.ResolvedSection{
-			Section: s,
-			Kind:    documents.Kind(doc.Kind),
-			Content: doc.Content,
-			Version: doc.Version,
-			Status:  doc.Status,
-		})
-		for _, id := range reporting.ChartReferences(doc.Content, documents.EffectiveFields(documents.Kind(doc.Kind))) {
-			chartIDs[id] = struct{}{}
-		}
-	}
-
-	resolvedCharts := make(map[string]documents.ResolvedChart, len(chartIDs))
-	for id := range chartIDs {
-		c, err := chartForProject(d, proj.ID, id)
-		if err != nil {
-			continue
-		}
-		resolvedCharts[id] = documents.ResolvedChart{Kind: c.Kind, Title: c.Title, Data: c.Data}
-	}
-
-	resolvedEVM, err := resolvedEVMForCharts(proj, resolvedCharts, time.Now().UTC())
-	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("resolve EVM: %v", err), "")
-		return "", fmt.Errorf("resolve report EVM: %w", err)
-	}
-
-	bytes, err := documents.BuildCombinedReport(documents.ReportSpec{
-		ReportTitle:       reportTitle,
-		Subtitle:          subtitle,
-		Author:            u.DisplayName,
-		ProjectName:       proj.Name,
-		Currency:          proj.CurrencyCode,
-		Sections:          sections,
-		ResolvedCharts:    resolvedCharts,
-		ResolvedEVM:       resolvedEVM,
-		AddSignatureBlock: true,
-	}, resolved)
-	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("build report: %v", err), "")
-		return "", err
-	}
-
-	// The timestamp-aware signing pipeline is the final PDF mutation. Keeping
-	// the TSA request inside InjectPAdESSignature's callback ensures the token
-	// binds the exact CMS signature that covers the declared PDF ByteRange.
 	signer, err := runtime.signer(certPath, certPassword)
 	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("load certificate: %v", err), "")
+		fail("load certificate", err)
 		return "", fmt.Errorf("load certificate: %w", err)
 	}
 
-	signedBytes, padesResult, err := signing.ApplyPAdES(a.signingContext(), bytes, signer, timestampConfig)
+	// The report service renders the report exactly as an unsigned export
+	// does (preflight, schedule-audit sections, PDF/A) and writes the
+	// provenance manifest. The timestamp-aware PAdES signature is its
+	// Finalize step, the final PDF mutation; keeping the TSA request inside
+	// InjectPAdESSignature's callback binds the token to the exact CMS
+	// signature that covers the declared PDF ByteRange.
+	// stage names the step an Export error came from in the audit log.
+	var padesResult signing.PAdESResult
+	stage := "build report"
+	_, err = reportService(d).Export(reporting.ExportRequest{
+		ReportTitle:       reportTitle,
+		Subtitle:          subtitle,
+		Sections:          sections,
+		Options:           reporting.Options{Mode: documents.ReportModeDraft},
+		Author:            u.DisplayName,
+		ExportsDir:        filepath.Dir(outPath),
+		FileStem:          sanitizeFilename(reportTitle),
+		OutputPath:        outPath,
+		AddSignatureBlock: true,
+		Finalize: func(rendered []byte) ([]byte, error) {
+			stage = "pades embedding"
+			out, result, err := signing.ApplyPAdES(a.signingContext(), rendered, signer, timestampConfig)
+			if err != nil {
+				return nil, fmt.Errorf("pades embedding: %w", err)
+			}
+			padesResult, stage = result, "write signed report"
+			return out, nil
+		},
+	})
 	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("pades embedding: %v", err), "")
-		return "", fmt.Errorf("pades embedding: %w", err)
-	}
-
-	if err := writeNewPrivateExport(outPath, signedBytes); err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("write signed report: %v", err), "")
+		switch {
+		case stage == "pades embedding":
+			// err already names the stage.
+			logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, err.Error(), "")
+		case stage == "write signed report" && pathExists(outPath):
+			// The signed PDF was written but a later step (its manifest)
+			// failed. The PDF stays, as an unsigned export's does; the log
+			// names it, and err says which step failed.
+			logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, err.Error(), exportArtifactName(outPath))
+		default:
+			fail(stage, err)
+		}
 		return "", err
 	}
+
 	signatureStatus, details := padesAuditOutcome(padesResult)
 	logCombinedReportSignatureEventWithStatus(
 		d,
@@ -478,6 +469,12 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 		exportArtifactName(outPath),
 	)
 	return outPath, nil
+}
+
+// pathExists reports whether something is stored at path.
+func pathExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // ExportCombinedReportGnuPG writes an unsigned combined PDF plus a detached
@@ -851,7 +848,7 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 		}
 	}
 
-	payload := export.ReportPayload{Tasks: kernelTasks, Currency: proj.CurrencyCode}
+	payload := export.ReportPayload{Tasks: kernelTasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, kernelTasks)}
 
 	evm, err := reportEVM(proj, kernelTasks, time.Now())
 	if err != nil {
@@ -985,6 +982,9 @@ func scheduleProjectTasks(proj db.Project, tasks map[string]*kernel.Task) error 
 		}
 		return scheduleTooLongErr(err)
 	}
+	// Split tasks work on the days levelling gave them (after CPM, before
+	// detection and dates).
+	kernel.RebuildSplitDays(tasks)
 	if anchored {
 		kernel.AnchorSchedule(tasks, start, isWorkday)
 	}
@@ -1031,6 +1031,19 @@ func reportEVM(proj db.Project, tasks map[string]*kernel.Task, now time.Time) (*
 	}
 	m.StatusDate = date
 	return &m, nil
+}
+
+// levelingDelays is, by task ID, each task's levelling delay in elapsed
+// minutes for the MSPDI export (kernel.LevelingDelayMinutes); nil for other
+// formats, which do not carry them, and when the project has no start
+// date, since a delay needs dates. Both export paths (the dialog and
+// --export) use it, after scheduleProjectTasks.
+func levelingDelays(format export.ExportFormat, proj db.Project, tasks map[string]*kernel.Task) map[string]int {
+	start, ok := parseProjectDate(proj.StartDate)
+	if format != export.FormatMSPDI || !ok || len(tasks) == 0 {
+		return nil
+	}
+	return kernel.LevelingDelayMinutes(tasks, start, calendar.For(proj.CountryCode).IsWorkday)
 }
 
 // errScheduleCycle is the scheduler's cycle refusal worded for the user.
@@ -1092,6 +1105,8 @@ func cpmChartDataToKernelTasks(dataJSON string) (map[string]*kernel.Task, error)
 			DurationEstimate       kernel.DurationEstimate `json:"duration_estimate"`
 			Constraint             string                  `json:"constraint"`
 			ConstraintDate         string                  `json:"constraint_date"`
+			LevelStart             string                  `json:"level_start"`
+			LevelStartFraction     float64                 `json:"level_start_fraction"`
 			PercentComplete        float64                 `json:"percent_complete"`
 			Milestone              bool                    `json:"milestone"`
 			ActualStart            string                  `json:"actual_start"`
@@ -1128,6 +1143,8 @@ func cpmChartDataToKernelTasks(dataJSON string) (map[string]*kernel.Task, error)
 			DurationEstimate:       n.DurationEstimate,
 			Constraint:             kernel.ConstraintType(strings.ToUpper(strings.TrimSpace(n.Constraint))),
 			ConstraintDate:         n.ConstraintDate,
+			LevelStart:             n.LevelStart,
+			LevelStartFraction:     n.LevelStartFraction,
 			PercentComplete:        n.PercentComplete,
 			Milestone:              n.Milestone,
 			ActualStart:            n.ActualStart,

@@ -24,6 +24,7 @@ import (
 // logged-in GoPMgr user a filesystem primitive over another user's files
 // within the same OS account.
 func TestPathTakingIPCMethodsConfineToOwnProjectsDir(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -53,6 +54,17 @@ func TestPathTakingIPCMethodsConfineToOwnProjectsDir(t *testing.T) {
 			t.Fatal("EncryptProjectAtRest accepted a path outside the user's projects dir")
 		}
 	})
+	t.Run("PlaintextCopyPath", func(t *testing.T) {
+		if _, err := app.PlaintextCopyPath(outside); err == nil {
+			t.Fatal("PlaintextCopyPath accepted a path outside the user's projects dir")
+		}
+	})
+	t.Run("DeletePlaintextCopy", func(t *testing.T) {
+		// Refused by confinement, not merely because no project is open.
+		if _, err := app.DeletePlaintextCopy(outside); err == nil || errors.Is(err, errOpenToDeleteCopy) {
+			t.Fatalf("DeletePlaintextCopy = %v, want the confinement refusal", err)
+		}
+	})
 	t.Run("SecureArchive", func(t *testing.T) {
 		if _, err := app.SecureArchive(outside, false); err == nil {
 			t.Fatal("SecureArchive accepted a path outside the user's projects dir")
@@ -65,6 +77,7 @@ func TestPathTakingIPCMethodsConfineToOwnProjectsDir(t *testing.T) {
 // into the SQLCipher DSN, where it could inject or override _pragma_* options
 // (including the key).
 func TestEncryptedDSNRejectsAmbiguousPath(t *testing.T) {
+	t.Parallel()
 	dek := make([]byte, 32)
 	for _, p := range []string{
 		filepath.Join(t.TempDir(), "weird?_pragma_key=x'00'.pmforge"),
@@ -95,6 +108,7 @@ func TestEncryptedDSNRejectsAmbiguousPath(t *testing.T) {
 // of extension, which would make the assertion pass for the wrong reason
 // even if the extension check itself were broken or renamed.
 func TestProjectPathForAcceptsCurrentAndLegacyExtension(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -145,6 +159,7 @@ func TestProjectPathForAcceptsCurrentAndLegacyExtension(t *testing.T) {
 // path left an empty, uninitialised database in the projects folder that
 // then showed up as an unreadable project and could not be deleted.
 func TestPathTakingIPCMethodsRefuseMissingProjectFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -172,6 +187,7 @@ func TestPathTakingIPCMethodsRefuseMissingProjectFile(t *testing.T) {
 // The containment check is lexical, so a symlink inside the projects folder
 // pointing outside it would pass it. Only a regular file is a project.
 func TestPathTakingIPCMethodsRefuseSymlinkedProjectFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -219,6 +235,7 @@ func (e fakeDirEntry) Info() (fs.FileInfo, error) { return nil, errors.New("not 
 // consider the requested kind of entry, never follow a symlink, and refuse
 // to guess when two entries encode to the same name.
 func TestMatchWireProjectName(t *testing.T) {
+	t.Parallel()
 	invalid := "20260922-150405-工程\xe5\xb7"  // pre-fix cut: 2 stray bytes
 	wire := "20260922-150405-工程\ufffd\ufffd" // what the frontend returns
 	literal := wire                          // a real folder whose name contains U+FFFD
@@ -253,6 +270,7 @@ func TestMatchWireProjectName(t *testing.T) {
 // The same escape one level up: in the current layout the project folder
 // itself can be a symlink to a folder outside the projects directory.
 func TestPathTakingIPCMethodsRefuseSymlinkedProjectFolder(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -286,6 +304,7 @@ func TestPathTakingIPCMethodsRefuseSymlinkedProjectFolder(t *testing.T) {
 // wire path. This keeps resolveWireProjectPath exercised on macOS, where the
 // invalid-UTF-8 test below has to skip.
 func TestProjectFolderNamedWithReplacementCharacterOpens(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -315,6 +334,7 @@ func TestProjectFolderNamedWithReplacementCharacterOpens(t *testing.T) {
 // still reach the project on disk: open, clone, and delete it, and refuse
 // rather than guess when a second folder encodes to the same name.
 func TestProjectWithInvalidUTF8FolderIsReachableFromWirePath(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

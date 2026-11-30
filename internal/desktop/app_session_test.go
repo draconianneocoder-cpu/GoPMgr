@@ -18,6 +18,7 @@ import (
 // frontend today (see docs/beta-release-backlog.md), but this pins the
 // defense-in-depth guard directly, independent of frontend behavior.
 func TestLoginRefusesWhileProjectOpen(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount(alice): %v", err)

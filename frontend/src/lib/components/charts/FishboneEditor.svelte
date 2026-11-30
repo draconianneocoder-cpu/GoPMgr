@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // FishboneEditor edits an Ishikawa diagram: one central Effect plus
   // N Categories, each containing a list of Causes.
   //
@@ -62,6 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -83,6 +86,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { effect: '', categories: [] };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -91,21 +95,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      layout = res.body as FishboneLayout;
-    } catch (err: any) {
-      status = `Layout failed: ${err}`;
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as FishboneLayout;
+    if (r.error) status = `Layout failed: ${r.error}`;
   }
+
 
   // Used `confirm()` — silently a no-op in the packaged macOS build, since
   // Wails v2.17.0's darwin WKUIDelegate implements none of the JS
@@ -189,11 +192,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
@@ -267,7 +269,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         onclick={save}
         disabled={saving}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}
       </button>
@@ -300,7 +302,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 y1={e.y1}
                 x2={e.x2}
                 y2={e.y2}
-                stroke={e.kind === 'spine' ? '#22d3ee' : e.kind === 'bone' ? '#94a3b8' : '#475569'}
+                class={e.kind === 'spine' ? 'stroke-cyan-400' : e.kind === 'bone' ? 'stroke-slate-400' : 'stroke-slate-600'}
                 stroke-width={e.kind === 'spine' ? 2.5 : e.kind === 'bone' ? 2 : 1}
               />
             {/each}
@@ -332,7 +334,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   x={n.x + n.width / 2}
                   y={n.y + n.height / 2 + 4}
                   font-size="12"
-                  fill="#67e8f9"
+                  class="fill-cyan-300"
                   text-anchor="middle"
                   font-weight="bold"
                 >
@@ -343,7 +345,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   x={n.x + n.width}
                   y={n.y + n.height / 2 + 4}
                   font-size="10"
-                  fill="#cbd5e1"
+                  class="fill-slate-300"
                   text-anchor="end"
                 >
                   {n.label}
@@ -375,6 +377,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <div class="flex items-center gap-2">
             <input
               bind:value={cat.name}
+              aria-label={t('fishbone.categoryName', { n: i + 1 })}
               class="flex-1 bg-slate-950 border border-slate-800 p-2 text-sm rounded focus:border-cyan-500 outline-none"
             />
             <Button
@@ -392,6 +395,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <input
                 bind:value={cat.causes[ci]}
                 placeholder="cause"
+                aria-label={t('fishbone.causeName', { n: ci + 1, category: cat.name || t('fishbone.categoryName', { n: i + 1 }) })}
                 class="flex-1 bg-slate-950 border border-slate-800 p-2 text-xs rounded focus:border-cyan-500 outline-none"
               />
               <Button

@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // The editor keeps the complete risk/issue/opportunity record in chart data;
   // the backend is authoritative for validation, score bands, and cell order.
   // Keeping scoring out of the component prevents screen, PDF, and report
@@ -49,6 +50,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   let loadError = $state('');
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   let stopAutosave: (() => void) | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -60,6 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       chart = await desktopApi.GetChart(session.editingId);
       const parsed = JSON.parse(chart.data) as RiskDocument;
       doc = { items: parsed.items ?? [] };
+      cleanDocument = JSON.stringify(doc);
       await refreshLayout();
       stopAutosave = autosave.register(() => JSON.stringify(doc), () => save());
     } catch (err: any) {
@@ -67,15 +70,28 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
+  const writer = createChartWriter();
+
   async function persistAndLayout(showSavedStatus = false) {
     if (!chart) return;
-    const updated = await desktopApi.SaveChart({ ...chart, data: JSON.stringify(doc) });
-    chart = updated;
-    lastSavedAt = new Date();
-    const result = await desktopApi.LayoutChart(updated.id);
-    layout = result.body as RiskLayout;
-    if (showSavedStatus) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
+    const r = await writer.refresh({
+      chart: () => chart!,
+      data: () => JSON.stringify(doc),
+      clean: () => cleanDocument,
+      force: showSavedStatus,
+    });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) {
+        lastSavedAt = new Date();
+        if (showSavedStatus) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
+      }
+    }
+    if (r.error) throw r.error;
+    if (r.layout) layout = r.layout.body as RiskLayout;
   }
+
 
   async function refreshLayout() {
     try {
@@ -156,11 +172,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (debounceTimer) clearTimeout(debounceTimer);
   });
 
+  // Tint strength follows severity in both themes: extreme is the full
+  // red-900 step and severe a 60% tint of it. (red-950 for extreme turned
+  // into the palest red in the light theme, where 900/950 invert.)
   function cellTone(band: string): string {
-    if (band === 'extreme') return 'bg-red-950 border-red-700';
-    if (band === 'severe') return 'bg-red-900/70 border-red-600';
-    if (band === 'high') return 'bg-amber-900/70 border-amber-600';
-    if (band === 'medium') return 'bg-cyan-900/70 border-cyan-600';
+    if (band === 'extreme') return 'bg-red-900 border-red-700';
+    if (band === 'severe') return 'bg-red-900/60 border-red-600';
+    if (band === 'high') return 'bg-amber-900/60 border-amber-600';
+    if (band === 'medium') return 'bg-cyan-900/60 border-cyan-600';
     return 'bg-slate-800 border-slate-700';
   }
 </script>
@@ -182,7 +201,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <div class="flex items-center gap-2">
         {#if lastSavedAt}<span class="text-[10px] text-slate-500 tabular-nums">Saved {lastSavedAt.toLocaleTimeString()}</span>{/if}
         <button onclick={addItem} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded">+ Item</button>
-        <button onclick={save} disabled={saving} class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">{saving ? 'Saving...' : 'Save'}</button>
+        <button onclick={save} disabled={saving} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">{saving ? 'Saving...' : 'Save'}</button>
       </div>
     </header>
 
@@ -209,7 +228,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <div class="mt-6 border-t border-slate-800 pt-4 space-y-3 text-sm">
             <div class="grid grid-cols-2 gap-2">
               <label><span class="text-xs text-slate-500 uppercase">ID</span><input bind:value={selected.id} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" /></label>
-              <label><span class="text-xs text-slate-500 uppercase">Type</span><select bind:value={selected.kind} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded"><option value="risk">Risk</option><option value="issue">Issue</option><option value="opportunity">Opportunity</option></select></label>
+              <label><span class="text-xs text-slate-500 uppercase">Type</span><select value={selected.kind || 'risk'} onchange={(e) => (selected.kind = e.currentTarget.value as 'risk' | 'issue' | 'opportunity')} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded"><option value="risk">Risk</option><option value="issue">Issue</option><option value="opportunity">Opportunity</option></select></label>
             </div>
             <label class="block"><span class="text-xs text-slate-500 uppercase">Title</span><input bind:value={selected.title} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" /></label>
             <div class="grid grid-cols-2 gap-2">
@@ -242,10 +261,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <div class="flex-1 grid grid-cols-5 gap-1" role="grid" aria-label="Five by five probability and impact risk matrix">
               {#each layout.cells as cell (`${cell.probability}-${cell.impact}`)}
                 <div role="gridcell" aria-label={`Probability ${cell.probability}, impact ${cell.impact}, score ${cell.score}, ${cell.items.length} items`} class="relative min-h-28 rounded border p-2 {cellTone(cell.band)}">
-                  <span class="absolute right-2 top-1 text-[10px] text-white/60">{cell.score}</span>
+                  <span class="absolute right-2 top-1 text-[10px] text-slate-300">{cell.score}</span>
                   <div class="mt-4 flex flex-wrap gap-1">
                     {#each cell.items as item (item.id)}
-                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-white ring-1 ring-white/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
+                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-slate-100 ring-1 ring-slate-100/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
                     {/each}
                   </div>
                 </div>

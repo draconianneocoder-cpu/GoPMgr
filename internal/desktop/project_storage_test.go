@@ -14,6 +14,7 @@ import (
 )
 
 func TestReserveProjectFolderRetriesCollisionsAndKeepsPrivateMode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const id = "20260815-120000-project"
 	if err := os.Mkdir(filepath.Join(dir, id), 0o700); err != nil {
@@ -44,6 +45,7 @@ func TestReserveProjectFolderRetriesCollisionsAndKeepsPrivateMode(t *testing.T) 
 }
 
 func TestReserveProjectFolderAllocatesUniquePathsUnderContention(t *testing.T) {
+	t.Parallel()
 	const workers = 32
 	const id = "20260815-120000-project"
 	dir := t.TempDir()
@@ -89,6 +91,7 @@ func TestReserveProjectFolderAllocatesUniquePathsUnderContention(t *testing.T) {
 }
 
 func TestReserveProjectFolderReturnsParentCreationError(t *testing.T) {
+	t.Parallel()
 	parentFile := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(parentFile, []byte("block"), 0o600); err != nil {
 		t.Fatalf("create blocking parent file: %v", err)
@@ -107,6 +110,7 @@ func TestReserveProjectFolderReturnsParentCreationError(t *testing.T) {
 }
 
 func TestReserveProjectFolderReturnsCandidateCreationError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	called := false
 	path, err := reserveProjectFolderWithMkdir(dir, "20260815-120000-project", func(_ string, _ fs.FileMode) error {
@@ -125,6 +129,7 @@ func TestReserveProjectFolderReturnsCandidateCreationError(t *testing.T) {
 }
 
 func TestProjectDisplayNameStripsTimestamp(t *testing.T) {
+	t.Parallel()
 	if got := projectDisplayName("20260615-153000-My Plan"); got != "My Plan" {
 		t.Fatalf("display name = %q, want %q", got, "My Plan")
 	}
@@ -141,6 +146,7 @@ func TestProjectDisplayNameStripsTimestamp(t *testing.T) {
 // contain projects from any point in the app's history. Also verifies
 // unrelated subfolders are ignored.
 func TestEnumerateProjectsSupportsBothLayouts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	if err := os.WriteFile(filepath.Join(dir, "Legacy Flat Project.pmforge"), []byte("x"), 0o600); err != nil {
@@ -192,6 +198,7 @@ func TestEnumerateProjectsSupportsBothLayouts(t *testing.T) {
 // this change enumerateProjects only ever did a single-level os.ReadDir, so
 // this exact case was undiscoverable with no error surfaced anywhere.
 func TestEnumerateProjectsDiscoversOneLevelOfNestedWrapping(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	wrapped := filepath.Join(dir, "Reorganized", "20260901-120000-Wrapped Project")
@@ -225,6 +232,7 @@ func TestEnumerateProjectsDiscoversOneLevelOfNestedWrapping(t *testing.T) {
 // this test the one that catches it, since the depth-1-nesting test above
 // would still pass either way.
 func TestEnumerateProjectsDoesNotDescendBeyondDepthCap(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	tooDeep := filepath.Join(dir, "One", "Two", "20260901-120000-Too Deep Project")
@@ -252,6 +260,7 @@ func TestEnumerateProjectsDoesNotDescendBeyondDepthCap(t *testing.T) {
 // isolation boundary the caller (ListProjects/ProjectsOverview) relies on
 // projectsDir alone to provide.
 func TestEnumerateProjectsSkipsSymlinkedProjectFile(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink creation requires elevated privileges on Windows")
 	}
@@ -284,6 +293,7 @@ func TestEnumerateProjectsSkipsSymlinkedProjectFile(t *testing.T) {
 // the "no path out of the isolation boundary" requirement: neither a
 // symlinked project file nor a symlinked project directory is followed.
 func TestEnumerateProjectsDoesNotDescendIntoSymlinkedDirectory(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink creation requires elevated privileges on Windows")
 	}
@@ -315,6 +325,7 @@ func TestEnumerateProjectsDoesNotDescendIntoSymlinkedDirectory(t *testing.T) {
 // TestCreateProjectUsesUniqueSubfolder covers the full create/clone/delete
 // lifecycle on the new per-project subfolder layout.
 func TestCreateProjectUsesUniqueSubfolder(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("user1", "User One", "a-strong-password-123", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

@@ -43,6 +43,7 @@ func newEncryptionProjectTestApp(t *testing.T) *App {
 }
 
 func TestCreateProjectEncryptsAndReopensWithSessionDEK(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -74,6 +75,7 @@ func TestCreateProjectEncryptsAndReopensWithSessionDEK(t *testing.T) {
 // straddles the bound must be dropped whole: cutting inside it leaves
 // invalid UTF-8, which APFS refuses outright ("illegal byte sequence").
 func TestSanitizeFilenameTruncatesAtRuneBoundary(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   string
@@ -104,6 +106,7 @@ func TestSanitizeFilenameTruncatesAtRuneBoundary(t *testing.T) {
 // Linux ext4 accepts invalid UTF-8 names, so on Linux this passes either
 // way and TestSanitizeFilenameTruncatesAtRuneBoundary carries the check.
 func TestCreateProjectAcceptsLongMultibyteName(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -127,6 +130,7 @@ func TestCreateProjectAcceptsLongMultibyteName(t *testing.T) {
 }
 
 func TestCreateProjectFromLaunchpadEncryptsProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -164,6 +168,7 @@ func TestCreateProjectFromLaunchpadEncryptsProject(t *testing.T) {
 // setting a.db, so every chart/document operation failed until the user
 // manually closed and reopened the project.
 func TestCreateProjectFromLaunchpadActivatesProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -199,6 +204,7 @@ func TestCreateProjectFromLaunchpadActivatesProject(t *testing.T) {
 // behind a pack shown as "(disabled)", discoverable only via a manual
 // "Enable Agile Pack" button at the bottom of a long scrolling dashboard.
 func TestCreateProjectFromLaunchpadEnablesAgilePackWhenSeeded(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -242,6 +248,7 @@ func TestCreateProjectFromLaunchpadEnablesAgilePackWhenSeeded(t *testing.T) {
 // requesting any agile starter artifact must NOT have the pack silently
 // switched on behind the user's back.
 func TestCreateProjectFromLaunchpadLeavesAgilePackDisabledWithoutAgileSeeds(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -271,6 +278,7 @@ func TestCreateProjectFromLaunchpadLeavesAgilePackDisabledWithoutAgileSeeds(t *t
 }
 
 func TestApplyLaunchpadSeedsLeavesAgilePackDisabledAfterPartialFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		seeds          []string
@@ -365,6 +373,7 @@ func blockLaunchpadSeedInsert(t *testing.T, d *db.Database, table string) {
 }
 
 func TestCreateProjectFromLaunchpadPreservesCalendarPolicyAndTimeZone(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -394,6 +403,7 @@ func TestCreateProjectFromLaunchpadPreservesCalendarPolicyAndTimeZone(t *testing
 }
 
 func TestCreateProjectFromLaunchpadRejectsMismatchedTimeZone(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -416,6 +426,7 @@ func TestCreateProjectFromLaunchpadRejectsMismatchedTimeZone(t *testing.T) {
 }
 
 func TestOpenProjectRejectsDifferentUsersDEK(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount alice: %v", err)
@@ -442,6 +453,7 @@ func TestOpenProjectRejectsDifferentUsersDEK(t *testing.T) {
 }
 
 func TestOpenProjectPlaintextRequiresMigration(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	acc, err := app.CreateAccount("alice", "Alice", "alice-password", false)
 	if err != nil {
@@ -472,6 +484,7 @@ func TestOpenProjectPlaintextRequiresMigration(t *testing.T) {
 }
 
 func TestOpenProjectComplianceModeRejectsTamperedAuditChain(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -513,6 +526,7 @@ func TestOpenProjectComplianceModeRejectsTamperedAuditChain(t *testing.T) {
 // Launchpad project created with the defaults (db.UpsertProject fills in
 // both), so the Launchpad's blank-project option schedules the same way.
 func TestCreateProjectUsesTheLaunchpadCalendarDefaults(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -539,6 +553,7 @@ func TestCreateProjectUsesTheLaunchpadCalendarDefaults(t *testing.T) {
 }
 
 func TestProjectsOverviewLeavesACurrentWALProjectUnchanged(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("ada", "Ada", "ada-strong-password", false); err != nil {
 		t.Fatal(err)
@@ -591,6 +606,7 @@ func TestProjectsOverviewLeavesACurrentWALProjectUnchanged(t *testing.T) {
 }
 
 func TestReadPathsDoNotUpgradeAProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("ada", "Ada", "ada-strong-password", false); err != nil {
 		t.Fatal(err)

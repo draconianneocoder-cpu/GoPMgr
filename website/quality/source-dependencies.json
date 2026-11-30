@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "canonical_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6",
+  "canonical_commit": "88b92cf935c77332cec4357789250126a5e6b314",
   "pages": [
     {
       "route": "/",
@@ -9,28 +9,28 @@
         "page.home"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "1b001f86d665e53e79076f55bf8e6d8728e7acd14c08f1e9a678bb2f60a97b3a",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "bead4be204d3583f364a81c8fbbad0bbb45fa50721324fe39a66e7ee7cd5425d",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "80315349c31caead4db9857a495ce4d0f23cb552adeedc3882e01845c6b68cd1",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
+          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
         },
         {
           "path": "docs/branding.md",
           "sha256": "ae49771aca611b92f0b750fa53cf5c7bffc01573e370e93920da362da4a6d1ca",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         }
       ]
     },
@@ -41,18 +41,18 @@
         "page.features"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "f62cba2cd9b7f7fd6b8b2c94f79bacdad4e079279fec0515005314194aafd44e",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "5fadb0d29773951a8f75a46a7c9b688d2a274a7b7f6274f0aa1bfac3f666d8e1",
+          "reviewed_commit": "0969bea860ff54a91455626c8f586a382bf2fdc0"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         }
       ]
     },
@@ -63,18 +63,18 @@
         "page.docs"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "80315349c31caead4db9857a495ce4d0f23cb552adeedc3882e01845c6b68cd1",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
+          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
         }
       ]
     },
@@ -85,18 +85,18 @@
         "page.docs.getting-started"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "80315349c31caead4db9857a495ce4d0f23cb552adeedc3882e01845c6b68cd1",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
+          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         }
       ]
     },
@@ -107,18 +107,18 @@
         "page.docs.getting-started.first-project"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "80315349c31caead4db9857a495ce4d0f23cb552adeedc3882e01845c6b68cd1",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
+          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
         }
       ]
     },
@@ -129,23 +129,23 @@
         "page.downloads"
       ],
       "status": "historical",
-      "last_reviewed": "2026-11-11",
+      "last_reviewed": "2026-11-16",
       "reviewer": "GoPMgr website implementation source review",
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "80315349c31caead4db9857a495ce4d0f23cb552adeedc3882e01845c6b68cd1",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
+          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
         },
         {
           "path": "docs/published-release-tags.txt",
           "sha256": "936ee6dc277748fe57ee8c830ecfbf91f1dbfcb0b8df9fb9b5969b67a1b67076",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         },
         {
           "path": "docs/releases/v1.1.0-alpha.2.md",
           "sha256": "2e99127dd991481cffa6182bf42ad3e54256d33e0e097bdb71882249a04041b9",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         }
       ]
     },
@@ -156,18 +156,18 @@
         "page.roadmap"
       ],
       "status": "planned",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-18",
+      "reviewer": "GoPMgr resource-resilience planning source review",
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "f62cba2cd9b7f7fd6b8b2c94f79bacdad4e079279fec0515005314194aafd44e",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "5fadb0d29773951a8f75a46a7c9b688d2a274a7b7f6274f0aa1bfac3f666d8e1",
+          "reviewed_commit": "0969bea860ff54a91455626c8f586a382bf2fdc0"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",
           "sha256": "93375cc369c03aa9d1ee09496db86eeeaf268c77379dc9ca99b276655f821fc8",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         }
       ]
     },
@@ -178,18 +178,18 @@
         "page.community"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
+      "last_reviewed": "2026-11-16",
       "reviewer": "GoPMgr website implementation source review",
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "1b001f86d665e53e79076f55bf8e6d8728e7acd14c08f1e9a678bb2f60a97b3a",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "bead4be204d3583f364a81c8fbbad0bbb45fa50721324fe39a66e7ee7cd5425d",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         },
         {
           "path": "docs/SECURITY.md",
-          "sha256": "9438fcfd623429db45e4e08708af785f3c8c99e4f7cbc0db4b0e1ebed16f81cd",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "31819db0116175af4c753b01b42e77bc7b2f84f4a66d96c40b916a03c297d3a9",
+          "reviewed_commit": "d704af051d6049ab1a14e0ef92b6a063d87668c6"
         }
       ]
     },
@@ -200,18 +200,18 @@
         "page.security"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
-      "reviewer": "GoPMgr website implementation source review",
+      "last_reviewed": "2026-11-23",
+      "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/SECURITY.md",
-          "sha256": "9438fcfd623429db45e4e08708af785f3c8c99e4f7cbc0db4b0e1ebed16f81cd",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "31819db0116175af4c753b01b42e77bc7b2f84f4a66d96c40b916a03c297d3a9",
+          "reviewed_commit": "d704af051d6049ab1a14e0ef92b6a063d87668c6"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "955fa26df8732c507869616b40c9d57018a95e57f47baaea9a1bfd85252d0417",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "sha256": "9110acf3e652eead601bb5614d1aa5a33ee186e790fb5c3fb9b84e99f4c13684",
+          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
         }
       ]
     },
@@ -222,18 +222,18 @@
         "page.legal"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-11",
+      "last_reviewed": "2026-11-15",
       "reviewer": "GoPMgr website implementation source review",
       "dependencies": [
         {
           "path": "LICENSE.md",
           "sha256": "45ad449ea221e1ab6b1334c80606c82fb23f3a0313f3261ad1c48d0cab4e99f2",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         },
         {
           "path": "docs/branding.md",
           "sha256": "ae49771aca611b92f0b750fa53cf5c7bffc01573e370e93920da362da4a6d1ca",
-          "reviewed_commit": "bebd7cf93cb383cb32f75ee35f70de6484a224a6"
+          "reviewed_commit": "88b92cf935c77332cec4357789250126a5e6b314"
         }
       ]
     }

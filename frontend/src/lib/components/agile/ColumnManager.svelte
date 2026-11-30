@@ -4,13 +4,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { createDraftGuard } from '../../draft-guard';
   import ConfirmDialog from '../ConfirmDialog.svelte';
 
   // Rename, reorder, add, and set WIP limits on the board's columns, then
   // save them together; delete an empty column the user added. Every save
   // renumbers the columns 0..n, so a save that stops partway is put right by
-  // the next one. The built-in columns come back whenever they are missing
+  // the next one: the draft is kept, with the IDs of columns already
+  // created, so that next save updates them rather than adding them again. The built-in columns come back whenever they are missing
   // (agile.DefaultColumns) and "done" feeds DORA, so the backend refuses to
   // delete them; they are marked here so the button is not offered.
   const BUILT_IN = new Set(['todo', 'doing', 'review', 'done']);
@@ -37,12 +39,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // rebuilt from the backend after every save or delete.
   let rows = $state<Row[]>([]);
   let saved = $state<Row[]>([]);
+  let busy = $state(false);
+  let error = $state('');
+  // Unsaved column edits are protected by the unsaved-changes guard:
+  // leaving the view or closing the window asks before discarding them.
+  const draftGuard = createDraftGuard(
+    () => JSON.stringify(rows),
+    () => save(),
+    () => error,
+  );
   onMount(() => {
     rows = toRows(columns);
     saved = toRows(columns);
+    draftGuard.arm();
   });
-  let busy = $state(false);
-  let error = $state('');
+  onDestroy(() => draftGuard.disarm());
   let pendingDelete = $state<Row | null>(null);
 
   const dirty = $derived(JSON.stringify(rows) !== JSON.stringify(saved));
@@ -63,41 +74,56 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const res = await desktopApi.EnsureDefaultBoard();
     rows = toRows(res.columns ?? []);
     saved = toRows(res.columns ?? []);
+    draftGuard.arm();
     onchange(res.columns ?? []);
   }
 
-  async function save() {
-    if (busy) return;
+  async function save(): Promise<boolean> {
+    if (busy) return false;
     error = '';
     if (rows.some((r) => !r.name.trim())) {
       error = 'Give every column a name.';
-      return;
+      return false;
     }
     if (rows.some((r) => !Number.isInteger(r.wip_limit) || r.wip_limit < 0)) {
       error = 'A WIP limit must be a whole number, 0 for no limit.';
-      return;
+      return false;
     }
     busy = true;
+    let saveFailed = false;
     try {
       for (const [i, r] of rows.entries()) {
-        await desktopApi.SaveColumn({
+        const stored = await desktopApi.SaveColumn({
           id: r.id,
           board_id: boardId,
           name: r.name.trim(),
           order_idx: i,
           wip_limit: r.wip_limit,
         });
+        // Recorded on the row itself, wherever it has moved, so a retry
+        // after a later failure updates this column instead of creating
+        // it again.
+        r.id = stored.id;
       }
     } catch (err: any) {
       error = String(err?.message ?? err);
+      saveFailed = true;
     }
     try {
-      await reload();
+      if (saveFailed) {
+        // Keep the draft for another Save; show the board as stored.
+        const res = await desktopApi.EnsureDefaultBoard();
+        saved = toRows(res.columns ?? []);
+        onchange(res.columns ?? []);
+      } else {
+        await reload();
+      }
     } catch (err: any) {
       error ||= `Could not reload the columns: ${err?.message ?? err}`;
     } finally {
       busy = false;
     }
+    return error === '';
   }
 
   async function confirmDelete() {
@@ -184,7 +210,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type="button"
       onclick={save}
       disabled={!dirty || busy}
-      class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold px-3 py-1 rounded"
+      class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold px-3 py-1 rounded"
     >{busy ? 'Saving…' : 'Save columns'}</button>
     <button
       type="button"

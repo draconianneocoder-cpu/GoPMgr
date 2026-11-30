@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { modalFocus } from '../../modal-focus';
   import { sprintPayload } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   // SprintList: create, edit, activate, and complete sprints. The
@@ -291,7 +292,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
     <button
       onclick={openNew}
-      class="text-xs bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase px-3 py-1 rounded"
+      class="text-xs bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase px-3 py-1 rounded"
     >
       + Sprint
     </button>
@@ -369,6 +370,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     role="dialog"
     aria-modal="true"
     aria-label="Edit sprint"
+    use:modalFocus
     onclick={(e) => {
       if ((e.target as HTMLElement).dataset?.role === 'backdrop') requestClose();
     }}
@@ -449,7 +451,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <button
           onclick={save}
           disabled={saving || !editing.name.trim()}
-          class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+          class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>

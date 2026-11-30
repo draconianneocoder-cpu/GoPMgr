@@ -19,6 +19,7 @@ describe('readStatsChartTheme', () => {
       '--slate-800': '226 232 240',
       '--slate-900': '241 245 249',
     }))).toEqual({
+      mode: 'light',
       text: 'rgb(51 65 85)',
       mutedText: 'rgb(71 85 105)',
       grid: 'rgb(226 232 240)',
@@ -37,6 +38,7 @@ describe('readStatsChartTheme', () => {
 
 describe('buildStatsChartConfig', () => {
   const lightTheme = {
+    mode: 'light' as const,
     text: 'rgb(51 65 85)',
     mutedText: 'rgb(71 85 105)',
     grid: 'rgb(226 232 240)',
@@ -51,7 +53,10 @@ describe('buildStatsChartConfig', () => {
       y_axis: { label: 'Hours' },
       categories: ['Mon'],
       series: [{ name: 'Observed', values: [4] }],
-      annotations: [{ type: 'horizontal_line', value: 5, label: 'UCL' }],
+      annotations: [
+        { type: 'horizontal_line', value: 5, label: 'UCL' },
+        { type: 'horizontal_line', value: 1, label: 'LCL' },
+      ],
     }, lightTheme);
 
     expect(config).toMatchObject({
@@ -63,7 +68,9 @@ describe('buildStatsChartConfig', () => {
         },
         scales: {
           x: { ticks: { color: lightTheme.mutedText }, grid: { color: lightTheme.grid } },
-          y: { ticks: { color: lightTheme.mutedText }, grid: { color: lightTheme.grid } },
+          // The value axis reaches both control limits, so neither is drawn
+          // outside the plot.
+          y: { ticks: { color: lightTheme.mutedText }, grid: { color: lightTheme.grid }, suggestedMin: 1, suggestedMax: 5 },
         },
       },
     });
@@ -84,7 +91,12 @@ describe('buildStatsChartConfig', () => {
       y_axis: {},
       y_axis_right: { label: 'Cumulative' },
       series: [{ name: 'Count', values: [3], type: 'bar' }, { name: 'Cumulative', values: [100], y_axis: 'right' }],
+      annotations: [{ type: 'horizontal_line', value: 80, label: '80%' }],
     }, lightTheme);
+    // The 80% line belongs to the percentage axis; it must not stretch the
+    // count axis (3 here) to 80.
+    const countAxis = (pareto.options?.scales as Record<string, { suggestedMax?: number }>).y;
+    expect(countAxis.suggestedMax).toBeUndefined();
     expect(pareto).toMatchObject({
       data: { datasets: [{}, { yAxisID: 'y1' }] },
       options: {
@@ -92,6 +104,45 @@ describe('buildStatsChartConfig', () => {
         scales: { y1: { ticks: { color: lightTheme.mutedText }, grid: { color: lightTheme.grid } } },
       },
     });
+  });
+
+  it('draws series in the active theme: unset colours by slot, the former dark-only defaults by hue, custom colours as given', () => {
+    const layout = {
+      kind: 'burnup' as const,
+      x_axis: {},
+      y_axis: {},
+      categories: ['1'],
+      series: [
+        { name: 'Completed', values: [1], color: '#22d3ee' },
+        { name: 'Ideal', values: [1], color: '#94a3b8' },
+        { name: 'Unset', values: [1] },
+        { name: 'Custom', values: [1], color: '#123456' },
+      ],
+      annotations: [{ type: 'horizontal_line' as const, value: 1, label: 'Mean', color: '#ef4444' }],
+    };
+    const colours = (theme: typeof lightTheme | typeof DEFAULT_STATS_CHART_THEME) =>
+      (buildStatsChartConfig(layout, theme).data.datasets as { borderColor: string }[]).map((d) => d.borderColor);
+
+    expect(colours(lightTheme)).toEqual(['#2a78d6', lightTheme.mutedText, '#1baf7a', '#123456']);
+    // A ninth unset series takes the first slot again rather than no colour.
+    const nine = buildStatsChartConfig({
+      kind: 'line', x_axis: {}, y_axis: {}, categories: ['1'],
+      series: Array.from({ length: 9 }, (_, i) => ({ name: `S${i}`, values: [i] })),
+    }, lightTheme).data.datasets as { borderColor: string }[];
+    expect(nine[8].borderColor).toBe('#2a78d6');
+    expect(colours(DEFAULT_STATS_CHART_THEME)).toEqual(['#3987e5', DEFAULT_STATS_CHART_THEME.mutedText, '#199e70', '#123456']);
+    expect(buildStatsChartConfig(layout, lightTheme)).toMatchObject({
+      options: { plugins: { gopmgrAnnotations: { annotations: [{ color: '#e34948' }], labelColor: lightTheme.text } } },
+    });
+  });
+
+  it('starts the value axis at zero for bars and stacked areas, not for plain lines', () => {
+    const yOf = (layout: Parameters<typeof buildStatsChartConfig>[0]) =>
+      (buildStatsChartConfig(layout, lightTheme).options?.scales as Record<string, { beginAtZero?: boolean }>).y;
+    const base = { x_axis: {}, y_axis: {}, categories: ['1', '2'] };
+    expect(yOf({ ...base, kind: 'cumulative_flow', stacked: true, series: [{ name: 'Done', values: [4, 6], type: 'area' }] }).beginAtZero).toBe(true);
+    expect(yOf({ ...base, kind: 'bar', series: [{ name: 'Hours', values: [40, 42], type: 'bar' }] }).beginAtZero).toBe(true);
+    expect(yOf({ ...base, kind: 'line', series: [{ name: 'Temp', values: [40, 42], type: 'line' }] }).beginAtZero).toBe(false);
   });
 
   it('draws Pareto annotations against the configured percentage axis', () => {

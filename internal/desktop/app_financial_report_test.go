@@ -10,6 +10,7 @@ import (
 )
 
 func TestFinancialReportSnapshotSeparatesLegacyBudgetFromCostControl(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestFinancialReportSnapshotSeparatesLegacyBudgetFromCostControl(t *testing.
 // The financial report shows a yen project's amounts as whole yen, from the
 // same stored hundredths as every other currency (ADR-009).
 func TestFinancialReportSnapshotShowsYenAsWholeNumbers(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatal(err)
@@ -107,6 +109,7 @@ func TestFinancialReportSnapshotShowsYenAsWholeNumbers(t *testing.T) {
 }
 
 func TestFinancialReportSnapshotCarriesProcurementDetailAndQuantityAggregates(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatal(err)

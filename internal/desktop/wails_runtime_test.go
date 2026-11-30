@@ -11,6 +11,7 @@ import (
 )
 
 func TestMessageDialogLeaseSurvivesAsynchronousShow(t *testing.T) {
+	t.Parallel()
 	r := newWailsRuntime()
 	var dismiss func()
 	if err := r.withDismissibleUI(func(done func()) { dismiss = done }); err != nil {
@@ -39,6 +40,7 @@ func TestMessageDialogLeaseSurvivesAsynchronousShow(t *testing.T) {
 }
 
 func TestMessageDialogLaunchPanicReleasesLease(t *testing.T) {
+	t.Parallel()
 	r := newWailsRuntime()
 	func() {
 		defer func() {

@@ -26,6 +26,9 @@ type GanttRow struct {
 	FinishDate         string  `json:"finish_date,omitempty"`
 	Overallocated      bool    `json:"overallocated,omitempty"`
 	ConstraintViolated bool    `json:"constraint_violated,omitempty"`
+	// ConstraintUnapplied says why a date constraint is not in force
+	// (kernel.ConstraintIssue); empty when it is, or there is none.
+	ConstraintUnapplied string `json:"constraint_unapplied,omitempty"`
 	// WorkSegments, when present, are the ABSOLUTE working-day runs of a
 	// split task (offsets on the same axis as ES/EF). The renderer draws a
 	// bar piece per segment instead of a single ES..EF bar.
@@ -49,15 +52,17 @@ type GanttLayout struct {
 
 // LayoutGantt computes a Gantt layout from the shared layered/CPM
 // document shape: full CPM (typed links, lag), overallocation flags,
-// rows sorted by (ES, ID). Un-anchored: day offsets only.
+// rows sorted by (ES, ID). Un-anchored: day offsets only, and date
+// constraints are marked unapplied (no_start).
 func LayoutGantt(doc LayeredDocument) (GanttLayout, error) {
 	tasks := cpmTasksFromDoc(doc)
+	kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
 	if err := scheduleCPM(tasks); err != nil {
 		return GanttLayout{}, err
 	}
 	kernel.DetectOverallocations(tasks, nil)
 	copyCPMResults(doc, tasks)
-	return ganttFromDoc(doc, false), nil
+	return ganttFromDoc(doc, tasks, false), nil
 }
 
 // LayoutGanttScheduledWithPlan is LayoutGantt with schedule context: date
@@ -73,49 +78,47 @@ func LayoutGanttScheduledWithPlan(doc LayeredDocument, projectStart time.Time, i
 	kernel.DetectOverallocationsWithPlan(tasks, plan)
 	kernel.AnchorSchedule(tasks, projectStart, isWorkday)
 	copyCPMResults(doc, tasks)
-	return ganttFromDoc(doc, true), nil
+	return ganttFromDoc(doc, tasks, true), nil
 }
 
-// absoluteWorkSegments converts a node's task-relative WorkSegments into
-// absolute project offsets (ES + segment). Returns nil for a task with no
-// split segments so ordinary bars render unchanged.
-func absoluteWorkSegments(n LayeredNode) []WorkSegment {
-	if len(n.WorkSegments) == 0 {
+// workDayRuns turns the working days a split task was scheduled on
+// (kernel.RebuildSplitDays) into absolute bar pieces, one per run of
+// consecutive days. A task the schedule runs in one piece, including one
+// whose stored segments no longer fit it (a duration edited since
+// levelling), gets none, so the bar shows what the schedule uses.
+func workDayRuns(t *kernel.Task) []WorkSegment {
+	if t == nil {
 		return nil
 	}
-	out := make([]WorkSegment, len(n.WorkSegments))
-	for i, s := range n.WorkSegments {
-		out[i] = WorkSegment{Start: n.ES + s.Start, End: n.ES + s.End}
+	var runs []WorkSegment
+	for _, r := range kernel.DayRuns(t.WorkDays) {
+		runs = append(runs, WorkSegment(r))
 	}
-	return out
+	return runs
 }
 
-func ganttFromDoc(doc LayeredDocument, anchored bool) GanttLayout {
+func ganttFromDoc(doc LayeredDocument, tasks map[string]*kernel.Task, anchored bool) GanttLayout {
 	layout := GanttLayout{Anchored: anchored}
 	for _, n := range doc.Nodes {
 		layout.Rows = append(layout.Rows, GanttRow{
-			ID:                 n.ID,
-			Label:              n.Label,
-			ES:                 n.ES,
-			EF:                 n.EF,
-			Float:              n.Float,
-			IsCritical:         n.IsCritical,
-			Milestone:          n.Milestone || n.Duration == 0,
-			PercentComplete:    n.PercentComplete,
-			StartDate:          n.StartDate,
-			FinishDate:         n.FinishDate,
-			Overallocated:      n.Overallocated,
-			ConstraintViolated: n.ConstraintViolated,
-			WorkSegments:       absoluteWorkSegments(n),
+			ID:                  n.ID,
+			Label:               n.Label,
+			ES:                  n.ES,
+			EF:                  n.EF,
+			Float:               n.Float,
+			IsCritical:          n.IsCritical,
+			Milestone:           n.Milestone || n.Duration == 0,
+			PercentComplete:     n.PercentComplete,
+			StartDate:           n.StartDate,
+			FinishDate:          n.FinishDate,
+			Overallocated:       n.Overallocated,
+			ConstraintViolated:  n.ConstraintViolated,
+			ConstraintUnapplied: n.ConstraintUnapplied,
+			WorkSegments:        workDayRuns(tasks[n.ID]),
 		})
-		rowEnd := n.EF
-		for _, s := range n.WorkSegments {
-			if end := n.ES + s.End; end > rowEnd {
-				rowEnd = end
-			}
-		}
-		if rowEnd > layout.Horizon {
-			layout.Horizon = rowEnd
+		// EF already ends at a split task's last working day.
+		if n.EF > layout.Horizon {
+			layout.Horizon = n.EF
 		}
 	}
 	sort.Slice(layout.Rows, func(i, j int) bool {

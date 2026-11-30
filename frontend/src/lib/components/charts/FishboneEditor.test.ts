@@ -48,8 +48,26 @@ beforeEach(() => {
   session.editingId = 'chart-1';
 });
 
+// REL-05: the first test turns on fake timers. Without restoring real ones
+// here they leaked into every later test, where waitFor's polling never
+// fires; those tests passed only while their condition held on the first
+// synchronous check, and timed out after a one-microtask timing change.
 afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('FishboneEditor open', () => {
+  it('lays out the stored chart and does not write it, including the field timer', async () => {
+    vi.useFakeTimers();
+    const app = installApp(JSON.stringify({ effect: 'Late deliveries', categories: [] }));
+    render(FishboneEditor);
+    await vi.advanceTimersByTimeAsync(0);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledWith('chart-1'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(app.SaveChart).not.toHaveBeenCalled();
+  });
 });
 
 describe('FishboneEditor "Apply 6 Ms preset"', () => {
@@ -122,9 +140,8 @@ describe('FishboneEditor "Apply 6 Ms preset"', () => {
     const app = installApp(
       JSON.stringify({ effect: 'Late deliveries', categories: [{ name: 'Custom category', causes: [] }] }),
     );
-    // installApp's default auto-resolving SaveChart runs the initial mount's
-    // own refreshLayout() (onMount saves once on load) — only swap in a
-    // controllable promise afterward, or the mount itself never completes.
+    // Opening does not save. Install the controllable SaveChart after mount,
+    // so only the confirmed preset is held open.
     const { getByText } = await mountLoaded(app);
     let resolveSave!: (v: unknown) => void;
     app.SaveChart.mockImplementation(
@@ -193,7 +210,7 @@ describe('FishboneEditor migrated load-error "Back to dashboard" button', () => 
 
     const btn = await findByText('Back to dashboard');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase'
+      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase'
         .split(/\s+/)
         .sort(),
     );

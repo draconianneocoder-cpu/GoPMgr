@@ -145,6 +145,7 @@ func verifyNativeFileContents(root string) error {
 }
 
 func TestNativeFileSelectionAndQuitRetry(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("GOPMGR_NATIVE_OS_UI") != "1" || os.Getenv("GOPMGR_NATIVE_WIRE_ASSETS") == "" {
 		t.Skip("requires explicit native UI qualification and built bridge fixture")
 	}

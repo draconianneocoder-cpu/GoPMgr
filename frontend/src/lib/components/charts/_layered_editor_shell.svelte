@@ -15,6 +15,8 @@ not routed directly.
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { t } from '../../i18n/i18n.svelte';
+  import { createChartWriter } from './chart-document';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import Button from '../Button.svelte';
   import type { Snippet } from 'svelte';
@@ -44,6 +46,9 @@ not routed directly.
     constraint?: string;
     constraint_date?: string;
     constraint_violated?: boolean;
+    constraint_unapplied?: string;
+    level_start?: string;
+    level_start_fraction?: number;
     percent_complete?: number;
     milestone?: boolean;
     actual_start?: string;
@@ -80,6 +85,10 @@ not routed directly.
   interface LayeredDoc {
     nodes: LayeredNode[];
     edges: LayeredEdge[];
+    // Stored by resource levelling: what it read (a digest).
+    levelled_inputs?: string;
+    // Computed by the CPM layout: the schedule changed since levelling.
+    levelling_stale?: boolean;
   }
 
   // Props
@@ -148,17 +157,47 @@ not routed directly.
   }
 
   let stopAutosave: (() => void) | null = null;
+  // Layout writes these onto the nodes it returns. They are not part of the
+  // stored chart. The next layout computes them again.
+  const layoutOutputKeys = [
+    'expected', 'variance', 'std_dev',
+    'es', 'ef', 'ls', 'lf', 'float', 'is_critical',
+    'start_date', 'finish_date',
+    'constraint_violated', 'constraint_unapplied',
+    'overallocated',
+  ] as const;
+
+  function storedDoc(): LayeredDoc {
+    const plain = $state.snapshot(doc);
+    return {
+      nodes: plain.nodes.map((node) => {
+        const stored: LayeredNode = { ...node };
+        for (const key of layoutOutputKeys) delete stored[key];
+        return stored;
+      }),
+      edges: plain.edges,
+      // Keep levelling's stored digest; levelling_stale is a layout output.
+      ...(plain.levelled_inputs ? { levelled_inputs: plain.levelled_inputs } : {}),
+    };
+  }
+
+  // The stale-levelling note can be dismissed; it returns the next time
+  // the schedule goes stale after being current.
+  let staleDismissed = $state(false);
+  $effect(() => {
+    if (!doc.levelling_stale) staleDismissed = false;
+  });
+
+  // One function, so saveIfDirty addresses this editor's auto-save entry.
+  // The string is the stored chart, not the layout result.
+  const snapshotDoc = () => JSON.stringify(storedDoc());
 
   onMount(async () => {
-    window.addEventListener('keydown', handleKeyDown);
     await loadChart();
     if (loadError) return; // failed load: no editor to auto-save
     // Register after load so the baseline snapshot is the saved doc and
     // auto-save only fires on real edits.
-    stopAutosave = autosave.register(
-      () => JSON.stringify(doc),
-      () => save(),
-    );
+    stopAutosave = autosave.register(snapshotDoc, () => writeChart());
   });
 
   // reloadFromDB lets kind-specific toolbars (e.g. CPM's Level
@@ -168,27 +207,45 @@ not routed directly.
     await loadChart();
   }
 
+  // Each layout request is numbered, and only the newest applies. A layout
+  // replaces the document (PERT and CPM annotate nodes), so one requested
+  // before an edit and answered after it put the old text back on screen,
+  // and auto-save could then write the old document over the new one
+  // (REL-03). A response for a document that has changed since its save is
+  // dropped, and the newer document is laid out instead.
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
+    const current = writer.begin();
     layoutError = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
+      const sent = snapshotDoc();
+      // Opening a chart does not save. After registration, persist a user
+      // edit through auto-save before layout reads the stored chart.
+      if (stopAutosave) {
+        const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
+        if (!saved) {
+          if (current()) layoutError = autosave.lastError || 'Save failed';
+          return;
+        }
+      }
+      const res = await desktopApi.LayoutChart(chart.id);
+      if (!current()) return;
+      if (snapshotDoc() !== sent) {
+        void refreshLayout();
+        return;
+      }
       // For layered kinds the body shape is {layout, doc}.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
         layout = body.layout;
-        if (body.doc) doc = body.doc; // accept backend annotations (PERT, CPM)
+        if (body.doc) doc = body.doc; // display backend annotations (PERT, CPM)
       } else {
         layout = body;
       }
     } catch (err: any) {
-      layoutError = String(err?.message ?? err);
+      if (current()) layoutError = String(err?.message ?? err);
     }
   }
 
@@ -259,14 +316,25 @@ not routed directly.
     });
   }
 
-  export async function save() {
+  // save is the manual save (Ctrl/Cmd+S, the Save button and editor
+  // actions). Once registered it goes through auto-save, which waits for a
+  // save in flight and records what was saved, so saveIfDirty does not
+  // rewrite a chart the user has just saved.
+  export async function save(): Promise<boolean> {
+    if (!chart) return false;
+    if (stopAutosave) return autosave.saveRegisteredNow(snapshotDoc);
+    return writeChart();
+  }
+
+  // writeChart writes the editor's content to the stored chart.
+  async function writeChart(): Promise<boolean> {
     if (!chart) return false;
     saving = true;
     status = '';
     try {
       const updated = await desktopApi.SaveChart({
         ...chart,
-        data: JSON.stringify(doc),
+        data: snapshotDoc(),
       });
       chart = updated;
       lastSavedAt = new Date();
@@ -278,6 +346,42 @@ not routed directly.
     } finally {
       saving = false;
     }
+  }
+
+  // saveIfDirty saves only edits auto-save has not recorded yet, waiting for
+  // a save already in flight. A read-only check such as the schedule audit
+  // calls it first, so it reads the chart as shown without rewriting an
+  // unchanged chart (which would change its revision). True when the stored
+  // chart now holds the editor's content.
+  export async function saveIfDirty(): Promise<boolean> {
+    if (!chart) return false;
+    if (!stopAutosave) return writeChart();
+    return autosave.saveRegisteredIfDirty(snapshotDoc);
+  }
+
+  // loadedChartId is the ID of the chart this editor holds and saves. The
+  // router can reuse the editor after session.editingId changes, so callers
+  // that act on the stored chart use this ID rather than the session's.
+  export function loadedChartId(): string | null {
+    return chart?.id ?? null;
+  }
+
+  // hasNode reports whether the chart has a node with this ID.
+  export function hasNode(id: string): boolean {
+    return doc.nodes.some((n) => n.id === id);
+  }
+
+  // selectNode selects an existing node, as a click on it would, and returns
+  // false when the chart has no node with that ID.
+  export function selectNode(id: string): boolean {
+    if (!hasNode(id)) return false;
+    if (pendingEdge) {
+      // Leave connect mode rather than linking to the selected task.
+      pendingEdge = null;
+      status = '';
+    }
+    selectedId = id;
+    return true;
   }
 
   let selectedNode = $derived(
@@ -306,7 +410,6 @@ not routed directly.
   // navigation away from a half-edited chart doesn't fire a save
   // call on an unmounted component. (DEVELOPER_HANDBOOK.md §10.5.)
   onDestroy(() => {
-    window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -325,6 +428,8 @@ not routed directly.
   });
 </script>
 
+<svelte:window onkeydown={handleKeyDown} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -336,14 +441,16 @@ not routed directly.
   </div>
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
-  <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+  <!-- flex-wrap: at narrow widths (WCAG 1.4.10 reflow) the toolbar drops
+       below the title instead of pushing the page wider than the window. -->
+  <header class="border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <div class="flex items-center gap-4">
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{headingLabel}</h1>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-end gap-2">
       {#if lastSavedAt}
         <span class="text-[10px] text-slate-500 tabular-nums" title="Charts save automatically as you edit">
           Saved {lastSavedAt.toLocaleTimeString()}
@@ -367,7 +474,7 @@ not routed directly.
       <button
         onclick={save}
         disabled={saving}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}
       </button>
@@ -381,6 +488,12 @@ not routed directly.
       {/if}
       {#if layoutError}
         <p class="text-xs text-red-400 mb-2" role="alert">Layout error: {layoutError}</p>
+      {/if}
+      {#if doc.levelling_stale && !staleDismissed}
+        <div class="mb-2 flex items-center gap-2 text-xs text-amber-300" role="status">
+          <span>{t('leveling.stale')}</span>
+          <Button variant="secondary" size="compact" onclick={() => (staleDismissed = true)}>{t('leveling.stale.dismiss')}</Button>
+        </div>
       {/if}
       {#if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
@@ -436,6 +549,7 @@ not routed directly.
                   <input
                     bind:value={edge.label}
                     placeholder="FS"
+                    aria-label={t('a11y.fieldFor', { field: t('gantt.link.lagLabel'), item: doc.nodes.find((n) => n.id === edge.from)?.label ?? edge.from })}
                     class="w-24 bg-slate-950 border border-slate-800 p-1 rounded text-xs font-mono focus:border-cyan-500 outline-none"
                   />
                 </div>

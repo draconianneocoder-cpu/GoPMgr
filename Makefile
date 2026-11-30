@@ -29,9 +29,9 @@ export CC
         check-pades-trusted pades-harness-tests check-encrypted-db linux-runtime-target \
         help-guide-current wails-version wails-cli-version wails-version-test package-version-lib-test tag-preflight config-check \
         installer-tool-pins windows-installer-scaffold required-font-assets reset-clean-test clean-test-reset-tests native-isolation-launch-tests macos-installer-tests \
-        code-map code-map-current brand-assets coverage-ledger-current coverage-ledger-drift coverage-ratchet \
+        code-map code-map-current docs-ledger docs-ledger-check docs-ledger-history brand-assets coverage-ledger-current coverage-ledger-drift coverage-ratchet \
         coverage-ratchet-update coverage-go-cleanup-tests workspace-hygiene workspace-hygiene-tests cache-maintenance \
-        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests \
+        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests \
         module-notices module-notices-check sbom-check engine-advisories engine-advisories-check module-notices-tests package-tarball-tests \
         frontend-notices frontend-notices-check frontend-notices-tests wails-build-tests native-go-env-tests release-native-env-tests \
         tools-bootstrap tools-install tools-check tools-tests tools-qualify \
@@ -159,14 +159,23 @@ race: ## Run Go tests with the race detector (concurrency gate).
 	# Bound package overlap, not t.Parallel or application goroutines. Always execute tests.
 	$(NATIVE_ENV) "$(GO)" -- $(GO) test -race -p=1 -count=1 -tags "$(GO_TEST_TAGS)" $(GO_PACKAGES)
 
-verify: memory-scan-tests release-native-env-tests native-go-env-tests wails-build-tests config-check license-check-tests installer-tool-pins windows-installer-scaffold required-font-assets clean-test-reset-tests native-isolation-launch-tests wails-version package-version-lib-test brand-assets coverage-go-cleanup-tests workspace-hygiene-tests pades-publish-test module-notices-check sbom-check module-notices-tests frontend-notices-check frontend-notices-tests package-tarball-tests test code-map-current frontend-stability frontend-build-budget coverage-ledger-current no-text-timestamp-ordering no-raw-import-in-tests ## Fast pre-commit gate: config + packaging/toolchain/font/native-launch/reset/cleanup/code-map/notices contracts + Go tests + frontend checks.
-	@echo "verify: configuration, packaging/Wails/font/native-launch/reset/code-map contracts, Go tests, svelte-check, and frontend build all passed."
+verify: memory-scan-tests release-native-env-tests native-go-env-tests wails-build-tests config-check docs-ledger-check license-check-tests installer-tool-pins windows-installer-scaffold required-font-assets clean-test-reset-tests native-isolation-launch-tests wails-version package-version-lib-test brand-assets coverage-go-cleanup-tests workspace-hygiene-tests pades-publish-test module-notices-check sbom-check module-notices-tests frontend-notices-check frontend-notices-tests package-tarball-tests test code-map-current frontend-stability frontend-build-budget coverage-ledger-current no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests ## Fast pre-commit gate: config + documentation ledger + packaging/toolchain/font/native-launch/reset/cleanup/code-map/notices contracts + Go tests + frontend checks.
+	@echo "verify: configuration, documentation ledger, packaging/Wails/font/native-launch/reset/code-map contracts, Go tests, svelte-check, and frontend build all passed."
 
 code-map: ## Regenerate the portable first-party Go package dependency map.
 	@$(GO) run ./tools/code-map
 
 code-map-current: ## Fail when the checked-in package dependency map is stale.
 	@$(GO) run ./tools/code-map -check
+
+docs-ledger: ## Regenerate docs/LEDGER.md and the folder README lists from docs/ledger.json, then check. find=DOC-NNNN prints a document's paths.
+	@if [ -n "$(find)" ]; then $(GO) run ./tools/docs-ledger -find "$(find)"; else $(GO) run ./tools/docs-ledger -write; fi
+
+docs-ledger-check: ## Fail unless every file under docs/ is in the ledger and every ledger rule holds (docs/design/docs-reorganization-plan.md §6).
+	@$(GO) run ./tools/docs-ledger
+
+docs-ledger-history: ## Also compare the ledger with the one at the merge base of BASE (default origin/main); fails on shallow history.
+	@$(GO) run ./tools/docs-ledger -history "$(or $(BASE),origin/main)"
 
 brand-assets: ## Verify Bobby branding assets and the Wails native icon source.
 	@node scripts/check-brand-assets.mjs
@@ -182,6 +191,9 @@ coverage-ledger-drift: ## Fail if a package-coverage heading in TEST_COVERAGE_LE
 no-text-timestamp-ordering: ## Fail if internal/db ORDER BYs on a bare created_at/updated_at TEXT column instead of its _unixnano sort-key sibling.
 	@bash scripts/check-no-text-timestamp-ordering_test.sh
 	@bash scripts/check-no-text-timestamp-ordering.sh
+
+pr-text-tests: ## Fail if pull request text can contain the copyright personal name from AGENTS.md.
+	@bash scripts/check-pr-text_test.sh
 
 no-raw-import-in-tests: ## Fail if a frontend *.test.ts/*.spec.ts file imports another file via Vite's ?raw query, which silently shadows that file's coverage.all statement count to a false 0/0.
 	@bash scripts/check-no-raw-import-in-tests_test.sh
@@ -289,7 +301,7 @@ sbom-check: ## Fail if tools/sbom/components.json does not review exactly what r
 engine-advisories-check: ## Fail if the vendored SQLite/SQLCipher engine is not the one reviewed in tools/engine-advisories/reviewed.json (offline; also run by make test).
 	$(GO) run ./tools/engine-advisories check
 
-engine-advisories: ## Online: fail if NVD lists an advisory for the vendored engine without a disposition. Needs services.nvd.nist.gov (see docs/engineering/engine-advisories.md).
+engine-advisories: ## Online, required by check-release: fail if NVD lists an advisory for the vendored engine without a disposition, gives no verdict, or the review is over 90 days old. Needs services.nvd.nist.gov (see docs/engineering/engine-advisories.md).
 	$(GO) run ./tools/engine-advisories scan
 
 frontend-notices: ## Regenerate third_party/FRONTEND-NOTICES.txt from the production frontend bundle (needs npm ci).
@@ -343,7 +355,7 @@ package-linux-nfpm: ## Build .deb and .rpm via nfpm on a Linux host (distinct fr
 	@bash scripts/package-linux_test.sh
 	@bash scripts/package-linux.sh
 
-check-release: ## Run the full release gate (versions, REUSE, memory-safety, race, frontend, build, encrypted DB, PDF/A, PAdES).
+check-release: ## Run the full release gate (versions, REUSE, engine advisories (online), memory-safety, race, frontend, build, encrypted DB, PDF/A, PAdES).
 	@bash scripts/check-release.sh
 
 tag-preflight: ## Validate GOPMGR_RELEASE_TAG and run the full gate before tag-triggered packaging.

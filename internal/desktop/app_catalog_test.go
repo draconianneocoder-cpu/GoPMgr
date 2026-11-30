@@ -11,6 +11,7 @@ import (
 )
 
 func TestCatalogWireJSONUsesSnakeCase(t *testing.T) {
+	t.Parallel()
 	vendorJSON, err := json.Marshal(catalog.Vendor{ID: "supplier_1", PrimaryContact: "Dana", CreatedAt: "2026-08-28T00:00:00Z"})
 	if err != nil {
 		t.Fatalf("marshal vendor: %v", err)
@@ -45,6 +46,7 @@ func TestCatalogWireJSONUsesSnakeCase(t *testing.T) {
 }
 
 func TestCatalogEmptyListsMarshalAsArrays(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -69,6 +71,7 @@ func TestCatalogEmptyListsMarshalAsArrays(t *testing.T) {
 }
 
 func TestReusableCatalogIsSignedInUserScoped(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.ListCatalogVendors("", false); err == nil {
 		t.Fatal("ListCatalogVendors accepted an unsigned caller")

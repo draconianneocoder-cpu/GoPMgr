@@ -51,6 +51,17 @@ document.
 Target matrix, residual-risk acceptance and release operator remain open. These
 records do not authorize a tag, push, hosted run or publication.
 
+### Behaviour changes the release notes must state
+
+| Change | Statement |
+| --- | --- |
+| Scheduling constraints (KRN-01, 2026-11-18) | MSO, SNLT and FNET constraints are now scheduled; earlier versions scheduled such tasks as ASAP. Charts holding them can show different dates, float, critical path and audit counts. Saved baselines are unchanged, so variances against them can change. No conversion is needed. |
+| Constraint dates, part-day tasks and levelling (2026-11-18) | A "no later than" date on a non-working day now means the previous working day, and one before the project start cannot be met; an MSO or MFO on such a date is flagged as violated. Tasks shorter than a day show on the day their work starts. Levelling keeps delays as each task's levelled start and no longer writes SNET constraints; SNETs written by earlier levelling remain until removed. The editor says when a constraint is not applied. |
+| Part-day resource demand and levelling (2026-11-21) | Resource demand counts the part of each day a task uses, on the days its bar shows: a part-day task is no longer counted on the next day as a whole day, so overallocation badges, the histogram and the split preview can change for charts with part-day durations or starts. Levelling works in part days, so part-day tasks can share a day instead of being spread out. Whole-day schedules are unchanged. |
+| Monte Carlo and levelling notes (2026-11-21) | Monte Carlo applies date constraints and levelled starts, as the schedule does, so P50/P80/P90 can move for charts that have them, and it refuses a schedule beyond the length limit. The CPM and Gantt editors warn when a levelled chart's schedule changed since levelling. |
+| MSPDI constraints (2026-11-18) | MSPDI import (with the new Constraints option, on by default) and export now carry task constraints. |
+| Signed reports (2026-11-18) | PAdES and GnuPG signed reports can include a schedule audit. PAdES signed reports now run report preflight and write the provenance manifest, as unsigned exports do. |
+
 ## Candidate entry gate
 
 Run from the exact clean commit proposed for the tag:
@@ -114,7 +125,9 @@ Before the tag, also require:
    metadata, signature/trust result, SHA-256 digest, generated note, and
    required limitation before publishing the draft. Review the signed-update
    manifest when the channel is configured; otherwise record that the channel
-   is disabled and no manifest was produced.
+   is disabled and no manifest was produced. Keep the platform notice from
+   `docs/release-notes/platform-notice.md` at the top of the notes; if the
+   draft's notes are rewritten by hand, put it back first.
 6. Publish the reviewed draft as a GitHub prerelease, not a general release.
    Add the tag to
    `published-release-tags.txt` only after the public release exists and has

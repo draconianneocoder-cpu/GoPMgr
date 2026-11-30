@@ -144,8 +144,8 @@ its connection into a permanent error state, so repair rebuilds on a fresh
 connection. Failed COMMITs attempt
 rollback. A failed driver-transaction ROLLBACK uses the same cleanup rule: connections
 whose transaction remains active are refused and evicted, while already-rolled-back
-connections stay usable. See the [COMMIT](testing/sqlcipher-commit-cleanup.md)
-and [ROLLBACK](testing/sqlcipher-rollback-cleanup.md) evidence.
+connections stay usable. See the [COMMIT](testing/sqlcipher-cleanup-corrections.md#failed-commit-cleanup-evidence)
+and [ROLLBACK](testing/sqlcipher-cleanup-corrections.md#explicit-rollback-cleanup-evidence) evidence.
 
 The account writer owns manual `BEGIN IMMEDIATE` transactions separately.
 Failed raw rollback disposes its connection before pool release and preserves
@@ -153,17 +153,19 @@ the operation error alongside cleanup diagnostics. See
 [account cleanup evidence](testing/account-transaction-cleanup.md).
 
 Project encryption migration uses `sqlcipher_export` into a temporary
-encrypted sibling, verifies the destination, retains the plaintext
-source as `<project>.pre-encryption.bak`, and publishes the encrypted
-database only after integrity checks pass.
+encrypted sibling, verifies the destination, keeps the plaintext
+source as `<project>.pre-encryption.bak` until the user deletes it from
+Project Settings, and publishes the encrypted database only after
+integrity checks pass.
 
 ## Frontend Architecture
 
 The frontend is a desktop application UI, not a marketing site. It
 should remain dense, utilitarian, and optimized for repeated project
 management work. The frontend calls the backend through generated Wails v3
-bindings (`frontend/bindings/gopmgr/internal/desktop`), re-exported by
-`frontend/src/lib/desktop-api.ts`. Regenerate the bindings whenever a bound
+bindings (`frontend/bindings/gopmgr/internal/desktop`), exported by
+`frontend/src/lib/desktop-api.ts`, which turns a Go method's `RuntimeError`
+into a `BackendError` whose text is the method's message. Regenerate the bindings whenever a bound
 `App` method is added or changed; there is no hand-written declaration file
 to keep aligned. `desktop-dtos.ts` normalizes nullable collections for the
 editor views, and `desktop-runtime.ts` adapts runtime events.

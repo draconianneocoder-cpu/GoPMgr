@@ -2,10 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import ScenarioChartEditor from './ScenarioChartEditor.svelte';
-import { session } from '../../session.svelte';
+import { autosave } from '../../autosave.svelte';
+import {
+  cancelNavigation,
+  navigation,
+  requestNavigation,
+  saveAndContinueNavigation,
+  session,
+} from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -39,6 +46,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  autosave.discardAll();
+  cancelNavigation();
+  navigation.saving = false;
+  navigation.error = '';
   session.editingId = null;
 });
 
@@ -80,5 +91,97 @@ describe('ScenarioChartEditor scenario context', () => {
     await waitFor(() => expect(app.GetScenario).toHaveBeenCalled());
     expect(await utils.findByText('Unavailable')).toBeInTheDocument();
     for (const save of utils.getAllByRole('button', { name: /Save scenario edits/i })) expect(save).toBeEnabled();
+  });
+});
+
+// The editor's edits are protected by the shared unsaved-changes guard
+// (P0 "Prevent silent editor data loss"): leaving asks first, and a save
+// clears it even though the editor pretty-prints what was saved.
+describe('ScenarioChartEditor unsaved changes', () => {
+  async function openEditor() {
+    app.SaveScenarioChart = vi.fn(async (chart: ScenarioChart) => chart);
+    const utils = render(ScenarioChartEditor);
+    const dataBox = (await utils.findByLabelText(/Scenario chart data JSON/i)) as HTMLTextAreaElement;
+    session.view = 'scenario_chart';
+    return { utils, dataBox };
+  }
+
+  it('asks before leaving with an unsaved edit, then saves it', async () => {
+    const { dataBox } = await openEditor();
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });
+
+    requestNavigation('project_settings');
+    expect(navigation.pending?.view).toBe('project_settings');
+    expect(session.view).toBe('scenario_chart');
+
+    await saveAndContinueNavigation();
+    expect(app.SaveScenarioChart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'sc-1', data: '{"tasks":[1]}' }),
+    );
+    expect(session.view).toBe('project_settings');
+  });
+
+  it('has nothing unsaved after a manual save that reformats the JSON and trims the title', async () => {
+    const { utils, dataBox } = await openEditor();
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });
+    await fireEvent.input(utils.getByLabelText(/Scenario chart title/i), { target: { value: '  Scenario B  ' } });
+    expect(autosave.hasDirty()).toBe(true);
+
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    await utils.findByText('Saved.');
+    expect(app.SaveScenarioChart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Scenario B', data: '{"tasks":[1]}' }),
+    );
+    expect(dataBox.value).toBe('{\n  "tasks": [\n    1\n  ]\n}');
+    expect(autosave.hasDirty()).toBe(false);
+
+    requestNavigation('project_settings');
+    expect(navigation.pending).toBeNull();
+    await waitFor(() => expect(session.view).toBe('project_settings'));
+  });
+
+  it('keeps the draft and says why when leaving with invalid JSON', async () => {
+    const { dataBox } = await openEditor();
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":' } });
+
+    requestNavigation('project_settings');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/^Scenario chart data is not valid JSON/);
+    expect(navigation.pending?.view).toBe('project_settings');
+    expect(session.view).toBe('scenario_chart');
+    expect(app.SaveScenarioChart).not.toHaveBeenCalled();
+    expect(dataBox.value).toBe('{"tasks":');
+    expect(autosave.hasDirty()).toBe(true);
+  });
+});
+
+// Compare and Promote read the stored chart, so they wait while the editor
+// shows unsaved edits (owner decision 2026-11-24, "Disable until saved").
+describe('ScenarioChartEditor compare and promote with unsaved edits', () => {
+  it('disables both until the edits are saved, then promotes the saved chart', async () => {
+    app.SaveScenarioChart = vi.fn(async (chart: ScenarioChart) => chart);
+    app.PromoteScenarioChartToBaseline = vi.fn(async (_id: string, name: string) => ({ name }));
+    const utils = render(ScenarioChartEditor);
+    const dataBox = await utils.findByLabelText(/Scenario chart data JSON/i);
+    await fireEvent.input(utils.getByLabelText(/Promoted baseline name/i), { target: { value: 'Plan B' } });
+    const promote = utils.getByRole('button', { name: 'Promote to baseline' });
+    const compares = utils.getAllByRole('button', { name: 'Compare to baseline' });
+    expect(promote).toBeEnabled();
+
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });
+    for (const button of [promote, ...compares]) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription('Save your edits first. Compare and Promote use the saved chart.');
+    }
+
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    await utils.findByText('Saved.');
+    for (const button of [promote, ...compares]) expect(button).toBeEnabled();
+    expect(utils.queryByText(/Save your edits first/)).toBeNull();
+
+    await fireEvent.click(promote);
+    await utils.findByText('Promoted Plan B.');
+    expect(app.PromoteScenarioChartToBaseline).toHaveBeenCalledExactlyOnceWith('sc-1', 'Plan B');
+    expect(app.SaveScenarioChart).toHaveBeenCalledBefore(app.PromoteScenarioChartToBaseline);
   });
 });

@@ -59,6 +59,38 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('ActivityEditor open', () => {
+  it('lays out the stored chart and does not write it, including the field timer', async () => {
+    vi.useFakeTimers();
+    const app = installApp();
+    render(ActivityEditor);
+    await vi.advanceTimersByTimeAsync(0);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledWith('chart-1'));
+    await vi.advanceTimersByTimeAsync(350);
+    expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
+// Selecting an item must not write the chart. A <select bind:value> on a
+// field the stored chart omits writes the first option back on mount
+// (Svelte's bind_select_value), so one click saved an untouched chart.
+describe('ActivityEditor select', () => {
+  it('selects a node stored without a swimlane without writing the chart', async () => {
+    vi.useFakeTimers();
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'activity', title: 'A',
+        data: JSON.stringify({ swimlanes: [{ id: 'l1', name: 'Ops' }], nodes: [{ id: 's', label: 'Start', shape: 'initial' }], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { nodes: [{ id: 's', label: 'Start', shape: 'initial', x: 10, y: 10, width: 28, height: 28 }], edges: [], swimlanes: [{ id: 'l1', name: 'Ops', x: 0, y: 0, width: 200, height: 100 }], width: 200, height: 100 } })),
+    });
+    const { getByRole } = render(ActivityEditor);
+    await vi.advanceTimersByTimeAsync(0);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Start' }));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
 describe('ActivityEditor migrated buttons', () => {
   it('load-error "Back to dashboard": Button variant="primary" size="md"', async () => {
     installApp({ GetChart: vi.fn(async () => { throw new Error('boom'); }) });
@@ -66,7 +98,7 @@ describe('ActivityEditor migrated buttons', () => {
 
     const btn = await findByText('Back to dashboard');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase'
+      'rounded text-xs disabled:opacity-50 px-3 py-2 bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase'
         .split(/\s+/)
         .sort(),
     );
@@ -96,7 +128,7 @@ describe('ActivityEditor migrated buttons', () => {
 
     const btn = getByText('Save');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
-      'rounded text-xs disabled:opacity-50 px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase'
+      'rounded text-xs disabled:opacity-50 px-3 py-1 bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase'
         .split(/\s+/)
         .sort(),
     );

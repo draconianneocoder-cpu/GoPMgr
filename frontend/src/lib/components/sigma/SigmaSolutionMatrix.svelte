@@ -128,6 +128,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   type="text"
                   bind:value={solution.title}
                   placeholder="Solution title"
+                  aria-label={t('a11y.rowField', { field: t('sigma.solutions.title'), row: index + 1 })}
                   oninput={() => updateSolution(index, 'title', solution.title)}
                 />
               </td>
@@ -137,6 +138,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   min="1"
                   max="10"
                   bind:value={solution.impact}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.impact'), item: solution.title || String(index + 1) })}
                   oninput={() => updateSolution(index, 'impact', +solution.impact)}
                 />
               </td>
@@ -146,6 +148,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   min="1"
                   max="10"
                   bind:value={solution.effort}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.effort'), item: solution.title || String(index + 1) })}
                   oninput={() => updateSolution(index, 'effort', +solution.effort)}
                 />
               </td>
@@ -155,6 +158,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   min="1"
                   max="10"
                   bind:value={solution.risk}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.risk'), item: solution.title || String(index + 1) })}
                   oninput={() => updateSolution(index, 'risk', +solution.risk)}
                 />
               </td>
@@ -164,6 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   min="0"
                   step="0.01"
                   bind:value={solution.cost}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.cost'), item: solution.title || String(index + 1) })}
                   oninput={() => updateSolution(index, 'cost', +solution.cost)}
                 />
               </td>
@@ -172,18 +177,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <input
                   type="checkbox"
                   bind:checked={solution.selected}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.select'), item: solution.title || String(index + 1) })}
                   onchange={() => updateSolution(index, 'selected', solution.selected)}
                 />
               </td>
               <td>
-                <select bind:value={solution.status} onchange={() => updateSolution(index, 'status', solution.status)}>
+                <select bind:value={solution.status} aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.status'), item: solution.title || String(index + 1) })} onchange={() => updateSolution(index, 'status', solution.status)}>
                   <option value="proposed">Proposed</option>
                   <option value="pilot">Pilot</option>
                   <option value="implemented">Implemented</option>
                 </select>
               </td>
               <td>
-                <Button variant="danger" size="sm" onclick={() => removeSolution(index)}>×</Button>
+                <Button variant="danger" size="sm" onclick={() => removeSolution(index)} aria-label={t('sigma.solutions.remove', { number: index + 1 })}>×</Button>
               </td>
             </tr>
           {/each}
@@ -226,11 +232,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   th, td {
     padding: 0.5rem;
-    border: 1px solid var(--border-color, #ccc);
+    border: 1px solid rgb(var(--slate-700));
     text-align: left;
   }
   th {
-    background: var(--bg-secondary, #f5f5f5);
+    background: rgb(var(--slate-900));
     font-weight: 600;
   }
   input[type="text"],
@@ -238,8 +244,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   select {
     width: 100%;
     padding: 0.25rem;
-    border: 1px solid var(--border-color, #ccc);
+    border: 1px solid rgb(var(--slate-700));
     border-radius: 4px;
+    background: rgb(var(--slate-950));
   }
   .score {
     font-weight: bold;
@@ -248,12 +255,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .summary {
     margin-top: 1rem;
     padding: 1rem;
-    background: var(--bg-secondary, #f5f5f5);
+    background: rgb(var(--slate-900));
     border-radius: 4px;
   }
   .empty-state {
     text-align: center;
     padding: 2rem;
-    color: var(--text-muted, #666);
+    color: rgb(var(--slate-400));
   }
 </style>

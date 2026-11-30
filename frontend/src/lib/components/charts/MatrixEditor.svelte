@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   // MatrixEditor renders the generic m × n grid chart used for
   // requirements traceability, prioritization matrices, decision
   // matrices, etc.
@@ -47,6 +48,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -79,6 +81,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       doc = { title: '', rows_label: '', cols_label: '', rows: [], cols: [], cells: [] };
     }
     normalize();
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -104,16 +107,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.cells = grid;
   }
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
     normalize();
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
+      // Read the document when this write's turn comes, so a queued write
+      // saves the newest one and a later one with nothing new is skipped.
+      const stored = await writer.write(() =>
+        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) => desktopApi.SaveChart(next)),
+      );
+      chart = stored.chart;
+      cleanDocument = stored.clean;
+      if (stored.wrote) lastSavedAt = new Date();
       // Layout response is just the normalised shape; we already
       // hold an equivalent, so no need to re-bind.
     } catch (err: any) {
@@ -184,11 +191,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       normalize();
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
@@ -228,7 +234,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         onclick={save}
         disabled={saving}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}
       </button>

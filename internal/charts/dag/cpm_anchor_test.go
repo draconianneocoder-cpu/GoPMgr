@@ -52,12 +52,24 @@ func TestLayoutCPMScheduled_HonoursConstraintsAndDates(t *testing.T) {
 			Constraint: "snet", ConstraintDate: "2026-06-04"},
 		{ID: "C", Label: "C", Duration: 4,
 			Constraint: "MFO", ConstraintDate: "2026-06-02"},
+		// KRN-01: the mapper passes MSO, FNET and SNLT through as well.
+		{ID: "D", Label: "D", Duration: 1,
+			Constraint: "mso", ConstraintDate: "2026-06-04"},
+		{ID: "E", Label: "E", Duration: 2,
+			Constraint: "FNET", ConstraintDate: "2026-06-05"},
+		{ID: "F", Label: "F", Duration: 2,
+			Constraint: "SNLT", ConstraintDate: "2026-06-01"},
+		// KRN-01 b: a date the kernel cannot read is reported, not hidden.
+		{ID: "G", Label: "G", Duration: 1,
+			Constraint: "FNLT", ConstraintDate: "2026-13-40"},
 	}
 	doc := LayeredDocument{
 		Nodes: nodes,
 		Edges: []LayeredEdge{
 			{From: "A", To: "B"},
 			{From: "A", To: "C"},
+			{From: "A", To: "D"},
+			{From: "A", To: "F"},
 		},
 	}
 
@@ -77,6 +89,26 @@ func TestLayoutCPMScheduled_HonoursConstraintsAndDates(t *testing.T) {
 	// C: 4 days after A cannot finish on Tuesday — violation flagged.
 	if !nodes[2].ConstraintViolated {
 		t.Error("C's impossible MFO must set ConstraintViolated")
+	}
+	// D: MSO Thursday ("mso") starts Thursday although A allows Tuesday.
+	if nodes[3].StartDate != "2026-06-04" || nodes[3].ConstraintViolated {
+		t.Errorf("D = %s, violated %v; want start 2026-06-04 (MSO), not flagged", nodes[3].StartDate, nodes[3].ConstraintViolated)
+	}
+	// E: FNET Friday holds a 2-day task to Thursday..Friday.
+	if nodes[4].StartDate != "2026-06-04" || nodes[4].FinishDate != "2026-06-05" {
+		t.Errorf("E = %s..%s, want 2026-06-04..2026-06-05 (FNET)", nodes[4].StartDate, nodes[4].FinishDate)
+	}
+	// F: after A it cannot start by Monday (SNLT): flagged.
+	if !nodes[5].ConstraintViolated {
+		t.Error("F's missed SNLT must set ConstraintViolated")
+	}
+	// G: the invalid date leaves the constraint out of force, and the node
+	// says why; applied constraints carry no reason.
+	if nodes[6].ConstraintUnapplied != "invalid_date" {
+		t.Errorf("G.ConstraintUnapplied = %q, want invalid_date", nodes[6].ConstraintUnapplied)
+	}
+	if nodes[1].ConstraintUnapplied != "" {
+		t.Errorf("B.ConstraintUnapplied = %q, want none", nodes[1].ConstraintUnapplied)
 	}
 }
 
@@ -134,6 +166,7 @@ func TestLayoutCPM_PlainPathIgnoresDateConstraints(t *testing.T) {
 	nodes := []LayeredNode{
 		{ID: "A", Label: "A", Duration: 1,
 			Constraint: "SNET", ConstraintDate: "2026-06-04"},
+		{ID: "B", Label: "B", Duration: 1, Constraint: "ALAP"},
 	}
 	doc := LayeredDocument{Nodes: nodes}
 	if _, err := LayoutCPM(doc); err != nil {
@@ -141,5 +174,19 @@ func TestLayoutCPM_PlainPathIgnoresDateConstraints(t *testing.T) {
 	}
 	if nodes[0].ES != 0 {
 		t.Errorf("un-anchored LayoutCPM must ignore SNET; ES = %v", nodes[0].ES)
+	}
+	// Without a project start the dated constraint is marked as not
+	// applied for that reason; ALAP needs no date and is not marked.
+	if nodes[0].ConstraintUnapplied != "no_start" || nodes[1].ConstraintUnapplied != "" {
+		t.Errorf("unapplied = %q, %q; want no_start, none", nodes[0].ConstraintUnapplied, nodes[1].ConstraintUnapplied)
+	}
+
+	// The Gantt view carries the same reason on its row.
+	gantt, err := LayoutGantt(LayeredDocument{Nodes: []LayeredNode{{ID: "A", Label: "A", Duration: 1, Constraint: "MSO", ConstraintDate: "2026-06-04"}}})
+	if err != nil {
+		t.Fatalf("LayoutGantt: %v", err)
+	}
+	if got := gantt.Rows[0].ConstraintUnapplied; got != "no_start" {
+		t.Errorf("Gantt row unapplied = %q, want no_start", got)
 	}
 }

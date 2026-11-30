@@ -105,8 +105,8 @@ Vitest + `@testing-library/svelte` (jsdom). Presentational components (e.g.
 `GanttBars.svelte`) render from props with no Wails bridge, so they mount
 directly in tests; pure geometry and action message-builders live in sibling
 modules (`*_geometry.ts`, `leveling_messages.ts`) with fast unit tests. Async
-handler glue is covered by mounting the real editor against a mocked
-`window.go.desktop.App` (see `GanttEditor.test.ts`): click an action, assert the
+handler glue is covered by mounting the real editor with `vi.mock` replacing
+the `desktop-api` module (see `GanttEditor.test.ts`): click an action, assert the
 bridge result reaches the status DOM. `make frontend-stability` runs the Vitest suite, so it
 is part of `make verify` and `make check-release`. Test files
 (`*.test.ts` / `*.spec.ts`) are excluded from the app `svelte-check`.
@@ -212,8 +212,9 @@ rather than relying on a prose summary here, since a step list drifts as the
 script grows. As of this writing it covers (non-exhaustively): the Wails
 toolchain/CLI version check, version consistency, configuration format
 policy, native installer tool pins, required font assets, the Windows
-installer scaffold, the Linux runtime target, REUSE/SPDX, frontend build
-budget, release-scope guards, frontend stability, frontend runtime smoke,
+installer scaffold, the Linux runtime target, REUSE/SPDX, the online
+vendored-engine advisory scan (needs NVD), frontend build budget,
+release-scope guards, frontend stability, frontend runtime smoke,
 memory-safety scan, Go race tests, production build,
 encrypted-database validation, PDF/A-2u validation, and the PAdES harness
 regression target. Pre-merge GitHub CI also runs `make pades-harness-tests`
@@ -236,8 +237,9 @@ packaging. The release-scope gate also exercises
 explicit because GitHub does not infer release classification from SemVer.
 The same gate exercises `release-update-channel.sh`, which derives the signed
 update channel from the first prerelease identifier (`alpha` and `alpha.1`
-both select `alpha`) and selects `stable` only for a clean version tag. Both
-the package build and manifest publication jobs must call that helper. Release
+both select `alpha`) and selects `stable` only for a clean version tag. The
+package build takes that channel through `release-update-ldflags.sh`, which
+calls the helper. The manifest publication job calls the helper directly. Release
 preflight also resolves the REUSE executable directory through pipx itself;
 Python's user-base path is not assumed to contain pipx-installed commands.
 

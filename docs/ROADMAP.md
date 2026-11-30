@@ -34,6 +34,12 @@ near-term priority is making those workflows dependable for wider testing.
    builds, which today ship with the update channel disabled by design.
 5. Improve keyboard and assistive-technology coverage before broad release.
 
+Resource resilience is part of dependable save/recovery work, not a late optional
+optimization. Apply the [required resource contract](design/resource-resilience.md)
+and [acceptance matrix](testing/resource-resilience-assurance.md) before each affected
+memory-intensive slice is called complete. It establishes planning obligations,
+not implemented memory protection or approval of numeric budgets.
+
 ### Next prerelease: `v1.1.0-alpha.3` (owner decisions, 2026-11-11)
 
 The next prerelease is `v1.1.0-alpha.3`, explicitly unsigned, with the in-app
@@ -43,8 +49,8 @@ update channel off. It is not ready to tag.
 | --- | --- |
 | Package versions come from version tags only, not `archive/…` tags | Done (merged 2026-11-11) |
 | `system.db` reader-level gate, so a build refuses data marked by a newer one | Done (2026-11-11) |
-| Release notes: going back to `v1.1.0-alpha.2` is unsupported and untested | Not started |
-| Confirm the candidate ships with the update channel unconfigured | Partial: on 2026-11-11 the repository had no `GOPMGR_UPDATE_PUBLIC_KEY` variable, which the release workflow needs to turn the channel on; the built candidate is not yet checked |
+| Release notes: going back to `v1.1.0-alpha.2` is unsupported and untested | Done: the sentence is required in [platform-notice.md](release-notes/platform-notice.md), and `make release-scope` fails if it is removed |
+| Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. No release binary has been built or inspected, and the GitHub variable was not rechecked |
 | Review of the changes since `v1.1.0-alpha.2` (over 550 commits) | Not started |
 | macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 26 host is unavailable |
 | Windows installer: `makensis` exits 134 on the build host and the template is unverified | Blocked |
@@ -196,9 +202,9 @@ Approved priority order, with today's status from the
 
 | Work package | Priority | Status |
 | --- | --- | --- |
-| PS-00 Verified baseline | Immediate | Partial: budgets (OWN-10) open |
+| PS-00 Verified baseline | Immediate | Partial: budgets (OWN-10) open; MR-0 resource profile and MEM acceptance required before affected slices |
 | PS-01 Normalized connected model (ADR-011, ADR-010 S1–S4) | Critical, foundational | Proposed |
-| PS-02 Schedule-quality audit | High, early parallel | Slice 1 authorized 2026-11-11; its rules package implemented 2026-11-13, not yet in the app: [specification](testing/PS-02-schedule-quality-audit-spec.md) |
+| PS-02 Schedule-quality audit | High, early parallel | Slice 1 authorized 2026-11-11 and implemented: rules, read-only `App.AuditSchedule`, the findings panel and the combined-report section: [specification](testing/PS-02-schedule-quality-audit-spec.md) |
 | PS-03 File inspection and interoperability (ADR-010 G1–G4) | Critical | Partial |
 | PS-04 Large-schedule storage, audit and Gantt | Critical | Blocked by architecture (S0 F1, F2); F3 fixed by RES-A-1 |
 | PS-05 Connected scheduling workspace | High | Proposed |
@@ -212,10 +218,64 @@ Nothing in this table is a release promise. Schema activation, migrations,
 financial authority, mandatory dependencies, scheduling-semantic changes and
 release or signing policy each need separate approval. Within the scheduling
 stream, the current slice is PS-02 slice 1, a read-only audit authorized on
-2026-11-11. Its rules package is in place; the App method and the findings
-panel come next. The order of that and the security work ahead of it
+2026-11-11. Its rules package, read-only App method, findings panel and report section
+are in place. KRN-01 was fixed on 2026-11-18: all constraint types are scheduled, and an unapplied date is shown in the editor. KRN-02 was fixed in PR #213
+(`22b7df1`). Further scheduling changes require separate authorization. The order
+of that and the security work ahead of it
 is in the [response plan](review/evaluation-2026-11-10-response-plan.md) to
 the 2026-11-10 independent evaluation.
+
+## Resource resilience and memory pressure
+
+Owner direction integrated 2026-11-14. Application-wide RAM/pressure-based admission,
+bounded queues and supervised heavy-work recovery are **not implemented**. Existing
+input caps and accepted ADR-010 worker architecture are partial foundations.
+
+| Required stage | When it must happen |
+| --- | --- |
+| MR-0 / PS-00 / DEC-HARDWARE | Profile host, UI, database/native memory and job pipelines; assign component/global budgets, system/save headroom and independent acceptance oracles before affected implementation planning. Numeric values require evidence and owner approval. |
+| MR-1 host protection | Establish estimation before load/decode, atomic admission, bounded waiting, early cancellation and critical-work reserves for existing in-process paths. First proposed remediation pilot: Monte Carlo; do not wait for G1 or Wasm. |
+| MR-2 isolation | Use the existing approved G1 sequence and supervisor for heavy jobs, with process-tree limits, verified cleanup and safe bounded retries before claiming worker-OOM containment. No competing supervisor or runtime adoption. |
+| MR-3 durability | Define volatile versus durable queue acceptance and draft/write guarantees. New journal/receipt/issue schemas require applicable format/audit/retention decisions; existing approved persistence improvements need not wait for new storage. |
+| MR-4 / RILD, PS, ARC adoption | Apply the contract from the first affected import, analytics, report/export or large-data/UI slice. Bounded host-native reporting stays independent of Wasm; preserve source fidelity and exact results. |
+| MR-5 per-delivery qualification | Execute applicable MEM-T01–12 alongside each stage and before the corresponding platform/profile/capacity claim, not only at final release. Failed or unrun mandatory evidence blocks that claim. |
+
+Follow the [contract and slice handoff](design/resource-resilience.md). Existing
+memory-intensive paths enter its MR-0 inventory too; they do not become qualified
+because they predate the gate. Temporary contention queues eligible requests;
+permanently oversized work is visibly blocked, not left waiting forever. No blind
+replay of writes/issued artifacts or promise that unpersisted keystrokes survive
+OS termination. Existing urgent security/save repairs retain their priority.
+
+## Reporting integrity and secure extensions
+
+The integrated [RILD-01 design](design/ADR-014-reporting-integrity-and-lifecycle.md)
+expands PS-09 across the full reporting and controlled-document catalog. The
+[secure extension proposal](design/ADR-015-secure-extension-platform.md) supplements
+ADR-010. Both detailed ADRs remain proposed; workstream direction, implementation
+authorization and qualification are separate. The integration request authorizes
+documentation, not all future slices.
+
+Follow the [shared dependency sequence](design/reporting-extension/implementation-plan.md),
+[requirement register](design/reporting-extension/requirements.json),
+[EXT crosswalk](design/reporting-extension/extension-requirements.json) and
+[verification strategy](testing/reporting-extension-assurance.md). Retain all
+120 explicit reporting IDs, eight expanded catalog families and 31 EXT identifiers.
+
+| Path | Sequence and boundary |
+| --- | --- |
+| PS-09 / RILD-0–1 | Establish definitions, independent fixtures, source lineage and truthful findings; retain the KRN-01 regressions (fixed 2026-11-18) and the KRN-02 calendar-date regressions fixed in PR #213. Existing PS-02 rules/App method are implemented; the findings UI remains open. |
+| RILD-2a / RILD-4 | Consistent read-only snapshots and typed report IR, then core reports on qualified existing domains; no Wasm or marketplace prerequisite. |
+| RILD-2b / RILD-3 / dependent RILD-5 | Immutable issue/approval/recovery and connected domain expansion require applicable format/audit/retention/financial/authority decisions and ADR-011 gates. No silent data-model or imported-fact change. |
+| RILD-6–7 | Catalog, user workflows and accessibility accompany each family; per-format/platform/workload qualification precedes corresponding release claims. |
+| EXT EX0–EX6 | Separate threat/contract design, existing ordered G1 foundation, separately authorized runtime/confinement feasibility, then mutation/package/SDK/product gates. A proposed gate grants no implementation authority. |
+
+Use the qualified name **RILD evidence E0–E4** for report evidence and **EXT profile
+E0–E3** for execution trust. Preserve one host authority, offline core operation,
+source facts, exact financial semantics and 50k editable/100k stress objectives.
+No DataFusion revival, runtime/SDK adoption, network service or support downgrade
+is approved by these plans. Current release and security priorities remain ahead
+of unapproved product implementation.
 
 ## Planned product work
 
@@ -231,11 +291,11 @@ the 2026-11-10 independent evaluation.
 Approved in principle on 2026-10-28. Tests have not been run. Recorded proposal:
 
 - [ADR-TBD-TIERED-SECURITY-KEY-POLICY-v4.md](design/ADR-TBD-TIERED-SECURITY-KEY-POLICY-v4.md)
-- [POLICY-AND-ENROLLMENT-STATE-MACHINE.md](design/POLICY-AND-ENROLLMENT-STATE-MACHINE.md)
-- [CRYPTO-AND-STORAGE-CONTRACT.md](design/CRYPTO-AND-STORAGE-CONTRACT.md)
-- [ROADMAP-TIERED-SECURITY-KEYS.md](design/ROADMAP-TIERED-SECURITY-KEYS.md)
-- [TEST-TIERED-SECURITY-KEYS.md](design/TEST-TIERED-SECURITY-KEYS.md)
-- [CRITICAL-REVIEW-AND-DECISION-DELTA.md](review/CRITICAL-REVIEW-AND-DECISION-DELTA.md)
+- [POLICY-AND-ENROLLMENT-STATE-MACHINE.md](design/security-keys-v4-design.md#policy-authority-state-machine-and-recovery-reference-v4)
+- [CRYPTO-AND-STORAGE-CONTRACT.md](design/security-keys-v4-design.md#cryptographic-storage-os-and-compatibility-contract-proposed)
+- [ROADMAP-TIERED-SECURITY-KEYS.md](design/security-keys-v4-design.md#gopmgr-a-series-roadmap-v4--user-optional-fido2-first-administrator-enforced-fips-140-3-second)
+- [TEST-TIERED-SECURITY-KEYS.md](design/security-keys-v4-design.md#tiered-fido2--fips-140-3-acceptance-and-adversarial-verification-matrix)
+- [CRITICAL-REVIEW-AND-DECISION-DELTA.md](review/security-keys-v4-critical-review.md)
 
 ### Provider-neutral integrations
 
@@ -258,9 +318,9 @@ Recorded proposal:
 
 - [ADR-TBD-provider-neutral-integration-framework.md](design/ADR-TBD-provider-neutral-integration-framework.md)
 - [CONTRACT-AND-RECOVERY-REFERENCE.md](design/CONTRACT-AND-RECOVERY-REFERENCE.md)
-- [ROADMAP-provider-integrations.md](design/ROADMAP-provider-integrations.md)
-- [TEST-provider-integrations.md](design/TEST-provider-integrations.md)
-- [CRITICAL-REVIEW-and-DECISIONS.md](review/CRITICAL-REVIEW-and-DECISIONS.md)
+- [ROADMAP-provider-integrations.md](design/provider-integrations-v2-plan.md#proposed-gopmgr-roadmap-insertion--provider-neutral-integrations)
+- [TEST-provider-integrations.md](design/provider-integrations-v2-plan.md#provider-integration-assurance-adversarial-validation-and-acceptance)
+- [CRITICAL-REVIEW-and-DECISIONS.md](review/provider-integrations-v2-critical-review.md)
 
 ### Scheduling and controls
 

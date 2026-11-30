@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
   // full schedule (typed links + lag, constraints, overallocation,
@@ -20,7 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
   import { GANTT_ROW_H as rowH, type GanttLayout, type GanttRow } from './gantt_geometry';
-  import { splitLevelStatus, splitPreviewMessage, clearWorkSegments } from './leveling_messages';
+  import { splitLevelStatus, splitPreviewMessage } from './leveling_messages';
   import { formatList, formatTime, t } from '../../i18n/i18n.svelte';
 
   // Link-label syntax samples. They are input syntax, not text to translate.
@@ -43,11 +44,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<GDoc>({ nodes: [], edges: [] });
   let layout = $state<GanttLayout>({ rows: [], deps: [], horizon: 0, anchored: false });
+  // The layout's annotated document says when the schedule changed since
+  // levelling; the editor keeps its own stored document.
+  let levellingStale = $state(false);
+  let staleDismissed = $state(false);
   let variances = $state<Record<string, ScheduleVariance>>({});
   let status = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -78,29 +84,36 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { nodes: [], edges: [] };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     void refreshBaseline();
   }
 
+  const writer = createChartWriter();
+
+  // Reports whether the chart saved; a newer refresh draws its own layout.
   async function refreshLayout(): Promise<boolean> {
     if (!chart) return false;
     status = '';
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      const body = res.body as { layout?: GanttLayout } | GanttLayout;
-      layout = (body as any).layout ?? (body as GanttLayout);
-      return true;
-    } catch (err: any) {
-      status = String(err?.message ?? err);
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
+    }
+    if (r.error) {
+      status = String((r.error as any)?.message ?? r.error);
       return false;
     }
+    if (r.layout) {
+      const body = r.layout.body as { layout?: GanttLayout; doc?: { levelling_stale?: boolean } } | GanttLayout;
+      layout = (body as any).layout ?? (body as GanttLayout);
+      levellingStale = !!(body as any).doc?.levelling_stale;
+      if (!levellingStale) staleDismissed = false;
+    }
+    return !!r.stored;
   }
+
 
   async function refreshBaseline() {
     if (!session.editingId) return;
@@ -171,6 +184,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       );
       chart = await desktopApi.GetChart(session.editingId);
       doc = JSON.parse(chart.data) as GDoc;
+      cleanDocument = JSON.stringify(doc);
       await refreshLayout();
       status = splitLevelStatus(res);
       clearStatusAfter(4000);
@@ -181,12 +195,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  // onEdit handles any manual change to the schedule. A manual edit
-  // invalidates the leveled split snapshot, so it drops persisted
-  // work_segments before re-laying-out; stale interrupted bars can't render
-  // until the user re-runs "Level (split)".
+  // onEdit handles any manual change to the schedule. It keeps the split
+  // work_segments levelling saved: the schedule uses them while they still
+  // fit the task and draws split bars only then (kernel.RebuildSplitDays),
+  // and an edit that changes a levelling input shows the stale-levelling
+  // note. Clearing them here lost the levelled plan on any edit, a rename
+  // included.
   function onEdit() {
-    clearWorkSegments(doc.nodes);
     void refreshLayout();
   }
 
@@ -263,6 +278,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (r.is_critical) parts.push(t('gantt.bar.critical'));
     if (r.overallocated) parts.push(t('gantt.bar.overallocated'));
     if (r.constraint_violated) parts.push(t('gantt.bar.constraintViolated'));
+    if (r.constraint_unapplied) parts.push(t('gantt.bar.constraintUnapplied'));
     if (r.start_date && r.finish_date) parts.push(t('gantt.bar.dates', { start: r.start_date, finish: r.finish_date }));
     return t('common.sentence', { text: formatList(parts) });
   }
@@ -313,6 +329,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('gantt.title')}</h1>
       {#if status}<span class="text-xs text-cyan-300" role="status" aria-live="polite">{status}</span>{/if}
+      {#if levellingStale && !staleDismissed}
+        <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
+          {t('leveling.stale')}
+          <Button variant="secondary" size="compact" onclick={() => (staleDismissed = true)}>{t('leveling.stale.dismiss')}</Button>
+        </span>
+      {/if}
     </div>
     <div class="flex items-center gap-2">
       {#if lastSavedAt}
@@ -320,8 +342,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {t('chart.savedAt', { time: formatTime(lastSavedAt) })}
         </span>
       {/if}
-      <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')}>−</button>
-      <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')}>+</button>
+      <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
+      <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
       <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
       {#if session.editingId}
         <BaselineList chartId={session.editingId} onchange={refreshBaseline} />
@@ -329,7 +351,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={previewSplit} disabled={saving} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
       <button onclick={addTask} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded">{t('chart.addTask')}</button>
-      <button onclick={save} disabled={saving} class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
+      <button onclick={save} disabled={saving} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
         {saving ? t('common.saving') : t('common.save')}
       </button>
     </div>
@@ -357,6 +379,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <input
                     bind:value={n.label}
                     onchange={onEdit}
+                    aria-label={t('chart.task')}
                     class="w-full bg-transparent border border-transparent hover:border-slate-800 focus:border-cyan-500 rounded p-1 outline-none"
                   />
                 </td>
@@ -366,6 +389,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     min="0"
                     bind:value={n.duration}
                     onchange={onEdit}
+                    aria-label={t('a11y.fieldFor', { field: t('gantt.days'), item: n.label || t('chart.task') })}
                     class="w-full bg-slate-900 border border-slate-800 rounded p-1 font-mono text-right outline-none focus:border-cyan-500"
                   />
                 </td>
@@ -376,14 +400,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     max="100"
                     bind:value={n.percent_complete}
                     onchange={onEdit}
+                    aria-label={t('a11y.fieldFor', { field: t('gantt.percentComplete'), item: n.label || t('chart.task') })}
                     class="w-full bg-slate-900 border border-slate-800 rounded p-1 font-mono text-right outline-none focus:border-cyan-500"
                   />
                 </td>
                 <td class="text-center">
-                  <input type="checkbox" bind:checked={n.milestone} onchange={onEdit} class="accent-cyan-500" />
+                  <input type="checkbox" bind:checked={n.milestone} onchange={onEdit} aria-label={t('a11y.fieldFor', { field: t('chart.milestone'), item: n.label || t('chart.task') })} class="accent-cyan-500" />
                 </td>
                 <td class="text-center">
-                  <button onclick={() => deleteTask(r.id)} class="text-slate-600 hover:text-red-400" title={t('chart.deleteTask')}>✕</button>
+                  <button onclick={() => deleteTask(r.id)} class="text-slate-500 hover:text-red-400" title={t('chart.deleteTask')} aria-label={t('chart.deleteTask')}>✕</button>
                 </td>
               </tr>
             {/if}
@@ -400,22 +425,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
               bind:value={e.label}
               onchange={onEdit}
               placeholder={LINK_TYPE_EXAMPLE}
+              aria-label={t('a11y.fieldFor', { field: t('gantt.link.lagLabel'), item: `${labelFor(e.from)} → ${labelFor(e.to)}` })}
               class="w-16 bg-slate-900 border border-slate-800 rounded p-1 font-mono outline-none focus:border-cyan-500"
             />
-            <button onclick={() => deleteLink(i)} class="text-slate-600 hover:text-red-400">✕</button>
+            <button onclick={() => deleteLink(i)} class="text-slate-500 hover:text-red-400" title={t('chart.deleteLink')} aria-label={t('chart.deleteLink')}>✕</button>
           </div>
         {/each}
         <div class="flex items-center gap-1 mt-2">
-          <select bind:value={linkFrom} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
+          <select bind:value={linkFrom} aria-label={t('gantt.link.fromLabel')} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
             <option value="">{t('gantt.link.from')}</option>
             {#each doc.nodes as n (n.id)}<option value={n.id}>{n.label}</option>{/each}
           </select>
-          <select bind:value={linkTo} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
+          <select bind:value={linkTo} aria-label={t('gantt.link.toLabel')} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
             <option value="">{t('gantt.link.to')}</option>
             {#each doc.nodes as n (n.id)}<option value={n.id}>{n.label}</option>{/each}
           </select>
-          <input bind:value={linkLabel} placeholder={LINK_LAG_EXAMPLE} class="w-16 bg-slate-900 border border-slate-800 rounded p-1 text-xs font-mono outline-none" />
-          <button onclick={addLink} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded">+</button>
+          <input bind:value={linkLabel} placeholder={LINK_LAG_EXAMPLE} aria-label={t('gantt.link.lagLabel')} class="w-16 bg-slate-900 border border-slate-800 rounded p-1 text-xs font-mono outline-none" />
+          <button onclick={addLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded">+</button>
         </div>
       </div>
     </aside>

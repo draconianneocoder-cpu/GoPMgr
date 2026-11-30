@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { t } from '../../i18n/i18n.svelte';
   // CumulativeFlowEditor: Days × States grid. Each cell is the WIP
   // count for a state on a day. State order (bottom-to-top of the
   // stack) is editable via the up/down arrows on each state header.
@@ -104,6 +105,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <input
           bind:value={newStateName}
           placeholder="e.g. todo / doing / done"
+          aria-label={t('cfd.newState')}
           class="flex-1 bg-slate-950 border border-slate-800 p-2 text-sm rounded focus:border-cyan-500 outline-none"
         />
         <button class="bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs rounded">+ State</button>
@@ -127,13 +129,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {#each doc.days as _, di}
               <tr>
                 <td class="p-1 border-b border-slate-800">
-                  <input type="number" bind:value={doc.days[di]} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
+                  <input type="number" bind:value={doc.days[di]} aria-label={t('a11y.rowField', { field: t('a11y.col.day'), row: di + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
                 </td>
                 {#each doc.state_order as name (name)}
                   <td class="p-1 border-b border-l border-slate-800">
                     <input
                       type="number"
                       value={doc.states[name]?.[di] ?? 0}
+                      aria-label={t('a11y.dayValue', { series: name, day: doc.days[di] })}
                       oninput={(e) => setCell(name, di, parseFloat((e.target as HTMLInputElement).value) || 0)}
                       class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right"
                     />

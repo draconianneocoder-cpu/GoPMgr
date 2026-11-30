@@ -4,7 +4,7 @@
     {
       "method": "AcceptEncryptionWithoutRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 514,
+      "line": 528,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -70,7 +70,7 @@
     {
       "method": "AdminIssueRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 299,
+      "line": 301,
       "params": "username string, password string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -295,13 +295,10 @@
     {
       "method": "AuditSchedule",
       "file": "internal/desktop/app_schedule_audit.go",
-      "line": 42,
+      "line": 47,
       "params": "ctx context.Context, chartID string, reportingDate string, profile string",
       "returns": "schedaudit.Result, error",
       "uses_internal_packages": [
-        "gopmgr/internal/calendar",
-        "gopmgr/internal/charts",
-        "gopmgr/internal/kernel",
         "gopmgr/internal/schedaudit"
       ]
     },
@@ -336,7 +333,7 @@
     {
       "method": "ChangePassword",
       "file": "internal/desktop/app_session.go",
-      "line": 431,
+      "line": 445,
       "params": "currentPassword string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [
@@ -357,7 +354,7 @@
     {
       "method": "CheckOpenProject",
       "file": "internal/desktop/app_documents.go",
-      "line": 565,
+      "line": 562,
       "params": "",
       "returns": "OpenProjectCheck, error",
       "uses_internal_packages": []
@@ -410,7 +407,7 @@
     {
       "method": "CompareScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 289,
+      "line": 293,
       "params": "chartID string, baselineID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -421,7 +418,7 @@
     {
       "method": "CompleteNativeClose",
       "file": "internal/desktop/app.go",
-      "line": 170,
+      "line": 174,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -460,7 +457,7 @@
     {
       "method": "ComputeDORA",
       "file": "internal/desktop/app_agile.go",
-      "line": 248,
+      "line": 249,
       "params": "windowDays int",
       "returns": "agile.DORAResult, error",
       "uses_internal_packages": [
@@ -470,7 +467,7 @@
     {
       "method": "ComputeScheduleEVM",
       "file": "internal/desktop/app_charts.go",
-      "line": 345,
+      "line": 349,
       "params": "chartID string, asOfDate string",
       "returns": "kernel.EVMetrics, error",
       "uses_internal_packages": [
@@ -481,12 +478,20 @@
     {
       "method": "ConfirmRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 555,
+      "line": 569,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
         "gopmgr/internal/users"
       ]
+    },
+    {
+      "method": "CopyRecoveryCodes",
+      "file": "internal/desktop/app_recovery_codes_clipboard.go",
+      "line": 12,
+      "params": "codes []string",
+      "returns": "error",
+      "uses_internal_packages": []
     },
     {
       "method": "CreateAccount",
@@ -522,7 +527,7 @@
     {
       "method": "CurrentUser",
       "file": "internal/desktop/app_session.go",
-      "line": 602,
+      "line": 620,
       "params": "",
       "returns": "*users.Account",
       "uses_internal_packages": []
@@ -540,7 +545,7 @@
     {
       "method": "DeleteColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 104,
+      "line": 105,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -548,7 +553,7 @@
     {
       "method": "DeleteDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 234,
+      "line": 235,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -556,9 +561,19 @@
     {
       "method": "DeleteDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 273,
+      "line": 274,
       "params": "id string",
       "returns": "error",
+      "uses_internal_packages": [
+        "gopmgr/internal/db"
+      ]
+    },
+    {
+      "method": "DeletePlaintextCopy",
+      "file": "internal/desktop/app_plaintext_copy.go",
+      "line": 46,
+      "params": "path string",
+      "returns": "string, error",
       "uses_internal_packages": [
         "gopmgr/internal/db"
       ]
@@ -594,7 +609,7 @@
     {
       "method": "DeleteScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 267,
+      "line": 271,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -604,7 +619,7 @@
     {
       "method": "DeleteSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 200,
+      "line": 201,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -622,7 +637,7 @@
     {
       "method": "DeleteWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 142,
+      "line": 143,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -630,7 +645,7 @@
     {
       "method": "DiscardRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 576,
+      "line": 590,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -638,7 +653,7 @@
     {
       "method": "DismissOpenProjectCheck",
       "file": "internal/desktop/app_documents.go",
-      "line": 597,
+      "line": 594,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -656,7 +671,7 @@
     {
       "method": "EnableNativeCloseGuard",
       "file": "internal/desktop/app.go",
-      "line": 161,
+      "line": 165,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -698,7 +713,7 @@
     {
       "method": "ExportChartMonteCarloRiskReport",
       "file": "internal/desktop/app_charts.go",
-      "line": 422,
+      "line": 450,
       "params": "chartID string, iterations int, workers int",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -709,7 +724,7 @@
     {
       "method": "ExportCombinedReport",
       "file": "internal/desktop/app_documents.go",
-      "line": 299,
+      "line": 312,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -719,7 +734,7 @@
     {
       "method": "ExportCombinedReportGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 485,
+      "line": 482,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -730,7 +745,7 @@
     {
       "method": "ExportCombinedReportSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 345,
+      "line": 358,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -738,7 +753,7 @@
     {
       "method": "ExportCombinedReportWithOptions",
       "file": "internal/desktop/app_documents.go",
-      "line": 307,
+      "line": 320,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, options CombinedReportOptions",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -758,7 +773,7 @@
     {
       "method": "ExportDocumentDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 728,
+      "line": 725,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -769,7 +784,7 @@
     {
       "method": "ExportDocumentODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 737,
+      "line": 734,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -780,7 +795,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1223,
+      "line": 1240,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -790,7 +805,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1296,
+      "line": 1313,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -802,7 +817,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1339,
+      "line": 1356,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -833,7 +848,7 @@
     {
       "method": "ExportScheduleReportCSV",
       "file": "internal/desktop/app_documents.go",
-      "line": 764,
+      "line": 761,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -843,7 +858,7 @@
     {
       "method": "ExportScheduleReportDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 746,
+      "line": 743,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -853,7 +868,7 @@
     {
       "method": "ExportScheduleReportHTML",
       "file": "internal/desktop/app_documents.go",
-      "line": 770,
+      "line": 767,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -863,7 +878,7 @@
     {
       "method": "ExportScheduleReportMSPDI",
       "file": "internal/desktop/app_documents.go",
-      "line": 777,
+      "line": 774,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -873,7 +888,7 @@
     {
       "method": "ExportScheduleReportODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 752,
+      "line": 749,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -883,7 +898,7 @@
     {
       "method": "ExportScheduleReportPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 758,
+      "line": 755,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -904,7 +919,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 768,
+      "line": 817,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -948,7 +963,7 @@
     {
       "method": "GetDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 92,
+      "line": 93,
       "params": "id string",
       "returns": "db.Document, error",
       "uses_internal_packages": [
@@ -996,7 +1011,7 @@
     {
       "method": "GetWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 122,
+      "line": 123,
       "params": "id string",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -1034,7 +1049,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 899,
+      "line": 942,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1054,7 +1069,7 @@
     {
       "method": "IssueRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 461,
+      "line": 475,
       "params": "",
       "returns": "[]string, error",
       "uses_internal_packages": []
@@ -1082,11 +1097,12 @@
     {
       "method": "LevelChartResources",
       "file": "internal/desktop/app_charts.go",
-      "line": 541,
+      "line": 561,
       "params": "chartID string, strategy string, priorityCritical bool, allowSplitting bool",
       "returns": "LevelResult, error",
       "uses_internal_packages": [
         "gopmgr/internal/calendar",
+        "gopmgr/internal/charts/dag",
         "gopmgr/internal/kernel"
       ]
     },
@@ -1179,7 +1195,7 @@
     {
       "method": "ListDeployments",
       "file": "internal/desktop/app_agile.go",
-      "line": 219,
+      "line": 220,
       "params": "sinceISO string",
       "returns": "[]agile.Deployment, error",
       "uses_internal_packages": []
@@ -1187,7 +1203,7 @@
     {
       "method": "ListDocumentKinds",
       "file": "internal/desktop/app_documents.go",
-      "line": 67,
+      "line": 68,
       "params": "",
       "returns": "[]documents.Definition",
       "uses_internal_packages": [
@@ -1197,7 +1213,7 @@
     {
       "method": "ListDocuments",
       "file": "internal/desktop/app_documents.go",
-      "line": 69,
+      "line": 70,
       "params": "kind string",
       "returns": "[]db.Document, error",
       "uses_internal_packages": []
@@ -1239,7 +1255,7 @@
     {
       "method": "ListReportProfiles",
       "file": "internal/desktop/app_documents.go",
-      "line": 257,
+      "line": 258,
       "params": "",
       "returns": "[]documents.ReportProfile",
       "uses_internal_packages": [
@@ -1275,7 +1291,7 @@
     {
       "method": "ListScheduleBaselines",
       "file": "internal/desktop/app_charts.go",
-      "line": 251,
+      "line": 255,
       "params": "chartID string",
       "returns": "[]db.Baseline, error",
       "uses_internal_packages": []
@@ -1283,7 +1299,7 @@
     {
       "method": "ListSprints",
       "file": "internal/desktop/app_agile.go",
-      "line": 190,
+      "line": 191,
       "params": "",
       "returns": "[]agile.Sprint, error",
       "uses_internal_packages": []
@@ -1299,7 +1315,7 @@
     {
       "method": "ListWorkItems",
       "file": "internal/desktop/app_agile.go",
-      "line": 133,
+      "line": 134,
       "params": "sprintID string, state string, assignee string",
       "returns": "[]agile.WorkItem, error",
       "uses_internal_packages": []
@@ -1307,7 +1323,7 @@
     {
       "method": "Login",
       "file": "internal/desktop/app_session.go",
-      "line": 350,
+      "line": 352,
       "params": "username string, password string",
       "returns": "users.Account, error",
       "uses_internal_packages": [
@@ -1318,7 +1334,7 @@
     {
       "method": "Logout",
       "file": "internal/desktop/app_session.go",
-      "line": 593,
+      "line": 611,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -1337,7 +1353,7 @@
     {
       "method": "MoveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 162,
+      "line": 163,
       "params": "id string, newState string, newOrder int",
       "returns": "error",
       "uses_internal_packages": []
@@ -1365,7 +1381,7 @@
     {
       "method": "NewDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 106,
+      "line": 107,
       "params": "kind string, title string",
       "returns": "db.Document, error",
       "uses_internal_packages": [
@@ -1396,9 +1412,19 @@
       ]
     },
     {
+      "method": "PlaintextCopyPath",
+      "file": "internal/desktop/app_plaintext_copy.go",
+      "line": 25,
+      "params": "path string",
+      "returns": "string, error",
+      "uses_internal_packages": [
+        "gopmgr/internal/db"
+      ]
+    },
+    {
       "method": "PreflightCombinedReport",
       "file": "internal/desktop/app_documents.go",
-      "line": 262,
+      "line": 263,
       "params": "sections []documents.ReportSection, options CombinedReportOptions",
       "returns": "documents.ReportPreflight, error",
       "uses_internal_packages": [
@@ -1409,7 +1435,7 @@
     {
       "method": "PrepareRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 528,
+      "line": 542,
       "params": "currentPassword string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1420,7 +1446,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 692,
+      "line": 741,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1459,7 +1485,7 @@
     {
       "method": "RecoveryCodeStatus",
       "file": "internal/desktop/app_session.go",
-      "line": 493,
+      "line": 507,
       "params": "",
       "returns": "RecoveryCodeStatusWire, error",
       "uses_internal_packages": [
@@ -1469,7 +1495,7 @@
     {
       "method": "RepairAndSwap",
       "file": "internal/desktop/app_documents.go",
-      "line": 618,
+      "line": 615,
       "params": "",
       "returns": "db.RepairResult, error",
       "uses_internal_packages": [
@@ -1502,10 +1528,12 @@
     {
       "method": "ResetWithRecoveryCode",
       "file": "internal/desktop/app_session.go",
-      "line": 586,
+      "line": 600,
       "params": "username string, code string, newPassword string",
       "returns": "error",
-      "uses_internal_packages": []
+      "uses_internal_packages": [
+        "gopmgr/internal/users"
+      ]
     },
     {
       "method": "RestoreProjectArchive",
@@ -1518,10 +1546,11 @@
     {
       "method": "RunChartMonteCarlo",
       "file": "internal/desktop/app_charts.go",
-      "line": 389,
+      "line": 393,
       "params": "chartID string, iterations int, workers int",
       "returns": "kernel.SimResult, error",
       "uses_internal_packages": [
+        "gopmgr/internal/calendar",
         "gopmgr/internal/charts",
         "gopmgr/internal/kernel"
       ]
@@ -1581,10 +1610,12 @@
     {
       "method": "SaveColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 94,
+      "line": 95,
       "params": "c agile.Column",
-      "returns": "error",
-      "uses_internal_packages": []
+      "returns": "agile.Column, error",
+      "uses_internal_packages": [
+        "gopmgr/internal/agile"
+      ]
     },
     {
       "method": "SaveCostEntry",
@@ -1610,7 +1641,7 @@
     {
       "method": "SaveDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 209,
+      "line": 210,
       "params": "d agile.Deployment",
       "returns": "agile.Deployment, error",
       "uses_internal_packages": [
@@ -1620,7 +1651,7 @@
     {
       "method": "SaveDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 132,
+      "line": 133,
       "params": "doc db.Document",
       "returns": "db.Document, error",
       "uses_internal_packages": [
@@ -1688,7 +1719,7 @@
     {
       "method": "SaveSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 181,
+      "line": 182,
       "params": "sp agile.Sprint",
       "returns": "agile.Sprint, error",
       "uses_internal_packages": [
@@ -1708,7 +1739,7 @@
     {
       "method": "SaveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 113,
+      "line": 114,
       "params": "wi agile.WorkItem",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -1756,7 +1787,7 @@
     {
       "method": "SetScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 215,
+      "line": 219,
       "params": "chartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -1970,7 +2001,7 @@
     {
       "method": "SyncRiskRegisterToMatrix",
       "file": "internal/desktop/app_documents.go",
-      "line": 171,
+      "line": 172,
       "params": "documentID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1993,7 +2024,7 @@
     {
       "method": "WIPCounts",
       "file": "internal/desktop/app_agile.go",
-      "line": 172,
+      "line": 173,
       "params": "",
       "returns": "map[string]int, error",
       "uses_internal_packages": []

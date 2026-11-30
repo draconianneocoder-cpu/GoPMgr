@@ -49,7 +49,8 @@ const (
 	// determines the early dates.
 	AsSoonAsPossible ConstraintType = "ASAP"
 	// AsLateAsPossible schedules the task at its late dates,
-	// consuming its own float. Needs no constraint date.
+	// consuming its own float, unless it has an armed levelled start:
+	// then it stays where levelling put it. Needs no constraint date.
 	AsLateAsPossible ConstraintType = "ALAP"
 	// StartNoEarlierThan keeps ES at or after the constraint day.
 	StartNoEarlierThan ConstraintType = "SNET"
@@ -60,7 +61,113 @@ const (
 	// pulling the task later if links allow and flagging a violation
 	// if links force it past the date.
 	MustFinishOn ConstraintType = "MFO"
+	// MustStartOn pins the start to the constraint day exactly: early
+	// and late start both. Links still win: a task whose links force a
+	// later start keeps that start and is flagged, as Primavera P6's
+	// "Start On" does. Microsoft Project's default "honor constraint
+	// dates" instead holds MSO, MFO, SNLT and FNLT against the logic.
+	MustStartOn ConstraintType = "MSO"
+	// StartNoLaterThan caps the late start at the constraint day; an
+	// early start after it flags a violation.
+	StartNoLaterThan ConstraintType = "SNLT"
+	// FinishNoEarlierThan keeps EF at or after the constraint day. It
+	// only delays, so it is never violated.
+	FinishNoEarlierThan ConstraintType = "FNET"
 )
+
+// IsDateConstraint reports whether a constraint type carries a date that
+// ApplyConstraintDates must convert before it takes effect.
+func IsDateConstraint(c ConstraintType) bool {
+	switch c {
+	case StartNoEarlierThan, StartNoLaterThan, MustStartOn,
+		FinishNoEarlierThan, FinishNoLaterThan, MustFinishOn:
+		return true
+	}
+	return false
+}
+
+// isFinishConstraint reports whether a date constraint limits the
+// finish (compared with the exclusive EF) rather than the start (ES).
+func isFinishConstraint(c ConstraintType) bool {
+	return c == FinishNoEarlierThan || c == FinishNoLaterThan || c == MustFinishOn
+}
+
+// ConstraintIssue is why a date constraint was not applied.
+type ConstraintIssue string
+
+const (
+	// ConstraintInvalidDate: the constraint date is missing or is not a
+	// YYYY-MM-DD date.
+	ConstraintInvalidDate ConstraintIssue = "invalid_date"
+	// ConstraintOutOfRange: the date lies too far from the project start
+	// for the calendar walk (about 270 years of working days or more).
+	ConstraintOutOfRange ConstraintIssue = "out_of_range"
+	// ConstraintNoStart: the project has no start date, so no date can be
+	// placed. Set by MarkConstraintsUnapplied.
+	ConstraintNoStart ConstraintIssue = "no_start"
+)
+
+// MarkConstraintsUnapplied records reason on every task with a date
+// constraint. Callers that schedule without a project start, and so never
+// call ApplyConstraintDates, use it with ConstraintNoStart.
+func MarkConstraintsUnapplied(tasks map[string]*Task, reason ConstraintIssue) {
+	for _, t := range tasks {
+		t.ConstraintArmed = false
+		t.ConstraintUnapplied = ""
+		if IsDateConstraint(t.Constraint) {
+			t.ConstraintUnapplied = reason
+		}
+	}
+}
+
+// ForwardConstrainedStart is the start an armed date constraint gives a
+// task whose links allow linkStart: SNET and FNET delay it, MSO and MFO
+// pull it to their date when the links allow. It does not apply the
+// levelled start and sets no violation; the forward pass and the levelling
+// persistence pass both use it, so they agree.
+func ForwardConstrainedStart(t *Task, linkStart float64) float64 {
+	es := linkStart
+	if !t.ConstraintArmed {
+		return es
+	}
+	switch t.Constraint {
+	case StartNoEarlierThan:
+		es = max(es, t.ConstraintDay)
+	case MustFinishOn:
+		if target := t.ConstraintDay - t.Duration; target >= es {
+			es = target
+		}
+	case MustStartOn:
+		if t.ConstraintDay >= es {
+			es = t.ConstraintDay
+		}
+	case FinishNoEarlierThan:
+		es = max(es, t.ConstraintDay-t.Duration)
+	}
+	return es
+}
+
+// linkCandidate is the earliest start one link allows a successor of the
+// given duration whose predecessor runs [predES, predEF). The forward pass
+// and LevelStartsToKeep share it.
+func linkCandidate(typ LinkType, lag, predES, predEF, duration float64) float64 {
+	switch typ {
+	case StartToStart:
+		return predES + lag
+	case FinishToFinish:
+		return predEF + lag - duration
+	case StartToFinish:
+		return predES + lag - duration
+	default: // FinishToStart
+		return predEF + lag
+	}
+}
+
+// lateConstraintDay is the offset a latest limit compares with: the last
+// working day on or before the constraint date (see ConstraintLateShift).
+func lateConstraintDay(t *Task) float64 {
+	return t.ConstraintDay - t.ConstraintLateShift
+}
 
 // WorkSegment is one half-open run of planned work, expressed as offsets
 // relative to a task's scheduled start. Resource leveling persists these
@@ -69,6 +176,21 @@ const (
 type WorkSegment struct {
 	Start float64 `json:"start"`
 	End   float64 `json:"end"`
+}
+
+// DayRuns merges ascending working-day offsets (such as Task.WorkDays)
+// into half-open runs of consecutive days, on the same offsets; nil for
+// none.
+func DayRuns(days []int) []WorkSegment {
+	var runs []WorkSegment
+	for _, d := range days {
+		if n := len(runs); n > 0 && runs[n-1].End == float64(d) {
+			runs[n-1].End++
+			continue
+		}
+		runs = append(runs, WorkSegment{Start: float64(d), End: float64(d + 1)})
+	}
+	return runs
 }
 
 // Task is the scheduling-side view of an activity. The persistence
@@ -81,7 +203,7 @@ type WorkSegment struct {
 // (FS/SS/FF/SF with lag). Both are honoured; if the same predecessor
 // appears in both, the typed Link wins.
 //
-// Date-bearing constraints (SNET/FNLT/MFO) carry their date in
+// Date-bearing constraints (SNET, SNLT, MSO, FNET, FNLT, MFO) carry their date in
 // ConstraintDate (kernel.DateLayout). Because CPM runs in abstract
 // working-day offsets, the date only takes effect after
 // ApplyConstraintDates converts it to ConstraintDay against a project
@@ -109,9 +231,55 @@ type Task struct {
 	ConstraintDay   float64 `json:"constraint_day,omitempty"`
 	ConstraintArmed bool    `json:"constraint_armed,omitempty"`
 
+	// ConstraintLateShift is how many working days the constraint's latest
+	// limit lies before ConstraintDay. ConstraintDay reads the date as the
+	// first working day on or after it, which is right for an earliest
+	// limit (SNET, FNET, and the early side of MSO and MFO). A latest
+	// limit (SNLT, FNLT, and the late side of MSO and MFO) reads it as the
+	// last working day on or before it, which is earlier when the date is a
+	// non-working day or lies before the project's first working day. Zero
+	// means both readings agree, so a task armed directly keeps that
+	// meaning. Set by ApplyConstraintDates.
+	ConstraintLateShift float64 `json:"constraint_late_shift,omitempty"`
+
+	// ConstraintUnapplied says why a date constraint is not in force, so
+	// the editor can show it instead of scheduling the task as if it had
+	// none without notice (KRN-01 b). Empty when armed or not dated.
+	ConstraintUnapplied ConstraintIssue `json:"constraint_unapplied,omitempty"`
+
+	// LevelStart is the start date (DateLayout) resource levelling gave
+	// the task. It is not a constraint: levelling owns it, writing and
+	// clearing it on each run, and never touches Constraint. Once
+	// ApplyConstraintDates has armed it (LevelStartArmed, LevelStartDay:
+	// the first working day on or after it), the forward pass starts the
+	// task no earlier, before any constraint is checked, so a levelled
+	// delay that breaks a latest limit is flagged. It is never violated
+	// itself. LevelResourcesWithOptions disarms it, because levelling
+	// recomputes it from the logic and the user's constraints.
+	LevelStart string `json:"level_start,omitempty"`
+	// LevelStartFraction is the share of LevelStart's working day already
+	// passed when the task starts (0 <= f < 1; owner decision D-STORE,
+	// 2026-11-23): levelling in part days can start a task part-way
+	// through a day. ApplyConstraintDates arms LevelStartDay as the day's
+	// offset plus this fraction; a value outside [0, 1) is read as 0.
+	LevelStartFraction float64 `json:"level_start_fraction,omitempty"`
+	LevelStartDay      float64 `json:"level_start_day,omitempty"`
+	LevelStartArmed    bool    `json:"level_start_armed,omitempty"`
+	// LevelStartBinding is set by the forward pass when the levelled start
+	// is later than the start the links give, so levelling, not the
+	// logic, holds the task where it is.
+	// Not serialised: it is recomputed on every run. Since 2026-11-23 it
+	// compares with LevelEarliest (links plus forward constraints).
+	LevelStartBinding bool `json:"-"`
+	// LevelEarliest is set by the forward pass: the start the links and the
+	// forward constraints give, without the levelled start. A levelled
+	// delay is measured from it (persistence, MSPDI LevelingDelay).
+	LevelEarliest float64 `json:"-"`
+
 	// ConstraintViolated is set by CalculateCPM when precedence links
-	// make the constraint unsatisfiable (MFO pushed past its date, or
-	// FNLT finishing late).
+	// make the constraint unsatisfiable: an MSO or MFO task pushed past,
+	// or needed before, its pinned date; an SNLT task starting late; an
+	// FNLT task finishing late.
 	ConstraintViolated bool `json:"constraint_violated,omitempty"`
 
 	// Progress tracking (reporting-only; never reschedules the plan).
@@ -224,10 +392,13 @@ func effectiveLinks(t *Task) []Link {
 //  4. Float = LS − ES. Tasks with Float <= 0 lie on the critical path
 //     (negative float means a constraint squeezed the schedule).
 //
-// Constraints: armed SNET/MFO act in the forward pass, MFO/FNLT in
-// the backward pass, and ALAP in a post-pass that moves the task to
-// its late dates. Links always win over constraints; an unsatisfiable
+// Constraints: armed SNET, FNET, MSO and MFO act in the forward pass;
+// MSO, MFO, SNLT and FNLT in the backward pass; and ALAP in a post-pass that moves the task to
+// its late dates (an ALAP task with an armed levelled start stays at it). Links always win over constraints; an unsatisfiable
 // constraint sets ConstraintViolated instead of breaking precedence.
+// Earliest limits use ConstraintDay and latest limits ConstraintDay minus
+// ConstraintLateShift, so an MSO or MFO dated on a non-working day, or
+// before the project's first working day, can never be met and is flagged.
 //
 // CalculateCPM returns false, leaving no CPM results on any task, if the
 // graph contains a cycle or the schedule is longer than MaxScheduleDays.
@@ -254,6 +425,9 @@ type cpmLink struct {
 	task *Task
 	typ  LinkType
 	lag  float64
+	// idx is the predecessor's position in plan.order (set on preds
+	// only), for passes that keep per-task values in slices.
+	idx int
 }
 
 // newCPMPlan sorts tasks and resolves their links. It changes no task and
@@ -272,15 +446,18 @@ func newCPMPlan(tasks map[string]*Task) (*cpmPlan, bool) {
 		succs: make([][]cpmLink, len(ids)),
 	}
 	successors := make(map[string][]cpmLink, len(tasks))
+	position := make(map[string]int, len(ids))
 	for i, id := range ids {
 		t := tasks[id]
 		plan.order[i] = t
+		position[id] = i
 		for _, l := range effectiveLinks(t) {
 			p, exists := tasks[l.Pred]
 			if !exists {
 				continue
 			}
-			plan.preds[i] = append(plan.preds[i], cpmLink{task: p, typ: l.Type, lag: l.Lag})
+			// Topological order places every predecessor first.
+			plan.preds[i] = append(plan.preds[i], cpmLink{task: p, typ: l.Type, lag: l.Lag, idx: position[l.Pred]})
 			successors[l.Pred] = append(successors[l.Pred], cpmLink{task: t, typ: l.Type, lag: l.Lag})
 		}
 	}
@@ -297,38 +474,35 @@ func (plan *cpmPlan) run() {
 	// --- Forward pass: ES / EF ---
 	for i, t := range plan.order {
 		t.ConstraintViolated = false
+		t.LevelStartBinding = false
 		es := 0.0
 		for _, l := range plan.preds[i] {
-			p := l.task
-			var candidate float64
-			switch l.typ {
-			case StartToStart:
-				candidate = p.ES + l.lag
-			case FinishToFinish:
-				candidate = p.EF + l.lag - t.Duration
-			case StartToFinish:
-				candidate = p.ES + l.lag - t.Duration
-			default: // FinishToStart
-				candidate = p.EF + l.lag
-			}
-			if candidate > es {
+			if candidate := linkCandidate(l.typ, l.lag, l.task.ES, l.task.EF, t.Duration); candidate > es {
 				es = candidate
 			}
 		}
 
-		// Forward-acting constraints.
+		// Forward-acting constraints, then the levelled start: LevelEarliest
+		// is the start the links and constraints give, the start levelling
+		// measures its delay from.
+		es = ForwardConstrainedStart(t, es)
+		t.LevelEarliest = es
+		if t.LevelStartArmed && t.LevelStartDay > es {
+			// The epsilon keeps noise from summed fractional durations
+			// from naming levelling as the cause.
+			t.LevelStartBinding = t.LevelStartDay > es+1e-9
+			es = t.LevelStartDay
+		}
+		// Links or a non-working date force a start (MSO) or finish (MFO)
+		// past the date, so no start or finish can fall on it.
 		if t.ConstraintArmed {
 			switch t.Constraint {
-			case StartNoEarlierThan:
-				if t.ConstraintDay > es {
-					es = t.ConstraintDay
+			case MustStartOn:
+				if es > lateConstraintDay(t)+1e-9 {
+					t.ConstraintViolated = true
 				}
 			case MustFinishOn:
-				target := t.ConstraintDay - t.Duration
-				if target >= es {
-					es = target
-				} else {
-					// Links force a finish past the pinned date.
+				if es+t.Duration > lateConstraintDay(t)+1e-9 {
 					t.ConstraintViolated = true
 				}
 			}
@@ -376,19 +550,35 @@ func (plan *cpmPlan) run() {
 
 		// Backward-acting constraints.
 		if t.ConstraintArmed {
+			late := lateConstraintDay(t)
 			switch t.Constraint {
 			case MustFinishOn:
-				if t.LF < t.ConstraintDay-1e-9 {
+				if t.LF < late-1e-9 {
 					// A successor needs this task finished before its
 					// pinned date.
 					t.ConstraintViolated = true
 				}
-				t.LF = t.ConstraintDay
+				t.LF = late
 			case FinishNoLaterThan:
-				if t.ConstraintDay < t.LF {
-					t.LF = t.ConstraintDay
+				if late < t.LF {
+					t.LF = late
 				}
-				if t.EF > t.ConstraintDay+1e-9 {
+				if t.EF > late+1e-9 {
+					t.ConstraintViolated = true
+				}
+			case MustStartOn:
+				pinned := late + t.Duration
+				if t.LF < pinned-1e-9 {
+					// A successor needs this task finished before its
+					// pinned start allows.
+					t.ConstraintViolated = true
+				}
+				t.LF = pinned
+			case StartNoLaterThan:
+				if capped := late + t.Duration; capped < t.LF {
+					t.LF = capped
+				}
+				if t.ES > late+1e-9 {
 					t.ConstraintViolated = true
 				}
 			}
@@ -417,8 +607,12 @@ func (plan *cpmPlan) run() {
 	// As-late-as-possible tasks sit at their late dates, consuming
 	// their own float. Applied after both passes so no other task's
 	// dates shift (successors were computed from the early dates).
+	// An ALAP task with an armed levelled start stays where levelling put
+	// it (owner decision 2026-11-23, "keep levelled position"): levelling
+	// placed it as late as capacity allowed, and moving it to the late
+	// dates of the saved schedule could put it on top of other work.
 	for _, t := range plan.order {
-		if t.Constraint == AsLateAsPossible {
+		if t.Constraint == AsLateAsPossible && !t.LevelStartArmed {
 			t.ES, t.EF = t.LS, t.LF
 			t.Float = 0
 			t.IsCritical = true

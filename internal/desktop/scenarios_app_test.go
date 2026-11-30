@@ -10,6 +10,7 @@ import (
 )
 
 func TestScenarioAppMethodsScopeToOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -81,6 +82,7 @@ func TestScenarioAppMethodsScopeToOpenProject(t *testing.T) {
 }
 
 func TestScenarioChartAppMethodsCopyScheduleData(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -130,6 +132,7 @@ func TestScenarioChartAppMethodsCopyScheduleData(t *testing.T) {
 }
 
 func TestScenarioChartAppMethodsPromoteToBaseline(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -178,6 +181,7 @@ func TestScenarioChartAppMethodsPromoteToBaseline(t *testing.T) {
 }
 
 func TestScenarioChartAppMethodsCompareToCopiedBaseline(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -228,6 +232,7 @@ func TestScenarioChartAppMethodsCompareToCopiedBaseline(t *testing.T) {
 }
 
 func TestScenarioChartAppMethodsSaveIsolatedCopy(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -276,6 +281,7 @@ func TestScenarioChartAppMethodsSaveIsolatedCopy(t *testing.T) {
 }
 
 func TestScenarioChartAppMethodsGetScenarioChartScopesToOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

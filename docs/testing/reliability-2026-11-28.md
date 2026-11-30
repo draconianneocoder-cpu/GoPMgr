@@ -1,0 +1,146 @@
+<!--
+SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GFDL-1.3-or-later
+-->
+
+# Reliability repairs, 2026-11-28
+
+Baseline: `0ccd47b`. Scope: chart editors' save and layout requests, and test
+isolation. No database, wire-format, dependency or toolchain change. This is
+bounded remediation, not a claim that the repository is flakiness-free.
+
+The 2026-11-24 sweep (see the beta backlog) found no flaky failure under race,
+shuffle, repeated runs and extreme time zones. This pass looked at a class it
+did not cover: async responses that arrive out of order.
+
+## Confirmed mechanisms and repairs
+
+| ID | Impact | Mechanism | Repair and evidence |
+| --- | --- | --- | --- |
+| REL-03 | High: typed text lost | The layered editors (CPM, PERT, Network) replace their document with the one a layout returns. A layout requested before an edit and answered after it put the old text back on screen; auto-save then saw a change and could write the old document over the new one. | Layout requests are numbered and only the newest applies; a response for a document that changed since its save is dropped and the newer document laid out. `_layered_editor_shell.test.ts` holds a layout, types a label, releases it: the label reverted to "New activity" before the fix and is kept, then saved, after. |
+| REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked and numbers layout requests. Its `refresh` owns the whole step (save, layout, newest-request check, error gate): a queued refresh reads the document when its turn comes, so one with nothing new skips its write, and a superseded one skips its layout call. Each editor only applies the result. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
+| REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
+
+The WBS editor already ordered its writes and coalesced edits (its own tests),
+and the layered shell's writes already pass through the auto-save coordinator,
+which waits for a save in flight; REL-03 there was about applying responses.
+
+## Review
+
+A four-angle review (reuse, simplification, efficiency, altitude) of the first
+version found the save-and-layout step copied into eleven editors with
+drifting details (when the document was read, whether errors were gated) and
+the layered shell keeping its own request counter. Both now go through
+`createChartWriter`. Not taken: replacing the queue with the auto-save
+coordinator (the editors' timed saves already call the queued `save`), and a
+backend version check on `SaveChart`, the root fix for lost writes, which
+needs a schema and conflict handling and is recorded under Remaining.
+
+## Checked and left
+
+- The Go `time.Sleep` calls in `internal/desktop/clipboard_guard_test.go` run
+  inside `testing/synctest` bubbles, so they advance fake time.
+- `CPMEditor.test.ts` waits 400 ms of real time to show that no save follows
+  the 300 ms debounce. Timers fire in due order and the mocked save chain is
+  microtasks only, so the assertion is deterministic; fake timers would be
+  cleaner.
+- `go test -race -shuffle=on -count=2 . ./internal/...` stopped
+  `internal/desktop` and `internal/users` at the default 10-minute package
+  timeout. The goroutine dumps show the running tests 1–2 s in, with no
+  blocked worker: the race-instrumented password hashing in two passes on a
+  4-CPU container exceeds the budget. See the timing below. All other
+  packages passed (44 `ok`), with no data race reported.
+
+## Reproduction and verification
+
+```sh
+npm --prefix frontend test -- src/lib/components/charts/_stats_editor_shell.test.ts src/lib/components/charts/_layered_editor_shell.test.ts src/lib/components/charts/FishboneEditor.test.ts
+for seed in 11 2026 90210 4242 777; do
+  npm --prefix frontend test -- src/lib/components/charts src/lib/components/project src/lib/components/sigma --sequence.shuffle --sequence.seed=$seed
+done
+go test -race -shuffle=on -count=2 . ./internal/...
+```
+
+Results in this session (Linux container, 4 CPUs):
+
+- Each new test failed with its fault seeded (write queue removed, request
+  check removed from the stats shell, request and document checks removed
+  from the layered shell) and passed restored.
+- Full vitest: 842/842. Five shuffled seeds over the chart, project and Sigma
+  suites: 371/371 each.
+- Race timing: one race pass (`go test -race -shuffle=on -count=1 -timeout 40m`)
+  passed both packages with no race reported: `internal/desktop` in 704.1 s,
+  `internal/users` in 565.1 s (11 min 47 s wall). The two-pass timeouts above
+  were budget, not a hang.
+
+Zero failures in these runs is evidence, not proof: the shuffled runs share
+one machine and are not independent trials.
+
+## SIG-01: repeated Six Sigma row IDs
+
+The planned audit of document and Sigma save paths for out-of-order responses
+found a deterministic defect first. The Control Plan, Solutions, SIPOC and
+VoC services gave a new row the ID `<prefix>-<project>-<index>`. After a saved
+row above was deleted, a new row took the surviving row's ID (reproduced for
+all four lists by `internal/sigma/service/ids_test.go`); the SIPOC and VoC
+screens key their lists by ID. `assignRowIDs` keeps a row's ID unless an
+earlier row has it and gives the others the lowest free number, on save and
+on read, so lists already stored with a repeated ID read back unique and are
+repaired on the next save. Nothing refers to these IDs (checked: domain
+types, tollgate, status, report export), so renumbering a repeat changes no
+meaning. An adversarial review before and after the change found no defect
+in the fix; its points (repair on read, first row keeps the ID, wider tests,
+a STATUS entry, one assertion that could not fail) were applied.
+
+Still open from the planned audit: the out-of-order question itself. The
+four Sigma tools save on an explicit button and do not apply the response to
+the screen, so REL-03's mechanism does not apply to them; document editors
+were not re-audited in this pass.
+
+## Faster desktop tests (owner choice, 2026-11-28)
+
+To keep the race gate inside its deadline on smaller hosts, the owner chose
+faster password-hashing tests over a longer timeout. `internal/desktop`
+follows the 2026-11-09 `internal/users` precedent: no test-only Argon2 cost
+override and no production change. Tests that replace a package hook call
+`requireSerial` (`serial_test.go`), whose `t.Setenv` panics in a parallel
+test; the other 371 of 409 top-level tests call `t.Parallel()`. The 38
+serial tests took 19 s of the old 122 s of test time.
+
+| Run (4-CPU Linux container) | Before | After |
+| --- | --- | --- |
+| `go test -count=1 ./internal/desktop/` | 150 s | 99 s |
+| `go test -race -shuffle=on -count=1 ./internal/desktop/` | 704 s | 511 s, no race reported |
+
+Argon2 is limited by memory bandwidth, so parallel tests gain less than the
+core count suggests.
+
+Running in parallel exposed one test-isolation risk: two bug-report tests
+capture a diagnostic and expect to find it in `debug`'s process-wide ring
+buffer of five reports, which parallel tests could fill in between. They stay
+serial. The same change cost the bug report's "none captured" branch its
+incidental coverage (desktop heading 76.7% to 76.6% on CI's macOS runner).
+
+The race run now fits the gate's ten-minute package deadline on this host,
+with about 89 s to spare. The margin is thin; the next step, if a slower host
+needs more, is the second half of the precedent: build the shared signed-in
+setups once in `TestMain` and copy them per test.
+
+## Remaining
+
+- **Release race gate on small hosts.** `make race`,
+  `scripts/check-release.sh` and the release-gate scope check run
+  `go test -race -p=1 -count=1` with Go's default ten-minute package deadline,
+  and the scope check pins that recipe. On this 4-CPU container
+  `internal/desktop` needed 704 s under race, so the gate would have failed on
+  time alone; the 10-CPU macOS host recorded in
+  [account race assurance](account-race-assurance.md) finished the account
+  package in 475 s. The deadline and the Argon2 parameters were left alone.
+  Resolved the same day by the owner's choice of faster tests (above): 511 s,
+  with a thin margin.
+
+- Other forms that save while the user keeps typing (documents, Sigma views)
+  were not audited for out-of-order responses in this pass.
+- REL-04's database-ordering half depends on Wails running concurrent calls
+  in parallel; a backend version check on `SaveChart` would close it at the
+  source.

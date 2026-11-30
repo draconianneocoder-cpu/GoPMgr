@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // deployment log with an inline "+ Record deployment" form.
 
   import { onMount, onDestroy } from 'svelte';
+  import { createDraftGuard } from '../../draft-guard';
   import { session, goto } from '../../session.svelte';
   import StatsChart from '../charts/StatsChart.svelte';
   import type { StatsLayout } from '../charts/_stats_types';
@@ -29,8 +30,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let formLead = $state(0);
   let formRestore = $state(0);
   let formNotes = $state('');
+  // A deployment is created with a blank ID, so a second save while one
+  // is in flight would record it twice.
+  let recording = $state(false);
+
+  // A deployment typed into the open form is protected by the
+  // unsaved-changes guard: leaving the view or closing the window asks
+  // before discarding it. A hidden form holds nothing to save.
+  const formFields = () => JSON.stringify([formVersion, formSuccessful, formLead, formRestore, formNotes]);
+  const blankForm = JSON.stringify(['', true, 0, 0, '']);
+  const draftGuard = createDraftGuard(
+    () => (showForm ? formFields() : blankForm),
+    () => recordDeployment(),
+    () => error,
+  );
+  onDestroy(() => draftGuard.disarm());
 
   onMount(async () => {
+    draftGuard.arm();
     await refresh();
     loading = false;
   });
@@ -55,11 +72,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  async function recordDeployment() {
+  async function recordDeployment(): Promise<boolean> {
+    if (recording) return false;
     if (!formVersion.trim()) {
       error = 'Version is required.';
-      return;
+      return false;
     }
+    recording = true;
     try {
       await desktopApi.SaveDeployment({
         id: '',
@@ -77,9 +96,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       formRestore = 0;
       formNotes = '';
       showForm = false;
+      draftGuard.arm();
       await refresh();
+      return true;
     } catch (err: any) {
       error = `Save failed: ${err}`;
+      return false;
+    } finally {
+      recording = false;
     }
   }
 
@@ -173,7 +197,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </label>
       <button
         onclick={() => (showForm = !showForm)}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {showForm ? 'Cancel' : '+ Deployment'}
       </button>
@@ -316,8 +340,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </div>
         <button
           onclick={recordDeployment}
-          disabled={!formVersion.trim()}
-          class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+          disabled={recording || !formVersion.trim()}
+          class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
         >
           Save deployment
         </button>

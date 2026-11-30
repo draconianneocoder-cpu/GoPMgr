@@ -171,7 +171,18 @@ func (a *auditor) checkLinkTypes() error {
 }
 
 func dated(c kernel.ConstraintType) bool {
-	return c == kernel.StartNoEarlierThan || c == kernel.FinishNoLaterThan || c == kernel.MustFinishOn
+	return kernel.IsDateConstraint(c)
+}
+
+// hardConstraint reports the DCMA-style hard constraints: those that
+// limit how late a task may be (MSO, MFO, SNLT, FNLT). SNET and FNET only
+// delay a task and are soft.
+func hardConstraint(c kernel.ConstraintType) bool {
+	switch c {
+	case kernel.MustStartOn, kernel.MustFinishOn, kernel.StartNoLaterThan, kernel.FinishNoLaterThan:
+		return true
+	}
+	return false
 }
 
 // supported reports whether the kernel acts on a constraint type: it arms
@@ -182,7 +193,8 @@ func supported(c kernel.ConstraintType) bool {
 
 // SQ-08 and SQ-09. A date constraint is in force only once
 // kernel.ApplyConstraintDates has converted its date; one it could not
-// convert is ignored by the scheduler without notice, so SQ-09 reports it.
+// convert is ignored by the scheduler (the editor shows why), and SQ-09
+// reports it.
 // So is a constraint type the scheduler does not support (KRN-01).
 func (a *auditor) checkConstraints() error {
 	reason := a.datedReason()
@@ -197,7 +209,7 @@ func (a *auditor) checkConstraints() error {
 				broken++
 				a.add(ConstraintViolated, SeverityError, id, nil,
 					fmt.Sprintf("constraint type %s is not supported", t.Constraint), "",
-					"The scheduler supports ASAP, ALAP, SNET, FNLT and MFO only, so it ignores this constraint and schedules the task as soon as possible.",
+					"The scheduler supports ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO and MFO only, so it ignores this constraint and schedules the task as soon as possible.",
 					"Replace it with a supported constraint, or remove it.")
 			}
 			continue
@@ -207,7 +219,7 @@ func (a *auditor) checkConstraints() error {
 		}
 		label := fmt.Sprintf("%s %s", t.Constraint, t.ConstraintDate)
 		unapplied := a.startOK && !c.ConstraintArmed
-		if t.Constraint == kernel.MustFinishOn || t.Constraint == kernel.FinishNoLaterThan {
+		if hardConstraint(t.Constraint) {
 			hard++
 			var binding string
 			switch {
@@ -218,13 +230,13 @@ func (a *auditor) checkConstraints() error {
 			case a.cpmErr != nil:
 				binding = "binding not evaluated: " + a.cpmReason()
 			case c.ConstraintViolated:
-				binding = "binds: the logic pushes the task past it"
+				binding = "binds: the date cannot be met (SQ-09)"
 			default:
 				binding = "met by the current logic"
 			}
 			a.add(HardConstraint, SeverityWarning, id, nil, label+"; "+binding, "",
 				"A hard constraint fixes a date whatever the logic says, so the schedule cannot show what a delay does to it.",
-				"Prefer start-no-earlier-than, or track the date as a deadline instead of constraining the task.")
+				"Prefer a soft constraint (start no earlier than, finish no earlier than), or track the date as a deadline instead of constraining the task.")
 		}
 		if reason != "" {
 			continue
@@ -237,9 +249,8 @@ func (a *auditor) checkConstraints() error {
 				"Correct the constraint date.")
 		case c.ConstraintViolated:
 			broken++
-			a.add(ConstraintViolated, SeverityError, id, nil, label+" cannot be met", "",
-				"The logic places this task past its constraint date, so the date cannot be met.",
-				"Shorten or re-sequence the work before it, or move the date.")
+			explanation, advice := violationText(t.Constraint, c)
+			a.add(ConstraintViolated, SeverityError, id, nil, label+" cannot be met", "", explanation, advice)
 		}
 	}
 	a.ran(HardConstraint, "")
@@ -449,7 +460,7 @@ func (a *auditor) checkOverallocation() error {
 		}
 		sort.Strings(res)
 		a.add(Overallocation, SeverityWarning, id, nil, "over capacity: "+strings.Join(res, ", "), "",
-			"On at least one day the work assigned to a resource is more than its capacity, so the dates cannot all be met as planned.",
+			"At some moment the work assigned to a resource needs more of it at once than it has, so the dates cannot all be met as planned.",
 			"Level the resource, change the assignment, or add capacity.")
 	}
 	a.ran(Overallocation, "")
@@ -519,4 +530,47 @@ func (a *auditor) checkContext() error {
 	}
 	a.ran(ReportingContext, "")
 	return nil
+}
+
+// violationText explains why a violated date constraint cannot be met.
+// When the task reaches the date as read forward to the next working day
+// but the date itself is a non-working day or lies before the project's
+// first working day, the calendar is the cause, not the logic: a latest
+// date there means the working day before it, and a must date can never
+// be met. When the task sits on the start resource levelling gave it,
+// levelling is the cause.
+func violationText(constraint kernel.ConstraintType, c *kernel.Task) (string, string) {
+	reached := c.ES
+	if constraint == kernel.FinishNoLaterThan || constraint == kernel.MustFinishOn {
+		reached = c.EF
+	}
+	if c.ConstraintLateShift > 0 && reached <= c.ConstraintDay+1e-9 {
+		explanation := "The date falls on a non-working day or before the project's first working day. A latest date there means the working day before it, which the task misses."
+		switch constraint {
+		case kernel.MustStartOn:
+			explanation = "The date falls on a non-working day or before the project's first working day, so the task cannot start on it."
+		case kernel.MustFinishOn:
+			explanation = "The date falls on a non-working day or before the project's first working day, so the task cannot finish on it."
+		}
+		return explanation, "Move the date to a working day within the project."
+	}
+	if c.LevelStartBinding {
+		// The levelled start is later than the links allow, so
+		// levelling, not the logic, holds the task past the date.
+		return "Resource levelling delayed this task to " + levelledStartText(c) + ", past its constraint date.",
+			"Clear the levelled start or level again to see whether the date can be met; add capacity, or move the date."
+	}
+	return "The logic and the constraint date conflict: the links push the task past its date, or a later task needs it sooner, so the date cannot be met.",
+		"Shorten or re-sequence the work before it, relax the date of the later task that needs it sooner, or move this date."
+}
+
+// levelledStartText is a levelled start as the audit shows it: the date,
+// with the time of day (kernel.StartClock) when levelling started the task
+// part-way through the day.
+func levelledStartText(t *kernel.Task) string {
+	if t.LevelStartFraction <= 0 || t.LevelStartFraction >= 1 {
+		return t.LevelStart
+	}
+	h, m := kernel.StartClock(t.LevelStartFraction)
+	return fmt.Sprintf("%s %02d:%02d", t.LevelStart, h, m)
 }

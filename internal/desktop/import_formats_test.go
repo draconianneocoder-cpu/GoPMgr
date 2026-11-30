@@ -16,6 +16,7 @@ import (
 // rather than failing opaquely. These branches run before any project DB is
 // needed, so a bare App is sufficient.
 func TestImportScheduleFileRejectsBinaryFormats(t *testing.T) {
+	t.Parallel()
 	app := &App{}
 	cases := map[string]string{
 		"/tmp/schedule.mpp": "Microsoft Project XML",
@@ -40,6 +41,7 @@ func TestImportScheduleFileRejectsBinaryFormats(t *testing.T) {
 // any read is attempted. The file is sparse (os.Truncate, no real bytes
 // written) since only its reported size matters for this branch.
 func TestImportScheduleFileRejectsOversizedFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "huge.xml")
 	f, err := os.Create(path) // #nosec G304 -- test-owned temp path.
 	if err != nil {
@@ -89,6 +91,7 @@ func TestImportScheduleFileRejectsOversizedFile(t *testing.T) {
 // a residual gap rather than added here to avoid mixing this review's
 // scope with a behavior-preserving-only pass over already-shipped code.
 func TestImportScheduleFileRejectsOversizedRealFileAtShrunkCap(t *testing.T) {
+	requireSerial(t)
 	original := maxMSPDIImportSize
 	maxMSPDIImportSize = 16
 	t.Cleanup(func() { maxMSPDIImportSize = original })

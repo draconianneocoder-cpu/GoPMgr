@@ -5,6 +5,13 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # Professional scheduling and project controls modernization plan
 
+> **Required resource planning, 2026-11-14:**
+> [MEM-01–12 / MR-0–5](resource-resilience.md) apply to PS-00 profiles and every
+> affected PS/ARC delivery. Existing heavy paths enter the inventory; proposed
+> Monte Carlo admission/cancellation comes before capacity expansion and does not
+> wait for G1. See [acceptance](../testing/resource-resilience-assurance.md).
+> Format/audit decisions, exact results and 50k/100k objectives remain intact.
+
 **Status:** APPROVED strategic direction and priority order
 ([maintainer decision, 2026-10-26](../review/PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md)).
 It changes no accepted ADR. Where it differs from ADR-010, ADR-011's reserved
@@ -24,6 +31,16 @@ decisions or ADR-012, an Architecture Change Request (ACR) decides.
 > cutover) describe a path that will not be taken; PS-09 continues on the
 > Go-native analytics already on `main`. PS-02 slice 1 was authorized on
 > 2026-11-11. Current status is in [STATUS.md](../STATUS.md).
+
+> **Planning integration, 2026-11-13.** PS-09 now has the proposed
+> [RILD-01 reporting and lifecycle design](ADR-014-reporting-integrity-and-lifecycle.md)
+> and [dependency sequence](reporting-extension/implementation-plan.md). Its complete
+> reporting catalog is retained; read-only host reports need not await executable
+> extensions. [ADR-015](ADR-015-secure-extension-platform.md) supplements ADR-010's
+> extension direction without adopting a runtime or authorizing a slice. Current
+> Format/audit/financial decisions limit dependent report claims; KRN-01 was fixed on 2026-11-18 (see STATUS). KRN-02
+> was fixed in PR #213 (`22b7df1`); preserve its regressions.
+> This addition does not rewrite the historical PS table or qualify new features.
 
 ## 1. Goal
 

@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { createChartWriter } from './chart-document';
   // RACIEditor renders a Roles × Tasks grid with R/A/C/I dropdowns
   // per cell. The backend's LayoutRACI runs validation (each task
   // must have exactly one A; should have at least one R) and the
@@ -67,6 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
+  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -95,6 +97,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       doc = { roles: [], tasks: [], assignments: {} };
     }
+    cleanDocument = JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -107,21 +110,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopAutosave?.();
   });
 
+  const writer = createChartWriter();
+
   async function refreshLayout() {
     if (!chart) return;
-    try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
-      chart = updated;
-      lastSavedAt = new Date();
-      const res = await desktopApi.LayoutChart(updated.id);
-      layout = res.body as RACILayout;
-    } catch (err: any) {
-      status = t('raci.layoutFailed', { error: String(err) });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    if (r.stored) {
+      chart = r.stored.chart;
+      cleanDocument = r.stored.clean;
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
+    if (r.layout) layout = r.layout.body as RACILayout;
+    if (r.error) status = t('raci.layoutFailed', { error: String(r.error) });
   }
+
 
   function newTaskID(): string {
     return 't_' + Math.random().toString(36).slice(2, 7);
@@ -207,11 +209,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: JSON.stringify(doc),
-      });
+      const data = JSON.stringify(doc);
+      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
       chart = updated;
+      cleanDocument = data;
       lastSavedAt = new Date();
       status = t('raci.savedAt', { time: formatTime(new Date()) });
       return true;
@@ -256,7 +257,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         onclick={save}
         disabled={saving}
-        class="text-xs bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? t('common.saving') : t('common.save')}
       </button>

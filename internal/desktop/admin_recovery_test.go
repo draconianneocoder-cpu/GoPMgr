@@ -13,6 +13,7 @@ import (
 // recovery gap fix: an admin can mint recovery codes for an account they
 // provisioned, so it has the same recovery footing as a self-registered user.
 func TestAdminIssueRecoveryCodesForCreatedUser(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 
 	// First account is the admin and auto-signs-in as the session user.
@@ -44,6 +45,7 @@ func TestAdminIssueRecoveryCodesForCreatedUser(t *testing.T) {
 // TestAdminIssueRecoveryCodesRequiresAdmin verifies a non-admin session cannot
 // mint recovery codes for an account.
 func TestAdminIssueRecoveryCodesRequiresAdmin(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	// The first account is always an administrator, so an admin creates
 	// Carol as a standard user and she signs in on her own.
@@ -67,6 +69,7 @@ func TestAdminIssueRecoveryCodesRequiresAdmin(t *testing.T) {
 // TestRecoveryCodeRotation_ConfirmStoresAndSignOutDiscards walks the App
 // Settings flow: prepare, then confirm or sign out.
 func TestRecoveryCodeRotation_ConfirmStoresAndSignOutDiscards(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -133,6 +136,7 @@ func TestRecoveryCodeRotation_ConfirmStoresAndSignOutDiscards(t *testing.T) {
 // issued without the DEK: they would reset the password with a new key and
 // orphan encrypted projects.
 func TestIssueRecoveryCodesRefusesASessionWithoutAKey(t *testing.T) {
+	t.Parallel()
 	app := newAdminTestApp(t)
 	if _, err := app.store.CreateAccount("alice", "Alice", "alice-password", true); err != nil {
 		t.Fatalf("store.CreateAccount: %v", err)

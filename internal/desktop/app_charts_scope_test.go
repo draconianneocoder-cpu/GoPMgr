@@ -13,6 +13,7 @@ import (
 )
 
 func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -95,6 +96,7 @@ func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 }
 
 func TestSaveChartBindsNewChartToOpenProject(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -128,6 +130,7 @@ func TestSaveChartBindsNewChartToOpenProject(t *testing.T) {
 }
 
 func TestScheduleBaselineAppMethodsRejectForeignOrWrongChartBaseline(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

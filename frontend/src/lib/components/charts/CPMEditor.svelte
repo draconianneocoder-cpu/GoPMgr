@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries, normaliseSimulation } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { levelledStartText } from '../../local-date';
   // CPMEditor records each activity's Duration. The backend runs the
   // full CPM forward/backward pass (kernel.CalculateCPM) and writes
   // ES/EF/LS/LF/Float plus IsCritical back per node. Critical-path
@@ -14,8 +15,48 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import LayeredEditorShell from './_layered_editor_shell.svelte';
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
+  import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
   import { levelResourcesMessages, splitPreviewMessage } from './leveling_messages';
   import { formatNumber, t } from '../../i18n/i18n.svelte';
+
+  // ----- Scheduling constraints -----
+  // The six constraint types that carry a date (the kernel's
+  // IsDateConstraint). ASAP and ALAP need none.
+  const DATED_CONSTRAINTS = new Set(['SNET', 'SNLT', 'MSO', 'FNET', 'FNLT', 'MFO']);
+
+  // unappliedMessage explains a date constraint the scheduler could not
+  // apply (the kernel's ConstraintIssue). An unknown reason from newer data
+  // still says the constraint is not applied rather than nothing.
+  function unappliedMessage(reason: string | undefined): string {
+    switch (reason) {
+      case 'invalid_date':
+        return t('cpm.constraint.unapplied.invalid_date');
+      case 'out_of_range':
+        return t('cpm.constraint.unapplied.out_of_range');
+      case 'no_start':
+        return t('cpm.constraint.unapplied.no_start');
+      default:
+        return reason ? t('cpm.constraint.unapplied.marker') : '';
+    }
+  }
+
+  // constraintKey reads a stored constraint as the editor shows it: upper
+  // case, with "" and ASAP meaning the default. It only reads: a chart's
+  // stored value (which may be lower case from hand-edited data) is
+  // rewritten only when the user picks a constraint.
+  function constraintKey(stored: string | undefined): string | undefined {
+    const key = stored?.trim().toUpperCase();
+    return key && key !== 'ASAP' ? key : undefined;
+  }
+
+  // setConstraint writes a choice the user made. The select also writes
+  // its current value when it mounts; a write that changes nothing the
+  // editor shows is ignored, so opening a task never rewrites "ASAP",
+  // "asap" or "" (a chart's stored data changes only when the user acts).
+  function setConstraint(node: { constraint?: string }, value: string | undefined) {
+    if (value === constraintKey(node.constraint)) return;
+    node.constraint = value;
+  }
 
   function fmt(n: unknown, digits = 1): string {
     return typeof n === 'number' ? n.toFixed(digits) : '—';
@@ -158,9 +199,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function confidenceMarkers(result: SimResult) {
     return [
-      { label: 'cpm.risk.p50' as const, day: result.p50, probability: 0.5, color: '#67e8f9' },
-      { label: 'cpm.risk.p80' as const, day: result.p80, probability: 0.8, color: '#fbbf24' },
-      { label: 'cpm.risk.p90' as const, day: result.p90, probability: 0.9, color: '#fca5a5' },
+      { label: 'cpm.risk.p50' as const, day: result.p50, probability: 0.5, stroke: 'stroke-cyan-300', fill: 'fill-cyan-300' },
+      { label: 'cpm.risk.p80' as const, day: result.p80, probability: 0.8, stroke: 'stroke-amber-400', fill: 'fill-amber-400' },
+      { label: 'cpm.risk.p90' as const, day: result.p90, probability: 0.9, stroke: 'stroke-red-300', fill: 'fill-red-300' },
     ];
   }
 
@@ -284,7 +325,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     delete node.duration_estimate;
   }
 
-  let shellRef = $state<{ reloadFromDB: () => Promise<void>; save: () => Promise<boolean> } | null>(null);
+  let shellRef = $state<{
+    reloadFromDB: () => Promise<void>;
+    save: () => Promise<boolean>;
+    saveIfDirty: () => Promise<boolean>;
+    selectNode: (id: string) => boolean;
+    hasNode: (id: string) => boolean;
+    loadedChartId: () => string | null;
+  } | null>(null);
 
   async function levelResources() {
     if (!session.editingId || resourceBusy) return;
@@ -299,7 +347,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         false // CPM editor applies pins only; splitting is applied from the Gantt view
       );
       // Reload the shell's doc from the DB so the editor shows the
-      // new SNET pins and a later save can't clobber them.
+      // new levelled starts and a later save can't clobber them.
       await shellRef?.reloadFromDB();
       // Success flash plus a persistent warning for tasks whose demand
       // exceeds capacity (still overallocated; badges also show it).
@@ -314,10 +362,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // clearLevelStart removes the start levelling gave a task, saves, and
+  // reloads, so the task is scheduled from its links and constraint again
+  // straight away (levelling recomputes it on its next run).
+  async function clearLevelStart(node: { level_start?: string; level_start_fraction?: number }) {
+    if (resourceBusy) return;
+    resourceBusy = true;
+    try {
+      node.level_start = undefined;
+      node.level_start_fraction = undefined;
+      if (await shellRef?.save()) await shellRef?.reloadFromDB();
+    } finally {
+      resourceBusy = false;
+    }
+  }
+
   // previewSplitting reports (read-only) whether interrupting tasks across
   // non-contiguous days would resolve overallocation, without changing the
   // saved schedule. Splitting isn't persisted: a split task can't be stored
-  // as the single SNET start pin the chart model uses.
+  // as the single levelled start the CPM editor applies.
   async function previewSplitting() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
@@ -389,6 +452,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       bind:value={levelStrategy}
       disabled={resourceBusy}
       title={t('cpm.level.strategy.hint')}
+      aria-label={t('cpm.level.strategy')}
       class="text-[10px] bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-slate-200"
     >
       <option value="ltf">{t('cpm.level.leastFloat')}</option>
@@ -473,6 +537,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
         font-weight="bold"
         fill="#f59e0b"
       >!</text>
+    {:else if data.constraint_unapplied}
+      <!-- Dotted outline + marker: a date constraint is not in force. -->
+      <rect
+        width={n.width as number}
+        height={n.height as number}
+        rx="6"
+        fill="none"
+        stroke="#94a3b8"
+        stroke-width="1.5"
+        stroke-dasharray="1 3"
+      />
+      <text
+        x={(n.width as number) - 12}
+        y="16"
+        font-size="12"
+        font-weight="bold"
+        fill="#cbd5e1"
+      ><title>{t('cpm.constraint.unapplied.marker')}</title>?</text>
     {/if}
     {#if data.milestone}
       <text
@@ -502,7 +584,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         ? (data.label as string).slice(0, 21) + '…'
         : data.label as string}
     </text>
-    <text x="8" y="34" font-size="9" fill="#94a3b8">
+    <text x="8" y="34" font-size="9" fill="#cbd5e1">
       {t('cpm.node.durationFloat', { duration: fmt(data.duration), float: fmt(data.float, 2) })}
     </text>
     <text x="8" y="48" font-size="9" fill="#67e8f9">
@@ -607,7 +689,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
         />
       </label>
       <label class="flex items-end gap-2 pb-2">
-        <input type="checkbox" bind:checked={node.milestone} class="accent-cyan-500" />
+        <!-- One-way plus onchange: bind:checked writes `false` into a task
+             stored without `milestone`, so selecting a task saved the chart. -->
+        <input
+          type="checkbox"
+          checked={node.milestone ?? false}
+          onchange={(e) => (node.milestone = e.currentTarget.checked)}
+          class="accent-cyan-500"
+        />
         <span class="text-xs text-slate-500 uppercase">{t('chart.milestone')}</span>
       </label>
     </div>
@@ -660,6 +749,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               bind:value={assignment.resource}
               list="cpm-stakeholders"
               placeholder={t('cpm.assignment.resource')}
+              aria-label={t('cpm.assignment.resource')}
               class="flex-1 bg-slate-950 border border-slate-800 p-1.5 rounded text-xs focus:border-cyan-500 outline-none"
             />
             <input
@@ -668,6 +758,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               step="0.1"
               bind:value={assignment.units}
               title={t('cpm.assignment.units')}
+              aria-label={t('cpm.assignment.units')}
               class="w-16 bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-cyan-500 outline-none"
             />
             <Button
@@ -684,6 +775,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               bind:value={assignment.calendar_id}
               placeholder={t('cpm.assignment.calendar')}
               title={t('cpm.assignment.calendar.hint')}
+              aria-label={t('cpm.assignment.calendar')}
               class="bg-slate-950 border border-slate-800 p-1.5 rounded text-xs focus:border-cyan-500 outline-none"
             />
             <input
@@ -693,6 +785,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               bind:value={assignment.max_units}
               placeholder={t('cpm.assignment.max')}
               title={t('cpm.assignment.max.hint')}
+              aria-label={t('cpm.assignment.max')}
               class="bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-cyan-500 outline-none"
             />
             <input
@@ -700,6 +793,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               oninput={(e) => setSkillTags(assignment, (e.target as HTMLInputElement).value)}
               placeholder={t('cpm.assignment.skills')}
               title={t('cpm.assignment.skills.hint')}
+              aria-label={t('cpm.assignment.skills')}
               class="bg-slate-950 border border-slate-800 p-1.5 rounded text-xs focus:border-cyan-500 outline-none"
             />
           </div>
@@ -727,17 +821,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <label class="block mt-3">
       <span class="text-xs text-slate-500 uppercase">{t('cpm.constraint')}</span>
       <select
-        bind:value={node.constraint}
+        bind:value={() => constraintKey(node.constraint), (v) => setConstraint(node, v)}
+        title={t('cpm.constraint.hint')}
         class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
       >
         <option value={undefined}>{t('cpm.constraint.asap')}</option>
         <option value="ALAP">{t('cpm.constraint.alap')}</option>
         <option value="SNET">{t('cpm.constraint.snet')}</option>
+        <option value="SNLT">{t('cpm.constraint.snlt')}</option>
+        <option value="FNET">{t('cpm.constraint.fnet')}</option>
         <option value="FNLT">{t('cpm.constraint.fnlt')}</option>
+        <option value="MSO">{t('cpm.constraint.mso')}</option>
         <option value="MFO">{t('cpm.constraint.mfo')}</option>
       </select>
     </label>
-    {#if node.constraint === 'SNET' || node.constraint === 'FNLT' || node.constraint === 'MFO'}
+    {#if DATED_CONSTRAINTS.has(constraintKey(node.constraint) ?? '')}
       <label class="block mt-2">
         <span class="text-xs text-slate-500 uppercase">{t('cpm.constraint.date')}</span>
         <input
@@ -751,6 +849,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="mt-2 p-2 bg-amber-950 border border-amber-600 rounded text-xs text-amber-300">
         {t('cpm.constraint.violated')}
       </p>
+    {:else if node.constraint_unapplied}
+      <p role="status" class="mt-2 p-2 bg-slate-900 border border-slate-500 rounded text-xs text-slate-200">
+        {unappliedMessage(node.constraint_unapplied)}
+      </p>
+    {/if}
+    {#if node.level_start}
+      <div class="mt-2 flex items-center justify-between gap-2 text-xs" title={t('cpm.levelStart.hint')}>
+        <span class="text-slate-500">{t('cpm.levelStart')}</span>
+        <span class="font-mono text-cyan-300">{levelledStartText(node.level_start, node.level_start_fraction)}</span>
+        <Button
+          variant="secondary"
+          size="compact"
+          disabled={resourceBusy}
+          aria-label={t('cpm.levelStart.clear.label', { label: node.label || node.id })}
+          onclick={() => clearLevelStart(node)}
+        >{t('cpm.levelStart.clear')}</Button>
+      </div>
     {/if}
     <div class="mt-3 p-2 bg-slate-950 rounded text-xs space-y-1">
       {#if node.start_date}
@@ -829,6 +944,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         type="date"
         bind:value={evmAsOf}
         title={t('cpm.evm.statusDate')}
+        aria-label={t('cpm.evm.statusDate')}
         class="flex-1 bg-slate-950 border border-slate-800 p-1.5 rounded text-xs focus:border-cyan-500 outline-none"
       />
       <Button variant="secondary" size="compact" onclick={computeEVM} disabled={evmBusy}>
@@ -958,17 +1074,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 role="img"
                 aria-label={t('cpm.risk.sCurve.label', { from: days(cdfDomain(monteCarlo)[0]), to: days(cdfDomain(monteCarlo)[1]) })}
               >
-                <line x1="14" y1="82" x2="228" y2="82" stroke="#334155" stroke-width="1" />
-                <line x1="14" y1="18" x2="14" y2="82" stroke="#334155" stroke-width="1" />
-                <line x1="14" y1="50" x2="228" y2="50" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3" />
-                <text x="14" y="95" font-size="8" fill="#64748b">{days(cdfDomain(monteCarlo)[0])}</text>
-                <text x="228" y="95" font-size="8" fill="#64748b" text-anchor="end">{days(cdfDomain(monteCarlo)[1])}</text>
-                <text x="5" y="84" font-size="8" fill="#64748b" text-anchor="end">0</text>
-                <text x="5" y="21" font-size="8" fill="#64748b" text-anchor="end">1</text>
+                <line x1="14" y1="82" x2="228" y2="82" class="stroke-slate-700" stroke-width="1" />
+                <line x1="14" y1="18" x2="14" y2="82" class="stroke-slate-700" stroke-width="1" />
+                <line x1="14" y1="50" x2="228" y2="50" class="stroke-slate-800" stroke-width="1" stroke-dasharray="3 3" />
+                <text x="14" y="95" font-size="8" class="fill-slate-400">{days(cdfDomain(monteCarlo)[0])}</text>
+                <text x="228" y="95" font-size="8" class="fill-slate-400" text-anchor="end">{days(cdfDomain(monteCarlo)[1])}</text>
+                <text x="5" y="84" font-size="8" class="fill-slate-400" text-anchor="end">0</text>
+                <text x="5" y="21" font-size="8" class="fill-slate-400" text-anchor="end">1</text>
                 <path
                   d={cdfPath(monteCarlo)}
                   fill="none"
-                  stroke="#22d3ee"
+                  class="stroke-cyan-400"
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
@@ -979,7 +1095,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     y1={cdfY(marker.probability)}
                     x2={cdfX(monteCarlo, marker.day)}
                     y2="82"
-                    stroke={marker.color}
+                    class={marker.stroke}
                     stroke-width="1"
                     stroke-dasharray="3 2"
                   />
@@ -987,14 +1103,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     cx={cdfX(monteCarlo, marker.day)}
                     cy={cdfY(marker.probability)}
                     r="2.5"
-                    fill={marker.color}
+                    class={marker.fill}
                   />
                   <text
                     x={cdfX(monteCarlo, marker.day)}
                     y={Math.max(10, cdfY(marker.probability) - 5)}
                     font-size="8"
                     text-anchor="middle"
-                    fill={marker.color}
+                    class={marker.fill}
                   >{t(marker.label)}</text>
                 {/each}
               </svg>
@@ -1056,5 +1172,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </p>
       {/if}
     </div>
+
+    {#if session.editingId}
+      <!-- Keyed: a chart switch starts a fresh panel, so findings of one
+           chart never stay beside another. -->
+      {#key session.editingId}
+      <div class="border-t border-slate-800 mt-4 pt-4">
+        <ScheduleAuditPanel
+          currentChartId={() => shellRef?.loadedChartId() ?? null}
+          saveIfDirty={() => shellRef?.saveIfDirty() ?? Promise.resolve(false)}
+          selectTask={(id) => shellRef?.selectNode(id) ?? false}
+          taskExists={(id) => shellRef?.hasNode(id) ?? false}
+        />
+      </div>
+      {/key}
+    {/if}
   {/snippet}
 </LayeredEditorShell>

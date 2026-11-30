@@ -4,11 +4,34 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 
-// autosave.register sets up a timer; stub it so the mounted editor doesn't
-// leave a live interval running through the test.
-vi.mock('../../autosave.svelte', () => ({
-  autosave: { register: () => () => {} },
-}));
+// The real auto-save module starts a timer. This stub keeps its rule:
+// a dirty document is saved, and an unchanged document is not.
+const autosaveMock = vi.hoisted(() => {
+  let persist: () => Promise<boolean> = async () => true;
+  let read: () => string = () => '';
+  let last = '';
+  return {
+    register: (snapshot: () => string, save: () => Promise<boolean>) => {
+      read = snapshot;
+      persist = save;
+      last = snapshot();
+      return () => {};
+    },
+    saveRegisteredIfDirty: async () => {
+      if (read() === last) return true;
+      const ok = await persist();
+      if (ok) last = read();
+      return ok;
+    },
+    saveRegisteredNow: async () => {
+      const ok = await persist();
+      if (ok) last = read();
+      return ok;
+    },
+    lastError: '',
+  };
+});
+vi.mock('../../autosave.svelte', () => ({ autosave: autosaveMock }));
 
 import CPMEditor from './CPMEditor.svelte';
 import { session } from '../../session.svelte';
@@ -174,5 +197,106 @@ describe('CPMEditor "Remove assignment" button (variant="remove")', () => {
 
     await fireEvent.click(removeBtn);
     expect(queryByRole('button', { name: 'Remove assignment' })).toBeNull();
+  });
+});
+
+// KRN-01 (2026-11-18): the editor offers all eight constraint types, shows
+// the date field for the six dated ones, and reads a lower-case stored
+// value ("mso" from hand-edited data) without rewriting it.
+describe('CPMEditor scheduling constraints', () => {
+  it('shows a stored lower-case MSO as Must start on, keeps the stored value, and shows the date only for dated types', async () => {
+    const node = { id: 'n1', label: 'Pour', duration: 2, constraint: 'mso', constraint_date: '2026-06-04' };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 } } })),
+    });
+    const { getByRole, getByLabelText, queryByLabelText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Pour' }));
+
+    const select = (await waitFor(() => getByLabelText('Constraint'))) as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent).toBe('Must start on');
+    expect(Array.from(select.options, (o) => o.textContent)).toEqual([
+      'ASAP (default)', 'As late as possible', 'Start no earlier than', 'Start no later than',
+      'Finish no earlier than', 'Finish no later than', 'Must start on', 'Must finish on',
+    ]);
+    expect(queryByLabelText('Constraint date')).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(app.SaveChart).not.toHaveBeenCalled();
+
+    await fireEvent.change(select, { target: { value: 'FNET' } });
+    await fireEvent.change(select, { target: { value: 'SNLT' } });
+    expect(queryByLabelText('Constraint date')).not.toBeNull();
+    await fireEvent.change(select, { target: { value: 'ALAP' } });
+    await waitFor(() => expect(queryByLabelText('Constraint date')).toBeNull());
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    const saved = app.SaveChart.mock.calls.map(([chart]) => String((chart as { data: string }).data));
+    expect(saved.every((data) => data.includes('"constraint":"ALAP"'))).toBe(true);
+    expect(saved.every((data) => !data.includes('"constraint":"mso"'))).toBe(true);
+  });
+
+  // Selecting a task must not write the chart. The detail panel's milestone
+  // checkbox used bind:checked, which writes `false` into a task stored
+  // without `milestone`, so one click saved the chart twice (adding the field,
+  // then removing it when layout returned the task without it).
+  it('selects a task stored without `milestone` without writing the chart', async () => {
+    vi.useFakeTimers();
+    const node = { id: 'n1', label: 'Pour', duration: 2 };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 } } })),
+    });
+    const { getByRole, getByLabelText } = render(CPMEditor);
+    await vi.advanceTimersByTimeAsync(0);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Pour' }));
+    await waitFor(() => getByLabelText('Constraint'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+
+  it('opens a task stored as "ASAP" without rewriting it', async () => {
+    const node = { id: 'n1', label: 'Pour', duration: 2, constraint: 'ASAP' };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 } } })),
+    });
+    const { getByRole, getByLabelText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Pour' }));
+    const select = (await waitFor(() => getByLabelText('Constraint'))) as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent).toBe('ASAP (default)');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(app.SaveChart).not.toHaveBeenCalled();
+
+    await fireEvent.change(select, { target: { value: 'MSO' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    const saved = app.SaveChart.mock.calls.map(([chart]) => String((chart as { data: string }).data));
+    expect(saved.every((data) => data.includes('"constraint":"MSO"'))).toBe(true);
+    expect(saved.every((data) => !data.includes('"constraint":"ASAP"'))).toBe(true);
+  });
+
+  // KRN-01 b: a date constraint the scheduler could not apply is shown with
+  // its reason (from the backend's annotated document), not left silent.
+  it('says why a constraint is not applied', async () => {
+    const node = { id: 'n1', label: 'Pour', duration: 2, constraint: 'SNLT' };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({
+        body: {
+          layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 },
+          doc: { nodes: [{ ...node, constraint_unapplied: 'invalid_date' }], edges: [] },
+        },
+      })),
+    });
+    const { getByRole, findByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Pour' }));
+    const note = await findByText(
+      'Constraint not applied: the constraint date is missing or is not a valid date. Until you correct it, the task is scheduled as if it had no constraint.',
+    );
+    expect(note.getAttribute('role')).toBe('status');
   });
 });

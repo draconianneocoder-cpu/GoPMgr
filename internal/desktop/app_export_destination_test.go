@@ -13,6 +13,7 @@ import (
 )
 
 func TestSelectExportDestinationCancellationIsNeutral(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	called := false
 	_, err := app.selectExportDestinationWithRuntime(t.TempDir(), "report.pdf", ".pdf", "Export", exportDestinationRuntime{saveFileDialog: func(context.Context, application.SaveFileDialogOptions) (string, error) {
@@ -28,6 +29,7 @@ func TestSelectExportDestinationCancellationIsNeutral(t *testing.T) {
 }
 
 func TestSelectExportDestinationRejectsMisleadingExtension(t *testing.T) {
+	t.Parallel()
 	app := &App{ctx: context.Background()}
 	_, err := app.selectExportDestinationWithRuntime(t.TempDir(), "report.pdf", ".pdf", "Export", exportDestinationRuntime{saveFileDialog: func(context.Context, application.SaveFileDialogOptions) (string, error) {
 		return filepath.Join(t.TempDir(), "report.txt"), nil
@@ -42,6 +44,7 @@ func TestSelectExportDestinationRejectsMisleadingExtension(t *testing.T) {
 // when one is on record -- Gate B's concern that folding the lookup into
 // the deterministic headless path would make it depend on session history.
 func TestSelectExportDestinationHeadlessPathIgnoresRememberedDirectory(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -65,6 +68,7 @@ func TestSelectExportDestinationHeadlessPathIgnoresRememberedDirectory(t *testin
 // persisted to the store AND reflected on a.user without racing
 // requireUser's read lock, and the next dialog call defaults there.
 func TestSelectExportDestinationRemembersAndReusesChosenDirectory(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	app.ctx = context.Background()
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
@@ -120,6 +124,7 @@ func TestSelectExportDestinationRemembersAndReusesChosenDirectory(t *testing.T) 
 // removable/synced volume) between exports: the dialog must fall back to
 // the caller's own default rather than pointing at a nonexistent path.
 func TestSelectExportDestinationFallsBackWhenRememberedDirectoryIsGone(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	app.ctx = context.Background()
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {

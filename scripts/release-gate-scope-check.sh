@@ -8,9 +8,13 @@ cd "$(dirname "$0")/.."
 fail=0
 go_scope_matches="$(mktemp "${TMPDIR:-/tmp}/gopmgr-go-scope-matches.XXXXXX")"
 go_list_scope="$(mktemp "${TMPDIR:-/tmp}/gopmgr-go-list-scope.XXXXXX")"
+# A relative path under the ignored .tmp/, so a TMPDIR with a space or
+# mounted noexec cannot break the advisory probe below.
+mkdir -p .tmp
+advisory_stub_dir="$(mktemp -d .tmp/gopmgr-advisory-stub.XXXXXX)"
 readme_text="$(tr '\n' ' ' <README.md)"
 agent_text="$(tr '\n' ' ' <docs/DEVELOPER_HANDBOOK.md)"
-trap 'rm -f "$go_scope_matches" "$go_list_scope"' EXIT
+trap 'rm -f "$go_scope_matches" "$go_list_scope"; rm -rf "$advisory_stub_dir"' EXIT
 
 # The scope matcher is intentionally narrower than a general documentation
 # search: historical validation records must not be treated as live commands.
@@ -88,6 +92,71 @@ fi
 
 if ! rg -q 'check-wails-version\.sh' scripts/check-release.sh; then
 	echo "release-scope: check-release.sh must run scripts/check-wails-version.sh." >&2
+	fail=1
+fi
+
+# SEC-06 (owner decision DEC-ADVISORY-SCAN, 2026-11-14): the online engine
+# advisory scan is required before every tag, with no skip mode. Hold both the
+# Makefile recipe and the release section to their exact text, and check what
+# Make would really run (variable overrides, extra recipe lines, prerequisites)
+# and that the target stays phony, so a file of that name cannot satisfy it.
+# Then run the target with a stand-in `go` that fails: it must be called with
+# exactly the scan's arguments and no GOFLAGS, and its failure must reach
+# Make's exit status (this catches .IGNORE, -i, a replaced SHELL and an
+# exported GOFLAGS). This guards against accidental or simple weakening. A
+# Makefile written to detect this probe (for example, conditional on how GO
+# was set) is left to code review. A rewrite of check-release.sh's control
+# flow is caught by scripts/release-native-env_test.py, which runs the gate,
+# and the tool's own exit status by TestCommandExitStatus.
+advisory_recipe="$(awk '
+    /^engine-advisories:/ { targets++; active=1; next }
+    /^[^[:space:]#]/ { active=0 }
+    active && /^\t/ && $0 !~ /^\t[[:space:]]*#/ { print }
+    END { if (targets != 1) print "invalid engine-advisories target count" }
+' Makefile)"
+release_advisories="$(awk '
+    /^# --- 2e\. Vendored engine advisories / { starts++; active=1; next }
+    /^# --- / { if (active) ends++; active=0 }
+    active && NF && $0 !~ /^[[:space:]]*#/ { print }
+    END { if (starts != 1 || ends != 1) print "invalid advisory section count" }
+' scripts/check-release.sh)"
+expected_release_advisories="$(
+	cat <<'ADVISORIES'
+if ! make engine-advisories; then
+	echo "Vendored engine advisory scan failed. Run 'make engine-advisories' for details." >&2
+	exit 1
+fi
+echo "Vendored engine advisories checked."
+ADVISORIES
+)"
+advisory_make() {
+	env -u MAKEFLAGS -u MFLAGS -u GNUMAKEFLAGS -u GOFLAGS make --no-print-directory "$@"
+}
+advisory_dry_run="$(advisory_make -n engine-advisories 2>&1)" ||
+	advisory_dry_run="make -n engine-advisories failed: $advisory_dry_run"
+advisory_phony="$(advisory_make -p -n engine-advisories 2>/dev/null |
+	rg '^\.PHONY:' | tr ' ' '\n' | rg -cx 'engine-advisories' || true)"
+cat >"$advisory_stub_dir/go" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >"$(dirname "$0")/args"
+printf '%s\n' "${GOFLAGS-unset}" >"$(dirname "$0")/goflags"
+exit 1
+STUB
+chmod 0755 "$advisory_stub_dir/go"
+advisory_run="failure propagated"
+if advisory_make engine-advisories GO="$advisory_stub_dir/go" >/dev/null 2>&1; then
+	advisory_run="a failing scan let make engine-advisories succeed"
+elif [ "$(cat "$advisory_stub_dir/args" 2>/dev/null)" != 'run ./tools/engine-advisories scan' ]; then
+	advisory_run="make engine-advisories did not run the scan"
+elif [ "$(cat "$advisory_stub_dir/goflags")" != unset ]; then
+	advisory_run="make engine-advisories set GOFLAGS"
+fi
+if [ "$advisory_recipe" != $'\t$(GO) run ./tools/engine-advisories scan' ] ||
+	[ "$advisory_dry_run" != 'go run ./tools/engine-advisories scan' ] ||
+	[ "$advisory_phony" != 1 ] ||
+	[ "$advisory_run" != "failure propagated" ] ||
+	[ "$release_advisories" != "$expected_release_advisories" ]; then
+	echo "release-scope: check-release.sh must run make engine-advisories, whose recipe is exactly the online scan, and fail when it fails ($advisory_run)." >&2
 	fail=1
 fi
 
@@ -239,6 +308,41 @@ if rg -q '(fetch-fonts\.sh|make fonts)' .github/workflows; then
 	fail=1
 fi
 
+# DEC-WINDOWS (owner decision, 2026-11-14): every release's notes start
+# with the notice that the Windows installer is an unverified preview, and
+# no Windows support is advertised until a real Windows host qualifies it.
+# The flag must be an argument of the one `gh release create` command (its
+# lines up to dist/*), not merely present somewhere in the workflow.
+release_create="$(awk '
+    /gh release create / { active=1; starts++ }
+    active { print }
+    active && /dist\/\*/ { active=0 }
+    END { if (starts != 1) print "invalid gh release create count" }
+' .github/workflows/release.yml)"
+if ! printf '%s\n' "$release_create" | rg -q -- '^[[:space:]]+--notes-file docs/release-notes/platform-notice\.md \\$' ||
+	printf '%s\n' "$release_create" | rg -q 'invalid gh release create count' ||
+	! rg -Fq '**Windows: unverified preview.**' docs/release-notes/platform-notice.md ||
+	! rg -Fq 'GoPMgr does not support Windows yet.' docs/release-notes/platform-notice.md; then
+	echo "release-scope: release notes must start with docs/release-notes/platform-notice.md, which labels the Windows installer an unverified preview." >&2
+	fail=1
+fi
+
+# 2026-11-11: v1.1.0-alpha.2 and earlier do not check the system.db reader
+# level. The same notes file must say that going back is unsupported and
+# untested. The sentence has to be rendered, not only present in an HTML comment.
+downgrade_sentence='**Do not go back to v1.1.0-alpha.2.** That build, and any earlier one, does not check the account database reader level. It still opens the account data. It does not understand disabled accounts, administrator access, or the super administrator. After a later build has opened that data, going back is unsupported and untested.'
+downgrade_body="$(python3 -c '
+import re, pathlib
+text = pathlib.Path("docs/release-notes/platform-notice.md").read_text()
+text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+text = re.sub(r"\s+", " ", text)
+print(text, end="")
+')"
+if ! printf '%s' "$downgrade_body" | rg -Fq -- "$downgrade_sentence"; then
+	echo "release-scope: release notes must say that going back to v1.1.0-alpha.2 is unsupported and untested." >&2
+	fail=1
+fi
+
 # The macOS CGO build can fill the hosted runner with disposable Go caches
 # before hdiutil stages the app. Preserve the post-build reclamation contract;
 # it is runner-only and must not be moved into the developer packaging script.
@@ -246,6 +350,23 @@ if ! rg -Fq 'name: Reclaim macOS packaging space' .github/workflows/release.yml 
 	! rg -Fq 'go clean -cache -modcache' .github/workflows/release.yml ||
 	! rg -Fq 'npm cache clean --force' .github/workflows/release.yml; then
 	echo "release-scope: macOS release packaging must reclaim hosted build caches before hdiutil." >&2
+	fail=1
+fi
+
+# The package build takes its update ldflags from one script. The workflow
+# must not name the manifest URL or public key, or a later edit can embed
+# them while still calling the script.
+if ! bash scripts/release-update-ldflags_test.sh >/dev/null; then
+	echo "release-scope: release build must take update ldflags from release-update-ldflags.sh" >&2
+	fail=1
+fi
+ldflags_line='          echo "GOPMGR_RELEASE_LDFLAGS=$(bash scripts/release-update-ldflags.sh "$GITHUB_REF_NAME" "${{ matrix.platform }}" "$GOPMGR_UPDATE_PUBLIC_KEY" "$GITHUB_REPOSITORY")" >> "$GITHUB_ENV"'
+ldflags_writes="$(grep -Fc 'GOPMGR_RELEASE_LDFLAGS=' .github/workflows/release.yml || true)"
+if [ "$ldflags_writes" -ne 1 ] ||
+	! grep -Fq "$ldflags_line" .github/workflows/release.yml ||
+	grep -Fq 'ManifestURL' .github/workflows/release.yml ||
+	grep -Fq 'UpdateChannelPublicKey' .github/workflows/release.yml; then
+	echo "release-scope: release build must take update ldflags from release-update-ldflags.sh" >&2
 	fail=1
 fi
 

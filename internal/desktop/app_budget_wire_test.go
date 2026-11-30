@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectMetaWireBudgetEditsAreExactAndCanClear(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -43,6 +44,7 @@ func TestProjectMetaWireBudgetEditsAreExactAndCanClear(t *testing.T) {
 }
 
 func TestProjectMetaWireRejectsInvalidBudgetWithoutMutation(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
@@ -74,6 +76,7 @@ func TestProjectMetaWireRejectsInvalidBudgetWithoutMutation(t *testing.T) {
 }
 
 func TestBudgetWiresUseDecimalStrings(t *testing.T) {
+	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
