@@ -92,6 +92,7 @@ func TestRestoreClearsTheBackupsSigningSettings(t *testing.T) {
 	}
 	for name, set := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			stored := kept
 			set(&stored)
 			got, cleared := restoredSettings(t, archiveWithSettings(t, stored))

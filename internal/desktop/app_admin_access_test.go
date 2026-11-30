@@ -127,6 +127,7 @@ func TestAdminAccessIsClearedOnEveryExit(t *testing.T) {
 		"shutdown": func(t *testing.T, app *App) { app.shutdown(t.Context()) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			app, path := adminAccessApp(t)
 			if err := app.AdminOpenUserData("bob", "checking"); err != nil {
 				t.Fatalf("AdminOpenUserData: %v", err)

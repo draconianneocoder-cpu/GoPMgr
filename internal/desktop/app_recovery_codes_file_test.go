@@ -17,17 +17,10 @@ import (
 
 // recoveryFileApp signs alice in and returns real recovery codes from the
 // generator, so the format check is tested against what users actually see.
+// The codes were issued once for the test binary (account_template_test.go).
 func recoveryFileApp(t *testing.T) (*App, []string) {
 	t.Helper()
-	app := newEncryptionProjectTestApp(t)
-	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
-		t.Fatalf("CreateAccount: %v", err)
-	}
-	codes, err := app.IssueRecoveryCodes()
-	if err != nil {
-		t.Fatalf("IssueRecoveryCodes: %v", err)
-	}
-	return app, codes
+	return appFromTemplate(t, accountTemplates.withCodes)
 }
 
 // fakeSaveDialog answers with path and records the options it was given.
@@ -151,7 +144,7 @@ func TestSaveRecoveryCodesFileNeverOverwritesAFile(t *testing.T) {
 func TestSaveRecoveryCodesFileAcceptsRenewedCodes(t *testing.T) {
 	t.Parallel()
 	app, _ := recoveryFileApp(t)
-	renewed, err := app.PrepareRecoveryCodes("correct horse battery staple")
+	renewed, err := app.PrepareRecoveryCodes(accountTemplates.withCodes.password)
 	if err != nil {
 		t.Fatalf("PrepareRecoveryCodes: %v", err)
 	}

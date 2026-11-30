@@ -126,6 +126,29 @@ with about 89 s to spare. The margin is thin; the next step, if a slower host
 needs more, is the second half of the precedent: build the shared signed-in
 setups once in `TestMain` and copy them per test.
 
+## Amendment, 2026-11-30: recovery-code templates
+
+The next step named above was measured before it was built. Under the race
+detector, signing in to a copied account cost as much as creating one
+(341 ms against 344 ms on an arm64 Mac), so templating plain accounts would
+save nothing. Issuing recovery codes cost 2.7 s, because each code is hashed
+with the full Argon2id cost. `internal/desktop`'s `TestMain` now builds a
+store with alice and working codes once per test binary, and the tests that
+only need codes as setup sign in to a copy (`account_template_test.go`,
+with the same safeguards as `internal/users`). Six long tests also run their
+independent subtests in parallel, and the one remaining serial test with no
+reason to be serial joined the parallel group.
+
+| `go test -race -shuffle=on -count=1 ./internal/desktop/`, 4-CPU x86-64 Linux host | Package time |
+| --- | --- |
+| Before (two runs) | 176.3 s, 175.3 s |
+| After (two runs) | 157.7 s, 158.6 s, no race reported |
+
+This host is faster than the container that measured 511 s, so these are
+not comparable with that figure. On x86-64 Argon2 uses SSE assembly, which
+the race detector does not slow; it was still 47% of the run's CPU. A normal
+run on a 10-CPU Mac went from 33.6 s to 29.5 s.
+
 ## Remaining
 
 - **Release race gate on small hosts.** `make race`,

@@ -310,6 +310,7 @@ func TestAdminLegacyCostsKeepAmountsAndDefaultOnlyMissingDetail(t *testing.T) {
 	cases = append(cases, "all", "missing entries", "missing baselines", "malformed entries", "malformed baselines")
 	for _, missing := range cases {
 		t.Run(missing, func(t *testing.T) {
+			t.Parallel()
 			app, path := viewerFixtureAppWithPreparation(t, func(d *db.Database) {
 				switch missing {
 				case "missing entries":

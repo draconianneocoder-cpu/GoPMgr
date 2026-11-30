@@ -23,19 +23,18 @@ func newReadinessApp(t *testing.T) *App {
 }
 
 // encryptingPaths lists every App method that produces an encrypted
-// project, each returning an error only.
-func encryptingPaths(t *testing.T, app *App) map[string]func() error {
-	t.Helper()
-	return map[string]func() error{
-		"CreateProject": func() error {
+// project, each run on the given app and returning an error only.
+func encryptingPaths() map[string]func(*testing.T, *App) error {
+	return map[string]func(*testing.T, *App) error{
+		"CreateProject": func(_ *testing.T, app *App) error {
 			_, err := app.CreateProject("Plan", "")
 			return err
 		},
-		"CreateProjectFromLaunchpad": func() error {
+		"CreateProjectFromLaunchpad": func(_ *testing.T, app *App) error {
 			_, err := app.CreateProjectFromLaunchpad("Launchpad Plan", "", "software", "saas", "agile", "US", "America/New_York", nil)
 			return err
 		},
-		"EncryptProjectAtRest": func() error {
+		"EncryptProjectAtRest": func(t *testing.T, app *App) error {
 			path := createPlaintextProjectForMigration(t, app)
 			_, err := app.EncryptProjectAtRest(path)
 			return err
@@ -80,13 +79,13 @@ func encryptedProjectCount(t *testing.T, app *App) int {
 
 func TestEncryptingPathsRefuseWithoutRecoveryCodesOrAcceptance(t *testing.T) {
 	t.Parallel()
-	for name := range encryptingPaths(t, newReadinessApp(t)) {
+	for name, run := range encryptingPaths() {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			app := newReadinessApp(t)
-			run := encryptingPaths(t, app)[name]
 
 			before := projectFolderEntries(t, app)
-			if err := run(); !errors.Is(err, ErrRecoveryCodesMissing) {
+			if err := run(t, app); !errors.Is(err, ErrRecoveryCodesMissing) {
 				t.Fatalf("%s with no codes: err = %v, want ErrRecoveryCodesMissing", name, err)
 			}
 			if n := encryptedProjectCount(t, app); n != 0 {
@@ -101,7 +100,7 @@ func TestEncryptingPathsRefuseWithoutRecoveryCodesOrAcceptance(t *testing.T) {
 			if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 				t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
 			}
-			if err := run(); err != nil {
+			if err := run(t, app); err != nil {
 				t.Fatalf("%s after accepting: %v", name, err)
 			}
 			if n := encryptedProjectCount(t, app); n == 0 {
@@ -113,8 +112,9 @@ func TestEncryptingPathsRefuseWithoutRecoveryCodesOrAcceptance(t *testing.T) {
 
 func TestEncryptingPathsRefuseLegacyCodesEvenWhenAccepted(t *testing.T) {
 	t.Parallel()
-	for name := range encryptingPaths(t, newReadinessApp(t)) {
+	for name, run := range encryptingPaths() {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			app := newReadinessApp(t)
 			if _, err := app.store.IssueRecoveryCodes("alice", nil); err != nil {
 				t.Fatalf("issue legacy codes: %v", err)
@@ -122,7 +122,7 @@ func TestEncryptingPathsRefuseLegacyCodesEvenWhenAccepted(t *testing.T) {
 			if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 				t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
 			}
-			if err := encryptingPaths(t, app)[name](); !errors.Is(err, ErrRecoveryCodesRequireReissue) {
+			if err := run(t, app); !errors.Is(err, ErrRecoveryCodesRequireReissue) {
 				t.Fatalf("%s with legacy codes: err = %v, want ErrRecoveryCodesRequireReissue", name, err)
 			}
 			if n := encryptedProjectCount(t, app); n != 0 {
@@ -134,13 +134,12 @@ func TestEncryptingPathsRefuseLegacyCodesEvenWhenAccepted(t *testing.T) {
 
 func TestEncryptingPathsNeedNoAcceptanceWithWorkingCodes(t *testing.T) {
 	t.Parallel()
-	for name := range encryptingPaths(t, newReadinessApp(t)) {
+	for name, run := range encryptingPaths() {
 		t.Run(name, func(t *testing.T) {
-			app := newReadinessApp(t)
-			if _, err := app.IssueRecoveryCodes(); err != nil {
-				t.Fatalf("IssueRecoveryCodes: %v", err)
-			}
-			if err := encryptingPaths(t, app)[name](); err != nil {
+			t.Parallel()
+			// alice with working recovery codes, from the account template.
+			app, _ := appFromTemplate(t, accountTemplates.withCodes)
+			if err := run(t, app); err != nil {
 				t.Fatalf("%s with working codes: %v", name, err)
 			}
 		})
