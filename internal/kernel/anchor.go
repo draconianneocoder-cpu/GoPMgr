@@ -123,7 +123,7 @@ func DayOffset(projectStart, date time.Time, isWorkday WorkdayFunc) (float64, bo
 // StatusDay is the earned-value status day for statusDate: the number of
 // working days on or before it, counted from projectStart. A status date
 // counts through the end of that day
-// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md), so this is the
+// (docs/review/evm-status-date-owner-decision.md), so this is the
 // day index after it, which a weekend or holiday status date does not move.
 // Pass the result to ComputeEVM.
 func StatusDay(projectStart, statusDate time.Time, isWorkday WorkdayFunc) (float64, bool) {

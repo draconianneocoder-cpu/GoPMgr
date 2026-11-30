@@ -135,7 +135,7 @@ func TestComputeEVM_MilestonePV(t *testing.T) {
 	// M has ES 2: it is shown on the third working day (index 2). A status
 	// day counts the days completed, so at 2 only days 0 and 1 are done and
 	// M is not yet due; at 3 its own day is complete
-	// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md).
+	// (docs/review/evm-status-date-owner-decision.md).
 	before := mustComputeEVM(t, tasks, 2)
 	approx(t, "PV before the milestone's day ends", before.PV, 0)
 	after := mustComputeEVM(t, tasks, 3)

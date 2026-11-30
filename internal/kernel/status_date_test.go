@@ -22,7 +22,7 @@ func day(s string) time.Time {
 }
 
 // A status date counts through the end of that day
-// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md): StatusDay is
+// (docs/review/evm-status-date-owner-decision.md): StatusDay is
 // the number of working days on or before it. The project starts Monday
 // 2026-06-01; the counts below are by hand.
 func TestStatusDayCountsThroughTheEndOfTheDay(t *testing.T) {

@@ -1014,7 +1014,7 @@ func portfolioProjectMetrics(
 // Projects can use different country calendars, so no single previous
 // working day fits them all; for each project the figures equal those
 // through its own previous working day
-// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md).
+// (docs/review/evm-status-date-owner-decision.md).
 func portfolioStatusDate(now time.Time) time.Time {
 	now = now.UTC()
 	return time.Date(now.Year(), now.Month(), now.Day()-1, 0, 0, 0, 0, time.UTC)

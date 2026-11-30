@@ -31,7 +31,7 @@ func TestResolvedEVMForChartsComputesCPMReferences(t *testing.T) {
 	proj := db.Project{StartDate: "2026-06-01", CountryCode: "US"}
 	// The combined report uses the default status date: run on Friday
 	// 2026-06-05, that is Thursday 06-04, counted through its end
-	// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md). A (four
+	// (docs/review/evm-status-date-owner-decision.md). A (four
 	// days, 400) is fully planned and B has not started, so PV is 400.
 	asOf := time.Date(2026, 6, 5, 12, 0, 0, 0, time.UTC)
 

@@ -585,7 +585,7 @@ func TestInvalidActuals(t *testing.T) {
 }
 
 // SQA-015. The reporting date counts through the end of the day
-// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md), so C, planned
+// (docs/review/evm-status-date-owner-decision.md), so C, planned
 // to start on Wednesday 14 Jan itself, is flagged with D and A. A Saturday
 // reporting date (10 Jan) covers Monday to Friday, status day 5: E (Friday,
 // index 4) is flagged and F (Monday 12 Jan, index 5) is not. Treating the

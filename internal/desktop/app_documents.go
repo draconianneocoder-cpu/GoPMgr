@@ -994,7 +994,7 @@ func scheduleProjectTasks(proj db.Project, tasks map[string]*kernel.Task) error 
 // evmStatus resolves the earned-value status date and its status day for
 // kernel.ComputeEVM. An entered date (YYYY-MM-DD) counts through the end of
 // that day; with none, the status date is the previous working day before
-// now's UTC date (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md).
+// now's UTC date (docs/review/evm-status-date-owner-decision.md).
 // It returns the date it used, for the output to show.
 func evmStatus(start time.Time, entered string, now time.Time, isWorkday kernel.WorkdayFunc) (float64, string, error) {
 	date := kernel.DefaultStatusDate(now.UTC(), isWorkday)

@@ -47,7 +47,7 @@ func newEVMStatusApp(t *testing.T) (*App, db.Project, db.Chart) {
 }
 
 // An entered status date counts through the end of that day
-// (docs/review/EVM-STATUS-DATE-INCLUSIVE-OWNER-DECISION.md), and a weekend
+// (docs/review/evm-status-date-owner-decision.md), and a weekend
 // date adds nothing.
 func TestComputeScheduleEVMCountsTheStatusDateThroughItsEnd(t *testing.T) {
 	app, _, c := newEVMStatusApp(t)
