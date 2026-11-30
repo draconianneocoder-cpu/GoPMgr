@@ -18,7 +18,7 @@ tests, sets up the root-pinned Go without a shared cache, then runs
 application build prerequisite changes. There is no deployment job or upload.
 
 The Make target calls `website/tools/ci.sh`. It provisions Hugo
-0.170.0 for Linux AMD64, runs the existing production builder, parses its JSON
+0.170.1 for Linux AMD64, runs the existing production builder, parses its JSON
 result, and checks the exact returned report. Errors propagate; it never finds
 an artifact by directory age. The module remains isolated with `GOWORK=off`.
 
@@ -37,6 +37,13 @@ The macOS package signature and notarization were also verified. Downloads
 remain limited to HTTPS GitHub release hosts. Hugo 0.170.0 unifies the former
 editions and removes LibSass; the site uses CSS and needs no Sass installation.
 The configuration guard rejects the retired `extended` constraint.
+
+On 2026-11-30 the owner approved the 0.170.1 patch release. It fixes a
+slowdown for large sites using `return` in partial templates and carries no
+security fix. Both platform archives matched `hugo_0.170.1_checksums.txt`
+before their executable hashes were recorded; the macOS package is signed by
+the same Developer ID Installer and notarized. The source commit,
+`c8b03de`, is the one the binary reports.
 
 ## Local evidence and limits
 
