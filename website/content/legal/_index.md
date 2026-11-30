@@ -5,15 +5,15 @@ weight = 90
 layout = "wide"
 [params]
 status = "development"
-applies_to = "Development snapshot 88b92cf935c7; website dependency review 2026-11-15"
+applies_to = "Development snapshot 6090c342c049; website dependency review 2026-11-15"
 last_reviewed = "2026-11-15"
 claim_ids = ["page.legal"]
 [[params.sources]]
 label = "LICENSE.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/88b92cf935c77332cec4357789250126a5e6b314/LICENSE.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/LICENSE.md"
 [[params.sources]]
 label = "docs/branding.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/88b92cf935c77332cec4357789250126a5e6b314/docs/branding.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/branding.md"
 +++
 
 <!--

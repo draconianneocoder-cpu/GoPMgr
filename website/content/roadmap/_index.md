@@ -5,7 +5,7 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 88b92cf935c7; planning review ba39f39fc8c9"
+applies_to = "Application snapshot 6090c342c049; planning review ba39f39fc8c9"
 last_reviewed = "2026-11-18"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
@@ -13,7 +13,7 @@ label = "docs/ROADMAP.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/0969bea860ff54a91455626c8f586a382bf2fdc0/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/88b92cf935c77332cec4357789250126a5e6b314/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 +++
 
 <!--
