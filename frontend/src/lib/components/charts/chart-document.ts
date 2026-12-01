@@ -30,6 +30,15 @@ export interface ChartWriter {
   // writes reach the backend in the order they were asked for. A failed
   // write does not block later ones.
   write<T>(save: () => Promise<T>): Promise<T>;
+  // saveChart saves the chart `next` returns when its turn comes. A write
+  // queued behind another can be read from editor state the earlier one has
+  // not updated yet, so it is sent based on the newest version this writer
+  // has stored for that chart, and a save from another window is still
+  // refused (REL-04).
+  saveChart(next: () => ChartRecord): Promise<ChartRecord>;
+  // sendChart is saveChart's versioned save without queueing, for a
+  // function `write` is already running.
+  sendChart(chart: ChartRecord): Promise<ChartRecord>;
   // begin numbers a layout request. The returned function reports whether it
   // is still the newest one; only the newest result may be applied.
   begin(): () => boolean;
@@ -61,6 +70,14 @@ export interface RefreshResult {
 export function createChartWriter(): ChartWriter {
   let tail: Promise<unknown> = Promise.resolve();
   let latest = 0;
+  // stored is the version of each chart this writer last saved.
+  const stored = new Map<string, number>();
+  const send = async (chart: ChartRecord): Promise<ChartRecord> => {
+    const carried = stored.get(chart.id) ?? 0;
+    const saved = await desktopApi.SaveChart(carried > chart.version ? { ...chart, version: carried } : chart);
+    stored.set(saved.id, saved.version);
+    return saved;
+  };
   const write = <T>(save: () => Promise<T>): Promise<T> => {
     const run = tail.then(save, save);
     tail = run.catch(() => undefined);
@@ -73,18 +90,20 @@ export function createChartWriter(): ChartWriter {
   return {
     write,
     begin,
+    saveChart: (next) => write(() => send(next())),
+    sendChart: send,
     async refresh(read) {
       const current = begin();
-      let stored: RefreshResult['stored'];
+      let saved: RefreshResult['stored'];
       try {
-        stored = await write(() =>
-          saveChartWhenDocumentChanges(read.chart(), read.data(), read.clean(), (next) => desktopApi.SaveChart(next), read.force),
+        saved = await write(() =>
+          saveChartWhenDocumentChanges(read.chart(), read.data(), read.clean(), send, read.force),
         );
-        if (!current()) return { stored };
-        const layout = await desktopApi.LayoutChart(stored.chart.id);
-        return current() ? { stored, layout } : { stored };
+        if (!current()) return { stored: saved };
+        const layout = await desktopApi.LayoutChart(saved.chart.id);
+        return current() ? { stored: saved, layout } : { stored: saved };
       } catch (error) {
-        return current() ? { stored, error } : { stored };
+        return current() ? { stored: saved, error } : { stored: saved };
       }
     },
   };

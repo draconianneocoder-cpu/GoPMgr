@@ -640,6 +640,14 @@ func TestGenerateResourceHistogram(t *testing.T) {
 		t.Errorf("histogram categories should be dates:\n%s", hist.Data)
 	}
 
+	// Renamed since (version 2), regenerating still replaces its data: a
+	// derived chart is rebuilt from its source, not edited.
+	hist.Title = "Renamed histogram"
+	hist.Data = `{"categories":[],"series":[]}`
+	if hist, err = app.SaveChart(hist); err != nil || hist.Version != 2 {
+		t.Fatalf("rename histogram = v%d, %v", hist.Version, err)
+	}
+
 	// Regenerating must update the SAME chart, not create another.
 	again, err := app.GenerateResourceHistogram(c.ID)
 	if err != nil {

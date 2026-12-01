@@ -130,8 +130,22 @@ func (a *App) SaveChart(c db.Chart) (db.Chart, error) {
 			return db.Chart{}, fmt.Errorf("chart data does not satisfy the %s schema: %w", c.Kind, err)
 		}
 	}
-	return d.SaveChart(c)
+	saved, err := d.SaveChart(c)
+	if errors.Is(err, db.ErrChartChanged) {
+		return db.Chart{}, errChartChanged{}
+	}
+	return saved, err
 }
+
+// errChartChanged is the message a chart save refused as stale (REL-04)
+// shows. Editors match "changed in another window" (docs/ERROR_HANDLING.md).
+type errChartChanged struct{}
+
+func (errChartChanged) Error() string {
+	return "this chart was changed in another window since you opened it, so your changes were not saved; reopen the chart to see the other changes"
+}
+
+func (errChartChanged) Unwrap() error { return db.ErrChartChanged }
 
 func (a *App) DeleteChart(id string) error {
 	d := a.requireDB()
@@ -912,7 +926,9 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	if existing, lerr := d.ListCharts(proj.ID, string(charts.KindBar)); lerr == nil {
 		for _, e := range existing {
 			if e.Config == configMarker {
-				target.ID = e.ID
+				// A derived chart is rebuilt from its source, so it
+				// replaces whatever version is stored.
+				target.ID, target.Version = e.ID, e.Version
 				break
 			}
 		}

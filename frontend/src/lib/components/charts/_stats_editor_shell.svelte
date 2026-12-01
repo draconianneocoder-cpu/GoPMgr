@@ -121,7 +121,7 @@ JSON.stringified back to db.charts.data.
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
+      const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

@@ -6,6 +6,7 @@ package desktop
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"gopmgr/internal/charts"
@@ -189,5 +190,22 @@ func TestScheduleBaselineAppMethodsRejectForeignOrWrongChartBaseline(t *testing.
 	}
 	if err := app.DeleteScheduleBaseline("baseline-missing"); err != nil {
 		t.Fatalf("DeleteScheduleBaseline(missing) error = %v, want nil no-op", err)
+	}
+}
+
+// A chart save refused as stale (REL-04) says what happened in words the
+// editors show, and still matches db.ErrChartChanged.
+func TestSaveChartReportsAChangeMadeElsewhere(t *testing.T) {
+	t.Parallel()
+	app, _, c := newResourceTestApp(t)
+	first, second := c, c
+	first.Title = "First window"
+	if _, err := app.SaveChart(first); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	second.Title = "Second window"
+	_, err := app.SaveChart(second)
+	if !errors.Is(err, db.ErrChartChanged) || !strings.Contains(err.Error(), "changed in another window") {
+		t.Fatalf("stale save = %v, want the changed-in-another-window message", err)
 	}
 }

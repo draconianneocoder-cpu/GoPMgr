@@ -500,6 +500,9 @@ interface CostSummary {
     template_id: string;
     created_at: string;
     updated_at: string;
+    // Saved revisions, from 1; a save names the version it was based on
+    // and is refused if another save came first (REL-04).
+    version: number;
   }
 
   interface ChartLayoutResult {

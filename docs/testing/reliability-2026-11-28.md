@@ -122,8 +122,16 @@ so only its input lock prevents a silent loss, and nothing tested the lock;
 `SprintList`'s lock and `WorkItemEditor`'s manual-save path were untested
 too. Each new test fails when its protection is removed.
 
-The backend half of REL-04, two `SaveChart` calls landing out of order, is
-unchanged: it needs a version check on `SaveChart`, an owner decision.
+The backend half of REL-04, two `SaveChart` calls landing out of order, was
+decided on 2026-11-30 (a version column) and is fixed: charts carry a
+`version`, and a save based on an older version than the one stored is refused
+with `db.ErrChartChanged` and writes nothing. The check is in the write itself
+(`WHERE charts.version = ?`), and a save that another connection overtook
+between its read and its write is retried and then refused, not reported as a
+locked database. The chart writer bases a queued save on the version its
+previous save stored, so an editor's own saves never refuse each other. The
+editors show the refusal as a save failure that says to reopen the chart; a
+prompt to reload or overwrite is the remaining slice.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 

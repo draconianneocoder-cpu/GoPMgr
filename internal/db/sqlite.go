@@ -655,7 +655,26 @@ func (db *Database) Migrate() error {
 	if _, err := db.Conn.Exec("CREATE INDEX IF NOT EXISTS idx_sigma_projects_project ON sigma_projects(project_id)"); err != nil {
 		return fmt.Errorf("create idx_sigma_projects_project: %w", err)
 	}
-	return db.migrateLegacyColumns()
+	if err := db.migrateLegacyColumns(); err != nil {
+		return err
+	}
+	return db.migrateChartVersion()
+}
+
+// migrateChartVersion adds charts.version (REL-04, owner decision
+// 2026-11-30): every existing chart starts at version 1.
+func (db *Database) migrateChartVersion() error {
+	present, err := db.columnSet("charts")
+	if err != nil {
+		return err
+	}
+	if _, ok := present["version"]; ok {
+		return nil
+	}
+	if _, err := db.Conn.Exec(`ALTER TABLE charts ADD COLUMN version INTEGER NOT NULL DEFAULT 1`); err != nil {
+		return fmt.Errorf("add charts.version column: %w", err)
+	}
+	return nil
 }
 
 // migrateSigmaProjectsSchema rebuilds sigma_projects for files created
