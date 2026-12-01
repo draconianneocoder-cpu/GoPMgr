@@ -179,6 +179,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // and an edit made meanwhile could not be kept (REL-07).
   let levelling = $state(false);
   let destroyed = false;
+  // Set when levelling replaced an edit made while it ran. It is held apart
+  // from `status`, which every save clears, until the user dismisses it or
+  // levels again.
+  let editsDiscarded = $state(false);
 
   // levelSplit runs resource leveling with activity splitting on this chart
   // and shows the result, so split tasks render as interrupted bars. The
@@ -188,6 +192,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     levelling = true;
     status = '';
+    editsDiscarded = false;
+    // Stays set when the levelled chart cannot be read back: this editor
+    // would then save its older chart over the levelling, so it stays frozen
+    // until the chart is opened again.
+    let unreadable = false;
     try {
       // Store this editor's edits first, so levelling reads them.
       if (!(await refreshLayout())) {
@@ -207,6 +216,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         try {
           levelled = await desktopApi.GetChart(id);
         } catch (err) {
+          unreadable = true;
           throw new Error(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
         // A replaced editor shows nothing more.
@@ -218,14 +228,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       });
       if (!out.shown) return;
       await refreshLayout();
-      status = [out.discarded ? t('chart.level.editsDiscarded') : '', splitLevelStatus(out.res)].filter(Boolean).join(' ');
-      // A note that edits were not kept stays until the next status.
-      if (!out.discarded) clearStatusAfter(4000);
+      editsDiscarded = out.discarded;
+      status = splitLevelStatus(out.res);
+      clearStatusAfter(4000);
     } catch (err: any) {
       status = String(err?.message ?? err);
     } finally {
       saving = false;
-      levelling = false;
+      levelling = unreadable;
     }
   }
 
@@ -364,6 +374,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('gantt.title')}</h1>
       {#if status}<span class="text-xs text-cyan-300" role="status" aria-live="polite">{status}</span>{/if}
+      {#if editsDiscarded}
+        <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
+          {t('chart.level.editsDiscarded')}
+          <Button variant="secondary" size="compact" onclick={() => (editsDiscarded = false)}>{t('leveling.stale.dismiss')}</Button>
+        </span>
+      {/if}
       {#if levellingStale && !staleDismissed}
         <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
           {t('leveling.stale')}

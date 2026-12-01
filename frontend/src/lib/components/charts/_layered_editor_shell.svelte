@@ -224,6 +224,10 @@ not routed directly.
   ): Promise<'unsaved' | { result: T; discarded: boolean }> {
     if (!chart) return 'unsaved';
     levelling = true;
+    // Stays set when the levelled chart cannot be read back: this editor
+    // would then save its older chart over the levelling, so it stays frozen
+    // until the chart is opened again.
+    let unreadable = false;
     try {
       if (!(await saveIfDirty())) return 'unsaved';
       const id = chart.id;
@@ -237,7 +241,8 @@ not routed directly.
           levelled = await desktopApi.GetChart(id);
         } catch (err) {
           // Levelling stored its result, but this editor still holds the
-          // chart from before it: its next save would be refused.
+          // chart from before it.
+          unreadable = true;
           throw new Error(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
         const discarded = snapshotDoc() !== before;
@@ -248,7 +253,7 @@ not routed directly.
       await refreshLayout();
       return out;
     } finally {
-      levelling = false;
+      levelling = unreadable;
     }
   }
 

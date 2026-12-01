@@ -8,6 +8,7 @@ import ChartConflictDialog from './ChartConflictDialog.svelte';
 import ChartConflictRoute from './ChartConflictRoute.svelte';
 import SWOTEditor from './charts/SWOTEditor.svelte';
 import CPMEditor from './charts/CPMEditor.svelte';
+import GanttEditor from './charts/GanttEditor.svelte';
 import ChartSaveProbe from './__test_harness__/ChartSaveProbe.svelte';
 import { autosave } from '../autosave.svelte';
 import { chartConflict, leaveChartConflict } from '../chart-conflict.svelte';
@@ -65,7 +66,7 @@ function backend(kind: string, data: unknown, extra: Record<string, ReturnType<t
   };
 }
 
-function mount(editor: typeof SWOTEditor | typeof CPMEditor) {
+function mount(editor: typeof SWOTEditor | typeof CPMEditor | typeof GanttEditor) {
   const route = render(ChartConflictRoute, { props: { component: editor } });
   const dialog = render(ChartConflictDialog);
   return { route, dialog };
@@ -328,7 +329,9 @@ describe('an edit made while levelling runs', () => {
     finish();
     await new Promise((r) => setTimeout(r, 20));
     release();
-    expect(await route.findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    // Announced in the status flash, and kept in the warning until dismissed.
+    await waitFor(() => expect(route.getAllByText(/Changes made while levelling ran were not kept\./)).toHaveLength(2));
+    expect(route.getAllByText(/Changes made while levelling ran were not kept\./).some((el) => el.getAttribute('role') === 'status')).toBe(true);
     await new Promise((r) => setTimeout(r, 50));
     expect(dialog.queryByRole('alertdialog')).toBeNull();
     expect(chartConflict.chartId).toBeNull();
@@ -384,7 +387,9 @@ describe('an edit made while levelling runs', () => {
     b.api.GetChart.mockRejectedValueOnce(new Error('disk error'));
     finish();
     expect(await route.findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
-    expect(frozen(route)).toBe(false);
+    // It holds the chart from before levelling, so it stays frozen rather
+    // than save that over the levelling.
+    expect(frozen(route)).toBe(true);
   });
 
   // App replaces the editor when the user leaves; the levelled chart must
@@ -412,5 +417,44 @@ describe('an edit made while levelling runs', () => {
     await waitFor(() => expect(JSON.parse(b.stored().data).nodes[0].level_start).toBeUndefined());
     expect(dialog.queryByRole('alertdialog')).toBeNull();
     expect(chartConflict.chartId).toBeNull();
+  });
+
+  // Gantt saves its edits through its writer, not auto-save, so auto-save
+  // still holds the document from before levelling and saves the levelled
+  // one on its next run. The note that an edit was not kept must survive it.
+  it('keeps the Gantt note through the next auto-save', async () => {
+    session.view = 'gantt';
+    let finish!: () => void;
+    const level = vi.fn();
+    const rows = [{ id: 'A', label: 'Pour', es: 0, ef: 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 }];
+    const b = backend('gantt', { nodes: [{ id: 'A', label: 'Pour', duration: 2, milestone: false }], edges: [] }, {
+      LevelChartResources: level,
+      LayoutChart: vi.fn(async () => ({ body: { layout: { rows, deps: [], horizon: 2, anchored: false } } })),
+    });
+    level.mockImplementation(() => new Promise((resolve) => {
+      finish = () => {
+        const doc = JSON.parse(b.stored().data);
+        doc.nodes[0].work_segments = [[0, 1], [2, 3]];
+        b.otherWindow(doc);
+        resolve({ pinned: 1, split: 1 });
+      };
+    }));
+    const { route, dialog } = mount(GanttEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(route.getByText('Level (split)'));
+    await waitFor(() => expect(level).toHaveBeenCalled());
+    const name = await route.findByDisplayValue('Pour');
+    await fireEvent.input(name, { target: { value: 'Pour slab' } });
+    await fireEvent.change(name);
+
+    finish();
+    expect(await route.findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    await waitFor(() => expect((route.getByText('Level (split)') as HTMLButtonElement).disabled).toBe(false));
+    await autosave.saveAll();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(route.getByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    expect(autosave.hasDirty()).toBe(false);
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+    expect(JSON.parse(b.stored().data).nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
   });
 });

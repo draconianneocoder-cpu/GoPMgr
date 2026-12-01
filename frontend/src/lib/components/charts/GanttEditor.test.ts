@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import GanttEditor from './GanttEditor.svelte';
 import { session } from '../../session.svelte';
+import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -319,6 +320,7 @@ describe('GanttEditor migrated load-error "Back to dashboard" button', () => {
 // levelled chart then replaced it.
 describe('GanttEditor edit made while levelling runs', () => {
   it('is not saved over the levelled chart, and the editor says it was not kept', async () => {
+    leaveChartConflict();
     let stored = {
       id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1,
       data: JSON.stringify({ nodes: [{ id: 'A', label: 'Pour', duration: 2, milestone: false }], edges: [] }),
@@ -368,6 +370,10 @@ describe('GanttEditor edit made while levelling runs', () => {
     finish();
     expect(await findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 20));
+    // The reload-or-overwrite prompt is not mounted here; its state shows
+    // whether a save was refused.
+    expect(chartConflict.chartId).toBeNull();
+    for (const r of app.SaveChart.mock.results) await expect(r.value).resolves.toBeTruthy();
     expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
     expect(JSON.parse(stored.data).nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
     expect(JSON.parse(stored.data).nodes[0].label).toBe('Pour');
@@ -449,5 +455,16 @@ describe('GanttEditor replaced while levelling runs', () => {
     finish();
     await new Promise((r) => setTimeout(r, 20));
     expect(app.LayoutChart.mock.calls.length).toBe(layouts);
+  });
+});
+
+describe('GanttEditor levelled chart that cannot be read back', () => {
+  it('says so and stays frozen rather than save its older chart', async () => {
+    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const { getByText, getByRole, findByText } = await mountLoaded(app);
+    app.GetChart.mockRejectedValueOnce(new Error('disk error'));
+    await fireEvent.click(getByText('Level (split)'));
+    expect(await findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
+    expect((getByRole('button', { name: '+ Task' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

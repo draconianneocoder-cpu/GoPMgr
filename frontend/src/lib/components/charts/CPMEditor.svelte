@@ -358,8 +358,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // Success flash plus a persistent warning for tasks whose demand
       // exceeds capacity (still overallocated; badges also show it).
       const m = levelResourcesMessages(out.result);
-      flashResourceMsg(m.flash);
-      resourceWarn = [out.discarded ? t('chart.level.editsDiscarded') : '', m.warn].filter(Boolean).join(' ');
+      // The flash is announced; the warning stays until dismissed.
+      const discarded = out.discarded ? t('chart.level.editsDiscarded') : '';
+      flashResourceMsg([discarded, m.flash].filter(Boolean).join(' '));
+      resourceWarn = [discarded, m.warn].filter(Boolean).join(' ');
       resourceWarnTitle = m.warnTitle;
     } catch (err: any) {
       flashResourceMsg(String(err?.message ?? err));
@@ -441,7 +443,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <span class="text-[10px] text-cyan-300">{baselineMsg}</span>
     {/if}
     {#if resourceMsg}
-      <span class="text-[10px] text-orange-300">{resourceMsg}</span>
+      <span class="text-[10px] text-orange-300" role="status" aria-live="polite">{resourceMsg}</span>
     {/if}
     {#if resourceWarn}
       <button
