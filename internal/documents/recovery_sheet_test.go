@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	pdfStreamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+	pdfStreamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`)
 	pdfTextPattern   = regexp.MustCompile(`\(((?:\\.|[^\\)])*)\)\s*Tj`)
 	pdfPagePattern   = regexp.MustCompile(`/Type /Page\b[^s]`)
 	pdfCoreFontName  = regexp.MustCompile(`/BaseFont /(Helvetica|Courier|Times)`)

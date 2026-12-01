@@ -245,7 +245,7 @@ func (a *App) SyncRiskRegisterToMatrix(documentID string) (db.Chart, error) {
 
 	// Database SaveChart appends the same tamper-evident chart.update event as
 	// an ordinary editor save, preserving provenance for the derived write.
-	return chartSaveResult(d.SaveChart(chart))
+	return chartUpdateResult(d.SaveChart(chart))
 }
 
 // CombinedReportOptions makes profile intent explicit without breaking the

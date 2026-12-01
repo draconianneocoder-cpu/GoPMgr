@@ -6,6 +6,7 @@ package export
 import (
 	"bytes"
 	"compress/zlib"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -69,7 +70,7 @@ func TestSigmaSolutionRowsUseTheReportingCurrency(t *testing.T) {
 }
 
 var (
-	sigmaPDFStream = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+	sigmaPDFStream = regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`)
 	sigmaPDFTj     = regexp.MustCompile(`\(((?:\\.|[^\\)])*)\)\s*Tj`)
 )
 
@@ -226,4 +227,37 @@ func TestSanitizeFilenameKeepsOnlyPortableCharacters(t *testing.T) {
 			t.Errorf("sanitizeFilename(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
+}
+
+// fpdf ends a stream's data with "\nendstream". Compressed data can itself
+// end in a carriage return; the pattern used to read that byte as part of
+// the line ending, so the data failed to inflate and the page's text was
+// skipped. Page text includes a timestamp, so this failed about once in a
+// few thousand runs (PR #279 CI).
+func TestSigmaPDFTextKeepsAStreamEndingInACarriageReturn(t *testing.T) {
+	// The data's last byte is the low byte of the text's byte sum (its
+	// Adler-32 checksum), so padding with i odd bytes reaches every value.
+	for i := 0; i < 512; i++ {
+		var z bytes.Buffer
+		w := zlib.NewWriter(&z)
+		want := fmt.Sprintf("Actual cost %d", i)
+		var utf16be []byte // as fpdf writes text for the embedded fonts
+		for _, r := range want {
+			utf16be = append(utf16be, 0, byte(r))
+		}
+		fmt.Fprintf(w, "BT (%s) Tj ET %s", utf16be, strings.Repeat("A", i))
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		data := z.Bytes()
+		if data[len(data)-1] != '\r' {
+			continue
+		}
+		pdf := append(append([]byte("1 0 obj\nstream\n"), data...), "\nendstream\nendobj\n"...)
+		if got := sigmaPDFText(t, pdf); got != want {
+			t.Fatalf("text = %q, want %q", got, want)
+		}
+		return
+	}
+	t.Fatal("found no compressed stream ending in a carriage return")
 }

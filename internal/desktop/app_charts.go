@@ -142,8 +142,9 @@ func chartSaveResult(c db.Chart, err error) (db.Chart, error) {
 	return c, err
 }
 
-// errChartChanged is the message a chart save refused as stale (REL-04)
-// shows. Editors match "changed in another window" (docs/ERROR_HANDLING.md).
+// errChartChanged is the message an editor's chart save refused as stale
+// (REL-04) shows. Nothing matches the text yet; the reload-or-overwrite
+// prompt will (docs/ERROR_HANDLING.md).
 type errChartChanged struct{}
 
 func (errChartChanged) Error() string {
@@ -151,6 +152,24 @@ func (errChartChanged) Error() string {
 }
 
 func (errChartChanged) Unwrap() error { return db.ErrChartChanged }
+
+// chartUpdateResult words a refused save for an App method that rebuilds a
+// stored chart itself, such as levelling. Its read can be overtaken by any
+// save, including the open editor's own, so it does not blame another window.
+func chartUpdateResult(c db.Chart, err error) (db.Chart, error) {
+	if errors.Is(err, db.ErrChartChanged) {
+		return db.Chart{}, errChartUpdateOvertaken{}
+	}
+	return c, err
+}
+
+type errChartUpdateOvertaken struct{}
+
+func (errChartUpdateOvertaken) Error() string {
+	return "this chart was saved while it was being updated, so nothing was changed; try again"
+}
+
+func (errChartUpdateOvertaken) Unwrap() error { return db.ErrChartChanged }
 
 func (a *App) DeleteChart(id string) error {
 	d := a.requireDB()
@@ -699,7 +718,7 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		return LevelResult{}, err
 	}
 	c.Data = string(blob)
-	if _, err := chartSaveResult(d.SaveChart(c)); err != nil {
+	if _, err := chartUpdateResult(d.SaveChart(c)); err != nil {
 		return LevelResult{}, err
 	}
 

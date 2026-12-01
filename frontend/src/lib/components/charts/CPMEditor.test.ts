@@ -335,3 +335,59 @@ describe('CPMEditor after levelling', () => {
     expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(2);
   });
 });
+
+// PR #278 review: levelling read the chart while this editor's own save was
+// still in flight, so whichever stored second was refused. Levelling now
+// stores the editor's edits first.
+describe('CPMEditor levelling during a save', () => {
+  function chartApp(save: () => Promise<unknown>) {
+    let stored = { id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', version: 1, data: JSON.stringify({ nodes: [], edges: [] }) };
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        await save();
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      LevelChartResources: vi.fn(async () => {
+        stored = { ...stored, version: stored.version + 1 };
+        return { pinned: 0 };
+      }),
+    });
+    return { app, stored: () => stored };
+  }
+
+  it('waits for the save in flight before levelling', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const { app, stored } = chartApp(() => held);
+    const { getByRole, getByText, queryByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalledTimes(1));
+    await fireEvent.click(getByText('Level'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+
+    release();
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalledTimes(1));
+    // Every save was accepted: none was overtaken by levelling.
+    for (const r of app.SaveChart.mock.results) await expect(r.value).resolves.toBeTruthy();
+    expect(JSON.parse(stored().data).nodes).toHaveLength(1);
+    expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
+  });
+
+  it('does not level when the edits could not be saved', async () => {
+    const { app } = chartApp(async () => { throw new Error('disk full'); });
+    const { getByRole, getByText, findByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    await fireEvent.click(getByText('Level'));
+    expect(await findByText('Your latest changes could not be saved, so levelling did not run.')).toBeInTheDocument();
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+  });
+});

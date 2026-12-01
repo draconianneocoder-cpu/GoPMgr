@@ -340,6 +340,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     resourceWarn = '';
     resourceWarnTitle = '';
     try {
+      // Store this editor's edits first, waiting for a save in flight, so
+      // levelling reads them instead of being overtaken by one.
+      if (!(await shellRef?.saveIfDirty())) {
+        flashResourceMsg(t('cpm.level.saveFirst'));
+        return;
+      }
       const res = await desktopApi.LevelChartResources(
         session.editingId,
         levelStrategy,

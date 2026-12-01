@@ -331,7 +331,9 @@ func (db *Database) DeleteChart(id string) error {
 }
 
 func getChartTx(tx *sql.Tx, id string) (Chart, error) {
-	// Only writes call this, on a migrated file, which has the column.
+	// Callers run inside a write transaction (saves, scenario promotion and
+	// the WBS store, which creates its own tables), so the file is writable
+	// and migrated and has the column.
 	row := tx.QueryRow(`
 		SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at, version
 		FROM charts WHERE id = ?
