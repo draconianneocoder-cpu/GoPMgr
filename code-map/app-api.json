@@ -359,7 +359,7 @@
     {
       "method": "ChooseTSARootCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1157,
+      "line": 1160,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -456,7 +456,7 @@
     {
       "method": "ComputeDORA",
       "file": "internal/desktop/app_agile.go",
-      "line": 249,
+      "line": 251,
       "params": "windowDays int",
       "returns": "agile.DORAResult, error",
       "uses_internal_packages": [
@@ -544,7 +544,7 @@
     {
       "method": "DeleteColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 105,
+      "line": 107,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -552,7 +552,7 @@
     {
       "method": "DeleteDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 235,
+      "line": 237,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -618,7 +618,7 @@
     {
       "method": "DeleteSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 201,
+      "line": 203,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -636,7 +636,7 @@
     {
       "method": "DeleteWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 143,
+      "line": 145,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -688,7 +688,7 @@
     {
       "method": "EnsureDefaultBoard",
       "file": "internal/desktop/app_agile.go",
-      "line": 76,
+      "line": 78,
       "params": "",
       "returns": "BoardWithColumns, error",
       "uses_internal_packages": []
@@ -760,7 +760,7 @@
     {
       "method": "ExportCostEntryAttachmentsZip",
       "file": "internal/desktop/app_cost_control_attachments.go",
-      "line": 123,
+      "line": 128,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -1010,7 +1010,7 @@
     {
       "method": "GetWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 123,
+      "line": 125,
       "params": "id string",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -1168,7 +1168,7 @@
     {
       "method": "ListCostEntryAttachments",
       "file": "internal/desktop/app_cost_control_attachments.go",
-      "line": 94,
+      "line": 99,
       "params": "costEntryID string",
       "returns": "[]CostEntryAttachmentWire, error",
       "uses_internal_packages": []
@@ -1194,7 +1194,7 @@
     {
       "method": "ListDeployments",
       "file": "internal/desktop/app_agile.go",
-      "line": 220,
+      "line": 222,
       "params": "sinceISO string",
       "returns": "[]agile.Deployment, error",
       "uses_internal_packages": []
@@ -1298,7 +1298,7 @@
     {
       "method": "ListSprints",
       "file": "internal/desktop/app_agile.go",
-      "line": 191,
+      "line": 193,
       "params": "",
       "returns": "[]agile.Sprint, error",
       "uses_internal_packages": []
@@ -1314,7 +1314,7 @@
     {
       "method": "ListWorkItems",
       "file": "internal/desktop/app_agile.go",
-      "line": 134,
+      "line": 136,
       "params": "sprintID string, state string, assignee string",
       "returns": "[]agile.WorkItem, error",
       "uses_internal_packages": []
@@ -1352,7 +1352,7 @@
     {
       "method": "MoveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 163,
+      "line": 165,
       "params": "id string, newState string, newOrder int",
       "returns": "error",
       "uses_internal_packages": []
@@ -1609,7 +1609,7 @@
     {
       "method": "SaveColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 95,
+      "line": 97,
       "params": "c agile.Column",
       "returns": "agile.Column, error",
       "uses_internal_packages": [
@@ -1640,7 +1640,7 @@
     {
       "method": "SaveDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 210,
+      "line": 212,
       "params": "d agile.Deployment",
       "returns": "agile.Deployment, error",
       "uses_internal_packages": [
@@ -1718,7 +1718,7 @@
     {
       "method": "SaveSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 182,
+      "line": 184,
       "params": "sp agile.Sprint",
       "returns": "agile.Sprint, error",
       "uses_internal_packages": [
@@ -1738,7 +1738,7 @@
     {
       "method": "SaveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 114,
+      "line": 116,
       "params": "wi agile.WorkItem",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -2023,7 +2023,7 @@
     {
       "method": "WIPCounts",
       "file": "internal/desktop/app_agile.go",
-      "line": 173,
+      "line": 175,
       "params": "",
       "returns": "map[string]int, error",
       "uses_internal_packages": []

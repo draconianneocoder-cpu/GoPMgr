@@ -42,6 +42,11 @@ func costEntryAttachmentWire(a db.CostEntryAttachment) CostEntryAttachmentWire {
 // file dialog and stores it as a bounded attachment on an existing ledger
 // row.
 func (a *App) AttachCostEntryFile(costEntryID string) (CostEntryAttachmentWire, error) {
+	// Refuse before the dialog: without an open project the chosen file
+	// could only be read and then refused.
+	if a.requireDB() == nil {
+		return CostEntryAttachmentWire{}, errors.New("no project open")
+	}
 	if a.ctx == nil {
 		return CostEntryAttachmentWire{}, errors.New("no context (Wails not started)")
 	}

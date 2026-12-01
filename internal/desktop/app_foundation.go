@@ -1135,6 +1135,9 @@ func (a *App) QuitToInstallUpdate() {
 // bundles (.p12 / .pfx). Returns the absolute path the user picked
 // or empty string on cancel. Used by SignatureSettings.svelte.
 func (a *App) ChooseCertFile() (string, error) {
+	if a.requireUser() == nil {
+		return "", errors.New("not signed in")
+	}
 	if a.ctx == nil {
 		return "", errors.New("no context (Wails not started)")
 	}
@@ -1155,6 +1158,9 @@ func (a *App) ChooseCertFile() (string, error) {
 // roots. This is intentionally separate from ChooseCertFile: a signing identity
 // contains private key material, while a TSA root is public trust policy.
 func (a *App) ChooseTSARootCertFile() (string, error) {
+	if a.requireUser() == nil {
+		return "", errors.New("not signed in")
+	}
 	if a.ctx == nil {
 		return "", errors.New("no context (Wails not started)")
 	}
