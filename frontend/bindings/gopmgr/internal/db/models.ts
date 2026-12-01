@@ -60,6 +60,14 @@ export interface Chart {
      */
     "created_at": string;
     "updated_at": string;
+
+    /**
+     * Version counts the chart's saved revisions, from 1. A save of an
+     * existing chart names the version it was based on and is refused
+     * with ErrChartChanged if another save came first (REL-04). 0 on a
+     * read of a file from before chart versions.
+     */
+    "version": number;
 }
 
 /**

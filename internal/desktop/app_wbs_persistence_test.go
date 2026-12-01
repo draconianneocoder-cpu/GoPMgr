@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -28,16 +29,23 @@ func TestWBSChartAppCommitAndLayoutRoundTrip(t *testing.T) {
 	}
 	app := &App{db: d}
 	chart := db.Chart{Kind: "wbs", Title: "WBS", Config: "{}"}
-	// SaveChart is last-write-wins even with metadata from an earlier response.
-	// An independent older preview arriving last really can replace newer data;
-	// the frontend must prevent that schedule rather than assume revision checks.
+	// Each save names the version it was based on (REL-04), so writes made in
+	// order, each from the last one's result, all land.
 	for _, title := range []string{"older", "newest", "older", "newest"} {
 		chart.Data = `{"root":{"id":"r","title":"` + title + `","children":[]}}`
 		saved, err := app.SaveChart(chart)
 		if err != nil {
 			t.Fatalf("SaveChart(%q): %v", title, err)
 		}
-		chart.ID = saved.ID
+		stale := chart
+		chart.ID, chart.Version = saved.ID, saved.Version
+		if stale.ID != "" {
+			// A preview based on the version before this save arrives late.
+			stale.Data = `{"root":{"id":"r","title":"late","children":[]}}`
+			if _, err := app.SaveChart(stale); !errors.Is(err, db.ErrChartChanged) {
+				t.Fatalf("SaveChart from version %d after %q = %v, want db.ErrChartChanged", stale.Version, title, err)
+			}
+		}
 		stored, err := app.GetChart(saved.ID)
 		if err != nil || stored.Data != chart.Data || stored.ProjectID != project.ID {
 			t.Fatalf("committed chart = %+v, error %v, want %q in %s", stored, err, chart.Data, project.ID)

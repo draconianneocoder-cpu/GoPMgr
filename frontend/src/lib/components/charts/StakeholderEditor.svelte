@@ -155,7 +155,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status = '';
     try {
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
+      const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

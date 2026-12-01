@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"gopmgr/internal/sqlitedriver"
 )
 
 // Chart is one entry in the unified `charts` table. The semantic
@@ -39,10 +41,40 @@ type Chart struct {
 	// SaveChart) between one Migrate() call and the next read.
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+	// Version counts the chart's saved revisions, from 1. A save of an
+	// existing chart names the version it was based on and is refused
+	// with ErrChartChanged if another save came first (REL-04). 0 on a
+	// read of a file from before chart versions.
+	Version int64 `json:"version"`
 }
 
 // ErrNoChart is returned when GetChart can't find the requested ID.
 var ErrNoChart = errors.New("db: chart not found")
+
+// ErrChartChanged is returned when a chart save is based on an older
+// version than the one stored: another save came first, and this one
+// would replace it. Nothing is written.
+var ErrChartChanged = errors.New("db: the chart was changed by another save")
+
+// ChartChangedError is ErrChartChanged with the version now stored.
+type ChartChangedError struct {
+	Based, Stored int64
+}
+
+func (e *ChartChangedError) Error() string {
+	return fmt.Sprintf("%v (saved from version %d; version %d is stored)", ErrChartChanged, e.Based, e.Stored)
+}
+
+func (e *ChartChangedError) Unwrap() error { return ErrChartChanged }
+
+// beforeChartWrite runs in SaveChart after the stored chart is read and
+// before it is written. Tests replace it to save the chart from another
+// connection in between.
+var beforeChartWrite = func() {}
+
+// chartSaveAttempts bounds SaveChart's retries after another connection
+// wrote between its read and its write.
+const chartSaveAttempts = 3
 
 // SaveChart inserts or updates a chart. If c.ID is empty, it's set to
 // a new ID; the resulting Chart is returned.
@@ -66,6 +98,19 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 	if c.Config == "" {
 		c.Config = "{}"
 	}
+	for attempt := 0; ; attempt++ {
+		saved, err := db.saveChartTx(c, generated)
+		if sqlitedriver.IsBusySnapshot(err) && attempt+1 < chartSaveAttempts {
+			// Another connection wrote after this attempt read; read again,
+			// so a save based on what it replaced is refused as changed.
+			continue
+		}
+		return saved, err
+	}
+}
+
+// saveChartTx is one attempt of SaveChart.
+func (db *Database) saveChartTx(c Chart, generated bool) (Chart, error) {
 	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
@@ -93,7 +138,8 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 		if protected {
 			return Chart{}, ErrWBSProtected
 		}
-		// Same stored content is not a new revision. updated_at is that revision.
+		// Same stored content is not a new revision, whatever version it
+		// was based on. updated_at is that revision.
 		if before.ProjectID == c.ProjectID &&
 			before.Kind == c.Kind &&
 			before.Title == c.Title &&
@@ -102,11 +148,17 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 			before.TemplateID == c.TemplateID {
 			return before, nil
 		}
+		if c.Version != before.Version {
+			return Chart{}, &ChartChangedError{Based: c.Version, Stored: before.Version}
+		}
 	}
+	beforeChartWrite()
 
-	_, err = tx.Exec(`
-		INSERT INTO charts (id, project_id, kind, title, data, config, template_id, created_at, updated_at, created_at_unixnano, updated_at_unixnano)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	// The version condition is part of the write, so a save based on a
+	// version another save has replaced writes nothing.
+	res, err := tx.Exec(`
+		INSERT INTO charts (id, project_id, kind, title, data, config, template_id, created_at, updated_at, created_at_unixnano, updated_at_unixnano, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 		ON CONFLICT(id) DO UPDATE SET
 			kind                = excluded.kind,
 			title               = excluded.title,
@@ -114,12 +166,23 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 			config              = excluded.config,
 			template_id         = excluded.template_id,
 			updated_at          = excluded.updated_at,
-			updated_at_unixnano = excluded.updated_at_unixnano
+			updated_at_unixnano = excluded.updated_at_unixnano,
+			version             = charts.version + 1
+		WHERE charts.version = ?
 	`,
-		c.ID, c.ProjectID, c.Kind, c.Title, c.Data, c.Config, c.TemplateID, now.text, now.text, now.unixNano, now.unixNano,
+		c.ID, c.ProjectID, c.Kind, c.Title, c.Data, c.Config, c.TemplateID, now.text, now.text, now.unixNano, now.unixNano, c.Version,
 	)
 	if err != nil {
 		return Chart{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Chart{}, err
+	} else if n != 1 {
+		stored, err := getChartTx(tx, c.ID)
+		if err != nil {
+			return Chart{}, err
+		}
+		return Chart{}, &ChartChangedError{Based: c.Version, Stored: stored.Version}
 	}
 	after, err := getChartTx(tx, c.ID)
 	if err != nil {
@@ -156,11 +219,28 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 
 // GetChart fetches a chart by ID.
 func (db *Database) GetChart(id string) (Chart, error) {
+	version, err := db.chartVersionColumn()
+	if err != nil {
+		return Chart{}, err
+	}
 	row := db.Conn.QueryRow(`
-		SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at
+		SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at, `+version+`
 		FROM charts WHERE id = ?
 	`, id)
 	return scanChart(row)
+}
+
+// chartVersionColumn is the SELECT expression for a chart's version: the
+// column, or 0 on a read-only open of a file from before chart versions.
+func (db *Database) chartVersionColumn() (string, error) {
+	present, err := db.columnSet("charts")
+	if err != nil {
+		return "", err
+	}
+	if _, ok := present["version"]; ok {
+		return "version", nil
+	}
+	return "0", nil
 }
 
 // ListCharts returns every chart belonging to a project, ordered by
@@ -170,7 +250,11 @@ func (db *Database) ListCharts(projectID, kind string) ([]Chart, error) {
 	if err != nil || len(present) == 0 {
 		return nil, err
 	}
-	query := `SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at FROM charts WHERE project_id = ?`
+	version := "0"
+	if _, ok := present["version"]; ok {
+		version = "version"
+	}
+	query := `SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at, ` + version + ` FROM charts WHERE project_id = ?`
 	args := []any{projectID}
 	if kind != "" {
 		query += " AND kind = ?"
@@ -247,8 +331,9 @@ func (db *Database) DeleteChart(id string) error {
 }
 
 func getChartTx(tx *sql.Tx, id string) (Chart, error) {
+	// Only writes call this, on a migrated file, which has the column.
 	row := tx.QueryRow(`
-		SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at
+		SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at, version
 		FROM charts WHERE id = ?
 	`, id)
 	return scanChart(row)
@@ -270,7 +355,7 @@ func scanChart(row interface {
 		created, updated string
 	)
 	err := row.Scan(
-		&c.ID, &c.ProjectID, &c.Kind, &c.Title, &c.Data, &c.Config, &c.TemplateID, &created, &updated,
+		&c.ID, &c.ProjectID, &c.Kind, &c.Title, &c.Data, &c.Config, &c.TemplateID, &created, &updated, &c.Version,
 	)
 	if err == sql.ErrNoRows {
 		return Chart{}, ErrNoChart

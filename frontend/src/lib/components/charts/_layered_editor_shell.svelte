@@ -332,10 +332,7 @@ not routed directly.
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart({
-        ...chart,
-        data: snapshotDoc(),
-      });
+      const updated = await writer.saveChart(() => ({ ...chart!, data: snapshotDoc() }));
       chart = updated;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;

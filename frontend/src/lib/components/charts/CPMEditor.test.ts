@@ -300,3 +300,38 @@ describe('CPMEditor scheduling constraints', () => {
     expect(note.getAttribute('role')).toBe('status');
   });
 });
+
+// REL-04: levelling saves the chart on the server, which moves it to a new
+// version. The shell reloads it, so the next edit is saved from that version
+// and is not refused as a change from another window.
+describe('CPMEditor after levelling', () => {
+  it('saves the next edit from the version levelling stored', async () => {
+    let stored = { id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', version: 1, data: JSON.stringify({ nodes: [], edges: [] }) };
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      LevelChartResources: vi.fn(async () => {
+        stored = { ...stored, version: stored.version + 1 };
+        return { pinned: 0 };
+      }),
+    });
+    const { getByRole, getByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.GetChart).toHaveBeenCalledTimes(2));
+    // The reload has finished once it has laid the reloaded chart out and
+    // the Level button is enabled again.
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect((getByText('Level') as HTMLButtonElement).disabled).toBe(false));
+    expect(stored.version).toBe(2);
+
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(stored.version).toBe(3));
+    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(2);
+  });
+});

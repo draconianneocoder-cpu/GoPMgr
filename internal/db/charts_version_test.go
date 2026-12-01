@@ -1,0 +1,177 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package db
+
+import (
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+// versionedChart saves a new chart and returns it.
+func versionedChart(t *testing.T, d *Database) Chart {
+	t.Helper()
+	project, err := d.UpsertProject(Project{Name: "Versioned charts"})
+	if err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	c, err := d.SaveChart(Chart{ProjectID: project.ID, Kind: "cpm", Title: "Plan", Data: `{"nodes":[]}`})
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	return c
+}
+
+func TestSaveChartCountsVersions(t *testing.T) {
+	d := newBackupTestDB(t)
+	c := versionedChart(t, d)
+	if c.Version != 1 {
+		t.Fatalf("new chart version = %d, want 1", c.Version)
+	}
+	c.Title = "Plan 2"
+	next, err := d.SaveChart(c)
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	if next.Version != 2 {
+		t.Fatalf("saved version = %d, want 2", next.Version)
+	}
+	got, err := d.GetChart(c.ID)
+	if err != nil || got.Version != 2 {
+		t.Fatalf("GetChart = version %d, %v; want 2", got.Version, err)
+	}
+	listed, err := d.ListCharts(c.ProjectID, "")
+	if err != nil || len(listed) != 1 || listed[0].Version != 2 {
+		t.Fatalf("ListCharts = %+v, %v; want one chart at version 2", listed, err)
+	}
+}
+
+// A save made from an older version than the one stored is refused and
+// writes nothing, so it cannot replace a newer save.
+func TestSaveChartRefusesAnOlderVersion(t *testing.T) {
+	d := newBackupTestDB(t)
+	c := versionedChart(t, d)
+	first, second := c, c
+	first.Title = "From the first window"
+	if _, err := d.SaveChart(first); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	events := chartAuditEventCount(t, d, c.ProjectID)
+	second.Title = "From the second window"
+	_, err := d.SaveChart(second)
+	var changed *ChartChangedError
+	if !errors.Is(err, ErrChartChanged) || !errors.As(err, &changed) || changed.Stored != 2 {
+		t.Fatalf("stale save = %v, want ErrChartChanged naming stored version 2", err)
+	}
+	got, err := d.GetChart(c.ID)
+	if err != nil || got.Title != "From the first window" || got.Version != 2 {
+		t.Fatalf("stored chart = %q v%d, %v; want the first window's save", got.Title, got.Version, err)
+	}
+	if n := chartAuditEventCount(t, d, c.ProjectID); n != events {
+		t.Fatalf("a refused save recorded %d audit events", n-events)
+	}
+	// A save based on the stored version goes through.
+	second.Version = got.Version
+	if saved, err := d.SaveChart(second); err != nil || saved.Version != 3 {
+		t.Fatalf("save from the stored version = v%d, %v; want v3", saved.Version, err)
+	}
+}
+
+// Saving what is already stored is not a new revision, whatever version it
+// was based on.
+func TestSaveChartAcceptsUnchangedContentFromAnOlderVersion(t *testing.T) {
+	d := newBackupTestDB(t)
+	c := versionedChart(t, d)
+	edited := c
+	edited.Title = "Edited"
+	stored, err := d.SaveChart(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := stored
+	stale.Version = c.Version
+	got, err := d.SaveChart(stale)
+	if err != nil || got.Version != stored.Version {
+		t.Fatalf("unchanged save from v%d = v%d, %v; want the stored chart", c.Version, got.Version, err)
+	}
+}
+
+// A chart saved by another connection between this save's read and its
+// write is reported as changed, not as a database error, and is kept.
+func TestSaveChartRefusesAChangeMadeDuringTheSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "race.pmforge")
+	d, err := InitDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	other, err := InitDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	c := versionedChart(t, d)
+
+	old := beforeChartWrite
+	t.Cleanup(func() { beforeChartWrite = old })
+	ran := false
+	beforeChartWrite = func() {
+		if ran {
+			return
+		}
+		ran = true
+		theirs := c
+		theirs.Title = "Saved elsewhere"
+		if _, err := other.SaveChart(theirs); err != nil {
+			t.Errorf("other connection's save: %v", err)
+		}
+	}
+	mine := c
+	mine.Title = "Saved here"
+	if _, err := d.SaveChart(mine); !errors.Is(err, ErrChartChanged) {
+		t.Fatalf("save across another connection's save = %v, want ErrChartChanged", err)
+	}
+	got, err := d.GetChart(c.ID)
+	if err != nil || got.Title != "Saved elsewhere" || got.Version != 2 {
+		t.Fatalf("stored chart = %q v%d, %v; want the other connection's save", got.Title, got.Version, err)
+	}
+}
+
+// A file from before chart versions gets the column at its next migration,
+// with every chart at version 1; until then it still reads.
+func TestChartVersionColumnMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.pmforge")
+	d, err := InitDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := versionedChart(t, d)
+	if _, err := d.Conn.Exec(`ALTER TABLE charts DROP COLUMN version`); err != nil {
+		t.Fatalf("make a legacy file: %v", err)
+	}
+	legacy, err := d.GetChart(c.ID)
+	if err != nil || legacy.Version != 0 {
+		t.Fatalf("GetChart on a legacy file = v%d, %v; want it read with version unknown (0)", legacy.Version, err)
+	}
+	if listed, err := d.ListCharts(c.ProjectID, ""); err != nil || len(listed) != 1 {
+		t.Fatalf("ListCharts on a legacy file = %d, %v", len(listed), err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d, err = InitDB(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	got, err := d.GetChart(c.ID)
+	if err != nil || got.Version != 1 {
+		t.Fatalf("migrated chart = v%d, %v; want v1", got.Version, err)
+	}
+	var notNull int
+	if err := d.Conn.QueryRow(`SELECT "notnull" FROM pragma_table_info('charts') WHERE name = 'version'`).Scan(&notNull); errors.Is(err, sql.ErrNoRows) || notNull != 1 {
+		t.Fatalf("version column notnull = %d, %v", notNull, err)
+	}
+}

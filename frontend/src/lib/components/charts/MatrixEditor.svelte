@@ -116,7 +116,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // Read the document when this write's turn comes, so a queued write
       // saves the newest one and a later one with nothing new is skipped.
       const stored = await writer.write(() =>
-        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, (next) => desktopApi.SaveChart(next)),
+        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, writer.sendChart),
       );
       chart = stored.chart;
       cleanDocument = stored.clean;
@@ -192,7 +192,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       normalize();
       const data = JSON.stringify(doc);
-      const updated = await writer.write(() => desktopApi.SaveChart({ ...chart!, data }));
+      const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();

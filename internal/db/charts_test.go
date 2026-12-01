@@ -166,6 +166,7 @@ func TestSaveChartDoesNotReviseAnUnchangedChart(t *testing.T) {
 		Data:       original.Data,
 		Config:     original.Config,
 		TemplateID: original.TemplateID,
+		Version:    original.Version,
 	})
 	if err != nil {
 		t.Fatalf("SaveChart rename: %v", err)
