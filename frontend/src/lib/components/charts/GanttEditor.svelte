@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
   // full schedule (typed links + lag, constraints, overallocation,
@@ -179,10 +179,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // and an edit made meanwhile could not be kept (REL-07).
   let levelling = $state(false);
   let destroyed = false;
-  // Set when levelling replaced an edit made while it ran. It is held apart
-  // from `status`, which every save clears, until the user dismisses it or
-  // levels again.
-  let editsDiscarded = $state(false);
+  // A note from levelling that must outlast `status`, which every save
+  // clears: an edit made while it ran was not kept, or the levelled chart
+  // could not be read back. Shown until dismissed or the next levelling.
+  let levelNote = $state('');
 
   // levelSplit runs resource leveling with activity splitting on this chart
   // and shows the result, so split tasks render as interrupted bars. The
@@ -192,7 +192,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     levelling = true;
     status = '';
-    editsDiscarded = false;
+    levelNote = '';
     // Stays set when the levelled chart cannot be read back: this editor
     // would then save its older chart over the levelling, so it stays frozen
     // until the chart is opened again.
@@ -217,7 +217,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           levelled = await desktopApi.GetChart(id);
         } catch (err) {
           unreadable = true;
-          throw new Error(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
+          throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
         // A replaced editor shows nothing more.
         if (destroyed) return { res, discarded: false, shown: false };
@@ -228,11 +228,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       });
       if (!out.shown) return;
       await refreshLayout();
-      editsDiscarded = out.discarded;
+      if (out.discarded) levelNote = t('chart.level.editsDiscarded');
       status = splitLevelStatus(out.res);
       clearStatusAfter(4000);
     } catch (err: any) {
-      status = String(err?.message ?? err);
+      // The editor stays frozen when unreadable; say why until it is reopened.
+      if (err instanceof LevelledChartUnreadable) levelNote = err.message;
+      else status = String(err?.message ?? err);
     } finally {
       saving = false;
       levelling = unreadable;
@@ -330,6 +332,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function handleKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
+      if (levelling) return;
       void save();
     }
   }
@@ -374,10 +377,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('gantt.title')}</h1>
       {#if status}<span class="text-xs text-cyan-300" role="status" aria-live="polite">{status}</span>{/if}
-      {#if editsDiscarded}
+      {#if levelNote}
         <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
-          {t('chart.level.editsDiscarded')}
-          <Button variant="secondary" size="compact" onclick={() => (editsDiscarded = false)}>{t('leveling.stale.dismiss')}</Button>
+          {levelNote}
+          <Button variant="secondary" size="compact" onclick={() => (levelNote = '')}>{t('leveling.stale.dismiss')}</Button>
         </span>
       {/if}
       {#if levellingStale && !staleDismissed}
@@ -402,7 +405,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
       <button onclick={addTask} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">{t('chart.addTask')}</button>
-      <button onclick={save} disabled={saving} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
+      <button onclick={save} disabled={saving || levelling} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
         {saving ? t('common.saving') : t('common.save')}
       </button>
     </div>

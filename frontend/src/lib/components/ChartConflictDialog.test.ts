@@ -386,7 +386,9 @@ describe('an edit made while levelling runs', () => {
     const { b, route, finish } = await levelOnce();
     b.api.GetChart.mockRejectedValueOnce(new Error('disk error'));
     finish();
-    expect(await route.findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
+    // Flashed, and kept in the warning while the editor stays frozen.
+    await waitFor(() => expect(route.getAllByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toHaveLength(2));
+    expect(route.getAllByText(/could not be loaded \(disk error\)/).some((el) => el.closest('button'))).toBe(true);
     // It holds the chart from before levelling, so it stays frozen rather
     // than save that over the levelling.
     expect(frozen(route)).toBe(true);

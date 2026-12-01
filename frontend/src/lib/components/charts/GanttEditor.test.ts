@@ -466,5 +466,12 @@ describe('GanttEditor levelled chart that cannot be read back', () => {
     await fireEvent.click(getByText('Level (split)'));
     expect(await findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
     expect((getByRole('button', { name: '+ Task' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    // Ctrl+S neither saves nor clears the explanation.
+    const saves = app.SaveChart.mock.calls.length;
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.SaveChart.mock.calls.length).toBe(saves);
+    expect(getByText(/could not be loaded \(disk error\)/)).toBeInTheDocument();
   });
 });

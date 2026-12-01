@@ -4,6 +4,11 @@
 import { currentEpoch, saveVersionedChart, shownByPrompt, StaleEditorError } from '../../chart-conflict.svelte';
 import { desktopApi } from '../../desktop-api';
 
+// LevelledChartUnreadable reports that levelling stored its result but the
+// editor could not read it back. The editor still holds the chart from before
+// levelling, so it stays frozen until the chart is opened again (REL-07).
+export class LevelledChartUnreadable extends Error {}
+
 // saveChartWhenDocumentChanges writes a chart only when `data` differs from
 // the document string the editor already accepted. Opening a chart accepts
 // the loaded document, so a layout refresh does not write it.

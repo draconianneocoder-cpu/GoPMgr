@@ -16,7 +16,7 @@ not routed directly.
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
   import { t } from '../../i18n/i18n.svelte';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import Button from '../Button.svelte';
@@ -134,9 +134,6 @@ not routed directly.
   function handleKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
-      // A save while frozen would force this editor's older chart over the
-      // levelling when the levelled chart could not be read back (REL-07).
-      if (levelling) return;
       void save();
     }
   }
@@ -246,7 +243,7 @@ not routed directly.
           // Levelling stored its result, but this editor still holds the
           // chart from before it.
           unreadable = true;
-          throw new Error(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
+          throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
         const discarded = snapshotDoc() !== before;
         showChart(levelled);
@@ -381,7 +378,10 @@ not routed directly.
   // save in flight and records what was saved, so saveIfDirty does not
   // rewrite a chart the user has just saved.
   export async function save(): Promise<boolean> {
-    if (!chart) return false;
+    // While frozen a save would force this editor's chart out; when the
+    // levelled chart could not be read back, that is the chart from before
+    // levelling, and storing it would undo the levelling (REL-07).
+    if (!chart || levelling) return false;
     if (stopAutosave) return autosave.saveRegisteredNow(snapshotDoc);
     return writeChart();
   }

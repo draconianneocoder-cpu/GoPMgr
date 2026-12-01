@@ -13,6 +13,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session } from '../../session.svelte';
   import LayeredEditorShell from './_layered_editor_shell.svelte';
+  import { LevelledChartUnreadable } from './chart-document';
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
   import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
@@ -365,6 +366,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       resourceWarnTitle = m.warnTitle;
     } catch (err: any) {
       flashResourceMsg(String(err?.message ?? err));
+      // The editor stays frozen; say why until the chart is reopened.
+      if (err instanceof LevelledChartUnreadable) resourceWarn = err.message;
     } finally {
       resourceBusy = false;
     }
