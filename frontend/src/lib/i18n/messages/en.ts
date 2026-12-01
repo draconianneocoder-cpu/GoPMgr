@@ -435,6 +435,7 @@ export const en = {
   'cpm.level.protectCritical.hint':
     'Protect the critical path: critical tasks win resource contention ahead of floating tasks.',
   'cpm.level': 'Level',
+  'cpm.level.saveFirst': 'Your latest changes could not be saved, so levelling did not run.',
   'cpm.level.hint':
     "Delay contended tasks until resources fit capacity. Each delay is kept as the task's levelled start; constraints are never changed.",
   'dashboard.import.constraints': 'Constraints',

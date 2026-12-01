@@ -176,11 +176,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const res = await desktopApi.LevelChartResources(
-        session.editingId,
-        'ltf',
-        false,
-        true // allow splitting
+      // Queued behind this editor's own saves, so levelling reads the chart
+      // they stored instead of being overtaken by one.
+      const editingId = session.editingId;
+      const res = await writer.write(() =>
+        desktopApi.LevelChartResources(
+          editingId,
+          'ltf',
+          false,
+          true // allow splitting
+        )
       );
       chart = await desktopApi.GetChart(session.editingId);
       doc = JSON.parse(chart.data) as GDoc;

@@ -234,6 +234,51 @@ describe('GanttEditor after levelling', () => {
   });
 });
 
+// PR #278 review: levelling read the chart while this editor's own save was
+// still in flight, so whichever stored second was refused. Levelling now
+// waits for the editor's saves.
+describe('GanttEditor levelling during a save', () => {
+  it('waits for the save in flight before levelling', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let stored = {
+      id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1,
+      data: JSON.stringify({ nodes: [{ id: 'A', label: 'Pour', duration: 2 }], edges: [] }),
+    };
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        await held;
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      LevelChartResources: vi.fn(async () => {
+        stored = { ...stored, version: stored.version + 1 };
+        return { pinned: 1 };
+      }),
+      LayoutChart: vi.fn(async () => ({
+        body: { layout: { rows: [{ id: 'A', label: 'Pour', es: 0, ef: 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 }], deps: [], horizon: 2, anchored: false } },
+      })),
+    });
+    const { getByText, findByDisplayValue, queryByText } = await mountLoaded(app);
+    const name = await findByDisplayValue('Pour');
+    await fireEvent.input(name, { target: { value: 'Pour slab' } });
+    await fireEvent.change(name);
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(getByText('Level (split)'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+
+    release();
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(stored.version).toBe(3));
+    expect(JSON.parse(stored.data).nodes[0].label).toBe('Pour slab');
+    expect(queryByText(/changed in another window|try again/)).not.toBeInTheDocument();
+  });
+});
+
 describe('GanttEditor migrated header "&larr; Dashboard" button', () => {
   it('Button variant="nav"', async () => {
     const app = installApp();

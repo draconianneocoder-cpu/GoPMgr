@@ -209,3 +209,19 @@ func TestSaveChartReportsAChangeMadeElsewhere(t *testing.T) {
 		t.Fatalf("stale save = %v, want the changed-in-another-window message", err)
 	}
 }
+
+// A chart rebuilt by the app itself, such as by levelling, can be overtaken
+// by the open editor's own save, so its refusal does not blame another
+// window (PR #278 review).
+func TestChartUpdateResultDoesNotBlameAnotherWindow(t *testing.T) {
+	t.Parallel()
+	_, err := chartUpdateResult(db.Chart{}, &db.ChartChangedError{Based: 1, Stored: 2})
+	if !errors.Is(err, db.ErrChartChanged) || strings.Contains(err.Error(), "another window") ||
+		!strings.Contains(err.Error(), "try again") {
+		t.Fatalf("overtaken update = %v, want the try-again message", err)
+	}
+	other := errors.New("disk full")
+	if _, err := chartUpdateResult(db.Chart{}, other); err != other {
+		t.Fatalf("other error = %v, want it unchanged", err)
+	}
+}
