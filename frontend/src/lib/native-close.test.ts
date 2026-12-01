@@ -143,6 +143,27 @@ describe('native close guard', () => {
     unregister();
   });
 
+  // REL-04: a chart save refused because the chart changed in another
+  // window keeps failing until the chart is reopened, so leaving must not
+  // depend on it: the refusal is shown and discarding still leaves.
+  it('leaves an editor whose save is refused as stale once the user discards', async () => {
+    let value = 'saved';
+    const save = vi.fn().mockRejectedValue(new Error('this chart was changed in another window since you opened it, so your changes were not saved; reopen the chart to see the other changes'));
+    const unregister = autosave.register(() => value, save, false);
+    value = 'edited';
+    session.view = 'gantt';
+
+    requestNavigation('dashboard');
+    await saveAndContinueNavigation();
+    expect(session.view).toBe('gantt');
+    expect(navigation.error).toContain('changed in another window');
+
+    await discardAndContinueNavigation();
+    expect(session.view).toBe('dashboard');
+    expect(navigation.pending).toBeNull();
+    unregister();
+  });
+
   it('permits a dirty native close after explicit discard', async () => {
     let value = 'saved';
     const unregister = autosave.register(() => value, () => true, false);

@@ -130,11 +130,16 @@ func (a *App) SaveChart(c db.Chart) (db.Chart, error) {
 			return db.Chart{}, fmt.Errorf("chart data does not satisfy the %s schema: %w", c.Kind, err)
 		}
 	}
-	saved, err := d.SaveChart(c)
+	return chartSaveResult(d.SaveChart(c))
+}
+
+// chartSaveResult words a chart save refused as stale (REL-04) for every
+// App method that saves a chart.
+func chartSaveResult(c db.Chart, err error) (db.Chart, error) {
 	if errors.Is(err, db.ErrChartChanged) {
 		return db.Chart{}, errChartChanged{}
 	}
-	return saved, err
+	return c, err
 }
 
 // errChartChanged is the message a chart save refused as stale (REL-04)
@@ -694,7 +699,7 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		return LevelResult{}, err
 	}
 	c.Data = string(blob)
-	if _, err := d.SaveChart(c); err != nil {
+	if _, err := chartSaveResult(d.SaveChart(c)); err != nil {
 		return LevelResult{}, err
 	}
 
@@ -934,7 +939,7 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		}
 	}
 	target.Data = string(blob)
-	return d.SaveChart(target)
+	return chartSaveResult(d.SaveChart(target))
 }
 
 // dagDoc is the minimal layered-document shape LevelChartResources

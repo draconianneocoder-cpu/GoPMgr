@@ -195,6 +195,45 @@ describe('GanttEditor keeps levelled split segments', () => {
   });
 });
 
+// REL-04: levelling saves the chart on the server, which moves it to a new
+// version. The editor reloads it, so its next edit is saved from that version
+// and is not refused as a change from another window.
+describe('GanttEditor after levelling', () => {
+  it('saves the next edit from the version levelling stored', async () => {
+    let stored = {
+      id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1,
+      data: JSON.stringify({ nodes: [{ id: 'A', label: 'Pour', duration: 2 }], edges: [] }),
+    };
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      LevelChartResources: vi.fn(async () => {
+        stored = { ...stored, version: stored.version + 1 };
+        return { pinned: 1 };
+      }),
+      LayoutChart: vi.fn(async () => ({
+        body: { layout: { rows: [{ id: 'A', label: 'Pour', es: 0, ef: 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 }], deps: [], horizon: 2, anchored: false } },
+      })),
+    });
+    const { getByText, findByDisplayValue, queryByText } = await mountLoaded(app);
+    await fireEvent.click(getByText('Level (split)'));
+    await waitFor(() => expect(app.GetChart).toHaveBeenCalledTimes(2));
+    expect(stored.version).toBe(2);
+
+    const name = await findByDisplayValue('Pour');
+    await fireEvent.input(name, { target: { value: 'Pour slab' } });
+    await fireEvent.change(name);
+
+    await waitFor(() => expect(stored.version).toBe(3));
+    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(2);
+    expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
+  });
+});
+
 describe('GanttEditor migrated header "&larr; Dashboard" button', () => {
   it('Button variant="nav"', async () => {
     const app = installApp();

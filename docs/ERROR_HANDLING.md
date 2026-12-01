@@ -108,11 +108,12 @@ reach the UI verbatim, e.g. `ErrRecoveryCodesRequireReissue`
 (`"Create new recovery codes before encrypting this database. ..."`).
 These are a **contract** — some are matched by frontend code (for example
 `CreateAccount.svelte` on "administrator privileges", `Login.svelte` on
-"account is disabled", the chart editors (through `Save failed: …`) on
-"changed in another window", `AdminPanel.svelte` on "the account was
+"account is disabled", `AdminPanel.svelte` on "the account was
 deleted", `RecoveryReset.svelte` on "older version of GoPMgr", and
 `ProjectRepairPanel.svelte` on "the project was closed"), so don't reword an existing user-facing error string without
-grepping the frontend for a literal match first.
+grepping the frontend for a literal match first. The chart editors show `App.SaveChart`'s refusal of a stale save ("this chart
+was changed in another window …", REL-04) inside their `Save failed: …` status;
+nothing matches it yet, and the reload-or-overwrite prompt that follows will.
 
 ## Go: what NOT to do
 
