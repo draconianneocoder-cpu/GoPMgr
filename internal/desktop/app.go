@@ -451,6 +451,9 @@ func openHeadlessDB(cfg *cli.Config) (*db.Database, error) {
 	}
 	defer func() { _ = store.Close() }()
 	_, _, dek, err := store.SignInHeadless(cfg.Username, password)
+	if errors.Is(err, users.ErrMustSetPassword) {
+		return nil, errors.New("authenticate headless user: this account must sign in to GoPMgr once and set its own password first")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("authenticate headless user: %w", err)
 	}

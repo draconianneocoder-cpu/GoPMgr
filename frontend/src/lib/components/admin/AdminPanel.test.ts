@@ -232,51 +232,32 @@ describe('AdminPanel account history', () => {
   });
 });
 
-describe('AdminPanel new-account recovery codes', () => {
-  async function createCarol(utils: ReturnType<typeof render>) {
+// The user of an account an administrator creates chooses their own
+// password and makes their own recovery codes at their first sign-in, so
+// the administrator is never shown codes for it.
+describe('AdminPanel new accounts', () => {
+  beforeEach(() => {
+    app.CreateAccount = vi.fn(async () => account('carol'));
+  });
+
+  it('makes no recovery codes and says the user chooses their own password', async () => {
+    const toasts = await import('../../toast.svelte');
+    const toastSpy = vi.spyOn(toasts, 'showToast');
+    const utils = render(AdminPanel);
     await fireEvent.click(await utils.findByRole('button', { name: 'Create user' }));
     await fireEvent.input(utils.getByPlaceholderText('username'), { target: { value: 'carol' } });
     await fireEvent.input(utils.getByLabelText(/Initial password/), { target: { value: 'correct horse battery' } });
+    expect(utils.getByText(/replaces it with their own at their first sign-in/)).toBeInTheDocument();
     await fireEvent.submit(utils.container.querySelector('form')!);
-    await utils.findByText('Recovery codes for carol');
-  }
 
-  beforeEach(() => {
-    app.CreateAccount = vi.fn(async () => account('carol'));
-    app.AdminIssueRecoveryCodes = vi.fn(async () => ['AAAAAAAA-BBBBBBBB', 'CCCCCCCC-DDDDDDDD']);
-    app.SaveRecoveryCodesFile = vi.fn(async () => '/Users/alice/gopmgr-recovery-codes-carol.txt');
-  });
-
-  it("saves the new account's codes through the desktop dialog", async () => {
-    const utils = render(AdminPanel);
-    await createCarol(utils);
-    await fireEvent.click(utils.getByRole('button', { name: 'Save as .txt…' }));
-
-    expect(app.SaveRecoveryCodesFile).toHaveBeenCalledWith('carol', ['AAAAAAAA-BBBBBBBB', 'CCCCCCCC-DDDDDDDD']);
-    expect(await utils.findByText(
-      'Saved to /Users/alice/gopmgr-recovery-codes-carol.txt. Keep a copy somewhere other than this computer.',
-    )).toBeInTheDocument();
-  });
-
-  it("starts a second account's codes without the first account's save message", async () => {
-    const utils = render(AdminPanel);
-    await createCarol(utils);
-    await fireEvent.click(utils.getByRole('button', { name: 'Save as .txt…' }));
-    await utils.findByText(/Saved to/);
-
-    // Without pressing Done, so the codes block stays on screen.
-    app.CreateAccount = vi.fn(async () => account('dave'));
-    app.AdminIssueRecoveryCodes = vi.fn(async () => ['EEEEEEEE-FFFFFFFF']);
-    await fireEvent.click(await utils.findByRole('button', { name: 'Create user' }));
-    await fireEvent.input(utils.getByPlaceholderText('username'), { target: { value: 'dave' } });
-    await fireEvent.input(utils.getByLabelText(/Initial password/), { target: { value: 'correct horse battery' } });
-    await fireEvent.submit(utils.container.querySelector('form')!);
-    await utils.findByText('Recovery codes for dave');
-    expect(utils.getByText('EEEEEEEE-FFFFFFFF')).toBeInTheDocument();
-    expect(utils.queryByText(/Saved to/)).not.toBeInTheDocument();
-
-    await fireEvent.click(utils.getByRole('button', { name: 'Save as .txt…' }));
-    expect(app.SaveRecoveryCodesFile).toHaveBeenLastCalledWith('dave', ['EEEEEEEE-FFFFFFFF']);
+    await waitFor(() => expect(toastSpy).toHaveBeenCalled());
+    expect(app.CreateAccount).toHaveBeenCalledWith('carol', 'carol', 'correct horse battery', false);
+    // The mock has no code-issuing method, so a call to one would fail
+    // and be reported as an error.
+    expect(toastSpy.mock.calls).toEqual([
+      ['Account "carol" created. carol chooses their own password when they first sign in.', 'success'],
+    ]);
+    expect(utils.queryByText(/Recovery codes for/)).not.toBeInTheDocument();
   });
 });
 

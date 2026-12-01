@@ -210,6 +210,8 @@ func targetError(err error, username, role string) error {
 		return fmt.Errorf("%s must be an administrator who can sign in", username)
 	case errors.Is(err, users.ErrNoPersonalKey):
 		return fmt.Errorf("%s must sign in once before they can %s", username, role)
+	case errors.Is(err, users.ErrTargetMustSetPassword):
+		return fmt.Errorf("%s must sign in once and choose their own password before they can %s", username, role)
 	case errors.Is(err, users.ErrPersonalKeyNotAttested):
 		return fmt.Errorf("%s can't %s: their account key has been changed since an administrator last checked it. The change is recorded in the account history", username, role)
 	}

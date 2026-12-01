@@ -6,7 +6,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   // Tells the signed-in user that an administrator opened their data
   // (ADR-004), or made a new administrator key because nobody held the old
-  // one (ADR-005 part 3c). Shown on the first screen after every sign-in
+  // one (ADR-005 part 3c), or created their account before first sign-in
+  // replaced its key, so its recovery codes may be theirs. Shown on the
+  // first screen after every sign-in
   // until the user chooses "I've read this", which is recorded. Unlike
   // advice, it never hides itself when it can't load: the user is told the
   // check failed.
@@ -14,14 +16,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { formatDateTime, t, tParts } from '../../i18n/i18n.svelte';
 
   let notices = $state<AccountEvent[]>([]);
-  const accesses = $derived(notices.filter((n) => n.action !== 'escrow_key_new'));
+  const codesNotice = 'admin_recovery_codes_notice';
+  const accesses = $derived(notices.filter((n) => n.action !== 'escrow_key_new' && n.action !== codesNotice));
   const newKeys = $derived(notices.filter((n) => n.action === 'escrow_key_new'));
+  const codes = $derived(notices.filter((n) => n.action === codesNotice));
+  // One kind gets its own heading; a mix gets the general one.
   const heading = $derived(
-    newKeys.length === 0
+    newKeys.length === 0 && codes.length === 0
       ? t('adminAccess.notice.openedTitle', { count: accesses.length })
-      : accesses.length === 0
+      : accesses.length === 0 && codes.length === 0
         ? t('adminAccess.notice.newKeyTitle', { count: newKeys.length })
-        : t('adminAccess.title')
+        : accesses.length === 0 && newKeys.length === 0
+          ? t('adminAccess.notice.codesTitle')
+          : t('adminAccess.title')
   );
   let loadError = $state('');
   let acknowledging = $state(false);
@@ -99,6 +106,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <li>
             {#each tParts('adminAccess.notice.newKey', { actor: n.actor, time: formatTime(n.occurred_at) }) as part}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
             <span class="block text-slate-400">{t('adminAccess.reason', { reason: n.detail })}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if codes.length > 0}
+      <p class="text-xs text-slate-300">{t('adminAccess.notice.codesBody')}</p>
+      <ul class="text-xs text-slate-200 space-y-2">
+        {#each codes as n (n.id)}
+          <li>
+            {#each tParts('adminAccess.notice.codes', { actor: n.actor }) as part}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
           </li>
         {/each}
       </ul>

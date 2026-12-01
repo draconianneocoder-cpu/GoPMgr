@@ -111,6 +111,7 @@ func TestSignInIsRefusedWhenTheAccountIsReplaced(t *testing.T) {
 			store, aliceDEK := escrowStore(t)
 			if tc.withKey {
 				addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+				markPasswordSet(t, store, "bob")
 			} else if _, err := store.CreateAccount("bob", "Bob", statusPassword, false); err != nil {
 				t.Fatalf("create bob: %v", err)
 			}
@@ -152,6 +153,7 @@ func TestSignInIsRefusedWhenTheAccountIsReplaced(t *testing.T) {
 			}
 
 			// The new account's own sign-in gets its own key.
+			markPasswordSet(t, store, "bob")
 			_, principal, got, err := store.SignIn("bob", statusPassword)
 			if err != nil || principal.ID() != after.id {
 				t.Fatalf("signing in to the new account = %v, %v", principal, err)
@@ -170,6 +172,7 @@ func TestSignInIsRefusedWhenTheAccountIsReplaced(t *testing.T) {
 func TestSignInWithAPasswordChangedMeanwhileIsRefused(t *testing.T) {
 	store, aliceDEK := escrowStore(t)
 	addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "bob")
 	other := otherProcess(t, store)
 	betweenCheckAndCommit(t, false, func() {
 		if err := other.ChangePassword("bob", statusPassword, "a brand new password"); err != nil {
@@ -191,6 +194,7 @@ func TestSignInWithAPasswordChangedMeanwhileIsRefused(t *testing.T) {
 func TestSignInReturnsTheKeyOfTheCurrentWrap(t *testing.T) {
 	store, aliceDEK := escrowStore(t)
 	addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "bob")
 	other := otherProcess(t, store)
 	replacement, err := crypto.GenerateDEK()
 	if err != nil {
@@ -235,6 +239,7 @@ func TestConcurrentFirstSignInsShareOneKey(t *testing.T) {
 func TestSignInRechecksTheAccountAtCommit(t *testing.T) {
 	store, aliceDEK := escrowStore(t)
 	addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "bob")
 	other := otherProcess(t, store)
 
 	betweenCheckAndCommit(t, false, func() {
@@ -299,6 +304,7 @@ func TestSignInPrincipalMatchesTheRegistry(t *testing.T) {
 func TestSignInGivesUpWhenTheAccountKeepsChanging(t *testing.T) {
 	store, aliceDEK := escrowStore(t)
 	addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "bob")
 	other := otherProcess(t, store)
 	betweenCheckAndCommit(t, true, func() {
 		hash, err := auth.HashPassword(statusPassword)
@@ -382,74 +388,4 @@ func TestSignInKeepsGoingWhenEscrowFails(t *testing.T) {
 	if got := readAccountCredentials(t, store, "bob"); err != nil || got.sealed != 1 {
 		t.Fatalf("the next sign-in = %v, %+v; want it enrolled", err, got)
 	}
-}
-
-// Recovery codes issued with an account's password wrap that account's key
-// and are stored only for the incarnation whose key they wrap.
-func TestIssueRecoveryCodesWithPassword(t *testing.T) {
-	t.Run("they restore the account's key", func(t *testing.T) {
-		store, aliceDEK := escrowStore(t)
-		bobDEK := addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
-		codes, err := store.IssueRecoveryCodesWithPassword("alice", "bob", statusPassword)
-		if err != nil || len(codes) == 0 {
-			t.Fatalf("IssueRecoveryCodesWithPassword = %d codes, %v", len(codes), err)
-		}
-		if err := store.ResetWithRecoveryCode("bob", codes[0], "after-the-reset"); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := unlockDEK(store, "bob", "after-the-reset"); err != nil || !bytes.Equal(got, bobDEK) {
-			t.Fatalf("key after the reset = %x, %v; want bob's key", got, err)
-		}
-		if _, err := store.IssueRecoveryCodesWithPassword("alice", "bob", "wrong password"); !errors.Is(err, auth.ErrMismatch) {
-			t.Fatalf("with a wrong password: %v, want auth.ErrMismatch", err)
-		}
-	})
-	t.Run("not for a replacement account", func(t *testing.T) {
-		store, aliceDEK := escrowStore(t)
-		addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
-		other := otherProcess(t, store)
-		betweenCheckAndCommit(t, false, func() { replaceBob(t, other, true) })
-		if _, err := store.IssueRecoveryCodesWithPassword("alice", "bob", statusPassword); !errors.Is(err, ErrNoSuchUser) {
-			t.Fatalf("across a replacement: %v, want ErrNoSuchUser", err)
-		}
-		if got := readAccountCredentials(t, store, "bob"); got.codes != 0 {
-			t.Fatalf("codes wrapping the old key were stored for the new account: %+v", got)
-		}
-	})
-	t.Run("roles are checked where the codes are stored", func(t *testing.T) {
-		store, aliceDEK := escrowStore(t)
-		addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
-		addUser(t, store, "dave", openEscrow(t, store, "alice", aliceDEK))
-		if err := store.PromoteAdmin("alice", aliceDEK, "dave"); err != nil {
-			t.Fatal(err)
-		}
-		other := otherProcess(t, store)
-		// bob becomes an administrator after dave's request started: only
-		// the super administrator may issue his codes now.
-		betweenCheckAndCommit(t, false, func() {
-			if err := other.PromoteAdmin("alice", aliceDEK, "bob"); err != nil {
-				t.Fatal(err)
-			}
-		})
-		if _, err := store.IssueRecoveryCodesWithPassword("dave", "bob", statusPassword); !errors.Is(err, ErrNotSuper) {
-			t.Fatalf("a subordinate issuing an administrator's codes: %v, want ErrNotSuper", err)
-		}
-		if got := readAccountCredentials(t, store, "bob"); got.codes != 0 {
-			t.Fatal("codes were stored")
-		}
-
-		// dave is disabled after his request for carol's codes started.
-		addUser(t, store, "carol", openEscrow(t, store, "alice", aliceDEK))
-		betweenCheckAndCommit(t, false, func() {
-			if err := other.SetDisabled("alice", "dave", true); err != nil {
-				t.Fatal(err)
-			}
-		})
-		if _, err := store.IssueRecoveryCodesWithPassword("dave", "carol", statusPassword); !errors.Is(err, ErrNotAdmin) {
-			t.Fatalf("a disabled administrator issuing codes: %v, want ErrNotAdmin", err)
-		}
-		if got := readAccountCredentials(t, store, "carol"); got.codes != 0 {
-			t.Fatal("codes were stored")
-		}
-	})
 }

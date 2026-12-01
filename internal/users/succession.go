@@ -523,6 +523,9 @@ func (s *Store) SetStandby(actor string, actorDEK []byte, standby string, days i
 			if err := requirePersonalKeyTx(ctx, q, standby); err != nil {
 				return err
 			}
+			if err := requireOwnPasswordTx(ctx, q, standby); err != nil {
+				return err
+			}
 		}
 
 		oldStandbyHeld := false

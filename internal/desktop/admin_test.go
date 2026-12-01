@@ -73,6 +73,7 @@ func TestCreateAccount_AllowedForAdminSession(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount as admin: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 }
 
 // seedAccountsWithoutAdmin reproduces an install whose accounts predate
@@ -127,6 +128,7 @@ func TestBecomeAdmin_ErrorsWhenAdminAlreadyExists(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount standard: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	signIn(t, app, "bob")
 
 	if err := app.BecomeAdmin(); err == nil {
@@ -171,6 +173,7 @@ func TestAdminPurgeUser_RejectsNonAdmin(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount standard: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	signIn(t, app, "bob")
 
 	if err := app.AdminPurgeUser("alice", "alice"); err == nil {
@@ -210,6 +213,7 @@ func TestCreateAccount_RefusedWhenAccountsExistWithoutAdmin(t *testing.T) {
 	if _, err := app.CreateAccount("eve", "Eve", "passphrase-long", true); err == nil {
 		t.Fatal("CreateAccount by a standard user: got nil, want error")
 	}
+	markPasswordSet(t, app, "eve")
 	accs, err := app.store.List()
 	if err != nil {
 		t.Fatalf("store.List: %v", err)
@@ -260,6 +264,7 @@ func TestAdminPurgeUser_RequiresTheExactUsername(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	for _, typed := range []string{"", "Bob", "bob ", "alice"} {
 		if err := app.AdminPurgeUser("bob", typed); err == nil {
 			t.Fatalf("AdminPurgeUser(bob) confirmed with %q: got nil, want error", typed)
@@ -293,6 +298,7 @@ func TestAdminSetUserDisabled_BlocksAndRestoresSignIn(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	// With bob an administrator too, only the self-check can refuse this;
 	// the last-administrator guard would not.
 	if err := app.AdminSetUserRole("bob", true); err != nil {
@@ -454,6 +460,7 @@ func TestAdminMethodsNeverReachTheLastAdministratorGuard(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", true); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	if err := app.AdminSetUserRole("bob", false); err != nil {
 		t.Fatalf("demote another administrator: %v", err)
 	}

@@ -154,6 +154,7 @@ func TestAcceptanceLastsOnlyForTheSessionThatGaveIt(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "bob-password", false); err != nil {
 		t.Fatalf("create bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	status := func() RecoveryCodeStatusWire {
 		t.Helper()
 		s, err := app.RecoveryCodeStatus()

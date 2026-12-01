@@ -703,6 +703,16 @@ GoPMgr issues one-time recovery codes at account creation. Recovery codes
 can reset an account password once and, for encrypted project databases,
 also unlock the user's wrapped DEK.
 
+An account an administrator creates starts with a temporary password the
+administrator chose. At its first sign-in, GoPMgr asks its user to choose
+their own password, gives the account a new encryption key, and then shows
+its recovery codes. The administrator never sees the account's own
+password, key or codes, and can't make recovery codes for it. If the
+temporary password is lost before that first sign-in, the administrator
+deletes the account and creates it again. An account an administrator
+created with an earlier version is told once, at sign-in, to make new
+recovery codes, because the administrator may have made the old ones.
+
 The codes are shown once. **Copy** puts them on the clipboard, and GoPMgr
 clears the clipboard 60 seconds later, or when you quit, if it still holds
 those codes; anything you copied since is left alone. Clipboard history and
@@ -738,8 +748,9 @@ One administrator is the super administrator: on a new machine, the first
 account. Only the super administrator changes administrators, opens users'
 data, and holds the administrator key; other administrators create, disable,
 and delete standard accounts. The super administrator can hand the role to
-another administrator who has signed in with **Make super administrator**,
-and becomes an ordinary administrator.
+another administrator who has signed in and chosen their own password with
+**Make super administrator**, and becomes an ordinary administrator. The
+standby successor (below) must have done the same.
 
 Under **Succession** in the Admin panel, the super administrator can name a
 standby successor and set how many days they may go without signing in (7

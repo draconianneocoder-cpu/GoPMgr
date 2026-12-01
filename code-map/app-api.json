@@ -4,7 +4,7 @@
     {
       "method": "AcceptEncryptionWithoutRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 528,
+      "line": 554,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -30,7 +30,7 @@
     {
       "method": "AdminConfirmEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 299,
+      "line": 301,
       "params": "code string",
       "returns": "error",
       "uses_internal_packages": [
@@ -40,7 +40,7 @@
     {
       "method": "AdminCreateEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 274,
+      "line": 276,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -50,7 +50,7 @@
     {
       "method": "AdminCreateNewEscrowKey",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 346,
+      "line": 348,
       "params": "reason string",
       "returns": "int, error",
       "uses_internal_packages": [
@@ -64,17 +64,6 @@
       "params": "username string",
       "returns": "AdminHandOverResultWire, error",
       "uses_internal_packages": [
-        "gopmgr/internal/users"
-      ]
-    },
-    {
-      "method": "AdminIssueRecoveryCodes",
-      "file": "internal/desktop/app_session.go",
-      "line": 301,
-      "params": "username string, password string",
-      "returns": "[]string, error",
-      "uses_internal_packages": [
-        "gopmgr/internal/auth",
         "gopmgr/internal/users"
       ]
     },
@@ -113,7 +102,7 @@
     {
       "method": "AdminPrintEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 435,
+      "line": 437,
       "params": "code string, printer string",
       "returns": "error",
       "uses_internal_packages": [
@@ -124,7 +113,7 @@
     {
       "method": "AdminPrinters",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 399,
+      "line": 401,
       "params": "",
       "returns": "[]AdminPrinterWire, error",
       "uses_internal_packages": [
@@ -144,7 +133,7 @@
     {
       "method": "AdminRecoverEscrowKey",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 318,
+      "line": 320,
       "params": "code string",
       "returns": "error",
       "uses_internal_packages": [
@@ -154,7 +143,7 @@
     {
       "method": "AdminReplaceEscrowKey",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 229,
+      "line": 231,
       "params": "keepStandby string",
       "returns": "AdminRotationWire, error",
       "uses_internal_packages": [
@@ -333,7 +322,7 @@
     {
       "method": "ChangePassword",
       "file": "internal/desktop/app_session.go",
-      "line": 445,
+      "line": 471,
       "params": "currentPassword string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [
@@ -416,6 +405,16 @@
       ]
     },
     {
+      "method": "CompleteFirstSignIn",
+      "file": "internal/desktop/app_session.go",
+      "line": 356,
+      "params": "username string, currentPassword string, newPassword string",
+      "returns": "users.Account, error",
+      "uses_internal_packages": [
+        "gopmgr/internal/users"
+      ]
+    },
+    {
       "method": "CompleteNativeClose",
       "file": "internal/desktop/app.go",
       "line": 174,
@@ -478,7 +477,7 @@
     {
       "method": "ConfirmRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 569,
+      "line": 595,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -527,7 +526,7 @@
     {
       "method": "CurrentUser",
       "file": "internal/desktop/app_session.go",
-      "line": 620,
+      "line": 646,
       "params": "",
       "returns": "*users.Account",
       "uses_internal_packages": []
@@ -645,7 +644,7 @@
     {
       "method": "DiscardRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 590,
+      "line": 616,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1069,7 +1068,7 @@
     {
       "method": "IssueRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 475,
+      "line": 501,
       "params": "",
       "returns": "[]string, error",
       "uses_internal_packages": []
@@ -1323,7 +1322,7 @@
     {
       "method": "Login",
       "file": "internal/desktop/app_session.go",
-      "line": 352,
+      "line": 311,
       "params": "username string, password string",
       "returns": "users.Account, error",
       "uses_internal_packages": [
@@ -1334,7 +1333,7 @@
     {
       "method": "Logout",
       "file": "internal/desktop/app_session.go",
-      "line": 611,
+      "line": 637,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -1435,7 +1434,7 @@
     {
       "method": "PrepareRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 542,
+      "line": 568,
       "params": "currentPassword string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1485,7 +1484,7 @@
     {
       "method": "RecoveryCodeStatus",
       "file": "internal/desktop/app_session.go",
-      "line": 507,
+      "line": 533,
       "params": "",
       "returns": "RecoveryCodeStatusWire, error",
       "uses_internal_packages": [
@@ -1528,7 +1527,7 @@
     {
       "method": "ResetWithRecoveryCode",
       "file": "internal/desktop/app_session.go",
-      "line": 600,
+      "line": 626,
       "params": "username string, code string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [

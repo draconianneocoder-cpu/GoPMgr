@@ -25,6 +25,7 @@ func superApp(t *testing.T) *App {
 		if _, err := app.CreateAccount(name, name, escrowTestPassword, false); err != nil {
 			t.Fatalf("CreateAccount(%s): %v", name, err)
 		}
+		markPasswordSet(t, app, name)
 	}
 	if err := app.AdminSetUserRole("bob", true); err != nil {
 		t.Fatalf("promote bob: %v", err)
@@ -60,14 +61,12 @@ func TestAppSubordinatesManageStandardAccountsOnly(t *testing.T) {
 	if _, err := app.AdminHandOverSuper("carol"); err == nil || err.Error() != "only the super administrator can hand over the role" {
 		t.Errorf("subordinate handing over: err = %v", err)
 	}
-	if _, err := app.AdminIssueRecoveryCodes("alice", escrowTestPassword); err == nil || err.Error() != wantNotSuper {
-		t.Errorf("subordinate issuing an administrator's codes: err = %v", err)
-	}
 
 	// Standard accounts are theirs to manage.
 	if _, err := app.CreateAccount("dave", "Dave", escrowTestPassword, false); err != nil {
 		t.Fatalf("subordinate creating a standard account: %v", err)
 	}
+	markPasswordSet(t, app, "dave")
 	if err := app.AdminSetUserDisabled("carol", true); err != nil {
 		t.Fatalf("subordinate disabling a standard account: %v", err)
 	}

@@ -255,6 +255,7 @@ func TestTheClaimantAfterEveryAdministratorIsDisabledCanMakeANewKey(t *testing.T
 	t.Parallel()
 	store, aliceDEK := escrowStore(t)
 	carolDEK := addUser(t, store, "carol", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "carol")
 	mustExec(t, store, `UPDATE users SET disabled = 1 WHERE username = 'alice'`)
 	if err := store.ClaimAdmin("carol"); err != nil {
 		t.Fatalf("ClaimAdmin(carol): %v", err)
@@ -343,17 +344,19 @@ func TestAFailedNewKeyChangesNothing(t *testing.T) {
 func TestNoticeReadDetail(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		accesses, keys int
-		want           string
+		accesses, keys, codes int
+		want                  string
 	}{
-		{1, 0, "1 access"},
-		{3, 0, "3 accesses"},
-		{0, 1, "1 new administrator key"},
-		{0, 2, "2 new administrator keys"},
-		{2, 1, "2 accesses and 1 new administrator key"},
+		{1, 0, 0, "1 access"},
+		{3, 0, 0, "3 accesses"},
+		{0, 1, 0, "1 new administrator key"},
+		{0, 2, 0, "2 new administrator keys"},
+		{2, 1, 0, "2 accesses and 1 new administrator key"},
+		{0, 0, 1, "the recovery code notice"},
+		{1, 0, 1, "1 access and the recovery code notice"},
 	} {
-		if got := noticeReadDetail(tc.accesses, tc.keys); got != tc.want {
-			t.Errorf("noticeReadDetail(%d, %d) = %q, want %q", tc.accesses, tc.keys, got, tc.want)
+		if got := noticeReadDetail(tc.accesses, tc.keys, tc.codes); got != tc.want {
+			t.Errorf("noticeReadDetail(%d, %d, %d) = %q, want %q", tc.accesses, tc.keys, tc.codes, got, tc.want)
 		}
 	}
 }

@@ -289,47 +289,6 @@ func (a *App) AdminSetUserRole(username string, isAdmin bool) error {
 	return err
 }
 
-// AdminIssueRecoveryCodes issues one-time recovery codes for the named
-// account and returns them for the administrator to hand to the user.
-// Requires the caller to be an administrator and the account's current
-// password (the one the admin set at creation) so the codes wrap the user's
-// data-encryption key — giving an admin-created account the same recovery
-// footing as a self-registered one. Unlike Login it is not delayed after
-// failures: only a signed-in administrator can call it, and the password
-// hashes it checks against are readable in system.db by anyone with the
-// same OS account (docs/review/sec-04-triage.md, item 3).
-func (a *App) AdminIssueRecoveryCodes(username, password string) ([]string, error) {
-	caller := a.requireUser()
-	if caller == nil || !caller.IsAdmin {
-		return nil, errors.New("administrator privileges required")
-	}
-	// An administrator's codes are the super administrator's to issue
-	// (ADR-005).
-	if target, err := a.accountByName(username); err == nil && target.IsAdmin {
-		if err := a.store.RequireSuper(caller.Username); err != nil {
-			if msg := superRoleMessage(err); msg != nil {
-				return nil, msg
-			}
-			return nil, errors.New("administrator privileges required")
-		}
-	}
-	// The password unlocks the account's DEK so the codes can wrap it; the
-	// roles and the account are checked again where the codes are stored.
-	codes, err := a.store.IssueRecoveryCodesWithPassword(caller.Username, username, password)
-	switch {
-	case errors.Is(err, users.ErrNoSuchUser), errors.Is(err, auth.ErrMismatch), errors.Is(err, users.ErrPasswordWrapCorrupt):
-		return nil, errors.New("could not unlock the account's key (wrong password?)")
-	case errors.Is(err, users.ErrNotAdmin):
-		return nil, errors.New("administrator privileges required")
-	case errors.Is(err, users.ErrSignInContended):
-		return nil, errors.New("the account changed while its key was being unlocked; try again")
-	}
-	if msg := superRoleMessage(err); msg != nil {
-		return nil, msg
-	}
-	return codes, err
-}
-
 // Login authenticates and stores the user as the active session.
 // Returns a generic error on bad credentials — the message is shaped
 // by the frontend so usernames cannot be enumerated by error
@@ -381,8 +340,75 @@ func (a *App) Login(username, password string) (users.Account, error) {
 		if errors.Is(err, users.ErrSignInContended) {
 			return users.Account{}, errors.New("the account changed while signing in; try again")
 		}
+		// Also only after the password matched; the sign-in screen asks
+		// for a new password and calls CompleteFirstSignIn.
 		return users.Account{}, err
 	}
+	return a.publishSignIn(s, acc, principal, dek)
+}
+
+// CompleteFirstSignIn sets the password of an account an administrator
+// created, which cannot sign in until its user does (users.ErrMustSetPassword),
+// and signs it in. The account gets a new encryption key at that step;
+// recovery codes are made afterwards, as for a new account. Like
+// Login, it counts wrong passwords toward the sign-in delay and publishes
+// the session only if no other sign-in or sign-out finished meanwhile.
+func (a *App) CompleteFirstSignIn(username, currentPassword, newPassword string) (users.Account, error) {
+	s := a.currentSession()
+	var (
+		acc       users.Account
+		principal users.Principal
+		dek       []byte
+	)
+	err := a.signIns.attempt(a.lifetimeContext(), func() error {
+		var err error
+		acc, principal, dek, err = a.store.CompleteFirstSignIn(username, currentPassword, newPassword)
+		return err
+	}, firstSignInInvalid)
+	if err != nil {
+		return users.Account{}, firstSignInError(err)
+	}
+	return a.publishSignIn(s, acc, principal, dek)
+}
+
+// firstSignInInvalid is the sign-in delay's test of a failed first
+// sign-in: a wrong password or unknown name, but not a failure of the
+// sign-in after the password was set.
+func firstSignInInvalid(err error) bool {
+	return !errors.Is(err, users.ErrFirstPasswordSetSignInFailed) &&
+		(errors.Is(err, users.ErrNoSuchUser) || errors.Is(err, auth.ErrMismatch))
+}
+
+// firstSignInError words CompleteFirstSignIn's refusals for the sign-in
+// screen.
+func firstSignInError(err error) error {
+	switch {
+	case errors.Is(err, users.ErrFirstPasswordSetSignInFailed):
+		// Checked first: the cause it wraps would read as a reason to try
+		// the temporary password again.
+		return errors.New("your new password is set, but signing in failed; sign in with your new password")
+	case firstSignInInvalid(err):
+		return errors.New("invalid credentials")
+	case errors.Is(err, users.ErrAccountDisabled):
+		return errors.New("this account is disabled; ask your administrator to enable it")
+	case errors.Is(err, users.ErrPasswordTooShort):
+		return fmt.Errorf("new password must be at least %d characters", users.MinPasswordLength)
+	case errors.Is(err, users.ErrPasswordUnchanged):
+		return errors.New("choose a password different from the one your administrator gave you")
+	case errors.Is(err, users.ErrFirstSignInNotPending):
+		return errors.New("this account already has its own password; sign in with it")
+	case errors.Is(err, users.ErrAccountFolderNotEmpty):
+		return errors.New("your account folder already holds files, so nothing was changed; ask your administrator to move them out, then try again")
+	case errors.Is(err, users.ErrSignInContended):
+		return errors.New("the account changed while signing in; try again")
+	}
+	return err
+}
+
+// publishSignIn makes acc the signed-in session with its key, unless a
+// sign-out or another sign-in finished since s was read or a project is
+// open; then the key is zeroed and the sign-in refused.
+func (a *App) publishSignIn(s sessionRef, acc users.Account, principal users.Principal, dek []byte) (users.Account, error) {
 	sessionGap("sign-in")
 	a.mu.Lock()
 	defer a.mu.Unlock()
