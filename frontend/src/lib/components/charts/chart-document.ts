@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { currentEpoch, saveVersionedChart, shownByPrompt, StaleEditorError } from '../../chart-conflict.svelte';
 import { desktopApi } from '../../desktop-api';
 
 // saveChartWhenDocumentChanges writes a chart only when `data` differs from
@@ -72,9 +73,12 @@ export function createChartWriter(): ChartWriter {
   let latest = 0;
   // stored is the version of each chart this writer last saved.
   const stored = new Map<string, number>();
+  // The editor that owns this writer was opened in this epoch; its saves are
+  // dropped once it is replaced (chart-conflict.svelte.ts).
+  const epoch = currentEpoch();
   const send = async (chart: ChartRecord): Promise<ChartRecord> => {
     const carried = stored.get(chart.id) ?? 0;
-    const saved = await desktopApi.SaveChart(carried > chart.version ? { ...chart, version: carried } : chart);
+    const saved = await saveVersionedChart(carried > chart.version ? { ...chart, version: carried } : chart, epoch);
     stored.set(saved.id, saved.version);
     return saved;
   };
@@ -103,6 +107,9 @@ export function createChartWriter(): ChartWriter {
         const layout = await desktopApi.LayoutChart(saved.chart.id);
         return current() ? { stored: saved, layout } : { stored: saved };
       } catch (error) {
+        // A refused save is shown by the reload-or-overwrite prompt, and a
+        // replaced editor's save has no one to show it to.
+        if (shownByPrompt(error) || error instanceof StaleEditorError) return { stored: saved };
         return current() ? { stored: saved, error } : { stored: saved };
       }
     },

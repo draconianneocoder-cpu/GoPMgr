@@ -81,6 +81,27 @@ func TestSaveChartRefusesAnOlderVersion(t *testing.T) {
 
 // Saving what is already stored is not a new revision, whatever version it
 // was based on.
+// A chart deleted since an editor opened it is not created again by that
+// editor's next save: the save names the version it was based on, and no
+// version is stored any more (REL-04).
+func TestSaveChartDoesNotRecreateADeletedChart(t *testing.T) {
+	d := newBackupTestDB(t)
+	c := versionedChart(t, d)
+	if err := d.DeleteChart(c.ID); err != nil {
+		t.Fatalf("DeleteChart: %v", err)
+	}
+	stale := c
+	stale.Title = "Edited in a window still open"
+	_, err := d.SaveChart(stale)
+	var changed *ChartChangedError
+	if !errors.As(err, &changed) || changed.Based != c.Version || changed.Stored != 0 {
+		t.Fatalf("save of a deleted chart = %v, want ChartChangedError{Based: %d, Stored: 0}", err, c.Version)
+	}
+	if _, err := d.GetChart(c.ID); !errors.Is(err, ErrNoChart) {
+		t.Fatalf("GetChart after the refused save = %v, want ErrNoChart", err)
+	}
+}
+
 func TestSaveChartAcceptsUnchangedContentFromAnOlderVersion(t *testing.T) {
 	d := newBackupTestDB(t)
 	c := versionedChart(t, d)

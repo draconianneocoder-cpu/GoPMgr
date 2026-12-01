@@ -17,6 +17,7 @@ not routed directly.
   import { showToast } from '../../toast.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter } from './chart-document';
+  import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import Button from '../Button.svelte';
   import type { Snippet } from 'svelte';
@@ -226,7 +227,8 @@ not routed directly.
       if (stopAutosave) {
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
-          if (current()) layoutError = autosave.lastError || 'Save failed';
+          // A refused save is shown by the reload-or-overwrite prompt.
+          if (current() && !shownByPrompt(autosave.lastError)) layoutError = autosave.lastError || 'Save failed';
           return;
         }
       }
@@ -338,7 +340,7 @@ not routed directly.
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      status = `Save failed: ${err}`;
+      status = unlessChartChanged(err, `Save failed: ${err}`);
       return false;
     } finally {
       saving = false;

@@ -129,9 +129,30 @@ with `db.ErrChartChanged` and writes nothing. The check is in the write itself
 (`WHERE charts.version = ?`), and a save that another connection overtook
 between its read and its write is retried and then refused, not reported as a
 locked database. The chart writer bases a queued save on the version its
-previous save stored, so an editor's own saves never refuse each other. The
-editors show the refusal as a save failure that says to reopen the chart; a
-prompt to reload or overwrite is the remaining slice.
+previous save stored, so an editor's own saves never refuse each other.
+
+The editor half is fixed too (2026-12-01). A refused save opens one prompt,
+"This chart was changed elsewhere", with two choices: **Reload** drops the
+edits in this window and opens the stored chart again; **Overwrite** reads
+the version stored now and saves this window's content over it. Until the
+user chooses, that chart's saves stop at the frontend, so auto-save no longer
+retries into the same refusal, and the edits made meanwhile are kept for
+Overwrite. If another save lands during Overwrite, the prompt stays and says
+so. A chart deleted elsewhere is reported as deleted, with only a way back to
+the dashboard. The unsaved-changes prompt (also used when the window closes)
+takes precedence, and leaving the editor drops the prompt along with any save
+the editor still had queued (`frontend/src/lib/chart-conflict.svelte.ts`,
+`ChartConflictDialog.svelte`, `ChartConflictRoute.svelte`; tests in
+`chart-conflict.test.ts` and `ChartConflictDialog.test.ts`).
+
+REL-06 (found 2026-12-01 while building the prompt): `db.SaveChart` given the
+ID of a chart that no longer exists created it again. `App.SaveChart` checks
+the chart exists first, so the app reported "chart not found", but a delete
+between that check and the store's transaction, or any caller of the store
+alone, re-created the deleted chart. The store now refuses such a save when it
+names a stored version (`ChartChangedError` with stored version 0); creates,
+which carry no version, are unchanged. `TestSaveChartDoesNotRecreateADeletedChart`
+fails on the old code.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 
@@ -200,6 +221,5 @@ run on a 10-CPU Mac went from 33.6 s to 29.5 s.
 
 - Other forms that save while the user keeps typing (documents, Sigma views)
   were not audited for out-of-order responses in this pass.
-- REL-04's database-ordering half depends on Wails running concurrent calls
-  in parallel; a backend version check on `SaveChart` would close it at the
-  source.
+- REL-04's database-ordering half depended on Wails running concurrent calls
+  in parallel; the version check added on 2026-12-01 closes it at the source.

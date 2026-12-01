@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { autosave } from '../../autosave.svelte';
+  import { currentEpoch, saveVersionedChart, unlessChartChanged } from '../../chart-conflict.svelte';
   import Button from '../Button.svelte';
 
   // ---------- types & state ----------
@@ -62,6 +63,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // ---------- load ----------
   let stopAutosave: (() => void) | null = null;
   let active = true;
+  // Saves made after this editor is replaced are dropped (REL-04 prompt).
+  const editorEpoch = currentEpoch();
   let pendingWrite: Promise<boolean> | null = null;
   let refreshing = false;
   let refreshAgain = false;
@@ -212,7 +215,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     status = '';
     try {
-      const updated = await desktopApi.SaveChart(submission);
+      const updated = await saveVersionedChart(submission, editorEpoch);
       if (!active) return true;
       chart = updated;
       cleanDocument = data;
@@ -226,7 +229,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       }
       return true;
     } catch (err: unknown) {
-      if (active) status = `Save failed: ${err}`;
+      if (active) status = unlessChartChanged(err, `Save failed: ${err}`);
       return false;
     } finally {
       if (active) saving = false;

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { autosave } from '../../autosave.svelte';
+import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 
 import WBSEditor from './WBSEditor.svelte';
 import { cancelNavigation, session } from '../../session.svelte';
@@ -335,5 +336,29 @@ describe('WBSEditor migrated header "&larr; Dashboard" button', () => {
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
       'text-xs text-slate-400 hover:text-cyan-400 disabled:opacity-50'.split(/\s+/).sort(),
     );
+  });
+});
+
+// REL-04: the WBS editor saves without a chart writer, through the same
+// versioned save. A refusal opens the reload-or-overwrite prompt and holds
+// further saves, instead of retrying into the same refusal.
+describe('WBS save refused as changed elsewhere', () => {
+  it('opens the prompt and stops sending saves', async () => {
+    leaveChartConflict();
+    const f = await mountSelected();
+    f.app.SaveChart.mockRejectedValue(
+      new Error('this chart was changed in another window since you opened it, so your changes were not saved; reopen the chart to see the other changes'),
+    );
+    await fireEvent.input(f.getByLabelText('Title'), { target: { value: 'mine' } });
+    await fireEvent.click(f.getByText('Save'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chartConflict.chartId).toBe('chart-1');
+    expect(f.queryByText(/Save failed/)).toBeNull();
+    const calls = f.app.SaveChart.mock.calls.length;
+
+    await fireEvent.click(f.getByText('Save'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.app.SaveChart).toHaveBeenCalledTimes(calls);
+    leaveChartConflict();
   });
 });

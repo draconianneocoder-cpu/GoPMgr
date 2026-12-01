@@ -130,6 +130,13 @@ func (db *Database) saveChartTx(c Chart, generated bool) (Chart, error) {
 		err = ErrGeneratedIDCollision
 		return Chart{}, err
 	}
+	// A save based on a stored version whose chart is gone was opened before
+	// the chart was deleted; creating it again would undo the deletion.
+	// App.SaveChart checks the chart exists first; this also covers a delete
+	// between that check and this transaction.
+	if isCreate && c.Version > 0 {
+		return Chart{}, &ChartChangedError{Based: c.Version, Stored: 0}
+	}
 	if !isCreate {
 		protected, checkErr := protectedWBSChartTx(tx, before)
 		if checkErr != nil {

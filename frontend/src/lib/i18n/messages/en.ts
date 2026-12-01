@@ -21,6 +21,20 @@ export const en = {
   'fishbone.addCause.label': 'Cause description',
   'fishbone.addCause.add': 'Add',
   'fishbone.addCause.cancel': 'Cancel',
+  'chartConflict.title': 'This chart was changed elsewhere',
+  'chartConflict.description':
+    'Someone saved this chart in another window, or another action changed it, after you opened it. Reload shows that version and discards your unsaved changes here. Overwrite saves your version over it.',
+  'chartConflict.reload': 'Reload',
+  'chartConflict.overwrite': 'Overwrite',
+  'chartConflict.overwriting': 'Overwriting…',
+  // Must contain "changed in another window" (CHART_CHANGED_TEXT), so the
+  // editors know the dialog already says it.
+  'chartConflict.blocked':
+    'Not saved: this chart was changed in another window since you opened it. Choose Reload or Overwrite.',
+  'chartConflict.again': 'The chart was saved again while you were overwriting it. Choose Reload or Overwrite again.',
+  'chartConflict.failed': 'Could not save this chart.',
+  'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
+  'chartConflict.leave': 'Back to dashboard',
   'unsaved.title': 'Unsaved changes',
   'unsaved.description': 'Save the current editor before leaving this view?',
   'unsaved.cancel': 'Cancel',

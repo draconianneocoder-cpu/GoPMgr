@@ -23,6 +23,7 @@ JSON.stringified back to db.charts.data.
 <script lang="ts" generics="TDoc">
   import { desktopApi } from '../../desktop-api';
   import { createChartWriter } from './chart-document';
+  import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -128,7 +129,7 @@ JSON.stringified back to db.charts.data.
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      status = `Save failed: ${err}`;
+      status = unlessChartChanged(err, `Save failed: ${err}`);
       return false;
     } finally {
       saving = false;
