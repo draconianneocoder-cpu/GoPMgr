@@ -233,8 +233,8 @@
       "mode": "100644"
     },
     "tools/site.py": {
-      "sha256": "40d9fdd736976cedd70f038a9da199acdfeee0434c1d894cbd11e313b986c86e",
-      "size": 19609,
+      "sha256": "640380a21c2a11bacebbbd5cddcf04166b78e0aff399b0b5503f5067ea788323",
+      "size": 19937,
       "mode": "100644"
     },
     "tools/test_provision_hugo.py": {
@@ -253,8 +253,8 @@
       "mode": "100644"
     },
     "tools/test_site.py": {
-      "sha256": "4073a178c33dfa74e23f428806f1155ba68cad0539a34840c39210397af61859",
-      "size": 25270,
+      "sha256": "9695cdf5e01c8dea0d25b125b5a79617bb89f77d5dd6c70c2a0313b53badfcd2",
+      "size": 25937,
       "mode": "100644"
     }
   },
