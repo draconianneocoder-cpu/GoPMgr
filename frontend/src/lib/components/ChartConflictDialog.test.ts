@@ -8,6 +8,7 @@ import ChartConflictDialog from './ChartConflictDialog.svelte';
 import ChartConflictRoute from './ChartConflictRoute.svelte';
 import SWOTEditor from './charts/SWOTEditor.svelte';
 import CPMEditor from './charts/CPMEditor.svelte';
+import ChartSaveProbe from './__test_harness__/ChartSaveProbe.svelte';
 import { autosave } from '../autosave.svelte';
 import { chartConflict, leaveChartConflict } from '../chart-conflict.svelte';
 import { discardAndContinueNavigation, navigation, requestNavigation, session } from '../session.svelte';
@@ -186,6 +187,65 @@ describe('chart conflict prompt in an editor', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(b.api.SaveChart).toHaveBeenCalledTimes(1);
     expect(JSON.parse(b.stored().data).weaknesses).toEqual([]);
+  });
+
+  // App swaps the view component when the user opens another view. The
+  // swap drops the old editor's queued write, and the new editor's saves
+  // still go out: it was created after the swap changed the epoch.
+  it('drops the old editor\'s queued write when the view changes, not the new editor\'s', async () => {
+    const b = backend('swot', swot('Mine'));
+    const { route } = mount(SWOTEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    const release = b.holdSaves();
+    await fireEvent.click(route.getAllByText('+ Add')[0]); // in flight, held
+    await fireEvent.click(route.getAllByText('+ Add')[1]); // queued behind it
+    await waitFor(() => expect(b.api.SaveChart).toHaveBeenCalledTimes(1));
+
+    autosave.discardAll();
+    // rerender takes the route's own props under `props`.
+    await route.rerender({ props: { component: ChartSaveProbe, props: { read: () => ({ ...b.stored() }), label: 'Probe save' } } });
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(b.api.SaveChart).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(route.getByRole('button', { name: 'Probe save' }));
+    await waitFor(() => expect(route.getByText('saved')).toBeInTheDocument());
+    expect(JSON.parse(b.stored().data)).toEqual({ probe: true });
+  });
+
+  // A chart deleted elsewhere with no save involved is not the prompt's to
+  // explain: the editor still reports the failed layout.
+  it('leaves a layout failure on a deleted chart to the editor', async () => {
+    const b = backend('swot', swot('Mine'));
+    const { route, dialog } = mount(SWOTEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    b.api.LayoutChart.mockRejectedValue(new Error('db: chart not found'));
+
+    await fireEvent.blur(route.getByDisplayValue('Mine')); // refresh, nothing to save
+    expect(await route.findByText(/Layout failed: .*chart not found/)).toBeInTheDocument();
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+    expect(b.api.SaveChart).not.toHaveBeenCalled();
+  });
+
+  // A save of a chart deleted elsewhere opens the prompt's deleted form,
+  // whose only action leaves without asking about the edits again.
+  it('offers only to leave when the chart was deleted', async () => {
+    const b = backend('swot', swot('Mine'));
+    const { route, dialog } = mount(SWOTEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    b.api.SaveChart.mockRejectedValue(new Error('db: chart not found'));
+
+    await fireEvent.click(route.getAllByText('+ Add')[0]);
+    const prompt = await dialog.findByRole('alertdialog');
+    expect(prompt).toHaveTextContent('deleted elsewhere');
+    expect(dialog.queryByRole('button', { name: 'Reload' })).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Overwrite' })).toBeNull();
+    const saves = b.api.SaveChart.mock.calls.length;
+
+    await fireEvent.click(dialog.getByRole('button', { name: 'Back to dashboard' }));
+    expect(navigation.pending).toBeNull();
+    expect(session.view).toBe('dashboard');
+    expect(b.api.SaveChart).toHaveBeenCalledTimes(saves);
   });
 
   // The layered shell (CPM, PERT, network) saves through auto-save before

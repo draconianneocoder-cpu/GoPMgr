@@ -22,10 +22,15 @@ export function isChartChanged(err: unknown): boolean {
   return message.includes(CHART_CHANGED_TEXT);
 }
 
-// shownByPrompt reports whether the reload-or-overwrite prompt explains
-// this save failure: the chart changed, or was deleted, since it was opened.
-export function shownByPrompt(err: unknown): boolean {
-  return isChartChanged(err) || isNotFound(err);
+// shownByPrompt reports whether the open prompt already explains this
+// failure: it is open (for chartId, when given), and the failure is the
+// refusal or deletion that opened it, or a save it held. Any other failure,
+// such as a layout error on a chart deleted with no save involved, is still
+// the editor's to show.
+export function shownByPrompt(err: unknown, chartId?: string): boolean {
+  if (chartConflict.chartId === null) return false;
+  if (chartId !== undefined && chartConflict.chartId !== chartId) return false;
+  return err instanceof HeldSaveError || isChartChanged(err) || isNotFound(err);
 }
 
 // unlessChartChanged returns an editor's save-failure status, or nothing
@@ -58,6 +63,21 @@ export function currentEpoch(): number {
   return epoch;
 }
 
+// NOT_FOUND_TEXT is db.ErrNoChart's text, which App.SaveChart and
+// App.GetChart return for a chart deleted since it was opened (pinned by
+// TestDeletedChartIsReportedAsNotFound). It is matched exactly: other errors
+// contain the words, such as "db: scenario chart not found".
+export const NOT_FOUND_TEXT = 'db: chart not found';
+
+// HeldSaveError is how a save of the conflicted chart ends while the prompt
+// waits for the user's choice.
+export class HeldSaveError extends Error {
+  constructor(deleted: boolean) {
+    super(deleted ? t('chartConflict.heldDeleted') : t('chartConflict.held'));
+    this.name = 'HeldSaveError';
+  }
+}
+
 // StaleEditorError is how a save from a replaced editor ends. Nothing shows
 // it: that editor is gone.
 export class StaleEditorError extends Error {
@@ -74,7 +94,7 @@ export class StaleEditorError extends Error {
 export async function saveVersionedChart(chart: ChartRecord, editorEpoch: number): Promise<ChartRecord> {
   if (editorEpoch !== epoch) throw new StaleEditorError();
   if (chartConflict.chartId === chart.id && !allowed.has(chart.id)) {
-    throw new Error(t('chartConflict.blocked'));
+    throw new HeldSaveError(chartConflict.deleted);
   }
   const base = Math.max(chart.version ?? 0, allowed.get(chart.id) ?? 0);
   try {
@@ -168,7 +188,7 @@ export async function overwriteConflictedChart(): Promise<void> {
 }
 
 function isNotFound(err: unknown): boolean {
-  return /chart not found/i.test(errorText(err));
+  return errorText(err).trim() === NOT_FOUND_TEXT;
 }
 
 function errorText(err: unknown): string {

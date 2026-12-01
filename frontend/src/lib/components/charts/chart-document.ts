@@ -109,7 +109,7 @@ export function createChartWriter(): ChartWriter {
       } catch (error) {
         // A refused save is shown by the reload-or-overwrite prompt, and a
         // replaced editor's save has no one to show it to.
-        if (shownByPrompt(error) || error instanceof StaleEditorError) return { stored: saved };
+        if (error instanceof StaleEditorError || shownByPrompt(error, read.chart().id)) return { stored: saved };
         return current() ? { stored: saved, error } : { stored: saved };
       }
     },

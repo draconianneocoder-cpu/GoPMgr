@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
+import { HeldSaveError, chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 
 import { createChartWriter } from './chart-document';
 
@@ -70,7 +70,7 @@ describe('chart writer versions', () => {
     const writer = createChartWriter();
     await expect(writer.saveChart(() => chart(4, '{"a":1}'))).rejects.toThrow('changed in another window');
     expect(chartConflict.chartId).toBe('c1');
-    await expect(writer.saveChart(() => chart(4, '{"a":2}'))).rejects.toThrow('changed in another window');
+    await expect(writer.saveChart(() => chart(4, '{"a":2}'))).rejects.toBeInstanceOf(HeldSaveError);
     expect(SaveChart.mock.calls.map(([c]) => c.version)).toEqual([4]);
   });
 });

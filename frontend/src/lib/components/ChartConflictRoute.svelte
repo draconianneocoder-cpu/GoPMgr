@@ -16,6 +16,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // one mounted while the chart changes, and its saves must still go out.
   let { component: View, props = {} }: { component: Component<any>; props?: Record<string, unknown> } = $props();
 
+  // A different view component replaces the editor. Whether App passes
+  // through its loading state in between depends on when it renders, so the
+  // swap itself drops the old editor's queued saves. This runs before the
+  // new view is created, so the new editor takes the new epoch; the first
+  // run is the route's own mount.
+  let shown: Component<any> | null = null;
+  $effect.pre(() => {
+    const next = View;
+    untrack(() => {
+      if (shown !== null && shown !== next) leaveChartConflict();
+      shown = next;
+    });
+  });
+
   $effect(() => {
     void session.view;
     void session.editingId;

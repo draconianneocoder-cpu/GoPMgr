@@ -68,10 +68,9 @@ function editor(opened: number, content: { data: string }) {
 }
 
 describe('the matched message', () => {
-  it('matches the refusal, the held save, and nothing else', () => {
+  it('matches the refusal and nothing else', () => {
     expect(REFUSED).toContain(CHART_CHANGED_TEXT);
     expect(isChartChanged(new Error(REFUSED))).toBe(true);
-    expect(isChartChanged(new Error(t('chartConflict.blocked')))).toBe(true);
     expect(isChartChanged(REFUSED)).toBe(true);
     expect(isChartChanged(new Error(OVERTAKEN))).toBe(false);
     expect(isChartChanged(new Error('disk full'))).toBe(false);
@@ -84,7 +83,7 @@ describe('saveVersionedChart', () => {
     const epoch = currentEpoch();
     await expect(saveVersionedChart(chart(4, '{"a":1}'), epoch)).rejects.toThrow(REFUSED);
     expect(chartConflict.chartId).toBe('c1');
-    await expect(saveVersionedChart(chart(4, '{"a":2}'), epoch)).rejects.toThrow(CHART_CHANGED_TEXT);
+    await expect(saveVersionedChart(chart(4, '{"a":2}'), epoch)).rejects.toThrow(t('chartConflict.held'));
     expect(SaveChart).toHaveBeenCalledTimes(1);
   });
 
@@ -103,8 +102,17 @@ describe('saveVersionedChart', () => {
     await expect(saveVersionedChart(chart(4), epoch)).rejects.toThrow('chart not found');
     expect(chartConflict.chartId).toBe('c1');
     expect(chartConflict.deleted).toBe(true);
-    await expect(saveVersionedChart(chart(4), epoch)).rejects.toThrow(CHART_CHANGED_TEXT);
+    await expect(saveVersionedChart(chart(4), epoch)).rejects.toThrow(t('chartConflict.heldDeleted'));
     expect(SaveChart).toHaveBeenCalledTimes(1);
+  });
+
+  // Other errors share the words; only db.ErrNoChart's exact text means the
+  // chart itself is gone (the deleted form only offers to leave).
+  it('does not treat a similar not-found error as a deleted chart', async () => {
+    desktopApiMock.current = { SaveChart: vi.fn(async () => { throw new Error('db: scenario chart not found'); }) };
+    await expect(saveVersionedChart(chart(4), currentEpoch())).rejects.toThrow('scenario chart not found');
+    expect(chartConflict.chartId).toBeNull();
+    expect(chartConflict.deleted).toBe(false);
   });
 
   // A save the replaced editor still had queued must neither reach the

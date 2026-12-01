@@ -228,7 +228,7 @@ not routed directly.
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
           // A refused save is shown by the reload-or-overwrite prompt.
-          if (current() && !shownByPrompt(autosave.lastError)) layoutError = autosave.lastError || 'Save failed';
+          if (current() && !shownByPrompt(autosave.lastError, chart.id)) layoutError = autosave.lastError || 'Save failed';
           return;
         }
       }

@@ -27,10 +27,11 @@ export const en = {
   'chartConflict.reload': 'Reload',
   'chartConflict.overwrite': 'Overwrite',
   'chartConflict.overwriting': 'Overwriting…',
-  // Must contain "changed in another window" (CHART_CHANGED_TEXT), so the
-  // editors know the dialog already says it.
-  'chartConflict.blocked':
-    'Not saved: this chart was changed in another window since you opened it. Choose Reload or Overwrite.',
+  // Shown where a save of the conflicted chart is attempted while the prompt
+  // waits, including in the unsaved-changes prompt, which hides it.
+  'chartConflict.held':
+    'Not saved: this chart was changed elsewhere since you opened it. Cancel, then choose Reload or Overwrite, or Discard to leave.',
+  'chartConflict.heldDeleted': 'Not saved: this chart was deleted elsewhere. Discard to leave.',
   'chartConflict.again': 'The chart was saved again while you were overwriting it. Choose Reload or Overwrite again.',
   'chartConflict.failed': 'Could not save this chart.',
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',

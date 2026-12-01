@@ -20,6 +20,7 @@ did not cover: async responses that arrive out of order.
 | REL-03 | High: typed text lost | The layered editors (CPM, PERT, Network) replace their document with the one a layout returns. A layout requested before an edit and answered after it put the old text back on screen; auto-save then saw a change and could write the old document over the new one. | Layout requests are numbered and only the newest applies; a response for a document that changed since its save is dropped and the newer document laid out. `_layered_editor_shell.test.ts` holds a layout, types a label, releases it: the label reverted to "New activity" before the fix and is kept, then saved, after. |
 | REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked and numbers layout requests. Its `refresh` owns the whole step (save, layout, newest-request check, error gate): a queued refresh reads the document when its turn comes, so one with nothing new skips its write, and a superseded one skips its layout call. Each editor only applies the result. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
 | REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
+| REL-06 | Medium: a deleted chart could come back | `db.SaveChart` given the ID of a chart that no longer exists created it again. `App.SaveChart` checks the chart exists first, so the app reported "chart not found", but a delete between that check and the store's transaction, or a caller of the store alone, re-created the deleted chart. Found 2026-12-01 while building the REL-04 prompt. | The store refuses a save that names a stored version for a missing chart (`ChartChangedError`, stored version 0); creates carry no version and are unchanged. `TestSaveChartDoesNotRecreateADeletedChart` fails on the old code; `TestDeletedChartIsReportedAsNotFound` pins the app's "chart not found" path. |
 
 The WBS editor already ordered its writes and coalesced edits (its own tests),
 and the layered shell's writes already pass through the auto-save coordinator,
@@ -138,21 +139,16 @@ the version stored now and saves this window's content over it. Until the
 user chooses, that chart's saves stop at the frontend, so auto-save no longer
 retries into the same refusal, and the edits made meanwhile are kept for
 Overwrite. If another save lands during Overwrite, the prompt stays and says
-so. A chart deleted elsewhere is reported as deleted, with only a way back to
-the dashboard. The unsaved-changes prompt (also used when the window closes)
-takes precedence, and leaving the editor drops the prompt along with any save
-the editor still had queued (`frontend/src/lib/chart-conflict.svelte.ts`,
+so. A save of a chart deleted elsewhere (`db.ErrNoChart`'s exact text) opens
+the prompt's deleted form, with only a way back to the dashboard; a layout
+failure with no save involved stays the editor's own message. The
+unsaved-changes prompt (also used when the window closes) takes precedence,
+and leaving the editor, by a change of view or by Reload, drops the prompt
+along with any write the editor still had queued (`frontend/src/lib/chart-conflict.svelte.ts`,
 `ChartConflictDialog.svelte`, `ChartConflictRoute.svelte`; tests in
 `chart-conflict.test.ts` and `ChartConflictDialog.test.ts`).
 
-REL-06 (found 2026-12-01 while building the prompt): `db.SaveChart` given the
-ID of a chart that no longer exists created it again. `App.SaveChart` checks
-the chart exists first, so the app reported "chart not found", but a delete
-between that check and the store's transaction, or any caller of the store
-alone, re-created the deleted chart. The store now refuses such a save when it
-names a stored version (`ChartChangedError` with stored version 0); creates,
-which carry no version, are unchanged. `TestSaveChartDoesNotRecreateADeletedChart`
-fails on the old code.
+REL-06, in the table above, was found while building the prompt.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 
