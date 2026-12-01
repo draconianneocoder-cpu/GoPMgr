@@ -21,6 +21,21 @@ export const en = {
   'fishbone.addCause.label': 'Cause description',
   'fishbone.addCause.add': 'Add',
   'fishbone.addCause.cancel': 'Cancel',
+  'chartConflict.title': 'This chart was changed elsewhere',
+  'chartConflict.description':
+    'Someone saved this chart in another window, or another action changed it, after you opened it. Reload shows that version and discards your unsaved changes here. Overwrite saves your version over it.',
+  'chartConflict.reload': 'Reload',
+  'chartConflict.overwrite': 'Overwrite',
+  'chartConflict.overwriting': 'Overwriting…',
+  // Shown where a save of the conflicted chart is attempted while the prompt
+  // waits, including in the unsaved-changes prompt, which hides it.
+  'chartConflict.held':
+    'Not saved: this chart was changed elsewhere since you opened it. Cancel, then choose Reload or Overwrite, or Discard to leave.',
+  'chartConflict.heldDeleted': 'Not saved: this chart was deleted elsewhere. Discard to leave.',
+  'chartConflict.again': 'The chart was saved again while you were overwriting it. Choose Reload or Overwrite again.',
+  'chartConflict.failed': 'Could not save this chart.',
+  'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
+  'chartConflict.leave': 'Back to dashboard',
   'unsaved.title': 'Unsaved changes',
   'unsaved.description': 'Save the current editor before leaving this view?',
   'unsaved.cancel': 'Cancel',
@@ -426,6 +441,9 @@ export const en = {
   'cpm.histogramSaved': 'Histogram saved: {title}',
   'cpm.exportedTo': 'Exported to: {path}',
   'cpm.exportFailed': 'Export failed: {error}',
+  'chart.level.editsDiscarded': 'Changes made while levelling ran were not kept.',
+  'chart.level.reloadFailed':
+    'Levelling was saved, but the levelled chart could not be loaded ({error}). Reopen the chart before editing it.',
   'cpm.level.strategy': 'Leveling heuristic',
   'cpm.level.strategy.hint':
     'Leveling heuristic: least total float protects the project finish; earliest deadline favours per-task due dates.',

@@ -16,7 +16,8 @@ not routed directly.
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
   import { t } from '../../i18n/i18n.svelte';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, LevelledChartUnreadable } from './chart-document';
+  import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import Button from '../Button.svelte';
   import type { Snippet } from 'svelte';
@@ -141,19 +142,24 @@ not routed directly.
   async function loadChart() {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      showChart(await desktopApi.GetChart(session.editingId));
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
+    await refreshLayout();
+  }
+
+  // showChart makes `loaded` the chart this editor holds and shows.
+  function showChart(loaded: ChartRecord) {
+    chart = loaded;
     try {
-      doc = JSON.parse(chart.data) as LayeredDoc;
+      doc = JSON.parse(loaded.data) as LayeredDoc;
       doc.nodes ??= [];
       doc.edges ??= [];
     } catch {
       doc = { nodes: [], edges: [] };
     }
-    await refreshLayout();
   }
 
   let stopAutosave: (() => void) | null = null;
@@ -200,11 +206,61 @@ not routed directly.
     stopAutosave = autosave.register(snapshotDoc, () => writeChart());
   });
 
-  // reloadFromDB lets kind-specific toolbars (e.g. CPM's Level
-  // resources, which mutates the chart server-side) refresh the
-  // in-memory doc so a later Ctrl+S can't clobber backend changes.
-  export async function reloadFromDB() {
-    await loadChart();
+  // levelling is set while runLevelling runs. The editing controls are
+  // disabled and the canvas and inspector inert, because levelling replaces
+  // the document and an edit made meanwhile could not be kept (REL-07).
+  let levelling = $state(false);
+
+  // runLevelling stores this editor's edits, runs `level` (a backend call that
+  // rewrites the stored chart, such as App.LevelChartResources) and shows the
+  // chart it stored. Levelling and the read of its result are one write in
+  // this editor's queue, so a save asked for meanwhile runs after it and saves
+  // the levelled chart, which stores nothing new, instead of being refused
+  // as a change made elsewhere (REL-07). 'unsaved' when the edits could not be
+  // stored first, so levelling did not run. discarded reports an edit made
+  // while levelling ran, which the levelled chart replaced.
+  export async function runLevelling<T>(
+    level: (chartId: string) => Promise<T>,
+  ): Promise<'unsaved' | { result: T; discarded: boolean }> {
+    if (!chart) return 'unsaved';
+    levelling = true;
+    // Stays set when the levelled chart cannot be read back: this editor
+    // would then save its older chart over the levelling, so it stays frozen
+    // until the chart is opened again.
+    let unreadable = false;
+    try {
+      if (!(await saveIfDirty())) return 'unsaved';
+      const id = chart.id;
+      const before = snapshotDoc();
+      // Nothing in this job may queue on the writer (save, refresh or load):
+      // it would wait for the job itself.
+      const out = await writer.write(async () => {
+        const result = await level(id);
+        let levelled: ChartRecord;
+        try {
+          levelled = await desktopApi.GetChart(id);
+        } catch (err) {
+          // Levelling stored its result, but this editor still holds the
+          // chart from before it.
+          unreadable = true;
+          throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
+        }
+        const discarded = snapshotDoc() !== before;
+        showChart(levelled);
+        return { result, discarded };
+      });
+      // A replaced editor has stopped auto-save, so this stores nothing.
+      await refreshLayout();
+      return out;
+    } finally {
+      levelling = unreadable;
+    }
+  }
+
+  // relayout stores an edit made outside the canvas (such as CPM clearing a
+  // levelled start) and lays the chart out again.
+  export async function relayout() {
+    await refreshLayout();
   }
 
   // Each layout request is numbered, and only the newest applies. A layout
@@ -226,7 +282,8 @@ not routed directly.
       if (stopAutosave) {
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
-          if (current()) layoutError = autosave.lastError || 'Save failed';
+          // A refused save is shown by the reload-or-overwrite prompt.
+          if (current() && !shownByPrompt(autosave.lastError, chart.id)) layoutError = autosave.lastError || 'Save failed';
           return;
         }
       }
@@ -321,7 +378,10 @@ not routed directly.
   // save in flight and records what was saved, so saveIfDirty does not
   // rewrite a chart the user has just saved.
   export async function save(): Promise<boolean> {
-    if (!chart) return false;
+    // While frozen a save would force this editor's chart out; when the
+    // levelled chart could not be read back, that is the chart from before
+    // levelling, and storing it would undo the levelling (REL-07).
+    if (!chart || levelling) return false;
     if (stopAutosave) return autosave.saveRegisteredNow(snapshotDoc);
     return writeChart();
   }
@@ -338,7 +398,7 @@ not routed directly.
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      status = `Save failed: ${err}`;
+      status = unlessChartChanged(err, `Save failed: ${err}`);
       return false;
     } finally {
       saving = false;
@@ -456,21 +516,21 @@ not routed directly.
       {#if toolbarExtra}
         {@render toolbarExtra()}
       {/if}
-      <button onclick={addNode} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded">
+      <button onclick={addNode} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">
         + Node
       </button>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={!selectedId}>
+      <Button variant="canvas" size="sm" onclick={startConnect} disabled={levelling || !selectedId}>
         Connect…
       </Button>
-      <Button variant="canvas" size="sm" onclick={clearEdgesFromSelected} disabled={!selectedId}>
+      <Button variant="canvas" size="sm" onclick={clearEdgesFromSelected} disabled={levelling || !selectedId}>
         Clear edges
       </Button>
-      <Button variant="canvas-danger" size="sm" onclick={deleteNode} disabled={!selectedId}>
+      <Button variant="canvas-danger" size="sm" onclick={deleteNode} disabled={levelling || !selectedId}>
         Delete node
       </Button>
       <button
         onclick={save}
-        disabled={saving}
+        disabled={saving || levelling}
         class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}
@@ -479,7 +539,7 @@ not routed directly.
   </header>
 
   <div class="flex-1 flex">
-    <main class="flex-1 overflow-auto p-6">
+    <main class="flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>
       {#if status}
         <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
       {/if}
@@ -506,7 +566,7 @@ not routed directly.
       {/if}
     </main>
 
-    <aside class="w-96 border-l border-slate-800 p-4 bg-slate-900">
+    <aside class="w-96 border-l border-slate-800 p-4 bg-slate-900" inert={levelling} aria-busy={levelling}>
       <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-4">
         Selected node
       </h2>

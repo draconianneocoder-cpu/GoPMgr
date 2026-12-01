@@ -13,6 +13,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session } from '../../session.svelte';
   import LayeredEditorShell from './_layered_editor_shell.svelte';
+  import { LevelledChartUnreadable } from './chart-document';
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
   import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
@@ -326,7 +327,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   let shellRef = $state<{
-    reloadFromDB: () => Promise<void>;
+    runLevelling: <T>(level: (chartId: string) => Promise<T>) => Promise<'unsaved' | { result: T; discarded: boolean }>;
+    relayout: () => Promise<void>;
     save: () => Promise<boolean>;
     saveIfDirty: () => Promise<boolean>;
     selectNode: (id: string) => boolean;
@@ -340,44 +342,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
     resourceWarn = '';
     resourceWarnTitle = '';
     try {
-      // Store this editor's edits first, waiting for a save in flight, so
-      // levelling reads them instead of being overtaken by one.
-      if (!(await shellRef?.saveIfDirty())) {
+      // The shell stores this editor's edits first, so levelling reads them,
+      // and shows the levelled chart (REL-07).
+      const out = await shellRef?.runLevelling((chartId) =>
+        desktopApi.LevelChartResources(
+          chartId,
+          levelStrategy,
+          priorityCritical,
+          false // CPM editor applies pins only; splitting is applied from the Gantt view
+        )
+      );
+      if (!out || out === 'unsaved') {
         flashResourceMsg(t('cpm.level.saveFirst'));
         return;
       }
-      const res = await desktopApi.LevelChartResources(
-        session.editingId,
-        levelStrategy,
-        priorityCritical,
-        false // CPM editor applies pins only; splitting is applied from the Gantt view
-      );
-      // Reload the shell's doc from the DB so the editor shows the
-      // new levelled starts and a later save can't clobber them.
-      await shellRef?.reloadFromDB();
       // Success flash plus a persistent warning for tasks whose demand
       // exceeds capacity (still overallocated; badges also show it).
-      const m = levelResourcesMessages(res);
-      flashResourceMsg(m.flash);
-      resourceWarn = m.warn;
+      const m = levelResourcesMessages(out.result);
+      // The flash is announced; the warning stays until dismissed.
+      const discarded = out.discarded ? t('chart.level.editsDiscarded') : '';
+      flashResourceMsg([discarded, m.flash].filter(Boolean).join(' '));
+      resourceWarn = [discarded, m.warn].filter(Boolean).join(' ');
       resourceWarnTitle = m.warnTitle;
     } catch (err: any) {
       flashResourceMsg(String(err?.message ?? err));
+      // The editor stays frozen; say why until the chart is reopened.
+      if (err instanceof LevelledChartUnreadable) resourceWarn = err.message;
     } finally {
       resourceBusy = false;
     }
   }
 
-  // clearLevelStart removes the start levelling gave a task, saves, and
-  // reloads, so the task is scheduled from its links and constraint again
-  // straight away (levelling recomputes it on its next run).
+  // clearLevelStart removes the start levelling gave a task, then saves and
+  // lays the chart out, so the task is scheduled from its links and
+  // constraint again straight away (levelling recomputes it on its next run).
   async function clearLevelStart(node: { level_start?: string; level_start_fraction?: number }) {
     if (resourceBusy) return;
     resourceBusy = true;
     try {
       node.level_start = undefined;
       node.level_start_fraction = undefined;
-      if (await shellRef?.save()) await shellRef?.reloadFromDB();
+      await shellRef?.relayout();
     } finally {
       resourceBusy = false;
     }
@@ -441,7 +446,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <span class="text-[10px] text-cyan-300">{baselineMsg}</span>
     {/if}
     {#if resourceMsg}
-      <span class="text-[10px] text-orange-300">{resourceMsg}</span>
+      <span class="text-[10px] text-orange-300" role="status" aria-live="polite">{resourceMsg}</span>
     {/if}
     {#if resourceWarn}
       <button

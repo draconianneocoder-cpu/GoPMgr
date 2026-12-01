@@ -20,6 +20,9 @@ did not cover: async responses that arrive out of order.
 | REL-03 | High: typed text lost | The layered editors (CPM, PERT, Network) replace their document with the one a layout returns. A layout requested before an edit and answered after it put the old text back on screen; auto-save then saw a change and could write the old document over the new one. | Layout requests are numbered and only the newest applies; a response for a document that changed since its save is dropped and the newer document laid out. `_layered_editor_shell.test.ts` holds a layout, types a label, releases it: the label reverted to "New activity" before the fix and is kept, then saved, after. |
 | REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked and numbers layout requests. Its `refresh` owns the whole step (save, layout, newest-request check, error gate): a queued refresh reads the document when its turn comes, so one with nothing new skips its write, and a superseded one skips its layout call. Each editor only applies the result. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
 | REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
+| REL-06 | Medium: a deleted chart could come back | `db.SaveChart` given the ID of a chart that no longer exists created it again. `App.SaveChart` checks the chart exists first, so the app reported "chart not found", but a delete between that check and the store's transaction, or a caller of the store alone, re-created the deleted chart. Found 2026-12-01 while building the REL-04 prompt. | The store refuses a save that names a stored version for a missing chart (`ChartChangedError`, stored version 0); creates carry no version and are unchanged. `TestSaveChartDoesNotRecreateADeletedChart` fails on the old code; `TestDeletedChartIsReportedAsNotFound` pins the app's "chart not found" path. |
+| REL-07 | Medium: an edit lost, and a false conflict prompt | The CPM and Gantt editors reload the chart after levelling, which replaces any edit made while levelling ran. If that edit's save lands after levelling stored its result, it is refused and the reload-or-overwrite prompt opens, saying another window changed the chart. Found 2026-12-01 with a version-checked levelling stub in `ChartConflictDialog.test.ts`. | Levelling and the read of its result are one write in the editor's queue (`runLevelling` in `_layered_editor_shell.svelte`; `levelSplit` in `GanttEditor.svelte`), so a save asked for meanwhile runs after it, reads the levelled chart and stores nothing new. The editing controls are disabled and the canvas and inspector inert while levelling runs; an edit that still gets in is reported ("Changes made while levelling ran were not kept."). Gantt stores its edits before levelling, as CPM did, and records the levelled version with its writer, so a refresh answered late cannot base a save on an older one; its note that an edit was not kept is held apart from the status line that each save clears. Clearing a levelled start no longer reloads the chart. If the levelled chart cannot be read back, the editor says so and stays frozen, and its controls, Save and Ctrl+S send nothing; auto-save's own write is not gated, so a change made while frozen by another path, such as a toast's Undo, could still be sent. Before the fix, the CPM test sent an auto-save to the backend while levelling ran, and in the Gantt test the save queued behind levelling was sent from the old version and refused, opening the prompt. |
+| REL-08 | Low: CI failure unrelated to the change | The website check compared all of `hugo mod graph`'s stdout with the one expected module edge (`website/tools/site.py`). In CI run 46701878456 Hugo printed "hugo: downloading modules …" on stdout first, so the check failed. Why Hugo printed it on that run was not reproduced locally. | `module_edges` drops Hugo's own `hugo:` status lines before the comparison; an extra module edge is still rejected. `ModuleGraphTests` in `test_site.py` fail without the filter. |
 
 The WBS editor already ordered its writes and coalesced edits (its own tests),
 and the layered shell's writes already pass through the auto-save coordinator,
@@ -129,9 +132,31 @@ with `db.ErrChartChanged` and writes nothing. The check is in the write itself
 (`WHERE charts.version = ?`), and a save that another connection overtook
 between its read and its write is retried and then refused, not reported as a
 locked database. The chart writer bases a queued save on the version its
-previous save stored, so an editor's own saves never refuse each other. The
-editors show the refusal as a save failure that says to reopen the chart; a
-prompt to reload or overwrite is the remaining slice.
+previous save stored, so an editor's own saves never refuse each other.
+
+The editor half is fixed too (2026-12-01). A refused save opens one prompt,
+"This chart was changed elsewhere", with two choices: **Reload** drops the
+edits in this window and opens the stored chart again; **Overwrite** reads
+the version stored now and saves this window's content over it. Until the
+user chooses, that chart's saves stop at the frontend, so auto-save no longer
+retries into the same refusal, and the edits made meanwhile are kept for
+Overwrite. If another save lands during Overwrite, the prompt stays and says
+so. A save of a chart deleted elsewhere (`db.ErrNoChart`'s exact text) opens
+the prompt's deleted form, with only a way back to the dashboard; a layout
+failure with no save involved stays the editor's own message. The
+unsaved-changes prompt (also used when the window closes) takes precedence,
+and leaving the editor, by a change of view or by Reload, drops the prompt
+along with any write the editor still had queued (`frontend/src/lib/chart-conflict.svelte.ts`,
+`ChartConflictDialog.svelte`, `ChartConflictRoute.svelte`; tests in
+`chart-conflict.test.ts` and `ChartConflictDialog.test.ts`).
+
+REL-06, in the table above, was found while building the prompt.
+
+REL-07, in the table above, was the one limit left: an edit made while the CPM
+or Gantt editor's levelling ran. It is fixed. The freeze relies on the
+browser enforcing `inert`; the tests check that the editor sets it, and that
+an edit which gets past it is neither saved over the levelling nor lost
+without a note.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 
@@ -200,6 +225,5 @@ run on a 10-CPU Mac went from 33.6 s to 29.5 s.
 
 - Other forms that save while the user keeps typing (documents, Sigma views)
   were not audited for out-of-order responses in this pass.
-- REL-04's database-ordering half depends on Wails running concurrent calls
-  in parallel; a backend version check on `SaveChart` would close it at the
-  source.
+- REL-04's database-ordering half depended on Wails running concurrent calls
+  in parallel; the version check added on 2026-12-01 closes it at the source.

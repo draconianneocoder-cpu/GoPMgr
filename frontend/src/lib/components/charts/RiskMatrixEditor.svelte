@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
   import { createChartWriter } from './chart-document';
   // The editor keeps the complete risk/issue/opportunity record in chart data;
@@ -110,7 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await persistAndLayout(true);
       return true;
     } catch (err: any) {
-      status = `Save failed: ${err?.message ?? err}`;
+      status = unlessChartChanged(err, `Save failed: ${err?.message ?? err}`);
       return false;
     } finally {
       saving = false;

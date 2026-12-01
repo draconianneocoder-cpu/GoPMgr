@@ -168,10 +168,11 @@ describe('CPMEditor levelled start', () => {
     await settle(50);
     await fireEvent.click(getByRole('button', { name: 'Pour' }));
     expect(await findByText('2026-06-03 15:00')).toBeTruthy();
-    const loads = app.GetChart.mock.calls.length;
 
+    // Clearing stores the change and lays the chart out again; it no longer
+    // reloads the chart, which replaced an edit made in between (REL-07).
     await fireEvent.click(getByRole('button', { name: 'Clear the levelled start of Pour' }));
-    await waitFor(() => expect(app.GetChart.mock.calls.length).toBeGreaterThan(loads));
+    await waitFor(() => expect(JSON.parse(stored).nodes[0].level_start).toBeUndefined());
     const saved = JSON.parse(stored).nodes[0];
     expect(saved.level_start).toBeUndefined();
     expect(saved.level_start_fraction).toBeUndefined();

@@ -194,7 +194,9 @@ func TestScheduleBaselineAppMethodsRejectForeignOrWrongChartBaseline(t *testing.
 }
 
 // A chart save refused as stale (REL-04) says what happened in words the
-// editors show, and still matches db.ErrChartChanged.
+// editors show, and still matches db.ErrChartChanged. The frontend opens
+// its reload-or-overwrite prompt on "changed in another window"
+// (CHART_CHANGED_TEXT in frontend/src/lib/chart-conflict.svelte.ts).
 func TestSaveChartReportsAChangeMadeElsewhere(t *testing.T) {
 	t.Parallel()
 	app, _, c := newResourceTestApp(t)
@@ -223,5 +225,31 @@ func TestChartUpdateResultDoesNotBlameAnotherWindow(t *testing.T) {
 	other := errors.New("disk full")
 	if _, err := chartUpdateResult(db.Chart{}, other); err != other {
 		t.Fatalf("other error = %v, want it unchanged", err)
+	}
+}
+
+// The reload-or-overwrite prompt recognises a chart deleted since it was
+// opened by "chart not found" (isNotFound in
+// frontend/src/lib/chart-conflict.svelte.ts): reading it, and saving it
+// from an editor still open, both report it, and the save does not create
+// the chart again.
+func TestDeletedChartIsReportedAsNotFound(t *testing.T) {
+	t.Parallel()
+	app, d, c := newResourceTestApp(t)
+	if err := d.DeleteChart(c.ID); err != nil {
+		t.Fatalf("DeleteChart: %v", err)
+	}
+	// Exact text: the frontend matches it exactly (NOT_FOUND_TEXT), because
+	// other errors, such as db.ErrNoScenarioChart, contain the same words.
+	const notFound = "db: chart not found"
+	if _, err := app.GetChart(c.ID); err == nil || err.Error() != notFound {
+		t.Fatalf("GetChart(deleted) = %v, want %q", err, notFound)
+	}
+	c.Title = "Still open elsewhere"
+	if _, err := app.SaveChart(c); err == nil || err.Error() != notFound {
+		t.Fatalf("SaveChart(deleted) = %v, want %q", err, notFound)
+	}
+	if _, err := d.GetChart(c.ID); !errors.Is(err, db.ErrNoChart) {
+		t.Fatalf("chart after the refused save: %v, want db.ErrNoChart", err)
 	}
 }

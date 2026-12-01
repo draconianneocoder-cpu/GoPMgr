@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
   import { createChartWriter } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
@@ -185,7 +186,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      status = `Save failed: ${err}`;
+      status = unlessChartChanged(err, `Save failed: ${err}`);
       return false;
     } finally {
       saving = false;

@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { currentEpoch, saveVersionedChart, shownByPrompt, StaleEditorError } from '../../chart-conflict.svelte';
 import { desktopApi } from '../../desktop-api';
+
+// LevelledChartUnreadable reports that levelling stored its result but the
+// editor could not read it back. The editor still holds the chart from before
+// levelling, so it stays frozen until the chart is opened again (REL-07).
+export class LevelledChartUnreadable extends Error {}
 
 // saveChartWhenDocumentChanges writes a chart only when `data` differs from
 // the document string the editor already accepted. Opening a chart accepts
@@ -39,6 +45,10 @@ export interface ChartWriter {
   // sendChart is saveChart's versioned save without queueing, for a
   // function `write` is already running.
   sendChart(chart: ChartRecord): Promise<ChartRecord>;
+  // recordStored notes a version of a chart that a `write` job stored or read
+  // other than through this writer's save, such as levelling, so later saves
+  // are based on it even if the editor's own copy of the chart is older.
+  recordStored(chart: ChartRecord): void;
   // begin numbers a layout request. The returned function reports whether it
   // is still the newest one; only the newest result may be applied.
   begin(): () => boolean;
@@ -72,9 +82,12 @@ export function createChartWriter(): ChartWriter {
   let latest = 0;
   // stored is the version of each chart this writer last saved.
   const stored = new Map<string, number>();
+  // The editor that owns this writer was opened in this epoch; its saves are
+  // dropped once it is replaced (chart-conflict.svelte.ts).
+  const epoch = currentEpoch();
   const send = async (chart: ChartRecord): Promise<ChartRecord> => {
     const carried = stored.get(chart.id) ?? 0;
-    const saved = await desktopApi.SaveChart(carried > chart.version ? { ...chart, version: carried } : chart);
+    const saved = await saveVersionedChart(carried > chart.version ? { ...chart, version: carried } : chart, epoch);
     stored.set(saved.id, saved.version);
     return saved;
   };
@@ -92,6 +105,9 @@ export function createChartWriter(): ChartWriter {
     begin,
     saveChart: (next) => write(() => send(next())),
     sendChart: send,
+    recordStored(chart) {
+      if (chart.version > (stored.get(chart.id) ?? 0)) stored.set(chart.id, chart.version);
+    },
     async refresh(read) {
       const current = begin();
       let saved: RefreshResult['stored'];
@@ -103,6 +119,9 @@ export function createChartWriter(): ChartWriter {
         const layout = await desktopApi.LayoutChart(saved.chart.id);
         return current() ? { stored: saved, layout } : { stored: saved };
       } catch (error) {
+        // A refused save is shown by the reload-or-overwrite prompt, and a
+        // replaced editor's save has no one to show it to.
+        if (error instanceof StaleEditorError || shownByPrompt(error, read.chart().id)) return { stored: saved };
         return current() ? { stored: saved, error } : { stored: saved };
       }
     },

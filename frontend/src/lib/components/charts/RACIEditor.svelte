@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
   import { createChartWriter } from './chart-document';
+  import { unlessChartChanged } from '../../chart-conflict.svelte';
   // RACIEditor renders a Roles × Tasks grid with R/A/C/I dropdowns
   // per cell. The backend's LayoutRACI runs validation (each task
   // must have exactly one A; should have at least one R) and the
@@ -217,7 +218,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = t('raci.savedAt', { time: formatTime(new Date()) });
       return true;
     } catch (err: any) {
-      status = t('raci.saveFailed', { error: String(err) });
+      status = unlessChartChanged(err, t('raci.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;

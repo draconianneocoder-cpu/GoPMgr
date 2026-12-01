@@ -136,6 +136,15 @@ export const autosave = {
     if (matches.length !== 1) return false;
     return saveEntry(matches[0]);
   },
+  /** Wait for every save in flight to finish. */
+  async settle(): Promise<void> {
+    await Promise.all([...entries].map((e) => e.inflight));
+  },
+  /** Save every registered editor now, changed or not. */
+  async saveAllNow(): Promise<boolean> {
+    const results = await Promise.all([...entries].map(saveEntry));
+    return results.every(Boolean);
+  },
   async saveAll(): Promise<boolean> {
     const dirty = [...entries].filter((e) => safeSnapshot(e.snapshot) !== e.last);
     const results = await Promise.all(dirty.map(saveEntry));

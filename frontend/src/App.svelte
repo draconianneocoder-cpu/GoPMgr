@@ -4,6 +4,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import UnsavedChangesDialog from './lib/components/UnsavedChangesDialog.svelte';
+  import ChartConflictDialog from './lib/components/ChartConflictDialog.svelte';
+  import ChartConflictRoute from './lib/components/ChartConflictRoute.svelte';
   import { desktopApi } from './lib/desktop-api';
   import { desktopRuntime } from './lib/desktop-runtime';
   import { onMount } from 'svelte';
@@ -328,7 +330,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </div>
 {:else if RouteComponent}
-  <RouteComponent {...routeProps} />
+  <ChartConflictRoute component={RouteComponent} props={routeProps} />
 {:else if routeLoaders[session.view]}
   <div class="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
     <div class="flex items-center gap-3" role="status" aria-live="polite">
@@ -370,3 +372,4 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {/if}
 
 <UnsavedChangesDialog onCancel={cancelPendingNavigation} />
+<ChartConflictDialog />

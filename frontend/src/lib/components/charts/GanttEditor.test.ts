@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import GanttEditor from './GanttEditor.svelte';
 import { session } from '../../session.svelte';
+import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -207,6 +208,8 @@ describe('GanttEditor after levelling', () => {
     const app = installApp({
       GetChart: vi.fn(async () => stored),
       SaveChart: vi.fn(async (c: typeof stored) => {
+        // As db.SaveChart: the same content is not a new revision.
+        if (c.data === stored.data) return stored;
         if (c.version !== stored.version) throw new Error('this chart was changed in another window');
         stored = { ...c, version: stored.version + 1 };
         return stored;
@@ -222,14 +225,16 @@ describe('GanttEditor after levelling', () => {
     const { getByText, findByDisplayValue, queryByText } = await mountLoaded(app);
     await fireEvent.click(getByText('Level (split)'));
     await waitFor(() => expect(app.GetChart).toHaveBeenCalledTimes(2));
-    expect(stored.version).toBe(2);
+    // Levelling first stored the editor's document (the grid fills in
+    // milestone: false), then stored its own result.
+    expect(stored.version).toBe(3);
 
     const name = await findByDisplayValue('Pour');
     await fireEvent.input(name, { target: { value: 'Pour slab' } });
     await fireEvent.change(name);
 
-    await waitFor(() => expect(stored.version).toBe(3));
-    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(2);
+    await waitFor(() => expect(stored.version).toBe(4));
+    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(3);
     expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
   });
 });
@@ -249,6 +254,8 @@ describe('GanttEditor levelling during a save', () => {
       GetChart: vi.fn(async () => stored),
       SaveChart: vi.fn(async (c: typeof stored) => {
         await held;
+        // As db.SaveChart: the same content is not a new revision.
+        if (c.data === stored.data) return stored;
         if (c.version !== stored.version) throw new Error('this chart was changed in another window');
         stored = { ...c, version: stored.version + 1 };
         return stored;
@@ -305,5 +312,166 @@ describe('GanttEditor migrated load-error "Back to dashboard" button', () => {
         .split(/\s+/)
         .sort(),
     );
+  });
+});
+
+// REL-07: an edit made while split levelling ran was saved after levelling,
+// from the chart before it, and refused as a change from another window; the
+// levelled chart then replaced it.
+describe('GanttEditor edit made while levelling runs', () => {
+  it('is not saved over the levelled chart, and the editor says it was not kept', async () => {
+    leaveChartConflict();
+    let stored = {
+      id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1,
+      data: JSON.stringify({ nodes: [{ id: 'A', label: 'Pour', duration: 2, milestone: false }], edges: [] }),
+    };
+    let finish!: () => void;
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        if (c.data === stored.data) return stored;
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      // Reads the chart when called and stores the levelled one when it
+      // finishes, as App.LevelChartResources does.
+      LevelChartResources: vi.fn(() => new Promise((resolve) => {
+        const read = stored;
+        finish = () => {
+          const doc = JSON.parse(read.data);
+          doc.nodes[0].work_segments = [[0, 1], [2, 3]];
+          stored = { ...read, data: JSON.stringify(doc), version: read.version + 1 };
+          resolve({ pinned: 1, split: 1 });
+        };
+      })),
+      LayoutChart: vi.fn(async () => ({
+        body: { layout: { rows: [{ id: 'A', label: 'Pour', es: 0, ef: 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 }], deps: [], horizon: 2, anchored: false } },
+      })),
+    });
+    const { getByText, findByText, findByDisplayValue, queryByText, container } = await mountLoaded(app);
+    await fireEvent.click(getByText('Level (split)'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+
+    const inert = (el: Element | null) => (el as HTMLElement & { inert?: boolean } | null)?.inert === true;
+    expect((getByText('+ Task') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert(container.querySelector('aside'))).toBe(true);
+    expect(inert(container.querySelector('main'))).toBe(true);
+
+    // jsdom does not enforce inert, so this edit gets through as a leak
+    // past the freeze would.
+    const saves = app.SaveChart.mock.calls.length;
+    const name = await findByDisplayValue('Pour');
+    await fireEvent.input(name, { target: { value: 'Pour slab' } });
+    await fireEvent.change(name);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.SaveChart.mock.calls.length).toBe(saves);
+
+    finish();
+    expect(await findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 20));
+    // The reload-or-overwrite prompt is not mounted here; its state shows
+    // whether a save was refused.
+    expect(chartConflict.chartId).toBeNull();
+    for (const r of app.SaveChart.mock.results) await expect(r.value).resolves.toBeTruthy();
+    expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
+    expect(JSON.parse(stored.data).nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
+    expect(JSON.parse(stored.data).nodes[0].label).toBe('Pour');
+    expect((getByText('+ Task') as HTMLButtonElement).disabled).toBe(false);
+    expect(inert(container.querySelector('aside'))).toBe(false);
+  });
+});
+
+// A refresh whose save went out before levelling can be answered after it.
+// The editor then holds the chart that refresh saved, older than levelling's;
+// the next edit must still be saved from the levelled version.
+describe('GanttEditor refresh answered after levelling', () => {
+  it('saves the next edit from the levelled version', async () => {
+    let stored = {
+      id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1,
+      data: JSON.stringify({ nodes: [{ id: 'A', label: 'Pour', duration: 2, milestone: false }], edges: [] }),
+    };
+    const layoutBody = {
+      body: { layout: { rows: [{ id: 'A', label: 'Pour', es: 0, ef: 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 }], deps: [], horizon: 2, anchored: false } },
+    };
+    let releaseLayout: (() => void) | null = null;
+    let holdNextLayout = false;
+    const app = installApp({
+      GetChart: vi.fn(async () => stored),
+      SaveChart: vi.fn(async (c: typeof stored) => {
+        if (c.data === stored.data) return stored;
+        if (c.version !== stored.version) throw new Error('this chart was changed in another window');
+        stored = { ...c, version: stored.version + 1 };
+        return stored;
+      }),
+      LevelChartResources: vi.fn(async () => {
+        const doc = JSON.parse(stored.data);
+        doc.nodes[0].work_segments = [[0, 1], [2, 3]];
+        stored = { ...stored, data: JSON.stringify(doc), version: stored.version + 1 };
+        return { pinned: 1, split: 1 };
+      }),
+      LayoutChart: vi.fn(() => {
+        if (!holdNextLayout) return Promise.resolve(layoutBody);
+        holdNextLayout = false;
+        return new Promise((r) => { releaseLayout = () => r(layoutBody); });
+      }),
+    });
+    const { getByText, findByDisplayValue, queryByText } = await mountLoaded(app);
+
+    holdNextLayout = true;
+    const name = await findByDisplayValue('Pour');
+    await fireEvent.input(name, { target: { value: 'Pour slab' } });
+    await fireEvent.change(name);
+    await waitFor(() => expect(releaseLayout).not.toBeNull());
+    expect(stored.version).toBe(2);
+
+    await fireEvent.click(getByText('Level (split)'));
+    await waitFor(() => expect(stored.version).toBe(3));
+    await waitFor(() => expect((getByText('Level (split)') as HTMLButtonElement).disabled).toBe(false));
+    releaseLayout!();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const next = await findByDisplayValue('Pour slab');
+    await fireEvent.input(next, { target: { value: 'Pour slab 2' } });
+    await fireEvent.change(next);
+    await waitFor(() => expect(JSON.parse(stored.data).nodes[0].label).toBe('Pour slab 2'));
+    expect(stored.version).toBe(4);
+    expect(JSON.parse(stored.data).nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
+    expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
+  });
+});
+
+describe('GanttEditor replaced while levelling runs', () => {
+  it('neither shows nor lays out the levelled chart', async () => {
+    let finish!: () => void;
+    const app = installApp({
+      LevelChartResources: vi.fn(() => new Promise((resolve) => { finish = () => resolve({ pinned: 0 }); })),
+    });
+    const { getByText, unmount } = await mountLoaded(app);
+    await fireEvent.click(getByText('Level (split)'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+    const layouts = app.LayoutChart.mock.calls.length;
+    unmount();
+    finish();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.LayoutChart.mock.calls.length).toBe(layouts);
+  });
+});
+
+describe('GanttEditor levelled chart that cannot be read back', () => {
+  it('says so and stays frozen rather than save its older chart', async () => {
+    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const { getByText, getByRole, findByText } = await mountLoaded(app);
+    app.GetChart.mockRejectedValueOnce(new Error('disk error'));
+    await fireEvent.click(getByText('Level (split)'));
+    expect(await findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
+    expect((getByRole('button', { name: '+ Task' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    // Ctrl+S neither saves nor clears the explanation.
+    const saves = app.SaveChart.mock.calls.length;
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.SaveChart.mock.calls.length).toBe(saves);
+    expect(getByText(/could not be loaded \(disk error\)/)).toBeInTheDocument();
   });
 });

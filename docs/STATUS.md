@@ -212,8 +212,9 @@ authorizes only the slice named; the last column says which are implemented.
 SEC-04's security choices of the same day are in the SEC-04 row above.
 
 Decided 2026-11-30 ([decisions 2026-11-30](review/owner-decisions-2026-11-30.md)): fixes for SEC-04 items 14 and 15, a `SaveChart`
-version column (REL-04; the check is implemented, the reload-or-overwrite prompt
-is next), the GitHub Actions allow-list, Hugo 0.170.1 for the
+version column (REL-04; implemented 2026-12-01: the store refuses a stale save
+and the editor offers to reload or overwrite; an edit made during levelling is
+no longer refused or silently lost, REL-07), the GitHub Actions allow-list, Hugo 0.170.1 for the
 website, and the rows marked 2026-11-30 above. Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.
 
