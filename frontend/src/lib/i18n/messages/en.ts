@@ -441,6 +441,9 @@ export const en = {
   'cpm.histogramSaved': 'Histogram saved: {title}',
   'cpm.exportedTo': 'Exported to: {path}',
   'cpm.exportFailed': 'Export failed: {error}',
+  'chart.level.editsDiscarded': 'Changes made while levelling ran were not kept.',
+  'chart.level.reloadFailed':
+    'Levelling was saved, but the levelled chart could not be loaded ({error}). Reopen the chart before editing it.',
   'cpm.level.strategy': 'Leveling heuristic',
   'cpm.level.strategy.hint':
     'Leveling heuristic: least total float protects the project finish; earliest deadline favours per-task due dates.',

@@ -274,3 +274,143 @@ describe('chart conflict prompt in an editor', () => {
     expect(nodes[0].id).not.toBe('theirs');
   });
 });
+
+// REL-07: levelling rewrites the chart on the server, and the editor then
+// loads the result. An edit made while levelling ran was discarded by that
+// load and, when its save landed after levelling, refused with the
+// "another window" prompt.
+describe('an edit made while levelling runs', () => {
+  // levellingBackend levels the way App.LevelChartResources does: it reads
+  // the stored chart when called and stores the levelled one when it
+  // finishes, unless a save came in between.
+  function levellingBackend() {
+    let finish!: () => void;
+    let fail!: (err: Error) => void;
+    const level = vi.fn();
+    const b = backend('cpm', { nodes: [], edges: [] }, { LevelChartResources: level });
+    level.mockImplementation(() => {
+      const read = b.stored();
+      return new Promise((resolve, reject) => {
+        fail = reject;
+        finish = () => {
+          if (b.stored().version !== read.version) return reject(new Error('this chart was saved while it was being updated, so nothing was changed; try again'));
+          const doc = JSON.parse(read.data) as { nodes: Record<string, unknown>[]; edges: unknown[] };
+          doc.nodes = doc.nodes.map((n) => ({ ...n, level_start: '2026-01-05' }));
+          b.otherWindow(doc);
+          resolve({ pinned: doc.nodes.length });
+        };
+      });
+    });
+    return { b, level, finish: () => finish(), fail: (err: Error) => fail(err) };
+  }
+
+  it('is not saved over the levelled chart and does not open the prompt', async () => {
+    session.view = 'cpm';
+    const { b, level, finish } = levellingBackend();
+    const { route, dialog } = mount(CPMEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(route.getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(JSON.parse(b.stored().data).nodes).toHaveLength(1));
+
+    await fireEvent.click(route.getByText('Level'));
+    await waitFor(() => expect(level).toHaveBeenCalled());
+    const savesBefore = b.api.SaveChart.mock.calls.length;
+    // The aside is inert while levelling runs; jsdom does not enforce inert,
+    // so this edit reaches the editor as a leak past the freeze would.
+    await fireEvent.input(route.getByRole('textbox', { name: 'Label' }), { target: { value: 'Typed while levelling' } });
+    // Auto-save's timer fires while levelling runs, and its save would land
+    // after levelling stored its result.
+    const release = b.holdSaves();
+    void autosave.saveAll();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(b.api.SaveChart.mock.calls.length).toBe(savesBefore);
+
+    finish();
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    expect(await route.findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+    expect(chartConflict.chartId).toBeNull();
+    const nodes = JSON.parse(b.stored().data).nodes as { level_start?: string; label?: string }[];
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].level_start).toBe('2026-01-05');
+    expect(nodes[0].label).not.toBe('Typed while levelling');
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  // levelOnce opens a CPM chart with one task, starts levelling, and returns
+  // the parts each test drives.
+  async function levelOnce() {
+    session.view = 'cpm';
+    const lb = levellingBackend();
+    const m = mount(CPMEditor);
+    await waitFor(() => expect(lb.b.api.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(m.route.getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(JSON.parse(lb.b.stored().data).nodes).toHaveLength(1));
+    await fireEvent.click(m.route.getByText('Level'));
+    await waitFor(() => expect(lb.level).toHaveBeenCalled());
+    return { ...lb, ...m };
+  }
+
+  function frozen(route: ReturnType<typeof render>) {
+    const add = route.getByRole('button', { name: '+ Node' }) as HTMLButtonElement;
+    const main = route.container.querySelector('main')!;
+    const aside = route.container.querySelector('aside')!;
+    // Svelte sets the inert property, which browsers reflect to the attribute
+    // and enforce; jsdom does neither, so the property is what can be read.
+    const inert = (el: Element) => (el as HTMLElement & { inert?: boolean }).inert === true;
+    return add.disabled && inert(main) && inert(aside);
+  }
+
+  it('freezes the editing controls while levelling runs, and only then', async () => {
+    const { route, finish } = await levelOnce();
+    expect(frozen(route)).toBe(true);
+    finish();
+    await waitFor(() => expect(frozen(route)).toBe(false));
+    expect((route.container.querySelector('main') as HTMLElement & { inert?: boolean }).inert).toBe(false);
+  });
+
+  it('unfreezes the editor when levelling fails', async () => {
+    const { route, fail } = await levelOnce();
+    fail(new Error('levelling failed'));
+    expect(await route.findByText('levelling failed')).toBeInTheDocument();
+    expect(frozen(route)).toBe(false);
+    expect((route.getByRole('button', { name: '+ Node' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('says so when the levelled chart cannot be loaded', async () => {
+    const { b, route, finish } = await levelOnce();
+    b.api.GetChart.mockRejectedValueOnce(new Error('disk error'));
+    finish();
+    expect(await route.findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
+    expect(frozen(route)).toBe(false);
+  });
+
+  // App replaces the editor when the user leaves; the levelled chart must
+  // not be applied to, or saved from, an editor that is gone.
+  it('does nothing more once the editor is gone', async () => {
+    const { b, route, finish } = await levelOnce();
+    const saves = b.api.SaveChart.mock.calls.length;
+    const layouts = b.api.LayoutChart.mock.calls.length;
+    route.unmount();
+    finish();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(b.api.SaveChart.mock.calls.length).toBe(saves);
+    expect(b.api.LayoutChart.mock.calls.length).toBe(layouts);
+    expect(JSON.parse(b.stored().data).nodes[0].level_start).toBe('2026-01-05');
+  });
+
+  // Clearing a levelled start stores the change and lays the chart out; it
+  // no longer reloads the chart, which replaced an edit made in between.
+  it('clears a levelled start without a refusal', async () => {
+    const { b, route, dialog, finish } = await levelOnce();
+    finish();
+    // CPM ignores Clear until its levelling has finished.
+    await waitFor(() => expect((route.getByText('Level') as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(await route.findByRole('button', { name: /Clear the levelled start/ }));
+    await waitFor(() => expect(JSON.parse(b.stored().data).nodes[0].level_start).toBeUndefined());
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+    expect(chartConflict.chartId).toBeNull();
+  });
+});

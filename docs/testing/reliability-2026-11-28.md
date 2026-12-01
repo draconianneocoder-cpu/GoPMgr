@@ -21,7 +21,7 @@ did not cover: async responses that arrive out of order.
 | REL-04 | Medium: stale chart, possible lost write | Ten editors (the eight stats editors through their shell, and activity, cause-and-effect, fishbone, Gantt, RACI, SWOT, stakeholder, workflow, risk and generic matrix editors) saved and laid out on each edit with nothing ordering overlapping requests. A layout answered out of order drew data the user had already changed (reproduced). Two `SaveChart` calls could be in flight at once; the backend has no version check, so whichever lands last is stored, which can be the older document (strongly evidenced from the code, not reproduced end to end). | `createChartWriter` (`chart-document.ts`) runs an editor's writes one at a time in the order asked and numbers layout requests. Its `refresh` owns the whole step (save, layout, newest-request check, error gate): a queued refresh reads the document when its turn comes, so one with nothing new skips its write, and a superseded one skips its layout call. Each editor only applies the result. `_stats_editor_shell.test.ts`: the older answer drew "Older" over "Newest" before the fix; a manual save waits for the write in flight and saves the newest document. |
 | REL-05 | Medium: order-dependent tests | `FishboneEditor.test.ts` turned on fake timers in its first test and never restored real ones. Later tests' `waitFor` polling never fired under fake timers; they passed only because their condition already held on the first synchronous check, and all six timed out after the REL-04 change added one microtask. | `afterEach` restores real timers. Every other test file that uses fake timers already restores them in `afterEach` or a `finally`. |
 | REL-06 | Medium: a deleted chart could come back | `db.SaveChart` given the ID of a chart that no longer exists created it again. `App.SaveChart` checks the chart exists first, so the app reported "chart not found", but a delete between that check and the store's transaction, or a caller of the store alone, re-created the deleted chart. Found 2026-12-01 while building the REL-04 prompt. | The store refuses a save that names a stored version for a missing chart (`ChartChangedError`, stored version 0); creates carry no version and are unchanged. `TestSaveChartDoesNotRecreateADeletedChart` fails on the old code; `TestDeletedChartIsReportedAsNotFound` pins the app's "chart not found" path. |
-| REL-07 | Medium: an edit lost, and a false conflict prompt | The CPM and Gantt editors reload the chart after levelling, which replaces any edit made while levelling ran. If that edit's save lands after levelling stored its result, it is refused and the reload-or-overwrite prompt opens, saying another window changed the chart. Found 2026-12-01 with a version-checked levelling stub in `ChartConflictDialog.test.ts`. | Open: fixed in the follow-up to the REL-04 prompt. |
+| REL-07 | Medium: an edit lost, and a false conflict prompt | The CPM and Gantt editors reload the chart after levelling, which replaces any edit made while levelling ran. If that edit's save lands after levelling stored its result, it is refused and the reload-or-overwrite prompt opens, saying another window changed the chart. Found 2026-12-01 with a version-checked levelling stub in `ChartConflictDialog.test.ts`. | Levelling and the read of its result are one write in the editor's queue (`runLevelling` in `_layered_editor_shell.svelte`; `levelSplit` in `GanttEditor.svelte`), so a save asked for meanwhile runs after it, reads the levelled chart and stores nothing new. The editing controls are disabled and the canvas and inspector inert while levelling runs; an edit that still gets in is reported ("Changes made while levelling ran were not kept."). Gantt stores its edits before levelling, as CPM did; clearing a levelled start no longer reloads the chart. Each test in `ChartConflictDialog.test.ts` and `GanttEditor.test.ts` that drives an auto-save during levelling failed before the fix with a save sent from the old version. |
 
 The WBS editor already ordered its writes and coalesced edits (its own tests),
 and the layered shell's writes already pass through the auto-save coordinator,
@@ -151,12 +151,12 @@ along with any write the editor still had queued (`frontend/src/lib/chart-confli
 
 REL-06, in the table above, was found while building the prompt.
 
-One limit remains (REL-07, in the table above): an edit made while the CPM or Gantt
-editor's levelling runs is discarded when the editor reloads the levelled
-chart. If that edit's save lands after levelling stored its result, it is
-refused and the prompt opens, although no other window changed the chart. By
-then the editor holds the levelled chart, so both **Reload** and **Overwrite**
-keep the levelling; the edit itself is lost either way.
+REL-07, in the table above, was the one limit left: an edit made while the CPM
+or Gantt editor's levelling ran. It is fixed. One rarer case remains: if
+levelling stores its result but the editor then cannot read it back, the
+editor says so and asks for the chart to be reopened; an edit saved before
+that would be refused, and Overwrite in the prompt would then replace the
+levelling.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 

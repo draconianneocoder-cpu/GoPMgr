@@ -77,16 +77,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
+    showChart(chart);
+    await refreshLayout();
+    void refreshBaseline();
+  }
+
+  // showChart makes `loaded` the chart this editor holds, shows and has saved.
+  function showChart(loaded: ChartRecord) {
+    chart = loaded;
     try {
-      doc = JSON.parse(chart.data) as GDoc;
+      doc = JSON.parse(loaded.data) as GDoc;
       doc.nodes ??= [];
       doc.edges ??= [];
     } catch {
       doc = { nodes: [], edges: [] };
     }
     cleanDocument = JSON.stringify(doc);
-    await refreshLayout();
-    void refreshBaseline();
   }
 
   const writer = createChartWriter();
@@ -168,35 +174,58 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // levelling is set while levelSplit runs. Adding tasks is disabled and the
+  // task grid and bars are inert, because levelling replaces the document
+  // and an edit made meanwhile could not be kept (REL-07).
+  let levelling = $state(false);
+  let destroyed = false;
+
   // levelSplit runs resource leveling with activity splitting on this chart
-  // and reloads the layout so split tasks render as interrupted bars. The
+  // and shows the result, so split tasks render as interrupted bars. The
   // split working-day runs are persisted on each node as work_segments.
   async function levelSplit() {
-    if (!session.editingId || saving) return;
+    if (!chart || saving || levelling) return;
     saving = true;
+    levelling = true;
     status = '';
     try {
-      // Queued behind this editor's own saves, so levelling reads the chart
-      // they stored instead of being overtaken by one.
-      const editingId = session.editingId;
-      const res = await writer.write(() =>
-        desktopApi.LevelChartResources(
-          editingId,
-          'ltf',
-          false,
-          true // allow splitting
-        )
-      );
-      chart = await desktopApi.GetChart(session.editingId);
-      doc = JSON.parse(chart.data) as GDoc;
-      cleanDocument = JSON.stringify(doc);
+      // Store this editor's edits first, so levelling reads them.
+      if (!(await refreshLayout())) {
+        status ||= t('cpm.level.saveFirst');
+        return;
+      }
+      const id = chart.id;
+      const before = JSON.stringify(doc);
+      // Levelling and the read of its result are one write in this editor's
+      // queue, so a save asked for meanwhile runs after it and saves the
+      // levelled chart, which stores nothing new, instead of being refused
+      // as a change made elsewhere. Nothing in this job may queue on the
+      // writer: it would wait for the job itself.
+      const out = await writer.write(async () => {
+        const res = await desktopApi.LevelChartResources(id, 'ltf', false, true /* allow splitting */);
+        let levelled: ChartRecord;
+        try {
+          levelled = await desktopApi.GetChart(id);
+        } catch (err) {
+          throw new Error(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
+        }
+        // A replaced editor shows nothing more.
+        if (destroyed) return { res, discarded: false, shown: false };
+        const discarded = JSON.stringify(doc) !== before;
+        writer.recordStored(levelled);
+        showChart(levelled);
+        return { res, discarded, shown: true };
+      });
+      if (!out.shown) return;
       await refreshLayout();
-      status = splitLevelStatus(res);
-      clearStatusAfter(4000);
+      status = [out.discarded ? t('chart.level.editsDiscarded') : '', splitLevelStatus(out.res)].filter(Boolean).join(' ');
+      // A note that edits were not kept stays until the next status.
+      if (!out.discarded) clearStatusAfter(4000);
     } catch (err: any) {
       status = String(err?.message ?? err);
     } finally {
       saving = false;
+      levelling = false;
     }
   }
 
@@ -310,6 +339,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
   onDestroy(() => {
+    destroyed = true;
     window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     if (statusTimer) clearTimeout(statusTimer);
@@ -353,9 +383,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if session.editingId}
         <BaselineList chartId={session.editingId} onchange={refreshBaseline} />
       {/if}
-      <button onclick={previewSplit} disabled={saving} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
-      <button onclick={levelSplit} disabled={saving} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
-      <button onclick={addTask} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded">{t('chart.addTask')}</button>
+      <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
+      <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
+      <button onclick={addTask} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">{t('chart.addTask')}</button>
       <button onclick={save} disabled={saving} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
         {saving ? t('common.saving') : t('common.save')}
       </button>
@@ -364,7 +394,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   <div class="flex-1 flex overflow-hidden">
     <!-- Task grid -->
-    <aside class="w-[420px] border-r border-slate-800 overflow-y-auto">
+    <aside class="w-[420px] border-r border-slate-800 overflow-y-auto" inert={levelling} aria-busy={levelling}>
       <table class="w-full text-xs">
         <thead class="text-slate-500 uppercase text-[10px] sticky top-0 bg-slate-950">
           <tr>
@@ -452,7 +482,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </aside>
 
     <!-- Bar canvas -->
-    <main class="flex-1 overflow-auto p-4">
+    <main class="flex-1 overflow-auto p-4" inert={levelling} aria-busy={levelling}>
       <GanttBars {layout} {pxPerDay} {variances} ariaLabel={ganttSummary} {barTitle} />
       {#if layout.rows.length > 0}
         <p class="text-[10px] text-slate-500 mt-2 max-w-xl">

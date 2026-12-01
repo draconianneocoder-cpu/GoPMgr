@@ -40,6 +40,10 @@ export interface ChartWriter {
   // sendChart is saveChart's versioned save without queueing, for a
   // function `write` is already running.
   sendChart(chart: ChartRecord): Promise<ChartRecord>;
+  // recordStored notes a version of a chart that a `write` job stored or read
+  // other than through this writer's save, such as levelling, so later saves
+  // are based on it even if the editor's own copy of the chart is older.
+  recordStored(chart: ChartRecord): void;
   // begin numbers a layout request. The returned function reports whether it
   // is still the newest one; only the newest result may be applied.
   begin(): () => boolean;
@@ -96,6 +100,9 @@ export function createChartWriter(): ChartWriter {
     begin,
     saveChart: (next) => write(() => send(next())),
     sendChart: send,
+    recordStored(chart) {
+      if (chart.version > (stored.get(chart.id) ?? 0)) stored.set(chart.id, chart.version);
+    },
     async refresh(read) {
       const current = begin();
       let saved: RefreshResult['stored'];
