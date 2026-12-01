@@ -463,3 +463,16 @@ class PublicClaimTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ModuleGraphTests(unittest.TestCase):
+    EDGE = 'github.com/draconianneocoder-cpu/GoPMgr/website github.com/imfing/hextra@v0.13.0'
+
+    def test_hugo_status_lines_are_not_module_edges(self):
+        # CI run 46701878456: Hugo printed its download progress on stdout
+        # before the graph, and the exact comparison failed.
+        self.assertEqual(site.module_edges('hugo: downloading modules …\n' + self.EDGE), [self.EDGE])
+
+    def test_an_extra_module_is_still_reported(self):
+        extra = 'github.com/imfing/hextra@v0.13.0 github.com/example/other@v1.0.0'
+        self.assertEqual(site.module_edges(self.EDGE + '\n' + extra), [self.EDGE, extra])
