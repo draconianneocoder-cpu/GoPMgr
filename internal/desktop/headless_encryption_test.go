@@ -4,6 +4,8 @@
 package desktop
 
 import (
+	"bytes"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -159,5 +161,40 @@ func TestHeadlessCheckDoesNotAddAMissingColumnAndVacuumDoes(t *testing.T) {
 	}
 	if present != 1 {
 		t.Fatal("writable headless open left currency_code missing")
+	}
+}
+
+// Command-line maintenance refuses an account that has not yet chosen its
+// own password, and says what to do.
+func TestOpenHeadlessDBRefusesAnAccountBeforeItsFirstSignIn(t *testing.T) {
+	root := t.TempDir()
+	store, err := users.Open(root)
+	if err != nil {
+		t.Fatalf("users.Open: %v", err)
+	}
+	if _, err := store.CreateAccountAs("", "alice", "Alice", "headless-password", true); err != nil {
+		t.Fatalf("create alice: %v", err)
+	}
+	bob, err := store.CreateAccountAs("alice", "bob", "Bob", "headless-password", false)
+	if err != nil {
+		t.Fatalf("create bob: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Not a plaintext database, so the command signs in to open it.
+	projectPath := filepath.Join(bob.DataDir, "projects", "headless.gopmgr")
+	if err := os.WriteFile(projectPath, bytes.Repeat([]byte{0x5a}, 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOPMGR_HEADLESS_PASSWORD", "headless-password")
+	_, err = openHeadlessDB(&cli.Config{
+		CheckOnly:   true,
+		ProjectPath: projectPath,
+		Username:    "bob",
+		PasswordEnv: "GOPMGR_HEADLESS_PASSWORD",
+	})
+	if err == nil || !strings.Contains(err.Error(), "sign in to GoPMgr once and set its own password first") {
+		t.Fatalf("openHeadlessDB for bob = %v, want the first-sign-in message", err)
 	}
 }

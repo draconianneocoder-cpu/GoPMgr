@@ -56,6 +56,12 @@ export const en = {
   'login.error.disabled': 'This account is disabled. Ask your administrator to enable it.',
   'login.error.invalid': 'Invalid username or password.',
 
+  'firstSignIn.title': 'Choose your own password',
+  'firstSignIn.body':
+    'Your administrator set up this account with a temporary password. Choose a password only you know to finish signing in.',
+  'firstSignIn.error.same': 'Choose a password different from the temporary one.',
+  'firstSignIn.submit': 'SET PASSWORD AND SIGN IN',
+  'firstSignIn.submitting': 'Setting your password…',
   'createAccount.title': 'Create your account',
   'createAccount.local': 'Everything you create stays on this computer — nothing is uploaded.',
   'createAccount.firstUser.title': "You're the first user on this computer",
@@ -152,6 +158,10 @@ export const en = {
   'adminAccess.notice.newKeyBody':
     "The administrator key lets the super administrator open your data. Nobody could open the old one, so a new one was made, and your data is moved to it when you sign in. You're told here each time an administrator opens your data with it.",
   'adminAccess.notice.newKey': '{actor} made a new administrator key on {time}.',
+  'adminAccess.notice.codesTitle': 'Make new recovery codes',
+  'adminAccess.notice.codesBody':
+    'Your account was created by an administrator before GoPMgr let new users set up their own keys, so the administrator may have made its recovery codes. Make new ones in App Settings, under Account, to replace them.',
+  'adminAccess.notice.codes': '{actor} created your account.',
   'adminAccess.notice.ackFailed': "Could not save that you've read this: {error}",
   'adminAccess.notice.acknowledge': "I've read this",
 

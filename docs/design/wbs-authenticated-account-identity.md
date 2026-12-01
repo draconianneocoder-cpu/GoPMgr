@@ -120,7 +120,8 @@ resolution, independently of the persistent account generation.
 
 Steps 1 to 3 are built as `users.Store.SignIn` (desktop), `SignInHeadless`
 (maintenance) and `IssueRecoveryCodesWithPassword` (administrator-issued
-codes, which unlocked a key by name the same way). A changed hash or wrap of
+codes, which unlocked a key by name the same way; removed 2026-11-30, when
+first sign-in, `CompleteFirstSignIn`, took over making a new account's codes). A changed hash or wrap of
 the same identity restarts the attempt, at most three times; a different
 identity is refused like an unknown user. Escrow enrollment runs in a
 savepoint of the sign-in transaction. The unbound `Authenticate`/`UnlockDEK`

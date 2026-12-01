@@ -151,21 +151,6 @@ export function AdminHandOverSuper(username: string): $CancellablePromise<$model
 }
 
 /**
- * AdminIssueRecoveryCodes issues one-time recovery codes for the named
- * account and returns them for the administrator to hand to the user.
- * Requires the caller to be an administrator and the account's current
- * password (the one the admin set at creation) so the codes wrap the user's
- * data-encryption key — giving an admin-created account the same recovery
- * footing as a self-registered one. Unlike Login it is not delayed after
- * failures: only a signed-in administrator can call it, and the password
- * hashes it checks against are readable in system.db by anyone with the
- * same OS account (docs/review/sec-04-triage.md, item 3).
- */
-export function AdminIssueRecoveryCodes(username: string, password: string): $CancellablePromise<string[] | null> {
-    return $Call.ByName("gopmgr/internal/desktop.App.AdminIssueRecoveryCodes", username, password);
-}
-
-/**
  * AdminListAccountEvents returns the history of disabled, enabled, and
  * deleted accounts, newest first. Requires an administrator.
  */
@@ -494,6 +479,18 @@ export function CompareScenarioChart(scenarioChartID: string): $CancellablePromi
  */
 export function CompareScheduleBaseline(chartID: string, baselineID: string): $CancellablePromise<{ [_ in string]?: kernel$0.ScheduleVariance } | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.CompareScheduleBaseline", chartID, baselineID);
+}
+
+/**
+ * CompleteFirstSignIn sets the password of an account an administrator
+ * created, which cannot sign in until its user does (users.ErrMustSetPassword),
+ * and signs it in. The account gets a new encryption key at that step;
+ * recovery codes are made afterwards, as for a new account. Like
+ * Login, it counts wrong passwords toward the sign-in delay and publishes
+ * the session only if no other sign-in or sign-out finished meanwhile.
+ */
+export function CompleteFirstSignIn(username: string, currentPassword: string, newPassword: string): $CancellablePromise<users$0.Account> {
+    return $Call.ByName("gopmgr/internal/desktop.App.CompleteFirstSignIn", username, currentPassword, newPassword);
 }
 
 /**

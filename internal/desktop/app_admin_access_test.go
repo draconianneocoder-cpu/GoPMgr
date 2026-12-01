@@ -26,6 +26,7 @@ func adminAccessApp(t *testing.T) (*App, string) {
 	if _, err := app.CreateAccount("bob", "Bob", escrowTestPassword, false); err != nil {
 		t.Fatalf("CreateAccount(bob): %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	switchUser(t, app, "bob")
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
@@ -224,6 +225,7 @@ func TestAdminAccessStopsWhenTheAdministratorLosesTheSuperRole(t *testing.T) {
 	if _, err := app.CreateAccount("carol", "Carol", escrowTestPassword, true); err != nil {
 		t.Fatalf("CreateAccount(carol): %v", err)
 	}
+	markPasswordSet(t, app, "carol")
 	if err := app.AdminOpenUserData("bob", "checking"); err != nil {
 		t.Fatalf("AdminOpenUserData: %v", err)
 	}

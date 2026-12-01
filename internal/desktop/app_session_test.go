@@ -26,6 +26,7 @@ func TestLoginRefusesWhileProjectOpen(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "hunter2hunter2hunter2", true); err != nil {
 		t.Fatalf("CreateAccount(bob): %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	mustOpenProject(t, app, "Alice's Project")
 
 	aliceUser := app.requireUser()

@@ -178,6 +178,7 @@ func TestEveryAdminViewMethodIsRefusedWithoutAccess(t *testing.T) {
 				if _, err := app.CreateAccount("carol", "Carol", escrowTestPassword, true); err != nil {
 					t.Fatalf("CreateAccount(carol): %v", err)
 				}
+				markPasswordSet(t, app, "carol")
 				if _, err := app.store.HandOverSuper("alice", sessionDEK(app), "carol"); err != nil {
 					t.Fatalf("hand over to carol: %v", err)
 				}

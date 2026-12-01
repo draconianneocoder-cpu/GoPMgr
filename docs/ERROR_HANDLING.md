@@ -108,7 +108,7 @@ reach the UI verbatim, e.g. `ErrRecoveryCodesRequireReissue`
 (`"Create new recovery codes before encrypting this database. ..."`).
 These are a **contract** — some are matched by frontend code (for example
 `CreateAccount.svelte` on "administrator privileges", `Login.svelte` on
-"account is disabled", `AdminPanel.svelte` on "the account was
+"account is disabled" and "Set your own password", `AdminPanel.svelte` on "the account was
 deleted", `RecoveryReset.svelte` on "older version of GoPMgr", and
 `ProjectRepairPanel.svelte` on "the project was closed"), so don't reword an existing user-facing error string without
 grepping the frontend for a literal match first.

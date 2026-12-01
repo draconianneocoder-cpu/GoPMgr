@@ -69,6 +69,9 @@ type credentialRow struct {
 	generation int64
 	hash       string
 	wrapped    string
+	// mustSetPassword: the account was created by someone else and its
+	// user has not chosen their own password yet (first_sign_in.go).
+	mustSetPassword bool
 }
 
 func (s *Store) readCredentialRow(ctx context.Context, q accountWriter, username string) (credentialRow, error) {
@@ -77,16 +80,17 @@ func (s *Store) readCredentialRow(ctx context.Context, q accountWriter, username
 		storedDataDir        string
 		createdAt, lastLogin string
 		isAdmin, disabled    int
+		mustSet              int
 		id                   sql.NullString
 		generation           sql.NullInt64
 	)
 	err := q.QueryRowContext(ctx,
 		`SELECT u.username, u.display_name, u.password_hash, u.wrapped_dek_pw, u.data_dir, u.created_at, u.last_login,
-		        u.is_admin, u.last_export_directory, u.disabled, i.id, i.generation
+		        u.is_admin, u.last_export_directory, u.disabled, u.must_set_password, i.id, i.generation
 		 FROM users u LEFT JOIN account_identity_registry i ON i.username = u.username
 		 WHERE u.username = ?`, username,
 	).Scan(&r.account.Username, &r.account.DisplayName, &r.hash, &r.wrapped, &storedDataDir, &createdAt, &lastLogin,
-		&isAdmin, &r.account.LastExportDirectory, &disabled, &id, &generation)
+		&isAdmin, &r.account.LastExportDirectory, &disabled, &mustSet, &id, &generation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return credentialRow{}, ErrNoSuchUser
 	}
@@ -98,6 +102,7 @@ func (s *Store) readCredentialRow(ctx context.Context, q accountWriter, username
 	r.account.DataDir = filepath.Join(s.rootDir, r.account.Username)
 	r.account.IsAdmin = isAdmin == 1
 	r.account.Disabled = disabled == 1
+	r.mustSetPassword = mustSet == 1
 	if t, err := time.Parse(time.RFC3339Nano, createdAt); err == nil {
 		r.account.CreatedAt = t
 	}
@@ -163,6 +168,11 @@ func prepareSignIn(snapshot credentialRow, password string) (credentialWork, err
 	// does not know it.
 	if snapshot.account.Disabled {
 		return credentialWork{}, ErrAccountDisabled
+	}
+	// Also only after the password: no session, and so no key, until the
+	// user has chosen their own password.
+	if snapshot.mustSetPassword {
+		return credentialWork{}, ErrMustSetPassword
 	}
 	var newHash string
 	if auth.NeedsRehash(snapshot.hash) {
@@ -290,6 +300,9 @@ func (s *Store) signIn(username, password string, adminSession bool) (Account, P
 			if err != nil {
 				return err
 			}
+			if now.mustSetPassword {
+				return ErrMustSetPassword
+			}
 			acc = now.account
 			stamp := time.Now().UTC()
 			if _, err := q.ExecContext(ctx, `UPDATE users SET last_login = ? WHERE username = ?`,
@@ -358,84 +371,4 @@ func (s *Store) SignIn(username, password string) (Account, Principal, []byte, e
 // A key it creates for an account that had none is still enrolled.
 func (s *Store) SignInHeadless(username, password string) (Account, Principal, []byte, error) {
 	return s.signIn(username, password, false)
-}
-
-// IssueRecoveryCodesWithPassword issues username's recovery codes on behalf
-// of actor, an enabled administrator, with the account's password, which
-// must unlock its DEK (an account without one gets it now, enrolled as at
-// sign-in). Only the super administrator may issue an administrator's
-// codes (ErrNotSuper). The roles, the identity, and the key are checked in
-// the transaction that stores the codes, so codes are never stored for a
-// different account than the one whose key they wrap.
-func (s *Store) IssueRecoveryCodesWithPassword(actor, username, password string) ([]string, error) {
-	if err := ValidateUsername(username); err != nil {
-		return nil, ErrNoSuchUser
-	}
-	ctx := context.Background()
-	for attempt := 0; attempt < signInAttempts; attempt++ {
-		snapshot, err := s.readCredentialRow(ctx, s.conn, username)
-		if err != nil {
-			return nil, err
-		}
-		// Neither the account being disabled nor a weak hash matters here,
-		// as they did not before: the codes only wrap its key.
-		if err := checkPassword(snapshot, password); err != nil {
-			return nil, err
-		}
-		work, err := unlockKey(snapshot, password)
-		if err != nil {
-			if snapshot.wrapped != "" {
-				return nil, fmt.Errorf("%w: %v", ErrPasswordWrapCorrupt, err)
-			}
-			return nil, err
-		}
-		set, err := newRecoveryCodeSet(work.dek)
-		if err != nil {
-			clear(work.dek)
-			return nil, err
-		}
-		beforeCredentialCommit()
-
-		err = s.inWriteTx("recovery code issue", func(ctx context.Context, q accountWriter) error {
-			if err := requireEnabledAdmin(ctx, q, actor); err != nil {
-				return err
-			}
-			now, err := s.readCredentialRow(ctx, q, username)
-			if err != nil {
-				return err
-			}
-			if now.id != snapshot.id {
-				return ErrNoSuchUser
-			}
-			if now.hash != snapshot.hash || now.wrapped != snapshot.wrapped {
-				return errStaleCredentials
-			}
-			if now.account.IsAdmin {
-				if err := requireSuperTx(ctx, q, actor); err != nil {
-					return err
-				}
-			}
-			if err := storeCredentialWorkTx(ctx, q, username, snapshot, work); err != nil {
-				return err
-			}
-			if work.newWrap != "" {
-				if err := enrollInSignInSavepoint(ctx, q, username, func() error {
-					_, err := enrollTx(ctx, q, username, work.dek, nil)
-					return err
-				}); err != nil {
-					return err
-				}
-			}
-			return replaceRecoveryCodes(ctx, q, username, set)
-		})
-		clear(work.dek)
-		if errors.Is(err, errStaleCredentials) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		return set.plain, nil
-	}
-	return nil, ErrSignInContended
 }

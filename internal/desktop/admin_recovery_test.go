@@ -4,65 +4,91 @@
 package desktop
 
 import (
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
+	"gopmgr/internal/auth"
 	"gopmgr/internal/users"
 )
 
-// TestAdminIssueRecoveryCodesForCreatedUser locks in the admin-created-account
-// recovery gap fix: an admin can mint recovery codes for an account they
-// provisioned, so it has the same recovery footing as a self-registered user.
-func TestAdminIssueRecoveryCodesForCreatedUser(t *testing.T) {
+// An account an administrator creates signs in only after its user sets
+// their own password, and then makes its own recovery codes; the
+// administrator no longer can.
+func TestAdminCreatedAccountSetsItsOwnPasswordAtFirstSignIn(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
-
-	// First account is the admin and auto-signs-in as the session user.
 	if _, err := app.CreateAccount("admin", "Admin", "admin-password", true); err != nil {
 		t.Fatalf("create admin: %v", err)
 	}
-	// Admin provisions a second account (admin session stays active).
 	if _, err := app.CreateAccount("bob", "Bob", "bob-password-12", false); err != nil {
 		t.Fatalf("create bob: %v", err)
 	}
-
-	codes, err := app.AdminIssueRecoveryCodes("bob", "bob-password-12")
+	if err := app.Logout(); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if _, err := app.Login("bob", "bob-password-12"); err == nil || !strings.Contains(err.Error(), "Set your own password") {
+		t.Fatalf("Login with the administrator's password = %v, want the set-your-own-password message", err)
+	}
+	if app.requireUser() != nil {
+		t.Fatal("a refused first sign-in opened a session")
+	}
+	if _, err := app.CompleteFirstSignIn("bob", "not-the-password", "bob-own-password"); err == nil || err.Error() != "invalid credentials" {
+		t.Fatalf("first sign-in with a wrong password = %v, want invalid credentials", err)
+	}
+	if _, err := app.CompleteFirstSignIn("bob", "bob-password-12", "bob-password-12"); err == nil || !strings.Contains(err.Error(), "different from the one your administrator gave you") {
+		t.Fatalf("first sign-in keeping the password = %v", err)
+	}
+	acc, err := app.CompleteFirstSignIn("bob", "bob-password-12", "bob-own-password")
 	if err != nil {
-		t.Fatalf("AdminIssueRecoveryCodes: %v", err)
+		t.Fatalf("CompleteFirstSignIn: %v", err)
 	}
-	if len(codes) != users.RecoveryCodeCount {
-		t.Fatalf("got %d codes, want %d", len(codes), users.RecoveryCodeCount)
+	if u := app.requireUser(); acc.Username != "bob" || u == nil || u.Username != "bob" {
+		t.Fatalf("signed in as %q (session %v), want bob", acc.Username, u)
 	}
-
-	// A wrong password and an unknown account are refused alike.
-	const want = "could not unlock the account's key (wrong password?)"
-	for _, name := range []string{"bob", "nobody"} {
-		if _, err := app.AdminIssueRecoveryCodes(name, "not-the-password"); err == nil || err.Error() != want {
-			t.Fatalf("AdminIssueRecoveryCodes(%s, wrong password) = %v, want %q", name, err, want)
-		}
+	codes, err := app.IssueRecoveryCodes()
+	if err != nil || len(codes) != users.RecoveryCodeCount {
+		t.Fatalf("bob's own recovery codes = %d, %v", len(codes), err)
+	}
+	if err := app.Logout(); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if _, err := app.Login("bob", "bob-password-12"); err == nil || err.Error() != "invalid credentials" {
+		t.Fatalf("Login with the administrator's password afterwards = %v, want invalid credentials", err)
+	}
+	if _, err := app.Login("bob", "bob-own-password"); err != nil {
+		t.Fatalf("Login with bob's own password: %v", err)
+	}
+	if _, err := app.CompleteFirstSignIn("bob", "bob-own-password", "another-password"); err == nil || !strings.Contains(err.Error(), "already has its own password") {
+		t.Fatalf("a second first sign-in = %v", err)
 	}
 }
 
-// TestAdminIssueRecoveryCodesRequiresAdmin verifies a non-admin session cannot
-// mint recovery codes for an account.
-func TestAdminIssueRecoveryCodesRequiresAdmin(t *testing.T) {
+// A wrong password at the first sign-in counts toward the sign-in delay,
+// like one at Login.
+func TestFirstSignInCountsTowardTheSignInDelay(t *testing.T) {
 	t.Parallel()
-	app := newEncryptionProjectTestApp(t)
-	// The first account is always an administrator, so an admin creates
-	// Carol as a standard user and she signs in on her own.
-	if _, err := app.CreateAccount("admin", "Admin", "admin-password", true); err != nil {
-		t.Fatalf("create admin: %v", err)
+	app := newAdminTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", true); err != nil {
+		t.Fatalf("create alice: %v", err)
 	}
-	if _, err := app.CreateAccount("carol", "Carol", "carol-password", false); err != nil {
-		t.Fatalf("create carol: %v", err)
+	if _, err := app.CreateAccount("bob", "Bob", "passphrase-long", false); err != nil {
+		t.Fatalf("create bob: %v", err)
 	}
 	if err := app.Logout(); err != nil {
-		t.Fatalf("Logout admin: %v", err)
+		t.Fatalf("Logout: %v", err)
 	}
-	if _, err := app.Login("carol", "carol-password"); err != nil {
-		t.Fatalf("Login carol: %v", err)
+	clock := &fakeSignInClock{now: time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)}
+	clock.install(&app.signIns)
+	for _, name := range []string{"bob", "nobody", "bob"} {
+		if _, err := app.CompleteFirstSignIn(name, "wrong-password", "bob-own-password"); err == nil || err.Error() != "invalid credentials" {
+			t.Fatalf("CompleteFirstSignIn(%s, wrong) = %v, want invalid credentials", name, err)
+		}
 	}
-	if _, err := app.AdminIssueRecoveryCodes("carol", "carol-password"); err == nil {
-		t.Fatal("non-admin was allowed to issue recovery codes")
+	if want := []time.Duration{time.Second}; !reflect.DeepEqual(clock.waits, want) {
+		t.Fatalf("waits = %v, want %v", clock.waits, want)
 	}
 }
 
@@ -148,5 +174,49 @@ func TestIssueRecoveryCodesRefusesASessionWithoutAKey(t *testing.T) {
 	legacy, err := app.store.HasLegacyRecoveryCodeWraps("alice")
 	if err != nil || legacy {
 		t.Fatalf("legacy codes after a refused issue = %v, %v; want none", legacy, err)
+	}
+}
+
+// markPasswordSet treats usernames as accounts whose users have already
+// set their own passwords at their first sign-in, keeping their keys, for
+// tests about something else. An account that never had to is unchanged.
+func markPasswordSet(t *testing.T, app *App, usernames ...string) {
+	t.Helper()
+	conn := systemDB(t, app)
+	for _, name := range usernames {
+		if _, err := conn.Exec(`UPDATE users SET must_set_password = 0 WHERE username = ?`, name); err != nil {
+			t.Fatalf("mark %s's password set: %v", name, err)
+		}
+	}
+}
+
+// A failure of the sign-in after the new password was set says so, even
+// when its cause is a wrong password or a contended sign-in, and does not
+// count toward the sign-in delay.
+func TestFirstSignInErrorAfterThePasswordIsSet(t *testing.T) {
+	t.Parallel()
+	const setMessage = "your new password is set, but signing in failed; sign in with your new password"
+	for _, cause := range []error{auth.ErrMismatch, users.ErrNoSuchUser, users.ErrSignInContended, users.ErrAccountDisabled} {
+		err := fmt.Errorf("%w: %w", users.ErrFirstPasswordSetSignInFailed, cause)
+		if got := firstSignInError(err); got.Error() != setMessage {
+			t.Errorf("firstSignInError(set, then %v) = %q, want %q", cause, got, setMessage)
+		}
+		if firstSignInInvalid(err) {
+			t.Errorf("a failure after the password was set (%v) counts toward the sign-in delay", cause)
+		}
+	}
+	for _, cause := range []error{auth.ErrMismatch, users.ErrNoSuchUser} {
+		if !firstSignInInvalid(cause) || firstSignInError(cause).Error() != "invalid credentials" {
+			t.Errorf("%v before the password was set is not treated as invalid credentials", cause)
+		}
+	}
+}
+
+// The role and the standby wait for an administrator's first sign-in.
+func TestTargetErrorAsksForTheFirstSignIn(t *testing.T) {
+	t.Parallel()
+	got := targetError(users.ErrTargetMustSetPassword, "bob", "become the standby")
+	if want := "bob must sign in once and choose their own password before they can become the standby"; got.Error() != want {
+		t.Fatalf("targetError = %q, want %q", got, want)
 	}
 }

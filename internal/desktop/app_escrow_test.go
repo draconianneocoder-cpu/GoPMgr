@@ -61,6 +61,7 @@ func TestAppEnrollsEveryAccountInEscrow(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", escrowTestPassword, false); err != nil {
 		t.Fatalf("CreateAccount(bob): %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	if n := rowCount(t, conn, `SELECT COUNT(*) FROM personal_keys WHERE username = 'bob' AND attested_escrow_key_id <> ''`); n != 1 {
 		t.Fatal("an account alice created was not attested with her escrow key")
 	}
@@ -132,6 +133,7 @@ func TestAppSignInNeverGrantsTheEscrowKey(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", escrowTestPassword, false); err != nil {
 		t.Fatalf("CreateAccount(bob): %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	conn := systemDB(t, app)
 	if _, err := conn.Exec(`UPDATE users SET is_admin = 1 WHERE username = 'bob'`); err != nil {
 		t.Fatalf("make bob an administrator: %v", err)

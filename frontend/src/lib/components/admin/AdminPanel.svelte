@@ -6,7 +6,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { onMount } from 'svelte';
   import AppHeader from '../AppHeader.svelte';
-  import RecoveryCodeList from '../auth/RecoveryCodeList.svelte';
   import AdminUserDataViewer from './AdminUserDataViewer.svelte';
   import Spinner from '../Spinner.svelte';
   import { session } from '../../session.svelte';
@@ -26,8 +25,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Recovery codes for the just-created account, shown once for the admin to
   // hand to the user (an admin-created account otherwise gets none).
-  let createdCodes = $state<string[]>([]);
-  let createdFor = $state('');
 
   // Per-row action state
   let pendingRoleChange = $state<string | null>(null);
@@ -414,16 +411,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const pw = newPassword;
     try {
       await desktopApi.CreateAccount(uname, newDisplayName || uname, pw, newIsAdmin);
-      // Issue recovery codes for the new account (same footing as a
-      // self-registered user). Non-fatal: the account exists even if this
-      // fails, and the user can create codes in App Settings, under Account.
-      try {
-        createdCodes = (await desktopApi.AdminIssueRecoveryCodes(uname, pw)) ?? [];
-        createdFor = uname;
-      } catch (err: any) {
-        showToast(`Account created, but recovery codes could not be generated: ${err}. The user can create them in App Settings, under Account.`, 'error');
-      }
-      showToast(`Account "${uname}" created.`, 'success');
+      // The user chooses their own password and makes their own recovery
+      // codes at their first sign-in, which also replaces the account's
+      // key, so nobody else ever holds either.
+      showToast(`Account "${uname}" created. ${uname} chooses their own password when they first sign in.`, 'success');
       newUsername = '';
       newDisplayName = '';
       newPassword = '';
@@ -435,11 +426,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       creating = false;
     }
-  }
-
-  function dismissCodes() {
-    createdCodes = [];
-    createdFor = '';
   }
 
   async function toggleDisabled(user: Account) {
@@ -585,6 +571,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
         return `${e.username} is no longer the standby successor (${e.detail})`;
       case 'super_takeover_period_changed':
         return `${e.actor} set the takeover period to ${e.detail}`;
+      case 'first_password_set':
+        return `${e.username} chose their own password at their first sign-in`;
+      case 'admin_recovery_codes_notice':
+        return `${e.username} was told to replace recovery codes from when ${e.actor} created the account`;
       case 'access_notice_read':
         return `${e.username} read their sign-in notice (${e.detail})`;
       default:
@@ -871,7 +861,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             bind:value={newPassword}
             class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded text-sm focus:border-cyan-500 outline-none"
           />
-          <span class="text-[10px] text-slate-500">8 characters minimum. Share it securely; the user should change it.</span>
+          <span class="text-[10px] text-slate-500">8 characters minimum. Share it securely. The user replaces it with their own at their first sign-in; if they lose it before then, delete the account and create it again.</span>
         </label>
         {#if iAmSuper}
           <label class="flex items-center gap-2">
@@ -889,31 +879,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </button>
         </div>
       </form>
-    {/if}
-
-    {#if createdCodes.length > 0}
-      <div class="p-4 bg-cyan-950/20 border border-cyan-900/60 rounded-lg space-y-3">
-        <div>
-          <h2 class="text-xs font-bold uppercase tracking-widest text-cyan-300">
-            Recovery codes for {createdFor}
-          </h2>
-          <p class="text-xs text-cyan-300/80 mt-1">
-            Give these to {createdFor} to store somewhere safe. They are the only way to recover the
-            account if the password is lost, and they won't be shown again.
-          </p>
-        </div>
-        <!-- Keyed so a second account's codes start without the last save's message. -->
-        {#key createdCodes}
-          <RecoveryCodeList username={createdFor} codes={createdCodes} />
-        {/key}
-        <button
-          type="button"
-          onclick={dismissCodes}
-          class="text-xs font-semibold uppercase tracking-wide bg-cyan-700 hover:bg-cyan-800 text-white px-3 py-1.5 rounded transition-colors"
-        >
-          Done
-        </button>
-      </div>
     {/if}
 
     {#if viewing}

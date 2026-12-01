@@ -41,6 +41,7 @@ func TestProjectsAreIsolatedPerUser(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "bob-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	if err := app.Logout(); err != nil {
 		t.Fatalf("Logout: %v", err)
 	}
@@ -78,6 +79,7 @@ func TestRecreatedUsernameDoesNotInheritDeletedAccountsFolder(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "bob-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	if err := app.Logout(); err != nil {
 		t.Fatalf("Logout alice: %v", err)
 	}
@@ -136,4 +138,5 @@ func TestRecreatedUsernameDoesNotInheritDeletedAccountsFolder(t *testing.T) {
 	if _, err := app.CreateAccount("bobby", "Bobby", "bobby-password", false); err != nil {
 		t.Fatalf("CreateAccount with a different name: %v", err)
 	}
+	markPasswordSet(t, app, "bobby")
 }

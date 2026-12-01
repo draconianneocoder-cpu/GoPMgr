@@ -22,9 +22,15 @@ import (
 // one on the super administrator who made it (actor = username) is their
 // own record, not a notice.
 
+// A recovery-code notice (AccountAdminCodesNotice) tells a user an
+// administrator created their account before first sign-in replaced its
+// key, so its recovery codes may be the administrator's (first_sign_in.go).
+//
 // noticeFilter selects the events shown in an account's sign-in notice;
-// its two parameters are AccountAdminAccess and AccountEscrowKeyNew.
-const noticeFilter = `(action = ? OR (action = ? AND actor <> username))`
+// noticeArgs are its parameters.
+const noticeFilter = `(action IN (?, ?) OR (action = ? AND actor <> username))`
+
+var noticeArgs = []any{AccountAdminAccess, AccountAdminCodesNotice, AccountEscrowKeyNew}
 
 // ErrAcknowledgeUnknownAccess is returned when an acknowledgement names an
 // access newer than any recorded for the account.
@@ -52,7 +58,7 @@ func (s *Store) UnreadAccessNotices(username string) ([]AccountEvent, error) {
 		 WHERE username = ? AND `+noticeFilter+`
 		   AND id > COALESCE((SELECT acknowledged_through FROM access_notices WHERE username = ?), 0)
 		 ORDER BY id DESC`,
-		username, AccountAdminAccess, AccountEscrowKeyNew, username)
+		append(append([]any{username}, noticeArgs...), username)...)
 	if err != nil {
 		return nil, fmt.Errorf("users: read access notices: %w", err)
 	}
@@ -70,7 +76,7 @@ func (s *Store) AcknowledgeAccessNotices(username string, throughID int64) error
 		var exists int
 		if err := q.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM account_events WHERE id = ? AND username = ? AND `+noticeFilter,
-			throughID, username, AccountAdminAccess, AccountEscrowKeyNew).Scan(&exists); err != nil {
+			append([]any{throughID, username}, noticeArgs...)...).Scan(&exists); err != nil {
 			return fmt.Errorf("users: read access: %w", err)
 		}
 		if exists == 0 {
@@ -84,12 +90,12 @@ func (s *Store) AcknowledgeAccessNotices(username string, throughID int64) error
 		if throughID <= current {
 			return nil
 		}
-		var accesses, keys int
+		var accesses, keys, codes int
+		args := append([]any{AccountAdminAccess, AccountEscrowKeyNew, AccountAdminCodesNotice, username}, noticeArgs...)
 		if err := q.QueryRowContext(ctx,
-			`SELECT COUNT(*) FILTER (WHERE action = ?), COUNT(*) FILTER (WHERE action = ?) FROM account_events
-			 WHERE username = ? AND `+noticeFilter+` AND id > ? AND id <= ?`,
-			AccountAdminAccess, AccountEscrowKeyNew,
-			username, AccountAdminAccess, AccountEscrowKeyNew, current, throughID).Scan(&accesses, &keys); err != nil {
+			`SELECT COUNT(*) FILTER (WHERE action = ?), COUNT(*) FILTER (WHERE action = ?), COUNT(*) FILTER (WHERE action = ?)
+			 FROM account_events WHERE username = ? AND `+noticeFilter+` AND id > ? AND id <= ?`,
+			append(args, current, throughID)...).Scan(&accesses, &keys, &codes); err != nil {
 			return fmt.Errorf("users: count notices: %w", err)
 		}
 		if _, err := q.ExecContext(ctx,
@@ -98,13 +104,13 @@ func (s *Store) AcknowledgeAccessNotices(username string, throughID int64) error
 			username, throughID); err != nil {
 			return fmt.Errorf("users: store access notice: %w", err)
 		}
-		return recordAccountEvent(ctx, q, username, username, AccountAccessNoticeRead, noticeReadDetail(accesses, keys))
+		return recordAccountEvent(ctx, q, username, username, AccountAccessNoticeRead, noticeReadDetail(accesses, keys, codes))
 	})
 }
 
 // noticeReadDetail says what an acknowledged notice held, for example
 // "2 accesses" or "1 access and 1 new administrator key".
-func noticeReadDetail(accesses, keys int) string {
+func noticeReadDetail(accesses, keys, codes int) string {
 	var parts []string
 	switch {
 	case accesses == 1:
@@ -117,6 +123,10 @@ func noticeReadDetail(accesses, keys int) string {
 		parts = append(parts, "1 new administrator key")
 	case keys > 1:
 		parts = append(parts, fmt.Sprintf("%d new administrator keys", keys))
+	}
+	// Recorded at most once per account.
+	if codes > 0 {
+		parts = append(parts, "the recovery code notice")
 	}
 	return strings.Join(parts, " and ")
 }

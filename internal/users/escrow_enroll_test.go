@@ -128,12 +128,27 @@ func TestEveryDEKCreationSiteSealsTheAccountsDEK(t *testing.T) {
 	store, aliceDEK := escrowStore(t)
 	session := openEscrow(t, store, "alice", aliceDEK)
 
+	// An account an administrator creates gets the key it keeps at its
+	// first sign-in.
+	firstSignIn := func(username string, with *EscrowSession) []byte {
+		addUser(t, store, username, with)
+		_, _, dek, err := store.CompleteFirstSignIn(username, statusPassword, ownPassword)
+		if err != nil {
+			t.Fatalf("first sign-in of %s: %v", username, err)
+		}
+		t.Cleanup(func() { clear(dek) })
+		// The rest of the test signs in with statusPassword.
+		if err := store.ChangePassword(username, ownPassword, statusPassword); err != nil {
+			t.Fatalf("ChangePassword(%s): %v", username, err)
+		}
+		return dek
+	}
 	for name, create := range map[string]func(username string) []byte{
 		"created by an administrator holding the escrow key": func(username string) []byte {
-			return addUser(t, store, username, session)
+			return firstSignIn(username, session)
 		},
 		"created by an administrator without it": func(username string) []byte {
-			return addUser(t, store, username, nil)
+			return firstSignIn(username, nil)
 		},
 		"older than ADR-001, DEK made at sign-in": func(username string) []byte {
 			if _, err := store.CreateAccount(username, username, statusPassword, false); err != nil {
@@ -147,6 +162,7 @@ func TestEveryDEKCreationSiteSealsTheAccountsDEK(t *testing.T) {
 		},
 		"enrolled at sign-in after escrow began": func(username string) []byte {
 			dek := addUser(t, store, username, nil)
+			markPasswordSet(t, store, username)
 			for _, table := range []string{"personal_keys", "escrow_pins", "sealed_deks"} {
 				mustExec(t, store, `DELETE FROM `+table+` WHERE username = ?`, username)
 			}
@@ -558,6 +574,7 @@ func TestFailedEnrollmentKeepsTheAccountAndLeavesNoEscrowRows(t *testing.T) {
 	mustExec(t, store, `UPDATE escrow_keys SET public_key = x'01'`)
 
 	created := addUser(t, store, "bob", nil)
+	markPasswordSet(t, store, "bob")
 	if _, err := store.CreateAccount("carol", "Carol", statusPassword, false); err != nil {
 		t.Fatalf("create carol: %v", err)
 	}

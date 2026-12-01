@@ -7,7 +7,7 @@
   "lib/components/SignCertificateModal.svelte": 17,
   "lib/components/ToastContainer.svelte": 1,
   "lib/components/__test_harness__/SelectBindHarness.svelte": 3,
-  "lib/components/admin/AdminPanel.svelte": 99,
+  "lib/components/admin/AdminPanel.svelte": 96,
   "lib/components/admin/AdminUserDataViewer.svelte": 38,
   "lib/components/agile/Backlog.svelte": 12,
   "lib/components/agile/ColumnManager.svelte": 12,

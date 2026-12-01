@@ -17,6 +17,7 @@ func TestAppTellsUsersAboutAccessToTheirOwnDataOnly(t *testing.T) {
 		if _, err := app.CreateAccount(name, name, escrowTestPassword, false); err != nil {
 			t.Fatalf("CreateAccount(%s): %v", name, err)
 		}
+		markPasswordSet(t, app, name)
 	}
 	for _, name := range []string{"bob", "carol"} {
 		if err := app.AdminOpenUserData(name, "checking "+name); err != nil {

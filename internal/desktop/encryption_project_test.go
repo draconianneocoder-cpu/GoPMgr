@@ -440,6 +440,7 @@ func TestOpenProjectRejectsDifferentUsersDEK(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", "bob-password", false); err != nil {
 		t.Fatalf("CreateAccount bob: %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	if err := app.Logout(); err != nil {
 		t.Fatalf("Logout alice: %v", err)
 	}
