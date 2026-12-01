@@ -134,6 +134,9 @@ not routed directly.
   function handleKeyDown(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
+      // A save while frozen would force this editor's older chart over the
+      // levelling when the levelled chart could not be read back (REL-07).
+      if (levelling) return;
       void save();
     }
   }
@@ -527,7 +530,7 @@ not routed directly.
       </Button>
       <button
         onclick={save}
-        disabled={saving}
+        disabled={saving || levelling}
         class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       >
         {saving ? 'Saving...' : 'Save'}

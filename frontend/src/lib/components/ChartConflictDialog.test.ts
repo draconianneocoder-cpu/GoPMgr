@@ -390,6 +390,13 @@ describe('an edit made while levelling runs', () => {
     // It holds the chart from before levelling, so it stays frozen rather
     // than save that over the levelling.
     expect(frozen(route)).toBe(true);
+    // Neither Save nor Ctrl+S may force that older chart out.
+    const saves = b.api.SaveChart.mock.calls.length;
+    expect((route.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(b.api.SaveChart.mock.calls.length).toBe(saves);
+    expect(chartConflict.chartId).toBeNull();
   });
 
   // App replaces the editor when the user leaves; the levelled chart must
