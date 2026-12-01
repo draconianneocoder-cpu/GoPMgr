@@ -90,6 +90,8 @@ describe('chart conflict prompt in an editor', () => {
     const { route, dialog } = mount(SWOTEditor);
     await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
     b.otherWindow(swot('From the other window'));
+    const title = route.getByDisplayValue('Mine');
+    title.focus();
 
     await fireEvent.click(route.getAllByText('+ Add')[0]);
     const prompt = await dialog.findByRole('alertdialog');
@@ -103,6 +105,8 @@ describe('chart conflict prompt in an editor', () => {
 
     await fireEvent.click(dialog.getByRole('button', { name: 'Overwrite' }));
     await waitFor(() => expect(dialog.queryByRole('alertdialog')).toBeNull());
+    // Focus returns to the control the user was in.
+    expect(document.activeElement).toBe(title);
     const saved = JSON.parse(b.stored().data);
     expect(saved.title).toBe('Mine');
     expect(saved.strengths).toEqual(['']);

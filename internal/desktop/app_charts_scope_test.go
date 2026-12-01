@@ -239,12 +239,15 @@ func TestDeletedChartIsReportedAsNotFound(t *testing.T) {
 	if err := d.DeleteChart(c.ID); err != nil {
 		t.Fatalf("DeleteChart: %v", err)
 	}
-	if _, err := app.GetChart(c.ID); err == nil || !strings.Contains(err.Error(), "chart not found") {
-		t.Fatalf("GetChart(deleted) = %v, want a chart not found error", err)
+	// Exact text: the frontend matches it exactly (NOT_FOUND_TEXT), because
+	// other errors, such as db.ErrNoScenarioChart, contain the same words.
+	const notFound = "db: chart not found"
+	if _, err := app.GetChart(c.ID); err == nil || err.Error() != notFound {
+		t.Fatalf("GetChart(deleted) = %v, want %q", err, notFound)
 	}
 	c.Title = "Still open elsewhere"
-	if _, err := app.SaveChart(c); err == nil || !strings.Contains(err.Error(), "chart not found") {
-		t.Fatalf("SaveChart(deleted) = %v, want a chart not found error", err)
+	if _, err := app.SaveChart(c); err == nil || err.Error() != notFound {
+		t.Fatalf("SaveChart(deleted) = %v, want %q", err, notFound)
 	}
 	if _, err := d.GetChart(c.ID); !errors.Is(err, db.ErrNoChart) {
 		t.Fatalf("chart after the refused save: %v, want db.ErrNoChart", err)

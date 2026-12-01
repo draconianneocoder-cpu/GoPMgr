@@ -150,6 +150,11 @@ along with any write the editor still had queued (`frontend/src/lib/chart-confli
 
 REL-06, in the table above, was found while building the prompt.
 
+One limit remains: an auto-save queued while the CPM or Gantt editor's
+levelling runs can be refused once, because levelling stored a newer version.
+The prompt then opens, and **Overwrite** would replace the levelling result
+with the document from before levelling; **Reload** keeps the levelling.
+
 ## Faster desktop tests (owner choice, 2026-11-28)
 
 To keep the race gate inside its deadline on smaller hosts, the owner chose

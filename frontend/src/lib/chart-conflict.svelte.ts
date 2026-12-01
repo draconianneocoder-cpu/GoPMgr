@@ -50,7 +50,10 @@ export const chartConflict = $state<{
   reloads: number;
 }>({ chartId: null, busy: false, error: '', deleted: false, reloads: 0 });
 
-// epoch changes when the open editor is replaced (Reload, or navigation).
+// epoch changes when the open editor is replaced (Reload, or a change of
+// view). It is global: every chart writer and the WBS editor's save belong
+// to an editor that only App's route loaders mount, inside
+// ChartConflictRoute, so no writer outlives the epoch it was created in.
 // A save queued by the editor that was replaced still runs after it is
 // gone; it is dropped, so it can neither reach the backend nor reopen the
 // prompt for the editor that replaced it.
@@ -168,10 +171,10 @@ export async function overwriteConflictedChart(): Promise<void> {
     if (chartConflict.chartId !== id) return;
     allowed.set(id, stored.version);
     await autosave.settle();
-    const saved = await autosave.saveAll();
+    // Every registered editor saves, changed or not: the editor's content
+    // replaces the stored chart even when the user undid their edits first.
+    const saved = await autosave.saveAllNow();
     if (chartConflict.chartId !== id) return;
-    // A save that went through used the allowance; when nothing was left to
-    // save, it is still unused. Either way the conflict is resolved.
     allowed.delete(id);
     if (saved) {
       chartConflict.chartId = null;

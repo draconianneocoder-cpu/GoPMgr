@@ -167,6 +167,20 @@ describe('overwrite', () => {
     expect(stored.data).toBe('{"mine":1}');
   });
 
+  // Overwrite promises to store this window's content, even when the user
+  // undid their edits before choosing.
+  it('stores the editor\'s content even when it was reverted', async () => {
+    const { stored } = backend(5);
+    const content = { data: '{"mine":1}' };
+    editor(4, content);
+    await autosave.saveAll();
+    content.data = '{}'; // back to what auto-save recorded
+
+    await overwriteConflictedChart();
+    expect(chartConflict.chartId).toBeNull();
+    expect(stored.data).toBe('{}');
+  });
+
   it('says so when the chart was deleted elsewhere', async () => {
     const { SaveChart, GetChart } = backend(5);
     editor(4, { data: '{"mine":1}' });

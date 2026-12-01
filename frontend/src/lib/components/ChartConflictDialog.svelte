@@ -22,6 +22,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // drops the other change), so neither takes focus: the dialog itself does,
   // and Escape does nothing. The editor stays unable to save until the user
   // chooses.
+  // Runs after modalFocus, which has recorded the editor control to return
+  // focus to when the dialog closes.
   function focusDialog(node: HTMLElement) {
     node.focus();
   }
@@ -43,8 +45,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       aria-labelledby="chart-conflict-title"
       aria-describedby="chart-conflict-description"
       tabindex="-1"
-      use:focusDialog
       use:modalFocus
+      use:focusDialog
     >
       <h2 id="chart-conflict-title" class="text-base font-bold text-slate-100">{t('chartConflict.title')}</h2>
       {#if chartConflict.deleted}
