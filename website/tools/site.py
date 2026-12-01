@@ -272,6 +272,13 @@ def snapshot():
             'files': records, 'digest': encoded_hash(records)}
 
 
+def module_edges(graph):
+    """The module edges `hugo mod graph` printed. Hugo can print its own
+    status lines on stdout first, such as "hugo: downloading modules …" while
+    it fetches a module; they are not edges."""
+    return [line for line in graph.splitlines() if line.strip() and not line.startswith('hugo: ')]
+
+
 def build():
     require(not any(key.startswith('HUGO_') for key in os.environ), 'ambient HUGO_* configuration overrides are forbidden')
     canonical_check()
@@ -288,7 +295,7 @@ def build():
     source = snapshot()
     run(['go', 'mod', 'verify'], cwd=SITE, env=env)
     graph = run([binary, 'mod', 'graph'], cwd=SITE, env=env)
-    require(graph.splitlines() == ['github.com/draconianneocoder-cpu/GoPMgr/website github.com/imfing/hextra@v0.13.0'], 'unexpected module graph: ' + graph)
+    require(module_edges(graph) == ['github.com/draconianneocoder-cpu/GoPMgr/website github.com/imfing/hextra@v0.13.0'], 'unexpected module graph: ' + graph)
     scratch = ROOT / '.tmp'
     scratch.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix='website-build-', dir=scratch))
