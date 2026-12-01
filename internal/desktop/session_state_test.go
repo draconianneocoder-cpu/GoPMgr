@@ -44,6 +44,7 @@ func aliceAndBob(t *testing.T) *App {
 	if _, err := app.CreateAccount("bob", "Bob", escrowTestPassword, false); err != nil {
 		t.Fatalf("CreateAccount(bob): %v", err)
 	}
+	markPasswordSet(t, app, "bob")
 	return app
 }
 
@@ -133,6 +134,7 @@ func TestTheSessionHoldsTheSignedInIdentity(t *testing.T) {
 	if _, err := app.CreateAccount("bob", "Bob", escrowTestPassword, false); err != nil {
 		t.Fatal(err)
 	}
+	markPasswordSet(t, app, "bob")
 	switchUser(t, app, "bob")
 	id, generation = registryIdentity(t, conn, "bob")
 	if _, principal, _ := signedIn(app); principal.ID() != id || principal.Generation() != generation {

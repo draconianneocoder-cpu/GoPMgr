@@ -13,6 +13,6 @@ downgrade sentence is removed or stops saying so.
 > projects, expect problems, and keep backups. The installer has no Authenticode
 > signature, so Windows SmartScreen warns about it.
 
-**Do not go back to v1.1.0-alpha.2.** That build, and any earlier one, does not check the account database reader level. It still opens the account data. It does not understand disabled accounts, administrator access, or the super administrator. After a later build has opened that data, going back is unsupported and untested.
+**Do not go back to v1.1.0-alpha.2.** That build, and any earlier one, does not check the account database reader level. It still opens the account data. It does not understand disabled accounts, administrator access, or the super administrator. After a later build has opened that data, going back is unsupported and untested. Releases after v1.1.0-alpha.2 refuse account data that a newer release has marked as needing it: once a release that makes new users choose their own password at first sign-in has opened the data, earlier releases refuse it.
 
 ---

@@ -25,7 +25,11 @@ the new account, and a reset with one of those codes would then cut the new
 account off from its encrypted projects.
 
 `users.Store.SignIn` (desktop), `SignInHeadless` (maintenance) and
-`IssueRecoveryCodesWithPassword` now work in three steps:
+`IssueRecoveryCodesWithPassword` now work in three steps (the last was
+removed on 2026-11-30 with `App.AdminIssueRecoveryCodes`: administrators no
+longer make other users' recovery codes; a new account's user makes their
+own at first sign-in, `users.Store.CompleteFirstSignIn`, which uses the same
+three steps):
 
 1. Read one snapshot: identity, hash and key wrap.
 2. Check the password and unlock or create the key outside any lock.
@@ -80,7 +84,8 @@ password work and before the write transaction.
 | Retries are bounded and write nothing | `TestSignInGivesUpWhenTheAccountKeepsChanging` |
 | Only the desktop sign-in runs the escrow session; headless still enrolls a key it makes | `TestOnlyTheDesktopSignInRunsTheEscrowSession` |
 | An escrow failure keeps the sign-in and the key | `TestSignInKeepsGoingWhenEscrowFails` |
-| Recovery codes restore the right key, are refused across a replacement, and recheck both roles in the storing transaction | `TestIssueRecoveryCodesWithPassword` |
+| Recovery codes restore the right key, are refused across a replacement, and recheck both roles in the storing transaction | `TestIssueRecoveryCodesWithPassword` (removed 2026-11-30 with the method) |
+| A first sign-in rechecks the account where it commits | `TestSignInRechecksTheFirstSignInFlagAtCommit`, `TestFirstSignInRefusals` |
 
 Existing behavior tests now exercise the new path through two helpers in
 `credentials_helpers_test.go`. That covers lazy key creation and stability,
@@ -123,7 +128,7 @@ go vet . ./internal/...
 GOOS=windows go vet .
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...   # 0 issues
 go test -count=1 . ./internal/...
-go test -race -count=3 -shuffle=on -run 'SignIn|ConcurrentFirstSignIns|OnlyTheDesktop|IssueRecoveryCodesWithPassword|TestUnlockDEK|TestRecoveryReset|Disabled|AccountIdentity' ./internal/users
+go test -race -count=3 -shuffle=on -run 'SignIn|ConcurrentFirstSignIns|OnlyTheDesktop|FirstSignIn|TestUnlockDEK|TestRecoveryReset|Disabled|AccountIdentity' ./internal/users
 make coverage-ledger-drift coverage-ledger-current
 GOPMGR_SKIP_NSIS_COMPILE=1 make verify
 make license-check

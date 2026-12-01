@@ -57,6 +57,10 @@ const (
 	AccountPurged           = "purged"
 	AccountFolderNotRemoved = "folder_not_removed"
 
+	// First sign-in of an account someone else created (first_sign_in.go).
+	AccountFirstPasswordSet = "first_password_set"
+	AccountAdminCodesNotice = "admin_recovery_codes_notice"
+
 	// Administrator escrow (ADR-004).
 	AccountAdminAccess           = "admin_access"
 	AccountEscrowKeyMismatch     = "escrow_key_mismatch"
@@ -92,6 +96,8 @@ var accountEventActions = map[string]bool{
 	AccountEnabled:          true,
 	AccountPurged:           true,
 	AccountFolderNotRemoved: true,
+	AccountFirstPasswordSet: true,
+	AccountAdminCodesNotice: true,
 
 	AccountAdminAccess:           true,
 	AccountEscrowKeyMismatch:     true,

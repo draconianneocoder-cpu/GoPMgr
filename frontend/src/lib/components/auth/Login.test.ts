@@ -174,3 +174,90 @@ describe('Login', () => {
     expect(utils.queryByText(/No accounts yet|No administrator is configured/)).not.toBeInTheDocument();
   });
 });
+
+// An account an administrator created signs in only after its user
+// chooses their own password; the account then makes its recovery codes.
+describe('Login first sign-in', () => {
+  const temporary = 'correct horse battery staple';
+  const mustSet = new Error('Set your own password to finish signing in for the first time.');
+
+  async function reachSetPassword(app: ReturnType<typeof installApp>) {
+    const utils = render(Login);
+    await fillCredentials(utils);
+    await fireEvent.submit(utils.container.querySelector('form')!);
+    await utils.findByRole('heading', { name: 'Choose your own password' });
+    expect(app.Login).toHaveBeenCalledWith('alice', temporary);
+    return utils;
+  }
+
+  async function choose(utils: ReturnType<typeof render>, password: string, confirm = password) {
+    await fireEvent.input(utils.getByLabelText('New password'), { target: { value: password } });
+    await fireEvent.input(utils.getByLabelText('Confirm new password'), { target: { value: confirm } });
+    await fireEvent.submit(utils.container.querySelector('form')!);
+  }
+
+  it('sets the password, signs in, and shows the new recovery codes', async () => {
+    const app = installApp({
+      Login: vi.fn(async () => { throw mustSet; }),
+      CompleteFirstSignIn: vi.fn(async () => account),
+      IssueRecoveryCodes: vi.fn(async () => ['AAAAAAAA-BBBBBBBB']),
+    });
+    const utils = await reachSetPassword(app);
+    expect(session.user).toBeNull();
+    expect(utils.getByLabelText('New password')).toHaveFocus();
+
+    await choose(utils, 'my own passphrase');
+    await utils.findByText('AAAAAAAA-BBBBBBBB');
+    expect(app.CompleteFirstSignIn).toHaveBeenCalledWith('alice', temporary, 'my own passphrase');
+    expect(app.IssueRecoveryCodes).toHaveBeenCalledOnce();
+    expect(session.user).toEqual(account);
+
+    await fireEvent.click(utils.getByLabelText('I have saved my recovery codes somewhere safe.'));
+    await fireEvent.click(utils.getByRole('button', { name: 'CONTINUE TO GOPMGR' }));
+    expect(session.view).toBe('portfolio');
+  });
+
+  it('checks the new password before sending it', async () => {
+    const app = installApp({
+      Login: vi.fn(async () => { throw mustSet; }),
+      CompleteFirstSignIn: vi.fn(async () => account),
+    });
+    const utils = await reachSetPassword(app);
+    for (const [password, confirm, message] of [
+      ['short', 'short', 'Password must be at least 8 characters.'],
+      ['my own passphrase', 'something else', 'Passwords do not match.'],
+      [temporary, temporary, 'Choose a password different from the temporary one.'],
+    ]) {
+      await choose(utils, password, confirm);
+      expect(await utils.findByRole('alert')).toHaveTextContent(message);
+    }
+    expect(app.CompleteFirstSignIn).not.toHaveBeenCalled();
+  });
+
+  it('shows a refusal and stays on the step; Back to sign in clears the passwords', async () => {
+    const app = installApp({
+      Login: vi.fn(async () => { throw mustSet; }),
+      CompleteFirstSignIn: vi.fn(async () => {
+        throw new Error('your account folder already holds files, so nothing was changed; ask your administrator to move them out, then try again');
+      }),
+    });
+    const utils = await reachSetPassword(app);
+    await choose(utils, 'my own passphrase');
+    expect(await utils.findByRole('alert')).toHaveTextContent('your account folder already holds files');
+    expect(session.user).toBeNull();
+
+    await fireEvent.click(utils.getByRole('button', { name: 'Back to sign in' }));
+    expect(utils.getByLabelText('Password')).toHaveValue('');
+    expect(utils.getByLabelText('Username')).toHaveValue('alice');
+  });
+
+  it('shows a wrong temporary password as invalid credentials', async () => {
+    const app = installApp({
+      Login: vi.fn(async () => { throw mustSet; }),
+      CompleteFirstSignIn: vi.fn(async () => { throw new Error('invalid credentials'); }),
+    });
+    const utils = await reachSetPassword(app);
+    await choose(utils, 'my own passphrase');
+    expect(await utils.findByRole('alert')).toHaveTextContent('Invalid username or password.');
+  });
+});

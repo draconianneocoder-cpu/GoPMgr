@@ -22,6 +22,7 @@ func standbyStore(t *testing.T) (store *Store, aliceDEK, bobDEK, daveDEK []byte)
 	t.Helper()
 	store, aliceDEK, bobDEK = superStore(t)
 	daveDEK = addUser(t, store, "dave", nil)
+	markPasswordSet(t, store, "dave")
 	if err := store.PromoteAdmin("alice", aliceDEK, "dave"); err != nil {
 		t.Fatalf("PromoteAdmin(dave): %v", err)
 	}
@@ -119,6 +120,7 @@ func TestStandbyRefusals(t *testing.T) {
 	_, attackerPub := attackerKeyPair(t)
 	// gina: an administrator whose attested key was swapped.
 	addUser(t, store, "gina", session)
+	markPasswordSet(t, store, "gina")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'gina'`)
 	mustExec(t, store, `UPDATE personal_keys SET public_key = ? WHERE username = 'gina'`, attackerPub)
 	// erin: an administrator who has not signed in since enrollment.
@@ -127,6 +129,7 @@ func TestStandbyRefusals(t *testing.T) {
 	}
 	// frank: a disabled administrator.
 	addUser(t, store, "frank", nil)
+	markPasswordSet(t, store, "frank")
 	mustExec(t, store, `UPDATE users SET is_admin = 1, disabled = 1 WHERE username = 'frank'`)
 
 	for standby, want := range map[string]error{
@@ -350,6 +353,7 @@ func TestStandbyTakesOverWithTheKey(t *testing.T) {
 func TestAnyAdministratorTakesOverWhenNoStandbyIsNamed(t *testing.T) {
 	t.Parallel()
 	store, aliceDEK, bobDEK, _ := standbyStore(t)
+	markPasswordSet(t, store, "carol")
 	carolDEK, err := unlockDEK(store, "carol", statusPassword)
 	if err != nil {
 		t.Fatalf("UnlockDEK(carol): %v", err)

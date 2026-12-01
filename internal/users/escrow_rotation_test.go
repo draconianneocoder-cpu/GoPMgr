@@ -96,6 +96,7 @@ func TestReplacingTheKeyReSealsEveryAccount(t *testing.T) {
 	}
 	// An account enrolled afterwards is sealed to the new key only.
 	addUser(t, store, "dave", nil)
+	markPasswordSet(t, store, "dave")
 	var sealed []byte
 	if err := store.conn.QueryRow(`SELECT sealed FROM sealed_deks WHERE username = 'dave'`).Scan(&sealed); err != nil {
 		t.Fatalf("read dave's sealed DEK: %v", err)
@@ -114,6 +115,7 @@ func TestReplacingTheKeyGrantsOnlyTheActorAndTheNamedStandby(t *testing.T) {
 	// erin: a subordinate whose personal key carries a valid attestation,
 	// with a grant row copied in by someone editing system.db.
 	addUser(t, store, "erin", openEscrow(t, store, "alice", aliceDEK))
+	markPasswordSet(t, store, "erin")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'erin'`)
 	mustExec(t, store, `INSERT INTO escrow_grants (admin_username, escrow_key_id, sealed, granted_at)
 		SELECT 'erin', escrow_key_id, sealed, granted_at FROM escrow_grants WHERE admin_username = 'alice'`)
@@ -180,6 +182,7 @@ func TestUnopenableDEKsAreSealedAgainAtSignIn(t *testing.T) {
 	t.Parallel()
 	store, aliceDEK := escrowStore(t)
 	carolDEK := addUser(t, store, "carol", nil)
+	markPasswordSet(t, store, "carol")
 	mustExec(t, store, `UPDATE sealed_deks SET sealed = x'00' WHERE username = 'carol'`)
 
 	res, err := store.ReplaceEscrowKey("alice", aliceDEK, "")

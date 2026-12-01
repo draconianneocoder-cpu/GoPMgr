@@ -174,6 +174,9 @@ func (s *Store) HandOverSuper(actor string, actorDEK []byte, target string) (key
 		if err := requirePersonalKeyTx(ctx, q, target); err != nil {
 			return err
 		}
+		if err := requireOwnPasswordTx(ctx, q, target); err != nil {
+			return err
+		}
 		// If actor's key does not open, the role moves without it.
 		if _, err := passKeyTx(ctx, q, actor, actorDEK, target); err != nil {
 			return err

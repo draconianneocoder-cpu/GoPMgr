@@ -32,7 +32,9 @@ func superStore(t *testing.T) (*Store, []byte, []byte) {
 	t.Helper()
 	store, aliceDEK := escrowStore(t)
 	bobDEK := addUser(t, store, "bob", nil)
+	markPasswordSet(t, store, "bob")
 	addUser(t, store, "carol", nil)
+	markPasswordSet(t, store, "carol")
 	if err := store.PromoteAdmin("alice", aliceDEK, "bob"); err != nil {
 		t.Fatalf("PromoteAdmin(bob): %v", err)
 	}
@@ -98,6 +100,7 @@ func TestOnlyTheSuperChangesAdministrators(t *testing.T) {
 	t.Parallel()
 	store, _, bobDEK := superStore(t)
 	daveDEK := addUser(t, store, "dave", nil)
+	markPasswordSet(t, store, "dave")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'dave'`)
 	clear(daveDEK)
 
@@ -202,6 +205,7 @@ func TestHandOverRefusals(t *testing.T) {
 	_, attackerPub := attackerKeyPair(t)
 	// dave: an administrator whose attested key was swapped.
 	addUser(t, store, "dave", session)
+	markPasswordSet(t, store, "dave")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'dave'`)
 	mustExec(t, store, `UPDATE personal_keys SET public_key = ? WHERE username = 'dave'`, attackerPub)
 	// erin: an administrator who has not signed in since enrollment.
@@ -210,6 +214,7 @@ func TestHandOverRefusals(t *testing.T) {
 	}
 	// frank: a disabled administrator.
 	addUser(t, store, "frank", nil)
+	markPasswordSet(t, store, "frank")
 	mustExec(t, store, `UPDATE users SET is_admin = 1, disabled = 1 WHERE username = 'frank'`)
 
 	for target, want := range map[string]error{
@@ -269,6 +274,7 @@ func TestForgedSuperRowGivesNoKey(t *testing.T) {
 	// dave, another subordinate, holds no key: the forged super
 	// administrator has none to give him.
 	addUser(t, store, "dave", nil)
+	markPasswordSet(t, store, "dave")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'dave'`)
 	keyPassed, err := store.HandOverSuper("bob", bobDEK, "dave")
 	if err != nil || keyPassed {

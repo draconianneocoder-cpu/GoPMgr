@@ -21,7 +21,11 @@ import (
 // This guards against accidents, not attacks: system.db is plaintext and
 // anyone who can edit it can edit the stamp. Builds before the gate
 // (v1.1.0-alpha.2 and earlier) ignore it.
-const systemSchemaReader = 1
+//
+// Level 2: users.must_set_password (first_sign_in.go). A level-1 build
+// would ignore it and open a session before the account's first key was
+// replaced.
+const systemSchemaReader = 2
 
 // ErrSystemSchemaNewer means system.db needs a newer GoPMgr than this one.
 // Its text reaches the command line as written.

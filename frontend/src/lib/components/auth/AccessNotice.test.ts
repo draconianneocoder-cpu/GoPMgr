@@ -110,3 +110,31 @@ describe('AccessNotice', () => {
     expect(utils.queryByRole('region')).not.toBeInTheDocument();
   });
 });
+
+// An account an administrator created before first sign-in replaced its
+// key is told once to make new recovery codes. It is not an access.
+describe('AccessNotice recovery codes', () => {
+  const codesNotice: AccountEvent = {
+    id: 9, occurred_at: '2026-11-30T10:00:00Z', actor: 'alice', username: 'bob',
+    action: 'admin_recovery_codes_notice', detail: 'an administrator created this account and could have made its recovery codes',
+  };
+
+  it('has its own heading and is not counted as an access', async () => {
+    app.MyDataAccessNotices.mockResolvedValue([codesNotice]);
+    const utils = render(AccessNotice);
+    const region = await utils.findByRole('region', { name: 'Make new recovery codes' });
+    expect(region.textContent).toContain('alice created your account.');
+    expect(region.textContent).toContain('App Settings, under Account');
+    expect(region.textContent).not.toContain('opened your data');
+    await fireEvent.click(utils.getByRole('button', { name: "I've read this" }));
+    expect(app.AcknowledgeDataAccessNotices).toHaveBeenCalledWith(9);
+  });
+
+  it('uses the general heading alongside an access', async () => {
+    app.MyDataAccessNotices.mockResolvedValue([codesNotice, access(4, 'Ticket 4')]);
+    const utils = render(AccessNotice);
+    const region = await utils.findByRole('region', { name: 'Administrator access to your data' });
+    expect(region.textContent).toContain('alice opened your data on');
+    expect(region.textContent).toContain('alice created your account.');
+  });
+});

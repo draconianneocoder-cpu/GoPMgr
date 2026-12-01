@@ -244,7 +244,10 @@ func (s *Store) migrate() error {
 	if err := s.migrateSuperSuccession(); err != nil {
 		return err
 	}
-	return s.migrateAccountIdentity()
+	if err := s.migrateAccountIdentity(); err != nil {
+		return err
+	}
+	return s.migrateFirstSignIn()
 }
 
 // migrateLastExportDirColumn adds last_export_directory to pre-existing
@@ -577,7 +580,10 @@ func (s *Store) CreateAccountWithPrincipal(callerUsername, username, displayName
 		if err := recordAccountEvent(ctx, q, actor, username, AccountCreated, role); err != nil {
 			return err
 		}
-		if _, err := q.ExecContext(ctx, `UPDATE users SET wrapped_dek_pw = ? WHERE username = ?`, wrapped, username); err != nil {
+		// An account someone else creates must set its own password
+		// before its first session (first_sign_in.go).
+		if _, err := q.ExecContext(ctx, `UPDATE users SET wrapped_dek_pw = ?, must_set_password = ? WHERE username = ?`,
+			wrapped, boolToInt(existing > 0), username); err != nil {
 			return err
 		}
 		// A new administrator is a subordinate and gets no key (ADR-005).
