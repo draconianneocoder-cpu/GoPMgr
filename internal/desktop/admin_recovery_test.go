@@ -14,22 +14,6 @@ import (
 	"gopmgr/internal/users"
 )
 
-// ownPasswordSuffix makes the password a user chooses at their first
-// sign-in in these tests from the one their administrator gave them.
-const ownPasswordSuffix = "-mine"
-
-// completeFirstSignIn signs username in for the first time with the
-// password their administrator gave, choosing their own, and returns it.
-// It leaves username signed in.
-func completeFirstSignIn(t *testing.T, app *App, username, initial string) string {
-	t.Helper()
-	own := initial + ownPasswordSuffix
-	if _, err := app.CompleteFirstSignIn(username, initial, own); err != nil {
-		t.Fatalf("first sign-in of %s: %v", username, err)
-	}
-	return own
-}
-
 // An account an administrator creates signs in only after its user sets
 // their own password, and then makes its own recovery codes; the
 // administrator no longer can.
