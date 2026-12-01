@@ -150,10 +150,12 @@ along with any write the editor still had queued (`frontend/src/lib/chart-confli
 
 REL-06, in the table above, was found while building the prompt.
 
-One limit remains: an auto-save queued while the CPM or Gantt editor's
-levelling runs can be refused once, because levelling stored a newer version.
-The prompt then opens, and **Overwrite** would replace the levelling result
-with the document from before levelling; **Reload** keeps the levelling.
+One limit remains (REL-07, below): an edit made while the CPM or Gantt
+editor's levelling runs is discarded when the editor reloads the levelled
+chart. If that edit's save lands after levelling stored its result, it is
+refused and the prompt opens, although no other window changed the chart. By
+then the editor holds the levelled chart, so both **Reload** and **Overwrite**
+keep the levelling; the edit itself is lost either way.
 
 ## Faster desktop tests (owner choice, 2026-11-28)
 
