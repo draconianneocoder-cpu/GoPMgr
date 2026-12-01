@@ -49,11 +49,13 @@ func (a *App) AgileEnabled() (bool, error) {
 // SetAgileEnabled persists the Software-Dev Pack toggle to the project
 // settings and updates the in-process cache.
 func (a *App) SetAgileEnabled(enabled bool) error {
-	agile.PackEnabled.Store(enabled)
+	// The flag belongs to the open project's settings; without one there is
+	// nothing to set, and the process-wide flag is left alone.
 	d := a.requireDB()
 	if d == nil {
-		return nil
+		return errors.New("agile: no project open")
 	}
+	agile.PackEnabled.Store(enabled)
 	s, err := d.GetSettings()
 	if err != nil {
 		return fmt.Errorf("SetAgileEnabled: %w", err)

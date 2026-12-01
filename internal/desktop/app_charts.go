@@ -980,6 +980,11 @@ type dagDoc struct {
 // config contains a durable mapping receipt for later audit and re-import
 // decisions.
 func (a *App) ImportMSPDIChartWithOptions(options export.MSPDIImportOptions) (db.Chart, error) {
+	// Refuse before the dialog: without an open project the chosen file
+	// would be read into memory and then refused.
+	if a.requireDB() == nil {
+		return db.Chart{}, errors.New("no project open")
+	}
 	if a.ctx == nil {
 		return db.Chart{}, errors.New("no context (Wails not started)")
 	}
