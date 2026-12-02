@@ -81,6 +81,15 @@ type MSPDIImportReceipt struct {
 	// an ALAP task, one beyond the schedule limit, or all of them when the
 	// project has no start date.
 	SkippedLevelingDelays int `json:"skipped_leveling_delays"`
+	// SkippedLinks counts predecessor links left out because their lag is
+	// not a finite number.
+	SkippedLinks int `json:"skipped_links"`
+	// SkippedAssignments counts assignments left out because their units
+	// are not a finite number.
+	SkippedAssignments int `json:"skipped_assignments"`
+	// ResetValues counts durations and percents complete set to 0 because
+	// the file's value is not a finite number.
+	ResetValues int `json:"reset_values"`
 }
 
 // mspdiImport mirrors the subset of the MSPDI schema GoPMgr reads.
@@ -209,7 +218,11 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 			break
 		}
 		name, ok := resourceNames[a.ResourceUID]
-		if !ok || !finite(a.Units) {
+		if !ok {
+			continue
+		}
+		if !finite(a.Units) {
+			out.Receipt.SkippedAssignments++
 			continue
 		}
 		assignmentsByTask[a.TaskUID] = append(assignmentsByTask[a.TaskUID], kernel.Assignment{
@@ -231,15 +244,26 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 		if t.UID == "" {
 			continue
 		}
+		// Hours and minutes can each read as a finite number near the float64
+		// limit and still sum to +Inf, which a chart cannot store.
+		duration := isoHoursToDays(t.Duration)
+		if !finite(duration) {
+			duration = 0
+			out.Receipt.ResetValues++
+		}
 		task := ImportedTask{
 			UID:          t.UID,
 			Name:         t.Name,
-			DurationDays: isoHoursToDays(t.Duration),
+			DurationDays: duration,
 			Milestone:    t.Milestone == "1",
 			Assignments:  assignmentsByTask[t.UID],
 		}
-		if options.IncludeProgress && finite(t.PercentComplete) {
-			task.PercentComplete = t.PercentComplete
+		if options.IncludeProgress {
+			if finite(t.PercentComplete) {
+				task.PercentComplete = t.PercentComplete
+			} else {
+				out.Receipt.ResetValues++
+			}
 		}
 		if options.IncludeLevelingDelay {
 			switch delay, status := parseLevelingDelay(t.LevelingDelay, t.LevelingDelayFormat); status {
@@ -283,6 +307,7 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 			// Tenths of a minute → days. A non-finite lag is not a lag.
 			lag := p.LinkLag / 10 / 60 / mspdiHoursPerDay
 			if !finite(lag) {
+				out.Receipt.SkippedLinks++
 				continue
 			}
 			task.Links = append(task.Links, kernel.Link{

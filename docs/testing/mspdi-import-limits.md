@@ -50,7 +50,11 @@ Four times the digits took about 8 to 14 times as long, toward the 16 times a sq
 
 A start date is the first 10 characters of `StartDate`, after surrounding whitespace is removed, only when those characters are a real `YYYY-MM-DD`. `not-a-date!!` used to produce `not-a-date`. `2026-02-31T00:00:00` used to produce `2026-02-31`. Both are now empty. `2026-06-01T08:00:00` is still `2026-06-01`, including when whitespace surrounds it.
 
+A duration is read from its hours, minutes and seconds. Each part is a digit run, and one of up to 309 digits is a finite number near the float64 limit, so two such parts summed to +Inf. The import succeeded, and `encoding/json` then refused to store the chart (`json: unsupported value: +Inf`). Since 2026-12-01 a duration that is not a finite number is 0, as other unreadable durations are. A longer run already failed to parse and gave 0.
+
 `NaN` is not a percent, a lag, or an assignment unit. The parser used to return those values. `encoding/json` cannot encode `NaN`, so a chart built from that result cannot be stored. A non-finite percent stays 0. A non-finite lag drops that predecessor. A non-finite unit drops that assignment. A finite percent outside 0 to 100 is unchanged. A negative lag, which is a lead, is unchanged.
+
+Each such value is counted in the import receipt that is stored with the chart, so the loss can be reviewed: `skipped_links` for links left out, `skipped_assignments` for assignments left out, and `reset_values` for durations and percents set to 0.
 
 ## Fuzz target
 
