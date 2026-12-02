@@ -14,6 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChangePasswordForm from './auth/ChangePasswordForm.svelte';
   import RecoveryCodesPanel from './auth/RecoveryCodesPanel.svelte';
   import AccessHistory from './auth/AccessHistory.svelte';
+  import ImportLimitsSection from './ImportLimitsSection.svelte';
   import { applyTheme, rememberTheme, type AppTheme } from '../theme';
   import { autosave } from '../autosave.svelte';
   import { session } from '../session.svelte';
@@ -452,6 +453,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </button>
           {#if status}<span class="text-xs text-emerald-400">{status}</span>{/if}
         </div>
+
+        <ImportLimitsSection />
 
         <section class="p-4 bg-slate-900 border border-slate-800 rounded-lg space-y-3" aria-labelledby="account-heading">
           <h2 id="account-heading" class="text-xs font-bold uppercase tracking-widest text-cyan-400">Account</h2>

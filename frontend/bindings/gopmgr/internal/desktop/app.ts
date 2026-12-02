@@ -982,6 +982,13 @@ export function GetDocument(id: string): $CancellablePromise<db$0.Document> {
 }
 
 /**
+ * GetImportLimits returns the signed-in user's MSPDI import limits.
+ */
+export function GetImportLimits(): $CancellablePromise<$models.ImportLimitsWire> {
+    return $Call.ByName("gopmgr/internal/desktop.App.GetImportLimits");
+}
+
+/**
  * GetProjectMeta returns the metadata of the currently-open project.
  */
 export function GetProjectMeta(): $CancellablePromise<$models.ProjectMetaWire> {
@@ -1489,6 +1496,14 @@ export function ResetAppSettings(): $CancellablePromise<$models.AppSettings> {
     return $Call.ByName("gopmgr/internal/desktop.App.ResetAppSettings");
 }
 
+/**
+ * ResetImportLimits returns the signed-in user's MSPDI import limit to the
+ * default.
+ */
+export function ResetImportLimits(): $CancellablePromise<$models.ImportLimitsWire> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ResetImportLimits");
+}
+
 export function ResetProjectSettings(): $CancellablePromise<db$0.UserSettings> {
     return $Call.ByName("gopmgr/internal/desktop.App.ResetProjectSettings");
 }
@@ -1694,6 +1709,16 @@ export function SetAgileEnabled(enabled: boolean): $CancellablePromise<void> {
  */
 export function SetDefaultFont(family: string): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.SetDefaultFont", family);
+}
+
+/**
+ * SetImportTaskLimit sets the signed-in user's MSPDI import task limit.
+ * source names how the user chose it; "manual" is the only source for now.
+ * A limit above the default needs acknowledged, the user's confirmation of
+ * the safety warning shown with the manual setting.
+ */
+export function SetImportTaskLimit(taskLimit: number, source: string, acknowledged: boolean): $CancellablePromise<$models.ImportLimitsWire> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SetImportTaskLimit", taskLimit, source, acknowledged);
 }
 
 /**

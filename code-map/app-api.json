@@ -970,6 +970,14 @@
       ]
     },
     {
+      "method": "GetImportLimits",
+      "file": "internal/desktop/app_import_limits.go",
+      "line": 126,
+      "params": "",
+      "returns": "ImportLimitsWire, error",
+      "uses_internal_packages": []
+    },
+    {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
       "line": 1394,
@@ -1513,6 +1521,16 @@
       "uses_internal_packages": []
     },
     {
+      "method": "ResetImportLimits",
+      "file": "internal/desktop/app_import_limits.go",
+      "line": 165,
+      "params": "",
+      "returns": "ImportLimitsWire, error",
+      "uses_internal_packages": [
+        "gopmgr/internal/export"
+      ]
+    },
+    {
       "method": "ResetProjectSettings",
       "file": "internal/desktop/app_settings.go",
       "line": 58,
@@ -1781,6 +1799,16 @@
       "returns": "error",
       "uses_internal_packages": [
         "gopmgr/internal/documents"
+      ]
+    },
+    {
+      "method": "SetImportTaskLimit",
+      "file": "internal/desktop/app_import_limits.go",
+      "line": 137,
+      "params": "taskLimit int, source string, acknowledged bool",
+      "returns": "ImportLimitsWire, error",
+      "uses_internal_packages": [
+        "gopmgr/internal/export"
       ]
     },
     {

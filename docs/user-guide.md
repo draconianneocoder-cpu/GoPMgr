@@ -667,6 +667,22 @@ stored mapping receipt records selected fields, intentional transformations,
 and skipped summary or null rows. This makes the MSPDI round-trip boundary
 auditable rather than silently lossy.
 
+An import takes a file of up to 64 MiB with up to 100,000 tasks, 200,000
+assignments, 100,000 resources and 400,000 links. GoPMgr counts these before
+it reads the file into memory and refuses a larger file without importing
+any of it, naming the count and the limit. The limit stops a very large file
+from using more memory than the computer can spare. To import a larger
+schedule, choose **Settings → Large schedule imports → Change the limit**
+and pick a higher number of tasks, in steps of 50,000 up to 2,500,000;
+assignments, resources and links follow it. Raising the limit above 100,000
+asks you to confirm a warning first: a file near the new limit can use
+several gigabytes of memory while it is imported, and if the computer does
+not have it, GoPMgr may stop responding or close. Save your work before
+importing a large file and raise the limit a step at a time. The limit
+covers importing only; opening and editing schedules this large has not
+been tested. Each account keeps its own limit, and **Reset** returns it to
+100,000.
+
 In Project Settings, schedule and time-series context can use the United
 States, Canada, a supported Western European country, Japan, or Australia
 holiday policy together with the corresponding selectable IANA time zone. The

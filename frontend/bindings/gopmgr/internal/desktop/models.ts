@@ -360,6 +360,30 @@ export interface GnuPGExportResult {
 }
 
 /**
+ * ImportLimitsWire is the import-limit setting as the settings screen shows it.
+ */
+export interface ImportLimitsWire {
+    "task_limit": number;
+    "assignment_limit": number;
+    "resource_limit": number;
+    "link_limit": number;
+
+    /**
+     * Source is "default", or "manual" when the user set the limit.
+     */
+    "source": string;
+
+    /**
+     * SetAt is when the user set it (RFC 3339), empty for the default.
+     */
+    "set_at": string;
+    "default_task_limit": number;
+    "min_task_limit": number;
+    "max_task_limit": number;
+    "step": number;
+}
+
+/**
  * CreateProjectFromLaunchpad creates a new .gopmgr file just like
  * CreateProject, then applies the seed actions returned by the
  * templates engine. The receipts slice records what was created so
