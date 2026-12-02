@@ -23,7 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
-  import { once, refuseUndo, restoreNode } from './undo-restore';
+  import { insertAt, once, refuseUndo, restoreNode } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import {
@@ -152,7 +152,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeSwimlane(id: string) {
-    const before = JSON.parse(JSON.stringify(doc)) as AcDoc;
+    const index = doc.swimlanes.findIndex((s) => s.id === id);
+    if (index < 0) return;
+    const lane = $state.snapshot(doc.swimlanes[index]);
+    const members = new Set(doc.nodes.filter((n) => n.swimlane_id === id).map((n) => n.id));
     doc.swimlanes = doc.swimlanes.filter((s) => s.id !== id);
     // Re-home any node previously in that lane.
     for (const n of doc.nodes) {
@@ -162,10 +165,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
     showToast('Swimlane deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back the lane and the nodes that were in it and still have no
+      // lane; a node moved to another lane since stays there (REL-09).
+      undo: once(() => {
+        if (doc.swimlanes.some((s) => s.id === id)) return refuseUndo('conflict');
+        doc.swimlanes = insertAt(doc.swimlanes, lane, index);
+        for (const n of doc.nodes) {
+          if (members.has(n.id) && n.swimlane_id === '') n.swimlane_id = id;
+        }
+        doc.nodes = [...doc.nodes];
         void refreshLayout();
-      },
+      }),
     });
   }
 

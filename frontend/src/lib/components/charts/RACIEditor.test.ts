@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 // autosave.register sets up a timer; stub it so the mounted editor doesn't
 // leave a live interval running through the test.
@@ -12,6 +12,8 @@ vi.mock('../../autosave.svelte', () => ({
 
 import RACIEditor from './RACIEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
+import { t } from '../../i18n/i18n.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -87,5 +89,62 @@ describe('RACIEditor migrated load-error "Back to dashboard" button', () => {
         .split(/\s+/)
         .sort(),
     );
+  });
+});
+
+// REL-09: Undo puts back only the removed role or task and its cells.
+describe('RACIEditor undo keeps a later edit (REL-09)', () => {
+  const data = {
+    roles: ['PM', 'Dev'],
+    tasks: [{ id: 't1', title: 'Plan' }, { id: 't2', title: 'Code' }],
+    assignments: { t1: { PM: 'A', Dev: 'R' }, t2: { Dev: 'R' } },
+  };
+  const mount = () => {
+    const app = installApp({ GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'raci', title: 'R', data: JSON.stringify(data) })) });
+    return { app, ...render(RACIEditor) };
+  };
+  const saved = (app: AppMock) => JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+  const cell = (task: string, role: string) => t('raci.cell', { task, role });
+
+  it('restores a removed role and its cells without reverting a cell set after it', async () => {
+    const { app, getByRole } = mount();
+    await waitFor(() => expect(getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) })).toBeTruthy());
+    await fireEvent.click(getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) }));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.change(getByRole('combobox', { name: cell('Code', 'PM') }), { target: { value: 'R' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      expect(saved(app).roles).toEqual(['PM', 'Dev']);
+      expect(saved(app).assignments).toEqual({ t1: { PM: 'A', Dev: 'R' }, t2: { PM: 'R', Dev: 'R' } });
+    });
+  });
+
+  it('refuses, visibly, when a role of the same name was added since', async () => {
+    const { app, getByRole, getByPlaceholderText, getByText } = mount();
+    await waitFor(() => expect(getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) })).toBeTruthy());
+    await fireEvent.click(getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) }));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.input(getByPlaceholderText(t('raci.newRole.example')), { target: { value: 'Dev' } });
+    await fireEvent.click(getByText(t('raci.addRole')));
+    await waitFor(() => expect(saved(app).roles).toEqual(['PM', 'Dev']));
+
+    toast.undo!();
+    await waitFor(() => expect(getToasts().at(-1)!.message).toMatch(/Can't undo/));
+    expect(saved(app).assignments).toEqual({ t1: { PM: 'A' }, t2: {} });
+  });
+
+  it('restores a removed task and its cells without reverting a cell set after it', async () => {
+    const { app, getAllByRole, getByRole } = mount();
+    await waitFor(() => expect(getAllByRole('button', { name: t('raci.removeTask') })).toHaveLength(2));
+    await fireEvent.click(getAllByRole('button', { name: t('raci.removeTask') })[0]);
+    const toast = getToasts().at(-1)!;
+    await fireEvent.change(getByRole('combobox', { name: cell('Code', 'PM') }), { target: { value: 'C' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      expect(saved(app).tasks.map((x: any) => x.id)).toEqual(['t1', 't2']);
+      expect(saved(app).assignments).toEqual({ t1: { PM: 'A', Dev: 'R' }, t2: { Dev: 'R', PM: 'C' } });
+    });
   });
 });

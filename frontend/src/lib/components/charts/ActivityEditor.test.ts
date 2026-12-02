@@ -294,3 +294,43 @@ describe('ActivityEditor undo keeps a later edit (REL-09)', () => {
     });
   });
 });
+
+describe('ActivityEditor swimlane undo keeps later edits (REL-09)', () => {
+  it('restores the lane and its nodes, but not a node moved to another lane since', async () => {
+    const chart = {
+      id: 'chart-1', project_id: 'p1', kind: 'activity', title: 'A', version: 1,
+      data: JSON.stringify({
+        swimlanes: [{ id: 'l1', name: 'Ops' }, { id: 'l2', name: 'Dev' }],
+        nodes: [
+          { id: 'n1', label: 'Deploy', shape: 'activity', swimlane_id: 'l1' },
+          { id: 'n2', label: 'Monitor', shape: 'activity', swimlane_id: 'l1' },
+          { id: 'n3', label: 'Build', shape: 'activity', swimlane_id: 'l2' },
+        ],
+        edges: [],
+      }),
+    };
+    const box = (id: string, label: string, x: number) => ({ id, label, shape: 'activity', swimlane_id: '', rank: 0, x, y: 10, width: 80, height: 40 });
+    const app = installApp({
+      GetChart: vi.fn(async () => chart),
+      LayoutChart: vi.fn(async () => ({
+        body: { nodes: [box('n1', 'Deploy', 10), box('n2', 'Monitor', 150), box('n3', 'Build', 300)], edges: [], swimlanes: [], width: 400, height: 100 },
+      })),
+    });
+    const { getAllByRole, getByRole, getByLabelText, getByDisplayValue } = render(ActivityEditor);
+    await waitFor(() => expect(getByDisplayValue('Ops')).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: 'Remove swimlane' })[0]);
+    const toast = getToasts().at(-1)!;
+    // Later: rename the other lane, and move Monitor into it.
+    await fireEvent.input(getByDisplayValue('Dev'), { target: { value: 'Engineering' } });
+    await fireEvent.click(getByRole('button', { name: 'Monitor' }));
+    await fireEvent.change(getByLabelText('Swimlane'), { target: { value: 'l2' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+      expect(saved.swimlanes).toEqual([{ id: 'l1', name: 'Ops' }, { id: 'l2', name: 'Engineering' }]);
+      expect(saved.nodes.map((n: any) => `${n.id}:${n.swimlane_id}`)).toEqual(['n1:l1', 'n2:l2', 'n3:l2']);
+    });
+  });
+});
