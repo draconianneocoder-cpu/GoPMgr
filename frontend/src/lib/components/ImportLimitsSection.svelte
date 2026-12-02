@@ -175,7 +175,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/if}
   {/if}
 
-  <p class="text-cyan-400 empty:hidden" role="status" aria-live="polite">{status}</p>
+  <p class="text-cyan-400" role="status" aria-live="polite">{status}</p>
   {#if error}
     <p class="text-red-400" role="alert">{error}</p>
   {/if}

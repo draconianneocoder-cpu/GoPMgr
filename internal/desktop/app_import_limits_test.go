@@ -122,6 +122,7 @@ func TestImportLimitsFileThatIsNotValidGivesTheDefault(t *testing.T) {
 		"negative":       `{"task_limit": -1, "source": "manual"}`,
 		"oversized":      `{"task_limit": 200000, "source": "manual", "pad": "` + strings.Repeat("x", maxImportLimitsFileSize) + `"}`,
 		"unknown source": `{"task_limit": 200000, "source": "measured"}`,
+		"no source":      `{"task_limit": 200000}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -132,13 +133,6 @@ func TestImportLimitsFileThatIsNotValidGivesTheDefault(t *testing.T) {
 			got, err := app.GetImportLimits()
 			if err != nil {
 				t.Fatal(err)
-			}
-			if name == "unknown source" {
-				// A valid limit is kept; an unknown source reads as default.
-				if got.TaskLimit != 200_000 || got.Source != "default" {
-					t.Errorf("limits = %+v, want 200,000 read as default", got)
-				}
-				return
 			}
 			if got.TaskLimit != 100_000 || got.Source != "default" {
 				t.Errorf("limits = %+v, want the default", got)
@@ -181,5 +175,32 @@ func TestImportMSPDIAppliesTheUsersLimit(t *testing.T) {
 	var tooLarge *export.ImportTooLargeError
 	if !errors.As(err, &tooLarge) || tooLarge.Limit != 50_000 {
 		t.Fatalf("err = %v, want a refusal at bob's limit of 50,000", err)
+	}
+}
+
+// Raising the limit lets a file over the default through the count check.
+func TestRaisedImportLimitLetsALargerFileThrough(t *testing.T) {
+	t.Parallel()
+	app, _ := adminAccessApp(t)
+	var b strings.Builder
+	b.WriteString(`<Project><Tasks>`)
+	for i := 1; i <= export.DefaultMSPDITaskLimit+1; i++ {
+		fmt.Fprintf(&b, "<Task><UID>%d</UID></Task>", i)
+	}
+	b.WriteString(`</Tasks></Project>`)
+	file := []byte(b.String())
+
+	var tooLarge *export.ImportTooLargeError
+	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, app.mspdiLimits()); !errors.As(err, &tooLarge) {
+		t.Fatalf("at the default limit: err = %v, want refused", err)
+	}
+	if _, err := app.SetImportTaskLimit(150_000, "manual", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.mspdiLimits().TaskLimit(); got != 150_000 {
+		t.Fatalf("limit applied to imports = %d, want 150,000", got)
+	}
+	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, app.mspdiLimits()); errors.As(err, &tooLarge) {
+		t.Fatalf("after raising to 150,000 the 100,001-task file is still refused: %v", err)
 	}
 }

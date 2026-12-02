@@ -95,8 +95,10 @@ func (a *App) loadImportLimits() storedImportLimits {
 	if json.Unmarshal(data, &s) != nil || !validImportTaskLimit(s.TaskLimit) {
 		return defaultImportLimits()
 	}
+	// Only the user's own manual setting changes the limit; any other
+	// source is not one this version writes, so it reads as the default.
 	if s.Source != importLimitManual {
-		s.Source = importLimitDefault
+		return defaultImportLimits()
 	}
 	return s
 }
