@@ -104,7 +104,13 @@ func mspdiLinkType(t kernel.LinkType) int {
 // a given schedule — byte-identical output for snapshot tests and
 // reproducible archives.
 func ToMSPDI(title string, tasks map[string]*kernel.Task, levelingDelays map[string]int) ([]byte, error) {
-	epoch := time.Now().UTC()
+	return toMSPDIAt(time.Now().UTC(), title, tasks, levelingDelays)
+}
+
+// toMSPDIAt is ToMSPDI with the clock it reads passed in. Without an
+// anchored start, task dates are counted from epoch, so two exports a
+// second apart differ; tests that compare output fix epoch.
+func toMSPDIAt(epoch time.Time, title string, tasks map[string]*kernel.Task, levelingDelays map[string]int) ([]byte, error) {
 	project := mspdiProject{
 		Xmlns: "http://schemas.microsoft.com/project",
 		Title: title,
