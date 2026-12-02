@@ -23,15 +23,20 @@ const MaxMSPDITaskLimit = 2_500_000
 // MSPDITaskLimitStep is the increment a user raises or lowers the limit by.
 const MSPDITaskLimitStep = 50_000
 
+// MSPDIAssignmentsPerTask sets the assignment cap from the task limit
+// (owner decision 2026-12-01): a schedule may give each task two
+// resources on average, so a 100,000-task file may carry 200,000.
+const MSPDIAssignmentsPerTask = 2
+
 // MSPDILinksPerTask sets the predecessor-link cap from the task limit.
 // Schedules carry one to three links per task; four leaves room for dense
 // networks while a file of ten tasks cannot bring millions of links.
 const MSPDILinksPerTask = 4
 
 // MSPDILimits bounds how many elements of each list an MSPDI import
-// decodes. The task limit is the one setting; assignments and resources
-// follow it one to one, and links at MSPDILinksPerTask per task. The zero
-// value means the default.
+// decodes. The task limit is the one setting; assignments follow it at
+// MSPDIAssignmentsPerTask per task, resources one to one, and links at
+// MSPDILinksPerTask per task. The zero value means the default.
 type MSPDILimits struct {
 	Tasks int
 }
@@ -133,7 +138,7 @@ func (l MSPDILimits) check(c mspdiCounts) error {
 		count, limit int
 	}{
 		{"tasks", c.tasks, n},
-		{"assignments", c.assignments, n},
+		{"assignments", c.assignments, n * MSPDIAssignmentsPerTask},
 		{"resources", c.resources, n},
 		{"predecessor links", c.links, n * MSPDILinksPerTask},
 	} {

@@ -48,7 +48,7 @@ func TestFromMSPDIRefusesMoreElementsThanTheLimit(t *testing.T) {
 		count, limit            int
 	}{
 		{"tasks", 11, 0, 1, 0, "tasks", 11, 10},
-		{"assignments", 2, 0, 1, 11, "assignments", 11, 10},
+		{"assignments", 2, 0, 1, 21, "assignments", 21, 20},
 		{"resources", 2, 0, 11, 0, "resources", 11, 10},
 		{"links", 2, 41, 1, 0, "predecessor links", 41, 40},
 	} {
@@ -69,7 +69,7 @@ func TestFromMSPDIRefusesMoreElementsThanTheLimit(t *testing.T) {
 }
 
 func TestFromMSPDIAcceptsExactlyTheLimit(t *testing.T) {
-	p, err := FromMSPDIWithOptions(mspdiWith(10, 40, 10, 10), allOptions, MSPDILimits{Tasks: 10})
+	p, err := FromMSPDIWithOptions(mspdiWith(10, 40, 10, 20), allOptions, MSPDILimits{Tasks: 10})
 	if err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
