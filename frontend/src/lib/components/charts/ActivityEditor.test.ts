@@ -271,7 +271,7 @@ describe('ActivityEditor undo keeps a later edit (REL-09)', () => {
     const box = (id: string, label: string, x: number) => ({ id, label, shape: 'activity', swimlane_id: '', rank: 0, x, y: 10, width: 80, height: 40 });
     const app = installApp({
       GetChart: vi.fn(async () => chart),
-      SaveChart: vi.fn(async (c: any) => ({ ...c, version: (c.version ?? 0) + 1 })),
+      SaveChart: vi.fn(async (c: { version?: number }) => ({ ...c, version: (c.version ?? 0) + 1 })),
       LayoutChart: vi.fn(async () => ({
         body: { nodes: [box('n1', 'Start', 10), box('n2', 'Middle', 150), box('n3', 'End', 300)], edges: [], swimlanes: [], width: 400, height: 100 },
       })),
@@ -289,7 +289,7 @@ describe('ActivityEditor undo keeps a later edit (REL-09)', () => {
     toast.undo!();
     await waitFor(() => {
       const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
-      expect(saved.nodes.map((n: any) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
       expect(saved.edges).toEqual([{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }]);
     });
   });
@@ -330,7 +330,7 @@ describe('ActivityEditor swimlane undo keeps later edits (REL-09)', () => {
     await waitFor(() => {
       const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
       expect(saved.swimlanes).toEqual([{ id: 'l1', name: 'Ops' }, { id: 'l2', name: 'Engineering' }]);
-      expect(saved.nodes.map((n: any) => `${n.id}:${n.swimlane_id}`)).toEqual(['n1:l1', 'n2:l2', 'n3:l2']);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.swimlane_id}`)).toEqual(['n1:l1', 'n2:l2', 'n3:l2']);
     });
   });
 });

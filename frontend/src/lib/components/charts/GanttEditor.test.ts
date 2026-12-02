@@ -483,23 +483,23 @@ describe('GanttEditor levelled chart that cannot be read back', () => {
 describe('GanttEditor undo keeps a later edit (REL-09)', () => {
   // A backend whose layout follows the stored chart, so rows come and go
   // with the tasks.
-  function liveBackend(nodes: any[], edges: any[]) {
+  function liveBackend(nodes: Record<string, unknown>[], edges: Record<string, string>[]) {
     const stored = { id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1, data: JSON.stringify({ nodes, edges }) };
     const app = installApp({
       GetChart: vi.fn(async () => ({ ...stored })),
-      SaveChart: vi.fn(async (c: any) => {
+      SaveChart: vi.fn(async (c: { data: string }) => {
         Object.assign(stored, c, { version: stored.version + 1 });
         return { ...stored };
       }),
       LayoutChart: vi.fn(async () => {
         const doc = JSON.parse(stored.data);
-        const rows = doc.nodes.map((n: any, i: number) => ({ id: n.id, label: n.label, es: i, ef: i + 1, float: 0, is_critical: false, milestone: false, percent_complete: 0 }));
+        const rows = doc.nodes.map((n: Record<string, string>, i: number) => ({ id: n.id, label: n.label, es: i, ef: i + 1, float: 0, is_critical: false, milestone: false, percent_complete: 0 }));
         return { body: { layout: { rows, deps: [], horizon: rows.length + 1, anchored: false } } };
       }),
     });
     return { app, stored };
   }
-  const tasks = (stored: { data: string }) => JSON.parse(stored.data).nodes.map((n: any) => `${n.id}:${n.label}`);
+  const tasks = (stored: { data: string }) => JSON.parse(stored.data).nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`);
 
   it('restores the deleted task and its links without reverting a rename made after the delete', async () => {
     const { app, stored } = liveBackend(

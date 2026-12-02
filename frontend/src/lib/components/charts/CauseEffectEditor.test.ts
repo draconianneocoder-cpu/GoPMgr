@@ -148,7 +148,8 @@ describe('CauseEffectEditor undo keeps a later edit (REL-09)', () => {
     await fireEvent.input(getByDisplayValue('Process'), { target: { value: 'Processes' } });
 
     toast.undo!();
-    const labels = (n: any): string => n.label + (n.children?.length ? `(${n.children.map(labels).join(',')})` : '');
+    type Cause = { label: string; children?: Cause[] };
+    const labels = (n: Cause): string => n.label + (n.children?.length ? `(${n.children.map(labels).join(',')})` : '');
     await waitFor(() => expect(labels(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).root)).toBe('Root cause(People(Tired),Processes)'));
   });
 });

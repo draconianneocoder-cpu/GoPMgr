@@ -121,7 +121,7 @@ describe('RiskMatrixEditor undo keeps a later edit (REL-09)', () => {
   };
   const pick = async (getAllByText: (t: string) => HTMLElement[], id: string) =>
     fireEvent.click(getAllByText(id)[0].closest('button')!);
-  const saved = (app: AppMock) => JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).items.map((i: any) => `${i.id}:${i.title}`);
+  const saved = (app: AppMock) => JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).items.map((i: Record<string, string>) => `${i.id}:${i.title}`);
 
   it('restores the removed item without reverting an edit made after it', async () => {
     const { app, getAllByText, getByText, getByDisplayValue } = mount();

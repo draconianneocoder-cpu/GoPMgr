@@ -387,7 +387,8 @@ describe('WBSEditor undo keeps a later edit (REL-09)', () => {
     });
     return { app, ...render(WBSEditor) };
   }
-  const titles = (n: any): string => n.title + (n.children?.length ? `(${n.children.map(titles).join(',')})` : '');
+  type Node = { title: string; children?: Node[] };
+  const titles = (n: Node): string => n.title + (n.children?.length ? `(${n.children.map(titles).join(',')})` : '');
   const saved = (app: AppMock) => titles(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).root);
 
   it('restores the deleted branch without reverting a rename made after it', async () => {

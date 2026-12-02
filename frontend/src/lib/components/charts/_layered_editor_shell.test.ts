@@ -239,7 +239,7 @@ describe('_layered_editor_shell undo keeps a later edit (REL-09)', () => {
     const box = (id: string, title: string, x: number) => ({ id, title, depth: 0, x, y: 0, width: 120, height: 40 });
     return installApp({
       GetChart: vi.fn(async () => chart),
-      SaveChart: vi.fn(async (c: any) => ({ ...c, version: (c.version ?? 0) + 1 })),
+      SaveChart: vi.fn(async (c: { version?: number }) => ({ ...c, version: (c.version ?? 0) + 1 })),
       LayoutChart: vi.fn(async () => ({
         body: { layout: { nodes: [box('a', 'Alpha', 0), box('b', 'Beta', 150), box('c', 'Gamma', 300)], edges: [], width: 450, height: 80 } },
       })),
@@ -261,7 +261,7 @@ describe('_layered_editor_shell undo keeps a later edit (REL-09)', () => {
     toast.undo!();
     await waitFor(() => {
       const saved = lastSaved(app);
-      expect(saved.nodes.map((n: any) => `${n.id}:${n.label}`)).toEqual(['a:Alef', 'b:Beta', 'c:Gamma']);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`)).toEqual(['a:Alef', 'b:Beta', 'c:Gamma']);
       expect(saved.edges).toEqual([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
     });
   });
@@ -279,7 +279,7 @@ describe('_layered_editor_shell undo keeps a later edit (REL-09)', () => {
     toast.undo!();
     await waitFor(() => {
       const saved = lastSaved(app);
-      expect(saved.nodes.map((n: any) => `${n.id}:${n.label}`)).toEqual(['a:Alpha', 'b:Bet', 'c:Gamma']);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`)).toEqual(['a:Alpha', 'b:Bet', 'c:Gamma']);
       expect(saved.edges).toEqual([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
     });
   });

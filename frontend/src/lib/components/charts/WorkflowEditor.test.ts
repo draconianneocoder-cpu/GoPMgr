@@ -199,7 +199,7 @@ describe('WorkflowEditor undo keeps a later edit (REL-09)', () => {
     const box = (id: string, label: string, x: number) => ({ id, label, shape: 'action', rank: 0, x, y: 10, width: 80, height: 40 });
     const app = installApp({
       GetChart: vi.fn(async () => chart),
-      SaveChart: vi.fn(async (c: any) => ({ ...c, version: (c.version ?? 0) + 1 })),
+      SaveChart: vi.fn(async (c: { version?: number }) => ({ ...c, version: (c.version ?? 0) + 1 })),
       LayoutChart: vi.fn(async () => ({
         body: { nodes: [box('n1', 'Start', 10), box('n2', 'Middle', 150), box('n3', 'End', 300)], edges: [], width: 400, height: 100 },
       })),
@@ -219,7 +219,7 @@ describe('WorkflowEditor undo keeps a later edit (REL-09)', () => {
     toast.undo!();
     await waitFor(() => {
       const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
-      expect(saved.nodes.map((n: any) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
       expect(saved.edges).toEqual([{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }]);
     });
   });

@@ -132,7 +132,7 @@ describe('StakeholderEditor undo keeps a later edit (REL-09)', () => {
 
     toast.undo!();
     await waitFor(() =>
-      expect(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).stakeholders.map((s: any) => `${s.id}:${s.name}`)).toEqual(['s1:Board of directors', 's2:Staff', 's3:Press']),
+      expect(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).stakeholders.map((s: Record<string, string>) => `${s.id}:${s.name}`)).toEqual(['s1:Board of directors', 's2:Staff', 's3:Press']),
     );
   });
 });

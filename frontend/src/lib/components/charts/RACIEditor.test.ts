@@ -143,7 +143,7 @@ describe('RACIEditor undo keeps a later edit (REL-09)', () => {
 
     toast.undo!();
     await waitFor(() => {
-      expect(saved(app).tasks.map((x: any) => x.id)).toEqual(['t1', 't2']);
+      expect(saved(app).tasks.map((x: Record<string, string>) => x.id)).toEqual(['t1', 't2']);
       expect(saved(app).assignments).toEqual({ t1: { PM: 'A', Dev: 'R' }, t2: { Dev: 'R', PM: 'C' } });
     });
   });
