@@ -29,8 +29,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         }
       ]
     },
@@ -51,8 +51,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         }
       ]
     },
@@ -68,8 +68,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         },
         {
           "path": "docs/INSTALL.md",
@@ -95,8 +95,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         }
       ]
     },
@@ -112,8 +112,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         },
         {
           "path": "docs/INSTALL.md",
@@ -210,8 +210,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "3603ea1e85b123432d0af52f0046b228f86c00955b3a823206098ef2c7d01728",
-          "reviewed_commit": "f44050fcf69e7ba7fabafa255fadb46a3311f67b"
+          "sha256": "8376f5360f035696f3588805eb4d014be8f091b113bfcddfee0ddcf428b80643",
+          "reviewed_commit": "da63c62197d0581615b05fe6c315aa9da2ca6d36"
         }
       ]
     },
