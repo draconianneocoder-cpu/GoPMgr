@@ -77,7 +77,7 @@ installed-app and screen-reader qualification remain unverified.
 | Limit | Value | Where |
 | --- | --- | --- |
 | Schedule length | 18,250 **working days** per schedule. At least 50 years on any calendar: about 70 on Monday to Friday, exactly 50 if every day is worked. | `kernel.MaxScheduleDays` |
-| MSPDI import file | 64 MiB. No separate task, resource, or assignment count (2026-12-01). | `maxMSPDIImportSize`. [Measurement](testing/mspdi-import-limits.md) |
+| MSPDI import file | 64 MiB, and 100,000 tasks by default; assignments and resources follow the task limit one to one and links at four per task (owner decision 2026-12-01). A raised limit after a measurement of the computer, or a manual override, is the next step. | `maxMSPDIImportSize`, `export.DefaultMSPDITaskLimit`. [Measurement](testing/mspdi-import-limits.md) |
 | Tabular import result | 10,000 rows | `internal/analytics` |
 | WBS v2 aggregate | 10,000 nodes | `internal/wbs` |
 | Editable schedule activities | Target 50,000, stress 100,000. **Not qualified.** | [OWN-10 plan](testing/ps04-own10-qualification-plan.md) |
@@ -223,6 +223,12 @@ Decided 2026-12-01: Undo in the chart editors puts back only the deleted
 item, keeping edits and levelling done since, and says so when it cannot
 (REL-09 in the [reliability report](testing/reliability-2026-11-28.md);
 implemented the same day, with REL-10, the risk matrix's Remove item).
+
+Decided 2026-12-01: an MSPDI import takes 100,000 tasks by default, with a
+similar number of assignments, and refuses a larger file with a clear
+message. A user may raise the limit in steps after an optional measurement of
+their computer that recommends safe values, or without it through a manual
+override behind a safety warning ([measurement](testing/mspdi-import-limits.md)).
 
 Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.

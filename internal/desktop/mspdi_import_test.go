@@ -5,6 +5,8 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,5 +270,45 @@ func TestMSPDIImportSkipsLevelingDelaysWithoutAStartDate(t *testing.T) {
 	}
 	if config.Receipt.SkippedLevelingDelays != 1 {
 		t.Errorf("skipped %d, want 1", config.Receipt.SkippedLevelingDelays)
+	}
+}
+
+// A file with more tasks than the import limit is refused with a message
+// that names the count and the limit, and nothing is stored.
+func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
+	t.Parallel()
+	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-limit.gopmgr"))
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: "project-1", Name: "Import Target", StartDate: "2026-06-01"}); err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	app := &App{db: d}
+
+	var b strings.Builder
+	b.WriteString(`<Project><Tasks>`)
+	for i := 1; i <= export.DefaultMSPDITaskLimit+1; i++ {
+		fmt.Fprintf(&b, "<Task><UID>%d</UID></Task>", i)
+	}
+	b.WriteString(`</Tasks></Project>`)
+
+	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields)
+	want := "This schedule has 100,001 tasks, more than the 100,000 GoPMgr imports, so nothing was imported. " +
+		"The limit stops a very large file from using more memory than this computer can spare."
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	var tooLarge *export.ImportTooLargeError
+	if !errors.As(err, &tooLarge) || tooLarge.Count != 100_001 {
+		t.Errorf("the refusal does not unwrap to the count: %v", err)
+	}
+	charts, err := d.ListCharts("project-1", "cpm")
+	if err != nil {
+		t.Fatalf("ListCharts: %v", err)
+	}
+	if len(charts) != 0 {
+		t.Errorf("a refused import stored %d charts", len(charts))
 	}
 }
