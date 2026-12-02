@@ -328,6 +328,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0202 | [`id-generation-128-bit.md`](testing/id-generation-128-bit.md) | evidence | historical | Identifier generation: bounded Slice C repair |
 | DOC-0203 | [`macos-installer-policy.md`](testing/macos-installer-policy.md) | strategy | current | Local macOS PKG policy |
 | DOC-0204 | [`macos-package-lifecycle-2026-10-17.md`](testing/macos-package-lifecycle-2026-10-17.md) | evidence | historical | macOS package lifecycle evidence, 2026-10-17 |
+| DOC-0260 | [`mspdi-import-limits.md`](testing/mspdi-import-limits.md) | evidence | historical | MSPDI import keeps the 64 MiB file cap and adds no element-count cap. |
 | DOC-0205 | [`native-close-macos-2026-10-12.md`](testing/native-close-macos-2026-10-12.md) | evidence | historical | Native editor Cmd+Q evidence, 2026-10-12 |
 | DOC-0206 | [`native-editor-discard-failure-2026-10-16.md`](testing/native-editor-discard-failure-2026-10-16.md) | evidence | historical | Native editor Discard and failed-save recovery, 2026-10-16 |
 | DOC-0207 | [`native-new-record-quit-2026-10-18.md`](testing/native-new-record-quit-2026-10-18.md) | evidence | historical | Native new-record quit evidence, 2026-10-18 |

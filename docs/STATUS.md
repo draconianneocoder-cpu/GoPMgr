@@ -77,6 +77,7 @@ installed-app and screen-reader qualification remain unverified.
 | Limit | Value | Where |
 | --- | --- | --- |
 | Schedule length | 18,250 **working days** per schedule. At least 50 years on any calendar: about 70 on Monday to Friday, exactly 50 if every day is worked. | `kernel.MaxScheduleDays` |
+| MSPDI import file | 64 MiB. No separate task, resource, or assignment count (2026-12-01). | `maxMSPDIImportSize`. [Measurement](testing/mspdi-import-limits.md) |
 | Tabular import result | 10,000 rows | `internal/analytics` |
 | WBS v2 aggregate | 10,000 nodes | `internal/wbs` |
 | Editable schedule activities | Target 50,000, stress 100,000. **Not qualified.** | [OWN-10 plan](testing/ps04-own10-qualification-plan.md) |
@@ -133,7 +134,7 @@ Priorities are in [ROADMAP.md](ROADMAP.md); detail is in the
 | PS-00 Verified baseline | Partial. Hardware profiles, fixtures and budgets undecided (DEC-HARDWARE); MR-0 resource contract and per-slice MEM evidence required |
 | PS-01 Normalized connected model | Design for ratification is ADR-011 Amendment 2 (ARC-01). Implementation waits for ratification. Schedules still live in chart JSON |
 | PS-02 Schedule-quality audit | **Slice 1 authorized 2026-11-11.** Part a, the 18 rules in `internal/schedaudit`, and part b, the read-only `App.AuditSchedule` method, implemented 2026-11-13. Part c, the findings panel in the CPM editor and the schedule-audit section of combined reports, implemented 2026-11-18 ([§11](testing/PS-02-schedule-quality-audit-spec.md#11-ps-02c-as-implemented-2026-11-18)). Signed reports refuse an audit section until they are built through the reporting service. SQA-024 (the 50,000-task measurement on the S0 hardware profile) is not done: it needs DEC-HARDWARE. Known limit: charts have no way to designate start and finish tasks, so SQ-01 and SQ-02 report every schedule's open start and end. Later slices proposed |
-| PS-03 File inspection and interoperability | Partial: MSPDI quick import and export, including task constraints since 2026-11-18 and levelling delays (LevelingDelay) since 2026-11-23; the LevelingDelay reading is not yet checked against a file Microsoft Project saved. Worker slices need DEC-INTEROP |
+| PS-03 File inspection and interoperability | Partial: MSPDI quick import and export, including task constraints since 2026-11-18 and levelling delays (LevelingDelay) since 2026-11-23; the LevelingDelay reading is not yet checked against a file Microsoft Project saved. The parser has a fuzz target. Import size stays 64 MiB, with no element-count cap ([measurement](testing/mspdi-import-limits.md)). Worker slices need DEC-INTEROP |
 | PS-04 Large-schedule storage, audit, Gantt | Design gate is ADR-011 Amendment 2. Implementation waits for ratification and for ARC-01 through ARC-05. Overallocation rescan fixed by RES-A-1; since 2026-11-21 demand counts the share of each day used, and since 2026-11-23 overallocation is judged over time within the day with assignment calendars (OR-01 contract changes). This design does not specify Gantt rendering |
 | PS-05 Connected scheduling workspace | May rely on Amendment 2 for one active generation, one generation revision, and a chart that is a projection after activation. Not started |
 | PS-06 Task and Resource Usage | May rely on the sparse timephased segments in Amendment 2. The kernel computes usage. No views |

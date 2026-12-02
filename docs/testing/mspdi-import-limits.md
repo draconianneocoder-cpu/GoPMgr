@@ -1,0 +1,61 @@
+<!--
+SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GFDL-1.3-or-later
+-->
+
+# MSPDI import limits
+
+MSPDI import keeps the existing 64 MiB file cap and does not gain a task, resource, or assignment count. The allocation, entity, nesting, and short digit-run figures were printed by a temporary test that is not in the tree. The 200,000-digit regression and `FuzzFromMSPDI` are the checks that remain. Host: Linux. Go 1.27.4. The figures before the parser change are from `main` at `c5dd1e0d7274160393c038cc7d921a31a87f0eef` on 2026-12-01.
+
+## Why there is no count
+
+A count would decide which real schedules import. No owner decision names that number. The WBS aggregate cap is 10,000 nodes. The tabular import cap is 10,000 rows. ADR-010 says those limits are distinct and not to be copied. The 50,000-activity target is not qualified and waits on DEC-HARDWARE.
+
+The file cap is `maxMSPDIImportSize` in `internal/desktop/app_charts.go`. An import through the app reaches `FromMSPDIWithOptions` only after that cap. The fuzz target calls the parser directly.
+
+## What the file bytes already bound
+
+`encoding/xml` does not expand an entity declared in a DTD. A document that defined `lol2` as ten copies of `lol`, then used `&lol2;`, failed in 55 to 77 microseconds across four runs. The error was `invalid character entity &lol2;`. Entity expansion does not make the text larger than the file.
+
+Nesting does not grow the Go call stack on this schema. Unmatched elements are skipped by `Decoder.Skip`, which counts depth in a loop. A document of 120,000 nested `Tasks` elements, parsed with the process stack limit set to 8 MiB, returned `mspdi: no importable tasks found` and did not panic. That run took about 51 ms. No nesting cap was added.
+
+## What the file bytes do not bound
+
+Sibling tasks allocate more memory than the file holds. Each task was `<Task><UID>n</UID></Task>`. `TotalAlloc` is every byte allocated during one parse, including short-lived buffers. It is not the retained heap. One run at each size:
+
+| Tasks | Input bytes | TotalAlloc bytes |
+| --- | --- | --- |
+| 1,000 | 26,927 | 1,649,736 |
+| 10,000 | 278,928 | 22,193,768 |
+| 40,000 | 1,148,928 | 97,358,232 |
+
+At 40,000 tasks the file uses 28.72 bytes per task and the parse allocates 2,434 bytes per task, 84.7 allocated bytes per input byte. Repeats moved the 1,000-task `TotalAlloc` by a few kilobytes. The 40,000-task figure stayed on 97,358,232.
+
+If those per-task sizes held, a 64 MiB file of the same shape would hold about 2.34 million tasks and allocate about 5.69 billion bytes during the parse. Longer UIDs take more than 28.72 bytes, so a 64 MiB file holds fewer tasks than that count. The figure is an extrapolation from one shape, not a retained-heap measurement. It is the reason a count cap would be a memory control. This change does not choose the number.
+
+## Duration text
+
+`isoHoursToDays` used to append each digit to a new string. A long digit run is not a duration, and the function returns 0, but the time grew near the square of the length:
+
+| Digits | Time | Result |
+| --- | --- | --- |
+| 1,000 | 0.37 ms | 0 |
+| 4,000 | 3.1 ms | 0 |
+| 16,000 | 35 ms | 0 |
+| 64,000 | 0.50 s | 0 |
+
+Four times the digits took about 8 to 14 times as long, toward the 16 times a square predicts. Later 64,000-digit repeats were 0.49 to 0.57 s. A 200,000-digit run took 4.80 s, against about 4.9 s predicted from the 0.50 s measurement. The scan now reads the number in place. The same test passes in 0.00 s of `go test` time and still returns 0. No length cap was added.
+
+## Values the parser no longer keeps
+
+A start date is the first 10 characters of `StartDate`, after surrounding whitespace is removed, only when those characters are a real `YYYY-MM-DD`. `not-a-date!!` used to produce `not-a-date`. `2026-02-31T00:00:00` used to produce `2026-02-31`. Both are now empty. `2026-06-01T08:00:00` is still `2026-06-01`, including when whitespace surrounds it.
+
+`NaN` is not a percent, a lag, or an assignment unit. The parser used to return those values. `encoding/json` cannot encode `NaN`, so a chart built from that result cannot be stored. A non-finite percent stays 0. A non-finite lag drops that predecessor. A non-finite unit drops that assignment. A finite percent outside 0 to 100 is unchanged. A negative lag, which is a lead, is unchanged.
+
+## Fuzz target
+
+`FuzzFromMSPDI` feeds any bytes to `FromMSPDIWithOptions` with every import option on. An error must return an empty project. A success must contain tasks, a start date that is empty or `YYYY-MM-DD`, finite durations, percents, lags, and units, links only to imported tasks, and the same project on a second parse. The seeds run under `go test`. One fuzz run after the parser change used 4 workers for 45 seconds, executed 369,256 inputs, found 16 new inputs, and passed. That run does not prove every input is safe.
+
+```sh
+go test -count=1 -timeout 180s -run '^$' -fuzz '^FuzzFromMSPDI$' -fuzztime 45s ./internal/export
+```

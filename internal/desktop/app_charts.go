@@ -1011,8 +1011,9 @@ func (a *App) ImportMSPDIChartWithOptions(options export.MSPDIImportOptions) (db
 // tests can shrink it and prove the LimitReader bound actually holds rather
 // than only exercising the early os.Stat-based refusal. The value is
 // generous relative to observed MSPDI file sizes rather than tightly
-// measured — the goal is bounding worst-case memory use on a malformed or
-// oversized import, not fitting realistic project sizes exactly. It mirrors
+// measured. It bounds the bytes read. It does not bound parser allocation
+// for many small elements, and there is no element-count cap
+// (docs/testing/mspdi-import-limits.md). It mirrors
 // the size-capping pattern internal/db/backup_restore.go already applies to
 // untrusted archive entries (maxBackupProjectSize, maxBackupCertSize).
 var maxMSPDIImportSize int64 = 64 << 20 // 64 MiB

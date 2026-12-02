@@ -58,6 +58,7 @@ protects.
 | DOC-0201 | [`go-1.27.3-security.md`](go-1.27.3-security.md) | evidence | historical | Go 1.27.3 security baseline |
 | DOC-0202 | [`id-generation-128-bit.md`](id-generation-128-bit.md) | evidence | historical | Identifier generation: bounded Slice C repair |
 | DOC-0204 | [`macos-package-lifecycle-2026-10-17.md`](macos-package-lifecycle-2026-10-17.md) | evidence | historical | macOS package lifecycle evidence, 2026-10-17 |
+| DOC-0260 | [`mspdi-import-limits.md`](mspdi-import-limits.md) | evidence | historical | MSPDI import keeps the 64 MiB file cap and adds no element-count cap. |
 | DOC-0205 | [`native-close-macos-2026-10-12.md`](native-close-macos-2026-10-12.md) | evidence | historical | Native editor Cmd+Q evidence, 2026-10-12 |
 | DOC-0206 | [`native-editor-discard-failure-2026-10-16.md`](native-editor-discard-failure-2026-10-16.md) | evidence | historical | Native editor Discard and failed-save recovery, 2026-10-16 |
 | DOC-0207 | [`native-new-record-quit-2026-10-18.md`](native-new-record-quit-2026-10-18.md) | evidence | historical | Native new-record quit evidence, 2026-10-18 |

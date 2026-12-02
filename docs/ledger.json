@@ -1,5 +1,5 @@
 {
-  "next_id": 260,
+  "next_id": 261,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2495,6 +2495,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-11-30.md",
       "summary": "Owner decisions, 2026-11-30"
+    },
+    {
+      "id": "DOC-0260",
+      "path": "docs/testing/mspdi-import-limits.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/mspdi-import-limits.md",
+      "summary": "MSPDI import keeps the 64 MiB file cap and adds no element-count cap."
     }
   ],
   "planned": [
