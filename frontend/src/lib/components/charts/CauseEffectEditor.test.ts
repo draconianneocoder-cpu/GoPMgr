@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 // autosave.register sets up a timer; stub it so the mounted editor doesn't
 // leave a live interval running through the test.
@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import CauseEffectEditor from './CauseEffectEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -124,5 +125,30 @@ describe('CauseEffectEditor migrated header "&larr; Dashboard" button', () => {
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
       'text-xs text-slate-400 hover:text-cyan-400 disabled:opacity-50'.split(/\s+/).sort(),
     );
+  });
+});
+
+// REL-09: Undo puts back only the deleted cause, under its parent.
+describe('CauseEffectEditor undo keeps a later edit (REL-09)', () => {
+  it('restores the deleted cause and its children without reverting a rename made after it', async () => {
+    const root = { id: 'r', label: 'Root cause', children: [{ id: 'a', label: 'People', children: [{ id: 'a1', label: 'Tired' }] }, { id: 'b', label: 'Process' }] };
+    const box = (id: string, title: string, depth: number, x: number) => ({ id, title, depth, x, y: depth * 60, width: 100, height: 40 });
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cause_effect', title: 'C', data: JSON.stringify({ effect: 'Late', root }) })),
+      LayoutChart: vi.fn(async () => ({
+        body: { nodes: [box('r', 'Root cause', 0, 0), box('a', 'People', 1, 0), box('a1', 'Tired', 2, 0), box('b', 'Process', 1, 150)], edges: [], width: 300, height: 200 },
+      })),
+    });
+    const { getByRole, getByText, getByDisplayValue } = render(CauseEffectEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'People' }));
+    await fireEvent.click(getByText('Delete'));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.click(getByRole('button', { name: 'Process' }));
+    await fireEvent.input(getByDisplayValue('Process'), { target: { value: 'Processes' } });
+
+    toast.undo!();
+    const labels = (n: any): string => n.label + (n.children?.length ? `(${n.children.map(labels).join(',')})` : '');
+    await waitFor(() => expect(labels(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).root)).toBe('Root cause(People(Tired),Processes)'));
   });
 });

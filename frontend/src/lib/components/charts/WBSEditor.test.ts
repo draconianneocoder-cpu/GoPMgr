@@ -9,6 +9,7 @@ import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 
 import WBSEditor from './WBSEditor.svelte';
 import { cancelNavigation, session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -360,5 +361,60 @@ describe('WBS save refused as changed elsewhere', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(f.app.SaveChart).toHaveBeenCalledTimes(calls);
     leaveChartConflict();
+  });
+});
+
+// REL-09: Undo puts back only the deleted branch, under its parent.
+describe('WBSEditor undo keeps a later edit (REL-09)', () => {
+  const tree = {
+    root: {
+      id: 'r', title: 'Project', children: [
+        { id: 'p1', title: 'Design', children: [{ id: 'd1', title: 'Specs' }] },
+        { id: 'p2', title: 'Build', children: [{ id: 'b1', title: 'Frame' }] },
+      ],
+    },
+  };
+  const box = (id: string, number: string, title: string, depth: number, x: number) => ({ id, number, title, depth, x, y: depth * 60, width: 100, height: 40 });
+  function mount() {
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'wbs', title: 'W', data: JSON.stringify(tree) })),
+      LayoutChart: vi.fn(async () => ({
+        body: {
+          nodes: [box('r', '0', 'Project', 0, 0), box('p1', '1', 'Design', 1, 0), box('d1', '1.1', 'Specs', 2, 0), box('p2', '2', 'Build', 1, 150), box('b1', '2.1', 'Frame', 2, 150)],
+          edges: [], width: 300, height: 200,
+        },
+      })),
+    });
+    return { app, ...render(WBSEditor) };
+  }
+  const titles = (n: any): string => n.title + (n.children?.length ? `(${n.children.map(titles).join(',')})` : '');
+  const saved = (app: AppMock) => titles(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).root);
+
+  it('restores the deleted branch without reverting a rename made after it', async () => {
+    const { app, getByRole, getByText, getByDisplayValue } = mount();
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: '1 Design' }));
+    await fireEvent.click(getByText('Delete'));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.click(getByRole('button', { name: '2.1 Frame' }));
+    await fireEvent.input(getByDisplayValue('Frame'), { target: { value: 'Framing' } });
+
+    toast.undo!();
+    await waitFor(() => expect(saved(app)).toBe('Project(Design(Specs),Build(Framing))'));
+  });
+
+  it('refuses, visibly, when the parent was deleted since', async () => {
+    const { app, getByRole, getByText } = mount();
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: '1.1 Specs' }));
+    await fireEvent.click(getByText('Delete'));
+    const childToast = getToasts().at(-1)!;
+    await fireEvent.click(getByRole('button', { name: '1 Design' }));
+    await fireEvent.click(getByText('Delete'));
+    await waitFor(() => expect(saved(app)).toBe('Project(Build(Frame))'));
+
+    childToast.undo!();
+    await waitFor(() => expect(getToasts().at(-1)!.message).toMatch(/Can't undo/));
+    expect(saved(app)).toBe('Project(Build(Frame))');
   });
 });

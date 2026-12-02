@@ -20,6 +20,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy, untrack } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { once, refuseUndo, restoreChild } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
 
@@ -160,16 +161,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!doc.root || !selectedId || selectedId === doc.root.id) return;
     const parent = findParent(doc.root, selectedId);
     if (!parent || !parent.children) return;
-    const before = JSON.parse(JSON.stringify(doc)) as typeof doc;
-    parent.children = parent.children.filter((c) => c.id !== selectedId);
+    const id = selectedId;
+    const index = parent.children.findIndex((c) => c.id === id);
+    const subtree = $state.snapshot(parent.children[index]);
+    const parentID = parent.id;
+    parent.children = parent.children.filter((c) => c.id !== id);
     selectedId = null;
     void refreshLayout();
     showToast('Cause deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put the cause and its children back under its parent, keeping later
+      // edits (REL-09).
+      undo: once(() => {
+        if (!doc.root) return refuseUndo('parentGone');
+        const outcome = restoreChild(doc.root, parentID, subtree, index);
+        if (outcome !== 'restored') return refuseUndo(outcome);
         void refreshLayout();
-      },
+      }),
     });
   }
 
