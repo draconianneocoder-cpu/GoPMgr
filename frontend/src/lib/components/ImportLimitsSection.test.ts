@@ -139,7 +139,7 @@ describe('ImportLimitsSection measurement', () => {
     const { utils } = await measured();
     expect(utils.getByText(t('importLimits.scope'))).toBeInTheDocument();
     expect(utils.getByText(/Installed memory: 16 GB\./)).toBeInTheDocument();
-    expect(utils.getByText(/does not report how much memory is available/)).toBeInTheDocument();
+    expect(utils.getByText(/How much memory is available is not known here/)).toBeInTheDocument();
     expect(utils.getByText(/Processors: 10\./)).toBeInTheDocument();
     expect(utils.getByText(/used up to 5 kB of memory and 0\.1 ms per task/)).toBeInTheDocument();
     expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.');
@@ -196,6 +196,7 @@ describe('ImportLimitsSection where measuring is unavailable', () => {
     const button = (await utils.findByRole('button', { name: t('importLimits.measure') })) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(utils.getByText(t('importLimits.measureUnavailable'))).toBeInTheDocument();
+    expect(utils.queryByText(t('importLimits.scope'))).toBeNull();
     await fireEvent.click(button);
     expect(api.MeasureImportCapacity).not.toHaveBeenCalled();
     expect(utils.getByRole('button', { name: t('importLimits.change') })).toBeInTheDocument();

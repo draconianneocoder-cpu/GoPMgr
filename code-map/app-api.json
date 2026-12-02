@@ -972,7 +972,7 @@
     {
       "method": "GetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 137,
+      "line": 138,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": []
@@ -1531,7 +1531,7 @@
     {
       "method": "ResetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 196,
+      "line": 197,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [
@@ -1812,7 +1812,7 @@
     {
       "method": "SetImportTaskLimit",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 153,
+      "line": 154,
       "params": "taskLimit int, source string, acknowledged bool",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [

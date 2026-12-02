@@ -8,12 +8,13 @@ package sysmem
 import "errors"
 
 // Supported reports whether Read can read memory on this system.
+//
+// Windows is here too: its memory query (GlobalMemoryStatusEx) needs an
+// unsafe pointer conversion, which this codebase's memory-safety gate
+// forbids (owner decision 2026-12-02). Settings therefore disables Measure
+// this computer and MeasureImportCapacity refuses; the limit can still be
+// set by hand.
 const Supported = false
-
-// Windows is here too: its memory query (GlobalMemoryStatusEx) needs
-// an unsafe pointer conversion, which this codebase's memory-safety gate forbids (owner
-// decision 2026-12-02). The measurement then says the memory cannot be
-// read, and the limit can still be set by hand.
 
 func read() (Info, error) {
 	return Info{}, errors.New("sysmem: this operating system's memory cannot be read")

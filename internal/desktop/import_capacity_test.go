@@ -226,10 +226,12 @@ func TestRunCapacitySampleMeasures(t *testing.T) {
 // Tests using it do not run in parallel: the seams are package variables.
 func useCapacitySeams(t *testing.T, mem sysmem.Info, run func(int) (CapacitySampleWire, error)) {
 	t.Helper()
-	oldRun, oldMem := capacityRun, capacityMemory
+	oldRun, oldMem, oldSupported := capacityRun, capacityMemory, capacitySupported
 	capacityRun = run
 	capacityMemory = func() (sysmem.Info, error) { return mem, nil }
-	t.Cleanup(func() { capacityRun, capacityMemory = oldRun, oldMem })
+	// The fake computer can be read, whatever system runs the tests.
+	capacitySupported = true
+	t.Cleanup(func() { capacityRun, capacityMemory, capacitySupported = oldRun, oldMem, oldSupported })
 }
 
 // The measured source accepts only what this session's measurement offers:
@@ -358,14 +360,14 @@ func TestRecommendImportLimitsRefusesAReadingOfNothing(t *testing.T) {
 // Where the memory cannot be read (Windows), the settings say measuring is
 // unavailable and the measurement refuses plainly, after the sign-in check.
 func TestMeasurementUnavailableWhereMemoryCannotBeRead(t *testing.T) {
-	old := capacitySupported
-	capacitySupported = false
-	t.Cleanup(func() { capacitySupported = old })
 	ran := false
 	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, func(n int) (CapacitySampleWire, error) {
 		ran = true
 		return fakeRun(5000, 1)(n)
 	})
+	// After useCapacitySeams, which marks its computer readable; it restores
+	// the original value.
+	capacitySupported = false
 	app, _ := adminAccessApp(t)
 	got, err := app.GetImportLimits()
 	if err != nil || got.MeasurementSupported {

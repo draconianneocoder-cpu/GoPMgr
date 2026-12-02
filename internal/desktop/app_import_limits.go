@@ -48,7 +48,8 @@ type ImportLimitsWire struct {
 	MaxTaskLimit     int    `json:"max_task_limit"`
 	Step             int    `json:"step"`
 	// MeasurementSupported is false where GoPMgr cannot read the computer's
-	// memory (Windows), so Measure this computer is unavailable.
+	// memory (any system other than macOS and Linux, Windows included), so
+	// Measure this computer is unavailable.
 	MeasurementSupported bool `json:"measurement_supported"`
 	// Measurement is this session's measurement of the computer, if any.
 	Measurement *CapacityReportWire `json:"measurement"`

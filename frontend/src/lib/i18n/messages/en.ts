@@ -283,7 +283,7 @@ export const en = {
   'importLimits.scope': 'The measurement imports test schedules in GoPMgr itself. Opening and drawing a large schedule happens in the window, which it does not measure, and editing schedules this large has not been tested.',
   'importLimits.reportMemory': 'Installed memory: {total}.',
   'importLimits.reportAvailable': 'Available now: {available}.',
-  'importLimits.reportAvailableUnknown': 'This system does not report how much memory is available, so the measurement uses installed memory.',
+  'importLimits.reportAvailableUnknown': 'How much memory is available is not known here, so the measurement uses installed memory.',
   'importLimits.reportCpus': 'Processors: {cpus}.',
   'importLimits.reportPerTask': 'Importing used up to {bytes} of memory and {time} per task.',
   'importLimits.reportSuperlinear': 'Importing cost more per task as the test schedules grew, so no limit above the largest measured size is recommended.',
