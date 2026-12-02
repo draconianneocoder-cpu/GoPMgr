@@ -10,6 +10,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"gopmgr/internal/crypto"
@@ -137,8 +138,8 @@ func TestMeasureCapacityStopsBeforeStrainingMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 2 || r.StoppedEarly != "memory" || len(r.Samples) != 2 {
-		t.Errorf("ran %v, stopped %q, samples %d; want two sizes, stopped for memory", ran, r.StoppedEarly, len(r.Samples))
+	if want := []int{10_000, 10_000, 20_000, 20_000}; !equalInts(ran, want) || r.StoppedEarly != "memory" || len(r.Samples) != 4 {
+		t.Errorf("ran %v, stopped %q, samples %d; want %v (each size twice), stopped for memory", ran, r.StoppedEarly, len(r.Samples), want)
 	}
 }
 
@@ -147,8 +148,8 @@ func TestMeasureCapacityStopsAfterASlowSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Samples) != 1 || r.StoppedEarly != "time" {
-		t.Errorf("samples %d, stopped %q; want one, stopped for time", len(r.Samples), r.StoppedEarly)
+	if len(r.Samples) != 2 || r.StoppedEarly != "time" {
+		t.Errorf("samples %d, stopped %q; want the first size's two runs, stopped for time", len(r.Samples), r.StoppedEarly)
 	}
 }
 
@@ -280,9 +281,10 @@ func TestMeasuredImportLimit(t *testing.T) {
 // One measurement runs at a time, and a sign-out while it runs discards it.
 func TestMeasureImportCapacityRunsOnceAndBelongsToItsSession(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
 	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, func(n int) (CapacitySampleWire, error) {
 		if n == capacitySizes[0] {
-			close(started)
+			once.Do(func() { close(started) })
 			<-release
 		}
 		return fakeRun(5000, 1)(n)
@@ -309,5 +311,46 @@ func TestMeasureImportCapacityRunsOnceAndBelongsToItsSession(t *testing.T) {
 	app.mu.RUnlock()
 	if stored != nil {
 		t.Error("a measurement from before the sign-out was kept")
+	}
+}
+
+func equalInts(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Two runs of one size can read different peaks; the higher decides. With
+// 40,000 tasks read once at 5,000 and once at 8,000 bytes a task, 4 GiB
+// gives 4 GiB / 4 / 8,000 = 134,217 tasks, so 100,000.
+func TestRecommendImportLimitsUsesTheHigherOfTwoRuns(t *testing.T) {
+	samples := []CapacitySampleWire{
+		{Tasks: 10_000, PeakBytes: 80_000_000, Seconds: 1},
+		{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
+		{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 4},
+		{Tasks: 40_000, PeakBytes: 320_000_000, Seconds: 4},
+	}
+	r := recommendImportLimits(samples, sysmem.Info{Total: 4 * gib})
+	if r.BytesPerTask != 8000 || r.RecommendedTasks != 100_000 || r.Superlinear {
+		t.Errorf("per task %d, recommended %d, superlinear %v; want 8000, 100,000, false", r.BytesPerTask, r.RecommendedTasks, r.Superlinear)
+	}
+}
+
+// A reading of no memory or no time recommends nothing.
+func TestRecommendImportLimitsRefusesAReadingOfNothing(t *testing.T) {
+	for name, s := range map[string]CapacitySampleWire{
+		"no memory": {Tasks: 40_000, PeakBytes: 0, Seconds: 4},
+		"no time":   {Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 0},
+	} {
+		r := recommendImportLimits([]CapacitySampleWire{linear[0], s}, sysmem.Info{Total: 64 * gib})
+		if !r.BelowDefault || r.RecommendedTasks != 0 || len(r.Steps) != 0 {
+			t.Errorf("%s: report = %+v; want nothing recommended", name, r)
+		}
 	}
 }

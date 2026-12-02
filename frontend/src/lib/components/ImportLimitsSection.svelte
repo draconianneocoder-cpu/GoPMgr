@@ -44,21 +44,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return String((err as Error)?.message ?? err);
   }
 
+  // Decimal units, written by Intl so they follow the language.
   function bytes(n: number): string {
-    const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+    const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'];
     let v = n;
     let u = 0;
-    while (v >= 1024 && u < units.length - 1) {
-      v /= 1024;
+    while (v >= 1000 && u < units.length - 1) {
+      v /= 1000;
       u++;
     }
-    return `${formatNumber(v, { maximumFractionDigits: u === 0 ? 0 : 1 })} ${units[u]}`;
+    return formatNumber(v, { style: 'unit', unit: units[u], unitDisplay: 'short', maximumFractionDigits: u === 0 ? 0 : 1 });
   }
 
   function duration(seconds: number): string {
-    if (seconds < 1) return `${formatNumber(seconds * 1000, { maximumFractionDigits: 2 })} ms`;
-    if (seconds < 120) return `${formatNumber(seconds, { maximumFractionDigits: 0 })} s`;
-    return `${formatNumber(seconds / 60, { maximumFractionDigits: 0 })} min`;
+    const unit = (value: number, name: string, digits: number) =>
+      formatNumber(value, { style: 'unit', unit: name, unitDisplay: 'short', maximumFractionDigits: digits });
+    if (seconds < 1) return unit(seconds * 1000, 'millisecond', 2);
+    if (seconds < 120) return unit(seconds, 'second', 0);
+    return unit(seconds / 60, 'minute', 0);
   }
 
   function sourceText(l: ImportLimitsWire): string {
@@ -85,8 +88,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       limits = { ...limits, measurement: r };
       measuredChoice = r.steps?.[0]?.tasks ?? 0;
       measuredAcknowledged = false;
-      status = r.below_default
-        ? t('importLimits.reportBelowDefault', { tasks: formatNumber(limits.default_task_limit) })
+      status = r.below_default || !r.steps?.length
+        ? t('importLimits.measured')
         : t('importLimits.reportRecommended', { tasks: formatNumber(r.recommended_tasks) });
     } catch (err: unknown) {
       status = '';

@@ -23,7 +23,7 @@ function report(overrides: Record<string, unknown> = {}) {
   const step = (tasks: number, band: string, secs: number) => ({ tasks, band, estimated_seconds: secs, estimated_bytes: tasks * 5000, slow: secs > 300 });
   return {
     measured_at: '2026-12-02T08:00:00Z', os: 'darwin', arch: 'arm64', cpus: 10,
-    total_memory_bytes: 16 * 1024 ** 3, available_memory_bytes: 0, available_known: false,
+    total_memory_bytes: 16_000_000_000, available_memory_bytes: 0, available_known: false,
     samples: [], stopped_early: '', bytes_per_task: 5000, seconds_per_task: 0.0001, superlinear: false,
     extrapolation_cap: 400_000, recommended_tasks: 200_000, upper_tasks: 300_000, below_default: false,
     steps: [step(150_000, 'recommended', 15), step(200_000, 'recommended', 20), step(250_000, 'upper', 25), step(300_000, 'upper', 400)],
@@ -140,7 +140,7 @@ describe('ImportLimitsSection measurement', () => {
     expect(utils.getByText(/Installed memory: 16 GB\./)).toBeInTheDocument();
     expect(utils.getByText(/does not report how much memory is available/)).toBeInTheDocument();
     expect(utils.getByText(/Processors: 10\./)).toBeInTheDocument();
-    expect(utils.getByText(/used up to 4\.9 KB of memory and 0\.1 ms per task/)).toBeInTheDocument();
+    expect(utils.getByText(/used up to 5 kB of memory and 0\.1 ms per task/)).toBeInTheDocument();
     expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.');
   });
 
@@ -148,8 +148,8 @@ describe('ImportLimitsSection measurement', () => {
     const { api, utils } = await measured();
     const select = utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }) as HTMLSelectElement;
     expect(Array.from(select.options, (o) => o.textContent?.trim())).toEqual([
-      '150,000 tasks, about 15 s', '200,000 tasks, about 20 s',
-      '250,000 tasks, about 25 s (above the recommendation)', '300,000 tasks, about 7 min (above the recommendation), slow',
+      '150,000 tasks, about 15 sec', '200,000 tasks, about 20 sec',
+      '250,000 tasks, about 25 sec (above the recommendation)', '300,000 tasks, about 7 min (above the recommendation), slow',
     ]);
     await fireEvent.change(select, { target: { value: '200000' } });
     expect(utils.queryByRole('note')).toBeNull();
@@ -172,7 +172,8 @@ describe('ImportLimitsSection measurement', () => {
     const { utils } = await measured(report({ superlinear: true, stopped_early: 'time', below_default: true, recommended_tasks: 0, upper_tasks: 0, steps: [] }));
     expect(utils.getByText(t('importLimits.reportSuperlinear'))).toBeInTheDocument();
     expect(utils.getByText(t('importLimits.reportStoppedTime'))).toBeInTheDocument();
-    expect(utils.getAllByText(/does not support a limit above the default of 100,000 tasks/).length).toBeGreaterThan(0);
+    expect(utils.getAllByText(/does not support a limit above the default of 100,000 tasks/)).toHaveLength(1);
+    expect(utils.getByRole('status')).toHaveTextContent(t('importLimits.measured'));
     expect(utils.queryByRole('combobox', { name: t('importLimits.measuredChoice') })).toBeNull();
     // The manual setting is still there.
     expect(utils.getByRole('button', { name: t('importLimits.change') })).toBeInTheDocument();

@@ -277,6 +277,7 @@ export const en = {
   'importLimits.saveFailed': 'Could not change the import limit: {error}',
   'importLimits.measure': 'Measure this computer',
   'importLimits.measuring': 'Measuring this computer. This imports a few test schedules and can take a minute.',
+  'importLimits.measured': 'Measurement finished.',
   'importLimits.measureFailed': 'The measurement did not finish: {error}',
   'importLimits.scope': 'The measurement imports test schedules in GoPMgr itself. Opening and drawing a large schedule happens in the window, which it does not measure, and editing schedules this large has not been tested.',
   'importLimits.reportMemory': 'Installed memory: {total}.',

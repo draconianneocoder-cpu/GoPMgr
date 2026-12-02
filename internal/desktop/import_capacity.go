@@ -31,8 +31,12 @@ import (
 // in the WebView's own process, and editing at these sizes is not
 // qualified (ARC-05, DEC-HARDWARE).
 
-// capacitySizes are the schedules measured, smallest first.
+// capacitySizes are the schedules measured, smallest first. Each is
+// measured capacityRuns times and the higher reading of each is used: the
+// heap peak of the same import varied by up to 1.8 times between runs.
 var capacitySizes = []int{10_000, 20_000, 40_000}
+
+const capacityRuns = 2
 
 const (
 	// capacityRecommendedShare and capacityUpperShare are the shares of
@@ -123,24 +127,27 @@ func recommendImportLimits(samples []CapacitySampleWire, mem sysmem.Info) Capaci
 		TotalMemoryBytes: mem.Total, AvailableMemoryBytes: mem.Available, AvailableKnown: mem.AvailableKnown,
 		Samples: samples,
 	}
-	if len(samples) == 0 || mem.Total == 0 {
+	// A reading of no memory or no time is not a measurement: recommend
+	// nothing rather than a limit with no basis.
+	usable := len(samples) > 0 && mem.Total > 0
+	for _, s := range samples {
+		if s.Tasks <= 0 || s.PeakBytes == 0 || s.Seconds <= 0 {
+			usable = false
+		}
+	}
+	if !usable {
 		r.BelowDefault = true
 		return r
 	}
+	sizes := worstBySize(samples)
 	var worstMem, worstTime float64
-	largest := 0
-	for _, s := range samples {
-		worstMem = math.Max(worstMem, float64(s.PeakBytes)/float64(s.Tasks))
-		worstTime = math.Max(worstTime, s.Seconds/float64(s.Tasks))
-		largest = max(largest, s.Tasks)
+	for _, w := range sizes {
+		worstMem = math.Max(worstMem, w.mem)
+		worstTime = math.Max(worstTime, w.time)
 	}
-	first, last := samples[0], samples[len(samples)-1]
-	perTask := func(s CapacitySampleWire) (float64, float64) {
-		return float64(s.PeakBytes) / float64(s.Tasks), s.Seconds / float64(s.Tasks)
-	}
-	m0, t0 := perTask(first)
-	m1, t1 := perTask(last)
-	r.Superlinear = len(samples) > 1 && (m1 > capacitySuperlinear*m0 || t1 > capacitySuperlinear*t0)
+	largest := sizes[len(sizes)-1].tasks
+	first, last := sizes[0], sizes[len(sizes)-1]
+	r.Superlinear = len(sizes) > 1 && (last.mem > capacitySuperlinear*first.mem || last.time > capacitySuperlinear*first.time)
 	r.BytesPerTask = uint64(math.Ceil(worstMem))
 	r.SecondsPerTask = worstTime
 	r.ExtrapolationCap = floorStep(float64(capacityExtrapolation * largest))
@@ -179,6 +186,29 @@ func recommendImportLimits(samples []CapacitySampleWire, mem sysmem.Info) Capaci
 	return r
 }
 
+// sizeCost is the worst memory and time per task of one size's runs.
+type sizeCost struct {
+	tasks     int
+	mem, time float64
+	seconds   float64
+}
+
+// worstBySize gives, smallest size first, the worst reading of each size.
+func worstBySize(samples []CapacitySampleWire) []sizeCost {
+	var out []sizeCost
+	for _, s := range samples {
+		mem, secs := float64(s.PeakBytes)/float64(s.Tasks), s.Seconds
+		if n := len(out); n > 0 && out[n-1].tasks == s.Tasks {
+			out[n-1].mem = math.Max(out[n-1].mem, mem)
+			out[n-1].seconds = math.Max(out[n-1].seconds, secs)
+			out[n-1].time = out[n-1].seconds / float64(s.Tasks)
+			continue
+		}
+		out = append(out, sizeCost{tasks: s.Tasks, mem: mem, seconds: secs, time: secs / float64(s.Tasks)})
+	}
+	return out
+}
+
 // measureCapacity measures sizes in order with run, stopping before a size
 // whose projected peak would use more than capacityProbeShare of the
 // memory, or after a size slower than capacityProbeSeconds.
@@ -191,25 +221,27 @@ func measureCapacity(sizes []int, mem sysmem.Info, run func(tasks int) (Capacity
 	stopped := ""
 	for i, n := range sizes {
 		if i > 0 {
-			prev := samples[len(samples)-1]
+			measured := worstBySize(samples)
 			worst := 0.0
-			for _, s := range samples {
-				worst = math.Max(worst, float64(s.PeakBytes)/float64(s.Tasks))
+			for _, w := range measured {
+				worst = math.Max(worst, w.mem)
 			}
 			if worst*float64(n) > capacityProbeShare*room {
 				stopped = "memory"
 				break
 			}
-			if prev.Seconds > capacityProbeSeconds {
+			if measured[len(measured)-1].seconds > capacityProbeSeconds {
 				stopped = "time"
 				break
 			}
 		}
-		s, err := run(n)
-		if err != nil {
-			return CapacityReportWire{}, err
+		for range capacityRuns {
+			s, err := run(n)
+			if err != nil {
+				return CapacityReportWire{}, err
+			}
+			samples = append(samples, s)
 		}
-		samples = append(samples, s)
 	}
 	r := recommendImportLimits(samples, mem)
 	r.StoppedEarly = stopped
