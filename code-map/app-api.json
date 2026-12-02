@@ -1349,7 +1349,7 @@
     {
       "method": "MeasureImportCapacity",
       "file": "internal/desktop/import_capacity.go",
-      "line": 388,
+      "line": 389,
       "params": "",
       "returns": "CapacityReportWire, error",
       "uses_internal_packages": []
