@@ -1139,11 +1139,11 @@ Document signing: GnuPG detached signatures, PAdES timestamp preparation and app
 
 ## `internal/sysmem` — 86.7%
 
-Reads the computer's installed memory, and the memory available where the operating system reports it, for the MSPDI import-capacity measurement.
+Reads the computer's installed memory, and the memory available where the operating system reports it, for the MSPDI import-capacity measurement. macOS and Linux only: the Windows query needs an unsafe pointer conversion, which the memory-safety gate forbids (2026-12-02).
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `sysmem_test.go` (added 2026-12-01) | 2 | `parseMemAvailable` (Linux `/proc/meminfo`), and `Read` on the machine running the tests | unit, table-driven | A wrong reading would make the measurement recommend limits the computer cannot hold. `MemAvailable` is read in kB; a missing line, another unit, a non-number or a value that would overflow is an error. The real query must report a plausible total and never more available than installed. The Windows `MEMORYSTATUSEX` layout is checked at compile time (`GOOS=windows`: a 72-byte struct fails the build); Windows and Linux are compiled and vetted here but not run. |
+| `sysmem_test.go` (added 2026-12-01) | 2 | `parseMemAvailable` (Linux `/proc/meminfo`), and `Read` on the machine running the tests | unit, table-driven | A wrong reading would make the measurement recommend limits the computer cannot hold. `MemAvailable` is read in kB; a missing line, another unit, a non-number or a value that would overflow is an error. The real query must report a plausible total and never more available than installed. Linux, Windows and FreeBSD builds are vetted here but not run; on Windows and FreeBSD `Read` returns an error. |
 
 ## `internal/templates` — 99.2%
 

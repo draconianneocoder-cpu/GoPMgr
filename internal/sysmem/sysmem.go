@@ -17,7 +17,8 @@ import (
 // Info is the computer's physical memory in bytes. Available is what the
 // operating system says it could give a program now without swapping;
 // AvailableKnown is false where it does not say (macOS), and then Available
-// is 0.
+// is 0. Only macOS and Linux are read; elsewhere, Windows included, Read
+// returns an error.
 type Info struct {
 	Total          uint64
 	Available      uint64

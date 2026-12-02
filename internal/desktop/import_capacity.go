@@ -307,7 +307,8 @@ const capacityStartDate = "2026-01-05"
 // task, one resource per ten tasks, and a levelling delay on every tenth
 // task, so the import takes its most expensive path.
 func synthMSPDI(n int) []byte {
-	rng := randv2.New(randv2.NewPCG(2026, 12))
+	// A fixed seed makes the test schedule reproducible; nothing secret.
+	rng := randv2.New(randv2.NewPCG(2026, 12)) // #nosec G404 -- reproducible test data, not security
 	resources := max(1, n/10)
 	var b strings.Builder
 	b.Grow(n * 420)
