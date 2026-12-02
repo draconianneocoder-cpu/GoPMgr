@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import StakeholderEditor from './StakeholderEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -106,5 +107,32 @@ describe('StakeholderEditor select', () => {
     await fireEvent.click(getByRole('button', { name: 'Sponsor' }));
     await vi.advanceTimersByTimeAsync(400);
     expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
+// REL-09: Undo puts back only the removed stakeholder.
+describe('StakeholderEditor undo keeps a later edit (REL-09)', () => {
+  it('restores the removed stakeholder without reverting an edit made after it', async () => {
+    const stakeholders = [
+      { id: 's1', name: 'Board', power: 'high', interest: 'high' },
+      { id: 's2', name: 'Staff', power: 'low', interest: 'high' },
+      { id: 's3', name: 'Press', power: 'low', interest: 'low' },
+    ];
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'stakeholder_map', title: 'S', data: JSON.stringify({ stakeholders }) })),
+    });
+    const { getAllByText, getByText, getByDisplayValue } = render(StakeholderEditor);
+    await waitFor(() => expect(getAllByText('Staff').length).toBeGreaterThan(0));
+
+    await fireEvent.click(getAllByText('Staff')[0].closest('button')!);
+    await fireEvent.click(getByText('Remove stakeholder'));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.click(getAllByText('Board')[0].closest('button')!);
+    await fireEvent.input(getByDisplayValue('Board'), { target: { value: 'Board of directors' } });
+
+    toast.undo!();
+    await waitFor(() =>
+      expect(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).stakeholders.map((s: any) => `${s.id}:${s.name}`)).toEqual(['s1:Board of directors', 's2:Staff', 's3:Press']),
+    );
   });
 });

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 // autosave.register sets up a timer; stub it so the mounted editor doesn't
 // leave a live interval running through the test.
@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import SWOTEditor from './SWOTEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -94,5 +95,33 @@ describe('SWOTEditor migrated load-error "Back to dashboard" button', () => {
         .split(/\s+/)
         .sort(),
     );
+  });
+});
+
+// REL-09: Undo puts back only the removed item, keeping later edits.
+describe('SWOTEditor undo keeps a later edit (REL-09)', () => {
+  it('restores the removed strength without reverting an edit made after it', async () => {
+    const quadrants = [
+      { key: 'S', title: 'Strengths', row: 0, col: 0, tone: 'good' },
+      { key: 'W', title: 'Weaknesses', row: 0, col: 1, tone: 'bad' },
+      { key: 'O', title: 'Opportunities', row: 1, col: 0, tone: 'good' },
+      { key: 'T', title: 'Threats', row: 1, col: 1, tone: 'bad' },
+    ];
+    const app = installApp({
+      GetChart: vi.fn(async () => ({
+        id: 'chart-1', project_id: 'p1', kind: 'swot', title: 'S',
+        data: JSON.stringify({ strengths: ['Brand', 'Staff', 'Cash'], weaknesses: [], opportunities: [], threats: [] }),
+      })),
+      LayoutChart: vi.fn(async () => ({ body: { quadrants } })),
+    });
+    const { getAllByRole, getByRole } = render(SWOTEditor);
+    await waitFor(() => expect(getByRole('textbox', { name: 'Strengths item 3' })).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: 'Remove item' })[1]);
+    const toast = getToasts().at(-1)!;
+    await fireEvent.input(getByRole('textbox', { name: 'Strengths item 1' }), { target: { value: 'Brand name' } });
+
+    toast.undo!();
+    await waitFor(() => expect(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).strengths).toEqual(['Brand name', 'Staff', 'Cash']));
   });
 });

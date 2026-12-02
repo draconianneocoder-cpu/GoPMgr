@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
 
@@ -133,16 +134,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeStakeholder(id: string) {
-    const before = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    const index = doc.stakeholders.findIndex((s) => s.id === id);
+    if (index < 0) return;
+    const removed = $state.snapshot(doc.stakeholders[index]);
     doc.stakeholders = doc.stakeholders.filter((s) => s.id !== id);
     if (selectedId === id) selectedId = null;
     void refreshLayout();
     showToast('Stakeholder deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this stakeholder, keeping later edits (REL-09).
+      undo: once(() => {
+        if (doc.stakeholders.some((s) => s.id === id)) return refuseUndo('conflict');
+        doc.stakeholders = insertAt(doc.stakeholders, removed, index);
         void refreshLayout();
-      },
+      }),
     });
   }
 
