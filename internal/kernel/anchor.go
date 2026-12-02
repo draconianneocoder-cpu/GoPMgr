@@ -83,8 +83,10 @@ func WorkdayDates(projectStart time.Time, isWorkday WorkdayFunc, n int) []string
 // returns the working-day index (offset 0 = first working day on or
 // after projectStart) that `date` falls on. A date before the first
 // working day maps to 0; a non-working date maps to the index of the
-// next working day. The defensive maxNonWorkdayRun cap applies, and
-// the walk aborts at 100000 working days (~270 years) returning false.
+// next working day. The defensive maxNonWorkdayRun cap applies, and a
+// date beyond maxDayOffsetWorkdays working days (about 270 years) returns
+// false. A caller converting many dates against one start shares a
+// workdayTable instead, as ApplyConstraintDates does (KRN-03).
 //
 // Both arguments are calendar dates: each is read as the date it shows in
 // its own zone, and its time of day is ignored, as AnchorSchedule does when
@@ -92,32 +94,7 @@ func WorkdayDates(projectStart time.Time, isWorkday WorkdayFunc, n int) []string
 // a time and offset move every offset by a day (KRN-02), and counted a
 // status time after midnight as one more completed day.
 func DayOffset(projectStart, date time.Time, isWorkday WorkdayFunc) (float64, bool) {
-	if isWorkday == nil {
-		isWorkday = func(time.Time) bool { return true }
-	}
-	date = calendarDate(date)
-
-	d := calendarDate(projectStart)
-	run := 0
-	for !isWorkday(d) && run < maxNonWorkdayRun {
-		d = d.AddDate(0, 0, 1)
-		run++
-	}
-
-	offset := 0
-	for i := 0; i < 100000; i++ {
-		if !d.Before(date) {
-			return float64(offset), true
-		}
-		d = d.AddDate(0, 0, 1)
-		run = 0
-		for !isWorkday(d) && run < maxNonWorkdayRun {
-			d = d.AddDate(0, 0, 1)
-			run++
-		}
-		offset++
-	}
-	return 0, false
+	return newWorkdayTable(projectStart, isWorkday).dayOffset(date)
 }
 
 // StatusDay is the earned-value status day for statusDate: the number of
@@ -163,6 +140,11 @@ func calendarDate(t time.Time) time.Time {
 // the fields it sets. Call it BEFORE CalculateCPM; without it, date
 // constraints are ignored (un-anchored schedules).
 //
+// All the dates are converted against one workdayTable, so the calendar is
+// asked about each day of the schedule's span once, not once per task
+// (KRN-03: walking from the start for each task made a large import's
+// time grow with the square of its size).
+//
 // Two readings of the date: ConstraintDay is the first working day on or
 // after it (DayOffset), which an earliest limit uses; the last working
 // day on or before it is ConstraintLateShift working days earlier, and a
@@ -183,6 +165,13 @@ func calendarDate(t time.Time) time.Time {
 // 3), so a finish date D means "by the end of D" and the milestone meets
 // it at index D+1.
 func ApplyConstraintDates(tasks map[string]*Task, projectStart time.Time, isWorkday WorkdayFunc) {
+	var w *workdayTable // built on first use: most schedules have no dates to convert
+	table := func() *workdayTable {
+		if w == nil {
+			w = newWorkdayTable(projectStart, isWorkday)
+		}
+		return w
+	}
 	for _, t := range tasks {
 		t.ConstraintArmed = false
 		t.ConstraintDay = 0
@@ -191,7 +180,7 @@ func ApplyConstraintDates(tasks map[string]*Task, projectStart time.Time, isWork
 		t.LevelStartArmed, t.LevelStartDay = false, 0
 		if t.LevelStart != "" {
 			if date, err := time.Parse(DateLayout, t.LevelStart); err == nil {
-				if day, ok := DayOffset(projectStart, date, isWorkday); ok {
+				if day, ok := table().dayOffset(date); ok {
 					t.LevelStartDay, t.LevelStartArmed = day+dayFraction(t.LevelStartFraction), true
 				}
 			}
@@ -204,12 +193,12 @@ func ApplyConstraintDates(tasks map[string]*Task, projectStart time.Time, isWork
 			t.ConstraintUnapplied = ConstraintInvalidDate
 			continue
 		}
-		day, ok := DayOffset(projectStart, date, isWorkday)
+		day, ok := table().dayOffset(date)
 		if !ok {
 			t.ConstraintUnapplied = ConstraintOutOfRange
 			continue
 		}
-		late, ok := latestWorkdayOffset(projectStart, date, isWorkday)
+		late, ok := table().latestOffset(date)
 		if !ok {
 			t.ConstraintUnapplied = ConstraintOutOfRange
 			continue
@@ -230,16 +219,15 @@ func ApplyConstraintDates(tasks map[string]*Task, projectStart time.Time, isWork
 // before it count back from -1. It walks at most 100000 working days in
 // either direction and then returns false.
 func latestWorkdayOffset(projectStart, date time.Time, isWorkday WorkdayFunc) (float64, bool) {
-	if isWorkday == nil {
-		isWorkday = func(time.Time) bool { return true }
-	}
+	return newWorkdayTable(projectStart, isWorkday).latestOffset(date)
+}
+
+// latestOffset is latestWorkdayOffset on this table.
+func (w *workdayTable) latestOffset(date time.Time) (float64, bool) {
+	isWorkday := w.isWorkday
 	date = calendarDate(date)
-	first := calendarDate(projectStart)
-	run := 0
-	for !isWorkday(first) && run < maxNonWorkdayRun {
-		first = first.AddDate(0, 0, 1)
-		run++
-	}
+	first := w.dates[0]
+	var run int
 
 	if !date.Before(first) {
 		// The last working day on or before date is no earlier than
@@ -251,7 +239,7 @@ func latestWorkdayOffset(projectStart, date time.Time, isWorkday WorkdayFunc) (f
 			d = d.AddDate(0, 0, -1)
 			run++
 		}
-		return DayOffset(projectStart, d, isWorkday)
+		return w.dayOffset(d)
 	}
 
 	d := first

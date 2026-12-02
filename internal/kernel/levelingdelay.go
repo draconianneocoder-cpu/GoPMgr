@@ -66,6 +66,32 @@ func (w *workdayTable) date(k int) time.Time {
 	return w.dates[k]
 }
 
+// maxDayOffsetWorkdays is how far DayOffset counts: offsets 0 to
+// maxDayOffsetWorkdays-1, about 270 years of working days. It is
+// DayOffset's own bound, wider than maxAllocationDays, and the one it had
+// when it walked the calendar for each call.
+const maxDayOffsetWorkdays = 100000
+
+// dayOffset is DayOffset on this table: the index of the first working day
+// on or after date's calendar date, 0 for a date before the first working
+// day, and false beyond maxDayOffsetWorkdays. It grows the table only as
+// far as date, then searches it, so a run of conversions costs the span's
+// days once.
+func (w *workdayTable) dayOffset(date time.Time) (float64, bool) {
+	date = calendarDate(date)
+	for w.dates[len(w.dates)-1].Before(date) {
+		if len(w.dates) >= maxDayOffsetWorkdays {
+			return 0, false
+		}
+		w.date(len(w.dates))
+	}
+	k := sort.Search(len(w.dates), func(i int) bool { return !w.dates[i].Before(date) })
+	if k >= maxDayOffsetWorkdays {
+		return 0, false
+	}
+	return float64(k), true
+}
+
 // at is the date and time a working-day offset starts at.
 func (w *workdayTable) at(offset float64) time.Time {
 	day, fraction := SplitDayOffset(offset)
