@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/kernel"
 )
@@ -62,18 +63,30 @@ func TestToMSPDIDeterministicOrder(t *testing.T) {
 		}
 	}
 
-	first, err := ToMSPDI("Demo", mk(), nil)
+	// Task dates count from the export time, so the order is compared at
+	// one fixed time. Comparing ToMSPDI calls failed whenever they crossed
+	// a second boundary (CI run 46808381577).
+	epoch := time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC)
+	first, err := toMSPDIAt(epoch, "Demo", mk(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
-		again, err := ToMSPDI("Demo", mk(), nil)
+		again, err := toMSPDIAt(epoch, "Demo", mk(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(first, again) {
 			t.Fatal("ToMSPDI output is not deterministic across runs")
 		}
+	}
+	// The dependence on the clock that made the old comparison flaky.
+	later, err := toMSPDIAt(epoch.Add(time.Second), "Demo", mk(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(first, later) {
+		t.Fatal("output a second later is identical; the fixed epoch above is no longer needed")
 	}
 
 	// ES order: A before B and C; tie (B, C) broken by ID.
