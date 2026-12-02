@@ -34,6 +34,7 @@ export type {
     CostReserveWire,
     CostSummaryWire,
     GnuPGExportResult,
+    ImportLimitsWire,
     LaunchpadResult,
     LevelResult,
     OpenProjectCheck,

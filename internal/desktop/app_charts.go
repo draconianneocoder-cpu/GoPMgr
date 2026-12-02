@@ -1034,9 +1034,13 @@ func mspdiImportError(err error) error {
 type importTooLargeMessage struct{ cause *export.ImportTooLargeError }
 
 func (m *importTooLargeMessage) Error() string {
-	return fmt.Sprintf("This schedule has %s %s, more than the %s GoPMgr imports, so nothing was imported. "+
+	msg := fmt.Sprintf("This schedule has %s %s, more than the %s GoPMgr imports, so nothing was imported. "+
 		"The limit stops a very large file from using more memory than this computer can spare.",
 		groupDigits(m.cause.Count), m.cause.Element, groupDigits(m.cause.Limit))
+	if m.cause.Element != "tasks" {
+		msg += " Assignments follow the task limit at two per task, resources at one and links at four, so raising the task limit raises them too."
+	}
+	return msg + " You can raise the limit in Settings, under Large schedule imports."
 }
 
 func (m *importTooLargeMessage) Unwrap() error { return m.cause }
@@ -1158,7 +1162,7 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 		return db.Chart{}, err
 	}
 
-	imported, err := export.FromMSPDIWithOptions(data, options, export.MSPDILimits{})
+	imported, err := export.FromMSPDIWithOptions(data, options, a.mspdiLimits())
 	if err != nil {
 		return db.Chart{}, mspdiImportError(err)
 	}

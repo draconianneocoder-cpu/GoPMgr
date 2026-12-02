@@ -296,7 +296,8 @@ func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
 
 	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields)
 	want := "This schedule has 100,001 tasks, more than the 100,000 GoPMgr imports, so nothing was imported. " +
-		"The limit stops a very large file from using more memory than this computer can spare."
+		"The limit stops a very large file from using more memory than this computer can spare. " +
+		"You can raise the limit in Settings, under Large schedule imports."
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}

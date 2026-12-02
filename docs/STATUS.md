@@ -77,7 +77,7 @@ installed-app and screen-reader qualification remain unverified.
 | Limit | Value | Where |
 | --- | --- | --- |
 | Schedule length | 18,250 **working days** per schedule. At least 50 years on any calendar: about 70 on Monday to Friday, exactly 50 if every day is worked. | `kernel.MaxScheduleDays` |
-| MSPDI import file | 64 MiB, and 100,000 tasks by default; assignments follow the task limit at two per task, resources one to one, and links at four per task (owner decisions 2026-12-01). A raised limit after a measurement of the computer, or a manual override, is the next step. | `maxMSPDIImportSize`, `export.DefaultMSPDITaskLimit`. [Measurement](testing/mspdi-import-limits.md) |
+| MSPDI import file | 64 MiB, and 100,000 tasks by default; assignments follow the task limit at two per task, resources one to one, and links at four per task (owner decisions 2026-12-01). Since the same day a user can raise it in Settings in steps of 50,000 up to 2,500,000 behind a safety warning; a measurement of the computer that recommends a limit is the next step. | `maxMSPDIImportSize`, `export.DefaultMSPDITaskLimit`. [Measurement](testing/mspdi-import-limits.md) |
 | Tabular import result | 10,000 rows | `internal/analytics` |
 | WBS v2 aggregate | 10,000 nodes | `internal/wbs` |
 | Editable schedule activities | Target 50,000, stress 100,000. **Not qualified.** | [OWN-10 plan](testing/ps04-own10-qualification-plan.md) |
