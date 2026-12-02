@@ -449,15 +449,13 @@ func FuzzFromMSPDI(f *testing.F) {
 		assertCountCoversParse(t, data)
 		// Whatever the file, a success under a small limit stays within it.
 		if small, err := FromMSPDIWithOptions(data, opts, MSPDILimits{Tasks: 3}); err == nil {
-			links := 0
+			links, assignments := 0, 0
 			for _, task := range small.Tasks {
 				links += len(task.Links)
-				if len(task.Assignments) > 3 {
-					t.Fatalf("task %s has %d assignments under a limit of 3", task.UID, len(task.Assignments))
-				}
+				assignments += len(task.Assignments)
 			}
-			if len(small.Tasks) > 3 || links > 12 {
-				t.Fatalf("a limit of 3 imported %d tasks and %d links", len(small.Tasks), links)
+			if len(small.Tasks) > 3 || assignments > 6 || links > 12 {
+				t.Fatalf("a limit of 3 imported %d tasks, %d assignments and %d links", len(small.Tasks), assignments, links)
 			}
 		}
 		p, err := FromMSPDIWithOptions(data, opts, MSPDILimits{})
