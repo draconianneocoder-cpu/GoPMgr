@@ -1157,12 +1157,20 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 	if d == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
+	return importMSPDIInto(d, data, options, a.mspdiLimits())
+}
+
+// importMSPDIInto imports an MSPDI file into the project open in d: the
+// count check, the parse, the chart, levelling delays, the CPM layout and
+// the save. The import-capacity measurement runs this same path against a
+// throwaway database.
+func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOptions, limits export.MSPDILimits) (db.Chart, error) {
 	proj, err := d.GetProject()
 	if err != nil {
 		return db.Chart{}, err
 	}
 
-	imported, err := export.FromMSPDIWithOptions(data, options, a.mspdiLimits())
+	imported, err := export.FromMSPDIWithOptions(data, options, limits)
 	if err != nil {
 		return db.Chart{}, mspdiImportError(err)
 	}

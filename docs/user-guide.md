@@ -683,6 +683,19 @@ covers importing only; opening and editing schedules this large has not
 been tested. Each account keeps its own limit, and **Reset** returns it to
 100,000.
 
+**Measure this computer**, in the same section, imports a few test
+schedules into a temporary file that is then deleted, and reports the
+computer's memory, how much memory and time importing took per task, and
+the limits it recommends, each with an estimated import time. A limit up to
+the recommendation applies directly; one above it, up to the measured upper
+limit, asks you to confirm the same warning. The measurement covers
+importing only, not opening or editing a schedule, and it recommends
+nothing it did not measure: when importing becomes slower per task as the
+test schedules grow, it recommends no raise. At present importing a
+schedule with levelling delays slows down this way, so the measurement
+recommends no raise on any computer; you can still change the limit by
+hand.
+
 In Project Settings, schedule and time-series context can use the United
 States, Canada, a supported Western European country, Japan, or Australia
 holiday policy together with the corresponding selectable IANA time zone. The

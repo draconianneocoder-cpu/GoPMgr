@@ -1,0 +1,313 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package desktop
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gopmgr/internal/crypto"
+	"gopmgr/internal/db"
+	"gopmgr/internal/export"
+	"gopmgr/internal/sysmem"
+)
+
+const gib = 1 << 30
+
+// linear is three samples costing 5,000 bytes and 0.1 ms a task.
+var linear = []CapacitySampleWire{
+	{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
+	{Tasks: 20_000, PeakBytes: 100_000_000, Seconds: 2},
+	{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 4},
+}
+
+func stepTasks(r CapacityReportWire) (rec, upper []int) {
+	for _, s := range r.Steps {
+		if s.Band == "recommended" {
+			rec = append(rec, s.Tasks)
+		} else {
+			upper = append(upper, s.Tasks)
+		}
+	}
+	return rec, upper
+}
+
+// 16 GiB, available unknown: 25% is 4,294,967,296 bytes, room for 858,993
+// tasks at 5,000 bytes, but nothing beyond ten times the 40,000 measured.
+func TestRecommendImportLimitsCapsExtrapolation(t *testing.T) {
+	r := recommendImportLimits(linear, sysmem.Info{Total: 16 * gib})
+	if r.BytesPerTask != 5000 || r.Superlinear || r.ExtrapolationCap != 400_000 {
+		t.Fatalf("per task %d, superlinear %v, cap %d; want 5000, false, 400,000", r.BytesPerTask, r.Superlinear, r.ExtrapolationCap)
+	}
+	if r.RecommendedTasks != 400_000 || r.UpperTasks != 400_000 || r.BelowDefault {
+		t.Fatalf("recommended %d, upper %d, below default %v", r.RecommendedTasks, r.UpperTasks, r.BelowDefault)
+	}
+	rec, upper := stepTasks(r)
+	if len(rec) != 6 || rec[0] != 150_000 || rec[5] != 400_000 || len(upper) != 0 {
+		t.Errorf("steps recommended %v, upper %v", rec, upper)
+	}
+	if last := r.Steps[len(r.Steps)-1]; last.EstimatedSeconds != 40 || last.EstimatedBytes != 2_000_000_000 || last.Slow {
+		t.Errorf("400,000-task estimate = %+v; want 40 s, 2,000,000,000 bytes, not slow", last)
+	}
+}
+
+// With 2 GiB available the budgets are half of it (1 GiB: 214,748 tasks,
+// so 200,000) and three quarters (1.5 GiB: 322,122, so 300,000).
+func TestRecommendImportLimitsUsesAvailableMemory(t *testing.T) {
+	r := recommendImportLimits(linear, sysmem.Info{Total: 16 * gib, Available: 2 * gib, AvailableKnown: true})
+	if r.RecommendedTasks != 200_000 || r.UpperTasks != 300_000 {
+		t.Fatalf("recommended %d, upper %d; want 200,000 and 300,000", r.RecommendedTasks, r.UpperTasks)
+	}
+	rec, upper := stepTasks(r)
+	if len(rec) != 2 || len(upper) != 2 || upper[1] != 300_000 {
+		t.Errorf("steps recommended %v, upper %v", rec, upper)
+	}
+}
+
+// The worst size decides, not the average: the 20,000-task sample's 8,000
+// bytes a task gives 4 GiB / 4 / 8,000 = 134,217 tasks, so 100,000.
+func TestRecommendImportLimitsUsesTheWorstSize(t *testing.T) {
+	samples := []CapacitySampleWire{
+		{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
+		{Tasks: 20_000, PeakBytes: 160_000_000, Seconds: 2},
+		{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 4},
+	}
+	r := recommendImportLimits(samples, sysmem.Info{Total: 4 * gib})
+	if r.BytesPerTask != 8000 || r.RecommendedTasks != 100_000 {
+		t.Errorf("per task %d, recommended %d; want 8000 and 100,000", r.BytesPerTask, r.RecommendedTasks)
+	}
+}
+
+// Cost per task rising 50% from 10,000 to 40,000 tasks is not extrapolated:
+// nothing beyond the measured 40,000 is offered.
+func TestRecommendImportLimitsStopsAtTheMeasuredSizeWhenCostsGrow(t *testing.T) {
+	samples := []CapacitySampleWire{
+		{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
+		{Tasks: 40_000, PeakBytes: 300_000_000, Seconds: 4},
+	}
+	r := recommendImportLimits(samples, sysmem.Info{Total: 64 * gib})
+	if !r.Superlinear || r.ExtrapolationCap != 0 || r.RecommendedTasks != 0 || !r.BelowDefault || len(r.Steps) != 0 {
+		t.Errorf("report = %+v; want superlinear with nothing offered", r)
+	}
+}
+
+// A small computer is told so; the default is not lowered.
+func TestRecommendImportLimitsOnASmallComputer(t *testing.T) {
+	r := recommendImportLimits(linear, sysmem.Info{Total: 1 * gib})
+	if r.RecommendedTasks != 50_000 || !r.BelowDefault || len(r.Steps) != 0 {
+		t.Errorf("recommended %d, below default %v, steps %d; want 50,000, true, none", r.RecommendedTasks, r.BelowDefault, len(r.Steps))
+	}
+}
+
+func TestRecommendImportLimitsMarksSlowSteps(t *testing.T) {
+	// 1.5 ms a task: 150,000 tasks take 225 s, 250,000 take 375 s.
+	slow := []CapacitySampleWire{{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 60}}
+	r := recommendImportLimits(slow, sysmem.Info{Total: 64 * gib})
+	for _, s := range r.Steps {
+		if want := s.EstimatedSeconds > 300; s.Slow != want {
+			t.Errorf("step %d: %.0f s, slow %v", s.Tasks, s.EstimatedSeconds, s.Slow)
+		}
+	}
+	if len(r.Steps) < 3 || r.Steps[0].Slow || !r.Steps[len(r.Steps)-1].Slow {
+		t.Errorf("want a fast first step and a slow last one: %+v", r.Steps)
+	}
+}
+
+func fakeRun(perTask uint64, seconds float64) func(int) (CapacitySampleWire, error) {
+	return func(n int) (CapacitySampleWire, error) {
+		return CapacitySampleWire{Tasks: n, PeakBytes: perTask * uint64(n), Seconds: seconds}, nil
+	}
+}
+
+// 1 GiB: the next size may use 10% (107,374,182 bytes). 20,000 tasks at
+// 5,000 bytes (100,000,000) runs; 40,000 (200,000,000) does not.
+func TestMeasureCapacityStopsBeforeStrainingMemory(t *testing.T) {
+	var ran []int
+	run := func(n int) (CapacitySampleWire, error) {
+		ran = append(ran, n)
+		return fakeRun(5000, 1)(n)
+	}
+	r, err := measureCapacity([]int{10_000, 20_000, 40_000}, sysmem.Info{Total: gib}, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 2 || r.StoppedEarly != "memory" || len(r.Samples) != 2 {
+		t.Errorf("ran %v, stopped %q, samples %d; want two sizes, stopped for memory", ran, r.StoppedEarly, len(r.Samples))
+	}
+}
+
+func TestMeasureCapacityStopsAfterASlowSize(t *testing.T) {
+	r, err := measureCapacity([]int{10_000, 20_000}, sysmem.Info{Total: 64 * gib}, fakeRun(5000, 11))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Samples) != 1 || r.StoppedEarly != "time" {
+		t.Errorf("samples %d, stopped %q; want one, stopped for time", len(r.Samples), r.StoppedEarly)
+	}
+}
+
+func TestMeasureCapacityReportsAFailedImport(t *testing.T) {
+	boom := errors.New("disk full")
+	_, err := measureCapacity([]int{10_000}, sysmem.Info{Total: 64 * gib}, func(int) (CapacitySampleWire, error) { return CapacitySampleWire{}, boom })
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want the import's error", err)
+	}
+}
+
+// The synthetic schedule is reproducible, has two links and two
+// assignments a task, and takes the levelling path: its delays are applied
+// and stored as levelled starts, none skipped.
+func TestSynthMSPDITakesTheLevellingPath(t *testing.T) {
+	if !bytes.Equal(synthMSPDI(300), synthMSPDI(300)) {
+		t.Fatal("synthMSPDI is not reproducible")
+	}
+	key := make([]byte, crypto.DEKSize)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.InitEncryptedDB(filepath.Join(t.TempDir(), "m.gopmgr"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: "capacity", Name: "M", StartDate: capacityStartDate}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := importMSPDIInto(d, synthMSPDI(300), capacityImportOptions, export.MSPDILimits{})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	var doc struct {
+		Nodes []struct {
+			LevelStart  string            `json:"level_start"`
+			Assignments []json.RawMessage `json:"assignments"`
+		} `json:"nodes"`
+		Edges []json.RawMessage `json:"edges"`
+	}
+	if err := json.Unmarshal([]byte(c.Data), &doc); err != nil {
+		t.Fatal(err)
+	}
+	levelled := 0
+	for _, n := range doc.Nodes {
+		if n.LevelStart != "" {
+			levelled++
+		}
+		if len(n.Assignments) != 2 {
+			t.Fatalf("a task has %d assignments, want 2", len(n.Assignments))
+		}
+	}
+	if len(doc.Nodes) != 300 || len(doc.Edges) != 2*299 || levelled == 0 {
+		t.Errorf("tasks %d, links %d, levelled %d; want 300, 598, some", len(doc.Nodes), len(doc.Edges), levelled)
+	}
+	if !strings.Contains(c.Config, `"skipped_leveling_delays":0`) {
+		t.Errorf("levelling delays were skipped: %s", c.Config)
+	}
+}
+
+// A real measurement of a small schedule reports memory and time.
+func TestRunCapacitySampleMeasures(t *testing.T) {
+	s, err := runCapacitySample(500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks != 500 || s.PeakBytes == 0 || s.Seconds <= 0 {
+		t.Errorf("sample = %+v", s)
+	}
+}
+
+// useCapacitySeams gives MeasureImportCapacity a fixed computer and run.
+// Tests using it do not run in parallel: the seams are package variables.
+func useCapacitySeams(t *testing.T, mem sysmem.Info, run func(int) (CapacitySampleWire, error)) {
+	t.Helper()
+	oldRun, oldMem := capacityRun, capacityMemory
+	capacityRun = run
+	capacityMemory = func() (sysmem.Info, error) { return mem, nil }
+	t.Cleanup(func() { capacityRun, capacityMemory = oldRun, oldMem })
+}
+
+// The measured source accepts only what this session's measurement offers:
+// up to the recommendation freely, above it to the upper limit with the
+// warning confirmed, nothing more.
+func TestMeasuredImportLimit(t *testing.T) {
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib, Available: 2 * gib, AvailableKnown: true}, fakeRun(5000, 1))
+	app, _ := adminAccessApp(t)
+	if _, err := app.SetImportTaskLimit(150_000, "measured", false); err == nil {
+		t.Fatal("a measured limit before any measurement was accepted")
+	}
+	r, err := app.MeasureImportCapacity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.RecommendedTasks != 200_000 || r.UpperTasks != 300_000 || r.OS == "" || r.CPUs == 0 || r.MeasuredAt == "" {
+		t.Fatalf("report = %+v", r)
+	}
+	if got, _ := app.GetImportLimits(); got.Measurement == nil || got.Measurement.RecommendedTasks != 200_000 {
+		t.Errorf("GetImportLimits measurement = %+v", got.Measurement)
+	}
+	if got, err := app.SetImportTaskLimit(200_000, "measured", false); err != nil || got.TaskLimit != 200_000 || got.Source != "measured" {
+		t.Errorf("recommended limit = %+v, %v", got, err)
+	}
+	if _, err := app.SetImportTaskLimit(300_000, "measured", false); err == nil {
+		t.Error("an upper-band limit without the warning confirmed was accepted")
+	}
+	if got, err := app.SetImportTaskLimit(300_000, "measured", true); err != nil || got.TaskLimit != 300_000 {
+		t.Errorf("upper-band limit with the warning = %+v, %v", got, err)
+	}
+	if _, err := app.SetImportTaskLimit(350_000, "measured", true); err == nil {
+		t.Error("a limit above the measurement's upper limit was accepted")
+	}
+	if got, _ := app.GetImportLimits(); got.TaskLimit != 300_000 || got.Source != "measured" {
+		t.Errorf("stored limit = %+v", got)
+	}
+
+	// The measurement belongs to this session; the stored limit stays.
+	switchUser(t, app, "bob")
+	switchUser(t, app, "alice")
+	if got, _ := app.GetImportLimits(); got.Measurement != nil || got.TaskLimit != 300_000 {
+		t.Errorf("after signing in again: measurement %+v, limit %d", got.Measurement, got.TaskLimit)
+	}
+	if _, err := app.SetImportTaskLimit(200_000, "measured", false); err == nil {
+		t.Error("a measured limit was accepted from the previous session's measurement")
+	}
+}
+
+// One measurement runs at a time, and a sign-out while it runs discards it.
+func TestMeasureImportCapacityRunsOnceAndBelongsToItsSession(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, func(n int) (CapacitySampleWire, error) {
+		if n == capacitySizes[0] {
+			close(started)
+			<-release
+		}
+		return fakeRun(5000, 1)(n)
+	})
+	app, _ := adminAccessApp(t)
+	done := make(chan error, 1)
+	go func() {
+		_, err := app.MeasureImportCapacity()
+		done <- err
+	}()
+	<-started
+	if _, err := app.MeasureImportCapacity(); err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Errorf("second measurement: err = %v, want already running", err)
+	}
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, errSessionChanged) {
+		t.Errorf("measurement across a sign-out: err = %v, want errSessionChanged", err)
+	}
+	app.mu.RLock()
+	stored := app.importCapacity
+	app.mu.RUnlock()
+	if stored != nil {
+		t.Error("a measurement from before the sign-out was kept")
+	}
+}

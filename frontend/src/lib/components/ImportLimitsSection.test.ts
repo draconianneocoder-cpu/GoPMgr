@@ -14,6 +14,20 @@ function wire(taskLimit: number, source = 'default', setAt = '') {
   return {
     task_limit: taskLimit, assignment_limit: taskLimit * 2, resource_limit: taskLimit, link_limit: taskLimit * 4,
     source, set_at: setAt, default_task_limit: 100_000, min_task_limit: 50_000, max_task_limit: 2_500_000, step: 50_000,
+    measurement: null as unknown,
+  };
+}
+
+// A measurement recommending 200,000 tasks, with 300,000 as the upper limit.
+function report(overrides: Record<string, unknown> = {}) {
+  const step = (tasks: number, band: string, secs: number) => ({ tasks, band, estimated_seconds: secs, estimated_bytes: tasks * 5000, slow: secs > 300 });
+  return {
+    measured_at: '2026-12-02T08:00:00Z', os: 'darwin', arch: 'arm64', cpus: 10,
+    total_memory_bytes: 16 * 1024 ** 3, available_memory_bytes: 0, available_known: false,
+    samples: [], stopped_early: '', bytes_per_task: 5000, seconds_per_task: 0.0001, superlinear: false,
+    extrapolation_cap: 400_000, recommended_tasks: 200_000, upper_tasks: 300_000, below_default: false,
+    steps: [step(150_000, 'recommended', 15), step(200_000, 'recommended', 20), step(250_000, 'upper', 25), step(300_000, 'upper', 400)],
+    ...overrides,
   };
 }
 
@@ -22,6 +36,7 @@ function install(current = wire(100_000)) {
     GetImportLimits: vi.fn(async () => current),
     SetImportTaskLimit: vi.fn(async (n: number) => wire(n, 'manual', '2026-12-01T12:00:00Z')),
     ResetImportLimits: vi.fn(async () => wire(100_000)),
+    MeasureImportCapacity: vi.fn(async () => report()),
   };
   desktopApiMock.current = api;
   return api;
@@ -101,5 +116,73 @@ describe('ImportLimitsSection', () => {
     await fireEvent.change(select, { target: { value: '50000' } });
     await fireEvent.click(apply);
     expect(await utils.findByRole('alert')).toHaveTextContent('Could not change the import limit: disk full');
+  });
+});
+
+describe('ImportLimitsSection measurement', () => {
+  async function measured(r = report()) {
+    const api = install();
+    let finish!: (v: unknown) => void;
+    api.MeasureImportCapacity.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const utils = render(ImportLimitsSection);
+    const button = (await utils.findByRole('button', { name: t('importLimits.measure') })) as HTMLButtonElement;
+    await fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    expect(utils.getByRole('status')).toHaveTextContent(t('importLimits.measuring'));
+    finish(r);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    return { api, utils };
+  }
+
+  it('says what it measures and reports the computer and the cost per task', async () => {
+    const { utils } = await measured();
+    expect(utils.getByText(t('importLimits.scope'))).toBeInTheDocument();
+    expect(utils.getByText(/Installed memory: 16 GB\./)).toBeInTheDocument();
+    expect(utils.getByText(/does not report how much memory is available/)).toBeInTheDocument();
+    expect(utils.getByText(/Processors: 10\./)).toBeInTheDocument();
+    expect(utils.getByText(/used up to 4\.9 KB of memory and 0\.1 ms per task/)).toBeInTheDocument();
+    expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.');
+  });
+
+  it('applies a recommended limit without the warning', async () => {
+    const { api, utils } = await measured();
+    const select = utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }) as HTMLSelectElement;
+    expect(Array.from(select.options, (o) => o.textContent?.trim())).toEqual([
+      '150,000 tasks, about 15 s', '200,000 tasks, about 20 s',
+      '250,000 tasks, about 25 s (above the recommendation)', '300,000 tasks, about 7 min (above the recommendation), slow',
+    ]);
+    await fireEvent.change(select, { target: { value: '200000' } });
+    expect(utils.queryByRole('note')).toBeNull();
+    await fireEvent.click(utils.getByRole('button', { name: t('importLimits.applyMeasured') }));
+    await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(200_000, 'measured', false));
+  });
+
+  it('asks for the warning above the recommendation', async () => {
+    const { api, utils } = await measured();
+    await fireEvent.change(utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }), { target: { value: '250000' } });
+    const use = utils.getByRole('button', { name: t('importLimits.applyMeasured') }) as HTMLButtonElement;
+    expect(utils.getByRole('note')).toHaveTextContent(t('importLimits.warningTitle'));
+    expect(use.disabled).toBe(true);
+    await fireEvent.click(utils.getByRole('checkbox', { name: t('importLimits.acknowledge') }));
+    await fireEvent.click(use);
+    await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(250_000, 'measured', true));
+  });
+
+  it('offers no measured limit when the measurement does not support one', async () => {
+    const { utils } = await measured(report({ superlinear: true, stopped_early: 'time', below_default: true, recommended_tasks: 0, upper_tasks: 0, steps: [] }));
+    expect(utils.getByText(t('importLimits.reportSuperlinear'))).toBeInTheDocument();
+    expect(utils.getByText(t('importLimits.reportStoppedTime'))).toBeInTheDocument();
+    expect(utils.getAllByText(/does not support a limit above the default of 100,000 tasks/).length).toBeGreaterThan(0);
+    expect(utils.queryByRole('combobox', { name: t('importLimits.measuredChoice') })).toBeNull();
+    // The manual setting is still there.
+    expect(utils.getByRole('button', { name: t('importLimits.change') })).toBeInTheDocument();
+  });
+
+  it('shows a failed measurement', async () => {
+    const api = install();
+    api.MeasureImportCapacity.mockRejectedValueOnce(new Error('a measurement is already running'));
+    const utils = render(ImportLimitsSection);
+    await fireEvent.click(await utils.findByRole('button', { name: t('importLimits.measure') }));
+    expect(await utils.findByRole('alert')).toHaveTextContent('The measurement did not finish: a measurement is already running');
   });
 });

@@ -27,8 +27,9 @@ const maxImportLimitsFileSize = 4 << 10
 
 // Import limit sources.
 const (
-	importLimitDefault = "default"
-	importLimitManual  = "manual"
+	importLimitDefault  = "default"
+	importLimitManual   = "manual"
+	importLimitMeasured = "measured"
 )
 
 // ImportLimitsWire is the import-limit setting as the settings screen shows it.
@@ -37,7 +38,8 @@ type ImportLimitsWire struct {
 	AssignmentLimit int `json:"assignment_limit"`
 	ResourceLimit   int `json:"resource_limit"`
 	LinkLimit       int `json:"link_limit"`
-	// Source is "default", or "manual" when the user set the limit.
+	// Source is "default", "manual" when the user set the limit by hand, or
+	// "measured" when they chose it from a measurement of the computer.
 	Source string `json:"source"`
 	// SetAt is when the user set it (RFC 3339), empty for the default.
 	SetAt            string `json:"set_at"`
@@ -45,6 +47,8 @@ type ImportLimitsWire struct {
 	MinTaskLimit     int    `json:"min_task_limit"`
 	MaxTaskLimit     int    `json:"max_task_limit"`
 	Step             int    `json:"step"`
+	// Measurement is this session's measurement of the computer, if any.
+	Measurement *CapacityReportWire `json:"measurement"`
 }
 
 type storedImportLimits struct {
@@ -95,9 +99,9 @@ func (a *App) loadImportLimits() storedImportLimits {
 	if json.Unmarshal(data, &s) != nil || !validImportTaskLimit(s.TaskLimit) {
 		return defaultImportLimits()
 	}
-	// Only the user's own manual setting changes the limit; any other
-	// source is not one this version writes, so it reads as the default.
-	if s.Source != importLimitManual {
+	// Only a limit the user set changes the limit; any other source is not
+	// one this version writes, so it reads as the default.
+	if s.Source != importLimitManual && s.Source != importLimitMeasured {
 		return defaultImportLimits()
 	}
 	return s
@@ -129,28 +133,46 @@ func (a *App) GetImportLimits() (ImportLimitsWire, error) {
 	if a.requireUser() == nil {
 		return ImportLimitsWire{}, errors.New("not signed in")
 	}
-	return importLimitsWire(a.loadImportLimits()), nil
+	w := importLimitsWire(a.loadImportLimits())
+	w.Measurement = a.sessionCapacity()
+	return w, nil
 }
 
 // SetImportTaskLimit sets the signed-in user's MSPDI import task limit.
-// source names how the user chose it; "manual" is the only source for now.
-// A limit above the default needs acknowledged, the user's confirmation of
-// the safety warning shown with the manual setting.
+// source names how the user chose it:
+//   - "manual": a limit above the default needs acknowledged, the user's
+//     confirmation of the safety warning.
+//   - "measured": the limit must be one this session's measurement offers;
+//     up to its recommendation it needs no confirmation, above it (to the
+//     measurement's upper limit) it needs acknowledged.
 func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool) (ImportLimitsWire, error) {
 	path, err := a.importLimitsPath()
 	if err != nil {
 		return ImportLimitsWire{}, err
 	}
-	if source != importLimitManual {
-		return ImportLimitsWire{}, errors.New("the import limit can only be set manually")
-	}
 	if !validImportTaskLimit(taskLimit) {
 		return ImportLimitsWire{}, errors.New("the import limit must be a multiple of 50,000 from 50,000 to 2,500,000 tasks")
 	}
-	if taskLimit > export.DefaultMSPDITaskLimit && !acknowledged {
-		return ImportLimitsWire{}, errors.New("raising the import limit above 100,000 tasks needs the safety warning confirmed")
+	var measurement *CapacityReportWire
+	switch source {
+	case importLimitManual:
+		if taskLimit > export.DefaultMSPDITaskLimit && !acknowledged {
+			return ImportLimitsWire{}, errors.New("raising the import limit above 100,000 tasks needs the safety warning confirmed")
+		}
+	case importLimitMeasured:
+		measurement = a.sessionCapacity()
+		switch {
+		case measurement == nil:
+			return ImportLimitsWire{}, errors.New("measure this computer before choosing a measured limit")
+		case taskLimit > measurement.UpperTasks && taskLimit > export.DefaultMSPDITaskLimit:
+			return ImportLimitsWire{}, errors.New("the measurement does not support that limit; set it manually instead")
+		case taskLimit > measurement.RecommendedTasks && taskLimit > export.DefaultMSPDITaskLimit && !acknowledged:
+			return ImportLimitsWire{}, errors.New("a limit above the measured recommendation needs the safety warning confirmed")
+		}
+	default:
+		return ImportLimitsWire{}, errors.New("the import limit can be set manually or from a measurement")
 	}
-	s := storedImportLimits{TaskLimit: taskLimit, Source: importLimitManual, SetAt: time.Now().UTC().Format(time.RFC3339)}
+	s := storedImportLimits{TaskLimit: taskLimit, Source: source, SetAt: time.Now().UTC().Format(time.RFC3339)}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return ImportLimitsWire{}, err
@@ -158,8 +180,10 @@ func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool
 	if err := writeFileAtomic(path, data, 0o600); err != nil {
 		return ImportLimitsWire{}, err
 	}
-	log.Printf("MSPDI import task limit set to %d (manual, warning confirmed: %v)", taskLimit, acknowledged)
-	return importLimitsWire(s), nil
+	log.Printf("MSPDI import task limit set to %d (%s, warning confirmed: %v)", taskLimit, source, acknowledged)
+	w := importLimitsWire(s)
+	w.Measurement = a.sessionCapacity()
+	return w, nil
 }
 
 // ResetImportLimits returns the signed-in user's MSPDI import limit to the
@@ -173,7 +197,9 @@ func (a *App) ResetImportLimits() (ImportLimitsWire, error) {
 		return ImportLimitsWire{}, err
 	}
 	log.Printf("MSPDI import task limit reset to the default %d", export.DefaultMSPDITaskLimit)
-	return importLimitsWire(defaultImportLimits()), nil
+	w := importLimitsWire(defaultImportLimits())
+	w.Measurement = a.sessionCapacity()
+	return w, nil
 }
 
 // writeFileAtomic writes data to a temporary file beside path and renames it

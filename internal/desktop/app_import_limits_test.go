@@ -121,7 +121,7 @@ func TestImportLimitsFileThatIsNotValidGivesTheDefault(t *testing.T) {
 		"over the cap":   `{"task_limit": 5000000, "source": "manual"}`,
 		"negative":       `{"task_limit": -1, "source": "manual"}`,
 		"oversized":      `{"task_limit": 200000, "source": "manual", "pad": "` + strings.Repeat("x", maxImportLimitsFileSize) + `"}`,
-		"unknown source": `{"task_limit": 200000, "source": "measured"}`,
+		"unknown source": `{"task_limit": 200000, "source": "imported"}`,
 		"no source":      `{"task_limit": 200000}`,
 	} {
 		t.Run(name, func(t *testing.T) {

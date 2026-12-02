@@ -1338,6 +1338,16 @@ export function Logout(): $CancellablePromise<void> {
 }
 
 /**
+ * MeasureImportCapacity measures how large an MSPDI import this computer
+ * can take and recommends task limits. One runs at a time; the result is
+ * kept for this session only, as the basis for SetImportTaskLimit's
+ * "measured" source.
+ */
+export function MeasureImportCapacity(): $CancellablePromise<$models.CapacityReportWire> {
+    return $Call.ByName("gopmgr/internal/desktop.App.MeasureImportCapacity");
+}
+
+/**
  * MoveTimelineEntry updates an editable timeline boundary and returns
  * the rebuilt event stream. Only project and sprint date boundaries are
  * editable from the Timeline view; deployments remain immutable DORA
@@ -1713,9 +1723,12 @@ export function SetDefaultFont(family: string): $CancellablePromise<void> {
 
 /**
  * SetImportTaskLimit sets the signed-in user's MSPDI import task limit.
- * source names how the user chose it; "manual" is the only source for now.
- * A limit above the default needs acknowledged, the user's confirmation of
- * the safety warning shown with the manual setting.
+ * source names how the user chose it:
+ *   - "manual": a limit above the default needs acknowledged, the user's
+ *     confirmation of the safety warning.
+ *   - "measured": the limit must be one this session's measurement offers;
+ *     up to its recommendation it needs no confirmation, above it (to the
+ *     measurement's upper limit) it needs acknowledged.
  */
 export function SetImportTaskLimit(taskLimit: number, source: string, acknowledged: boolean): $CancellablePromise<$models.ImportLimitsWire> {
     return $Call.ByName("gopmgr/internal/desktop.App.SetImportTaskLimit", taskLimit, source, acknowledged);

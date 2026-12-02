@@ -417,7 +417,7 @@
     {
       "method": "CompleteNativeClose",
       "file": "internal/desktop/app.go",
-      "line": 174,
+      "line": 181,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -670,7 +670,7 @@
     {
       "method": "EnableNativeCloseGuard",
       "file": "internal/desktop/app.go",
-      "line": 165,
+      "line": 172,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -972,7 +972,7 @@
     {
       "method": "GetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 128,
+      "line": 132,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": []
@@ -1347,6 +1347,14 @@
       "uses_internal_packages": []
     },
     {
+      "method": "MeasureImportCapacity",
+      "file": "internal/desktop/import_capacity.go",
+      "line": 356,
+      "params": "",
+      "returns": "CapacityReportWire, error",
+      "uses_internal_packages": []
+    },
+    {
       "method": "MoveTimelineEntry",
       "file": "internal/desktop/app_foundation.go",
       "line": 571,
@@ -1523,7 +1531,7 @@
     {
       "method": "ResetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 167,
+      "line": 191,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [
@@ -1804,7 +1812,7 @@
     {
       "method": "SetImportTaskLimit",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 139,
+      "line": 148,
       "params": "taskLimit int, source string, acknowledged bool",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [

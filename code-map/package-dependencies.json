@@ -293,6 +293,7 @@
         "gopmgr/internal/sigma/stats",
         "gopmgr/internal/sigma/tollgate",
         "gopmgr/internal/signing",
+        "gopmgr/internal/sysmem",
         "gopmgr/internal/templates",
         "gopmgr/internal/timeline",
         "gopmgr/internal/update",
@@ -559,6 +560,16 @@
       "imports_internal": [],
       "notable_external_deps": [
         "github.com/mutecomm/go-sqlcipher/v4"
+      ]
+    },
+    "gopmgr/internal/sysmem": {
+      "dir": "internal/sysmem",
+      "imported_by_internal": [
+        "gopmgr/internal/desktop"
+      ],
+      "imports_internal": [],
+      "notable_external_deps": [
+        "golang.org/x/sys/unix"
       ]
     },
     "gopmgr/internal/templates": {
