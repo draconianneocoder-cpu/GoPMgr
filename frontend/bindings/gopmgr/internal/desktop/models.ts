@@ -441,6 +441,13 @@ export interface ImportLimitsWire {
     "step": number;
 
     /**
+     * MeasurementSupported is false where GoPMgr cannot read the computer's
+     * memory (any system other than macOS and Linux, Windows included), so
+     * Measure this computer is unavailable.
+     */
+    "measurement_supported": boolean;
+
+    /**
      * Measurement is this session's measurement of the computer, if any.
      */
     "measurement": CapacityReportWire | null;

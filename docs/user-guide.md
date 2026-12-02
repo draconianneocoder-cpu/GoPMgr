@@ -694,7 +694,8 @@ nothing it did not measure: when importing becomes slower per task as the
 test schedules grow, it recommends no raise. At present importing a
 schedule with levelling delays slows down this way, so the measurement
 recommends no raise on any computer; you can still change the limit by
-hand.
+hand. On Windows the measurement cannot read the computer's memory, so it
+does not run there; change the limit by hand instead.
 
 In Project Settings, schedule and time-series context can use the United
 States, Canada, a supported Western European country, Japan, or Australia

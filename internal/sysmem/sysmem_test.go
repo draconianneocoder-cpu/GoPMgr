@@ -28,8 +28,14 @@ func TestParseMemAvailable(t *testing.T) {
 // The real query on the machine running the tests.
 func TestReadReportsInstalledMemory(t *testing.T) {
 	info, err := Read()
-	if err != nil {
+	if !Supported {
+		if err == nil {
+			t.Fatal("Read succeeded where Supported is false")
+		}
 		t.Skipf("memory cannot be read here: %v", err)
+	}
+	if err != nil {
+		t.Fatalf("Read failed where Supported is true: %v", err)
 	}
 	if info.Total < 256<<20 {
 		t.Errorf("total memory = %d bytes, implausibly small", info.Total)

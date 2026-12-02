@@ -29,6 +29,7 @@ func TestImportLimitsDefault(t *testing.T) {
 	want := ImportLimitsWire{
 		TaskLimit: 100_000, AssignmentLimit: 200_000, ResourceLimit: 100_000, LinkLimit: 400_000,
 		Source: "default", DefaultTaskLimit: 100_000, MinTaskLimit: 50_000, MaxTaskLimit: 2_500_000, Step: 50_000,
+		MeasurementSupported: capacitySupported,
 	}
 	if got != want {
 		t.Errorf("limits = %+v, want %+v", got, want)

@@ -14,6 +14,7 @@ function wire(taskLimit: number, source = 'default', setAt = '') {
   return {
     task_limit: taskLimit, assignment_limit: taskLimit * 2, resource_limit: taskLimit, link_limit: taskLimit * 4,
     source, set_at: setAt, default_task_limit: 100_000, min_task_limit: 50_000, max_task_limit: 2_500_000, step: 50_000,
+    measurement_supported: true,
     measurement: null as unknown,
   };
 }
@@ -138,7 +139,7 @@ describe('ImportLimitsSection measurement', () => {
     const { utils } = await measured();
     expect(utils.getByText(t('importLimits.scope'))).toBeInTheDocument();
     expect(utils.getByText(/Installed memory: 16 GB\./)).toBeInTheDocument();
-    expect(utils.getByText(/does not report how much memory is available/)).toBeInTheDocument();
+    expect(utils.getByText(/How much memory is available is not known here/)).toBeInTheDocument();
     expect(utils.getByText(/Processors: 10\./)).toBeInTheDocument();
     expect(utils.getByText(/used up to 5 kB of memory and 0\.1 ms per task/)).toBeInTheDocument();
     expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.');
@@ -185,5 +186,19 @@ describe('ImportLimitsSection measurement', () => {
     const utils = render(ImportLimitsSection);
     await fireEvent.click(await utils.findByRole('button', { name: t('importLimits.measure') }));
     expect(await utils.findByRole('alert')).toHaveTextContent('The measurement did not finish: a measurement is already running');
+  });
+});
+
+describe('ImportLimitsSection where measuring is unavailable', () => {
+  it('disables Measure, says why, and keeps the manual setting', async () => {
+    const api = install({ ...wire(100_000), measurement_supported: false });
+    const utils = render(ImportLimitsSection);
+    const button = (await utils.findByRole('button', { name: t('importLimits.measure') })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(utils.getByText(t('importLimits.measureUnavailable'))).toBeInTheDocument();
+    expect(utils.queryByText(t('importLimits.scope'))).toBeNull();
+    await fireEvent.click(button);
+    expect(api.MeasureImportCapacity).not.toHaveBeenCalled();
+    expect(utils.getByRole('button', { name: t('importLimits.change') })).toBeInTheDocument();
   });
 });

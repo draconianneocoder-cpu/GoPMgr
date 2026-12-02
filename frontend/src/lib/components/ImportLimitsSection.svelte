@@ -79,7 +79,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   async function measure() {
-    if (measuring || !limits) return;
+    if (measuring || !limits || !limits.measurement_supported) return;
     measuring = true;
     error = '';
     status = t('importLimits.measuring');
@@ -179,14 +179,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <button
           type="button"
           onclick={measure}
-          disabled={measuring || busy}
+          disabled={measuring || busy || !limits.measurement_supported}
           aria-busy={measuring}
           class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
         >
           {t('importLimits.measure')}
         </button>
       </div>
-      <p class="text-slate-500">{t('importLimits.scope')}</p>
+      {#if limits.measurement_supported}
+        <p class="text-slate-500">{t('importLimits.scope')}</p>
+      {:else}
+        <p class="text-slate-400">{t('importLimits.measureUnavailable')}</p>
+      {/if}
 
       {#if report}
         <p class="text-slate-400">

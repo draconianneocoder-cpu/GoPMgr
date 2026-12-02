@@ -24,7 +24,9 @@ type Info struct {
 	AvailableKnown bool
 }
 
-// Read returns the computer's memory. It is a variable so tests can give a
+// Read returns the computer's memory. Only macOS and Linux are read;
+// elsewhere, Windows included, Supported is false and Read returns an error,
+// so callers check Supported first. It is a variable so tests can give a
 // machine of any size.
 var Read = read
 

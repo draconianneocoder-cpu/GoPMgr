@@ -226,10 +226,12 @@ func TestRunCapacitySampleMeasures(t *testing.T) {
 // Tests using it do not run in parallel: the seams are package variables.
 func useCapacitySeams(t *testing.T, mem sysmem.Info, run func(int) (CapacitySampleWire, error)) {
 	t.Helper()
-	oldRun, oldMem := capacityRun, capacityMemory
+	oldRun, oldMem, oldSupported := capacityRun, capacityMemory, capacitySupported
 	capacityRun = run
 	capacityMemory = func() (sysmem.Info, error) { return mem, nil }
-	t.Cleanup(func() { capacityRun, capacityMemory = oldRun, oldMem })
+	// The fake computer can be read, whatever system runs the tests.
+	capacitySupported = true
+	t.Cleanup(func() { capacityRun, capacityMemory, capacitySupported = oldRun, oldMem, oldSupported })
 }
 
 // The measured source accepts only what this session's measurement offers:
@@ -352,5 +354,36 @@ func TestRecommendImportLimitsRefusesAReadingOfNothing(t *testing.T) {
 		if !r.BelowDefault || r.RecommendedTasks != 0 || len(r.Steps) != 0 {
 			t.Errorf("%s: report = %+v; want nothing recommended", name, r)
 		}
+	}
+}
+
+// Where the memory cannot be read (Windows), the settings say measuring is
+// unavailable and the measurement refuses plainly, after the sign-in check.
+func TestMeasurementUnavailableWhereMemoryCannotBeRead(t *testing.T) {
+	ran := false
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, func(n int) (CapacitySampleWire, error) {
+		ran = true
+		return fakeRun(5000, 1)(n)
+	})
+	// After useCapacitySeams, which marks its computer readable; it restores
+	// the original value.
+	capacitySupported = false
+	app, _ := adminAccessApp(t)
+	got, err := app.GetImportLimits()
+	if err != nil || got.MeasurementSupported {
+		t.Fatalf("GetImportLimits = %+v, %v; want measurement unsupported", got, err)
+	}
+	_, err = app.MeasureImportCapacity()
+	if err == nil || strings.Contains(err.Error(), "sysmem") || !strings.Contains(err.Error(), "set the limit by hand") {
+		t.Errorf("MeasureImportCapacity: err = %v; want a plain refusal pointing to the manual setting", err)
+	}
+	if ran {
+		t.Error("the measurement ran where memory cannot be read")
+	}
+	if err := app.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.MeasureImportCapacity(); err == nil || err.Error() != "not signed in" {
+		t.Errorf("signed out: err = %v, want not signed in first", err)
 	}
 }

@@ -47,6 +47,10 @@ type ImportLimitsWire struct {
 	MinTaskLimit     int    `json:"min_task_limit"`
 	MaxTaskLimit     int    `json:"max_task_limit"`
 	Step             int    `json:"step"`
+	// MeasurementSupported is false where GoPMgr cannot read the computer's
+	// memory (any system other than macOS and Linux, Windows included), so
+	// Measure this computer is unavailable.
+	MeasurementSupported bool `json:"measurement_supported"`
 	// Measurement is this session's measurement of the computer, if any.
 	Measurement *CapacityReportWire `json:"measurement"`
 }
@@ -125,6 +129,8 @@ func importLimitsWire(s storedImportLimits) ImportLimitsWire {
 		MinTaskLimit:     export.MSPDITaskLimitStep,
 		MaxTaskLimit:     export.MaxMSPDITaskLimit,
 		Step:             export.MSPDITaskLimitStep,
+		// Read when the wire is built, so a test can switch the seam.
+		MeasurementSupported: capacitySupported,
 	}
 }
 
