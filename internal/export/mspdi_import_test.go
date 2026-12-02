@@ -4,6 +4,7 @@
 package export
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -149,6 +150,32 @@ func TestFromMSPDIDropsNonFiniteNumbers(t *testing.T) {
 	}
 	if byUID["2"].PercentComplete != 40 {
 		t.Errorf("Move percent = %v, want 40", byUID["2"].PercentComplete)
+	}
+	// Each value left out or reset is counted, so the receipt shows the loss.
+	r := p.Receipt
+	if r.SkippedLinks != 1 || r.SkippedAssignments != 1 || r.ResetValues != 1 {
+		t.Errorf("receipt skipped links %d, assignments %d, reset values %d; want 1, 1, 1", r.SkippedLinks, r.SkippedAssignments, r.ResetValues)
+	}
+}
+
+// overflowDuration is a duration whose hours and minutes each read as a
+// finite number near the float64 limit, so their sum is +Inf.
+var overflowDuration = "PT1797" + strings.Repeat("0", 305) + "H1797" + strings.Repeat("0", 305) + "M"
+
+func TestFromMSPDIResetsADurationThatOverflows(t *testing.T) {
+	doc := `<Project><Tasks><Task><UID>1</UID><Name>Huge</Name><Duration>` + overflowDuration + `</Duration></Task></Tasks></Project>`
+	p, err := fromMSPDI([]byte(doc))
+	if err != nil {
+		t.Fatalf("fromMSPDI: %v", err)
+	}
+	if got := p.Tasks[0].DurationDays; got != 0 {
+		t.Errorf("duration = %v, want 0 for a duration that is not a finite number", got)
+	}
+	if p.Receipt.ResetValues != 1 {
+		t.Errorf("receipt reset values = %d, want 1", p.Receipt.ResetValues)
+	}
+	if _, err := json.Marshal(p); err != nil {
+		t.Errorf("the imported project cannot be stored: %v", err)
 	}
 }
 
@@ -410,6 +437,7 @@ func FuzzFromMSPDI(f *testing.F) {
 		`<Task><UID>1</UID><Duration>PT8H</Duration><PercentComplete>NaN</PercentComplete>` +
 		`<PredecessorLink><PredecessorUID>1</PredecessorUID><LinkLag>NaN</LinkLag></PredecessorLink></Task>` +
 		strings.Repeat("</Tasks>", 32) + `</Tasks></Project>`))
+	f.Add([]byte(`<Project><Tasks><Task><UID>1</UID><Duration>` + overflowDuration + `</Duration></Task></Tasks></Project>`))
 	opts := MSPDIImportOptions{
 		IncludeDependencies:  true,
 		IncludeProgress:      true,
