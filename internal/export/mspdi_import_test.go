@@ -42,7 +42,7 @@ const sampleMSPDI = `<?xml version="1.0" encoding="UTF-8"?>
 
 // fromMSPDI parses with every field selected, the app's default choice.
 func fromMSPDI(data []byte) (ImportedProject, error) {
-	return FromMSPDIWithOptions(data, MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true, IncludeConstraints: true})
+	return FromMSPDIWithOptions(data, MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true, IncludeConstraints: true}, MSPDILimits{})
 }
 
 func TestFromMSPDI(t *testing.T) {
@@ -193,7 +193,7 @@ func TestFromMSPDIWithOptionsRecordsSelectedFields(t *testing.T) {
 		IncludeDependencies: false,
 		IncludeProgress:     false,
 		IncludeAssignments:  false,
-	})
+	}, MSPDILimits{})
 	if err != nil {
 		t.Fatalf("FromMSPDIWithOptions: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestFromMSPDIConstraints(t *testing.T) {
 		t.Errorf("skipped constraints = %d, want 3 (tasks 9, 10, 11)", p.Receipt.SkippedConstraints)
 	}
 
-	off, err := FromMSPDIWithOptions([]byte(xml), MSPDIImportOptions{})
+	off, err := FromMSPDIWithOptions([]byte(xml), MSPDIImportOptions{}, MSPDILimits{})
 	if err != nil {
 		t.Fatalf("FromMSPDIWithOptions (no constraints): %v", err)
 	}
@@ -393,7 +393,7 @@ func TestFromMSPDILevelingDelays(t *testing.T) {
 	data := []byte(b.String())
 
 	// Links off: the delays still come with the file's full network.
-	p, err := FromMSPDIWithOptions(data, MSPDIImportOptions{IncludeLevelingDelay: true})
+	p, err := FromMSPDIWithOptions(data, MSPDIImportOptions{IncludeLevelingDelay: true}, MSPDILimits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestFromMSPDILevelingDelays(t *testing.T) {
 		t.Errorf("with links off the chart has none, but the levelling network keeps them and the delays: %+v", p.LevelingNetwork[1])
 	}
 
-	off, err := FromMSPDIWithOptions(data, MSPDIImportOptions{})
+	off, err := FromMSPDIWithOptions(data, MSPDIImportOptions{}, MSPDILimits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,21 @@ func FuzzFromMSPDI(f *testing.F) {
 		IncludeLevelingDelay: true,
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		p, err := FromMSPDIWithOptions(data, opts)
+		assertCountCoversParse(t, data)
+		// Whatever the file, a success under a small limit stays within it.
+		if small, err := FromMSPDIWithOptions(data, opts, MSPDILimits{Tasks: 3}); err == nil {
+			links := 0
+			for _, task := range small.Tasks {
+				links += len(task.Links)
+				if len(task.Assignments) > 3 {
+					t.Fatalf("task %s has %d assignments under a limit of 3", task.UID, len(task.Assignments))
+				}
+			}
+			if len(small.Tasks) > 3 || links > 12 {
+				t.Fatalf("a limit of 3 imported %d tasks and %d links", len(small.Tasks), links)
+			}
+		}
+		p, err := FromMSPDIWithOptions(data, opts, MSPDILimits{})
 		if err != nil {
 			if !reflect.DeepEqual(p, ImportedProject{}) {
 				t.Fatalf("error %v returned a project", err)
@@ -454,7 +468,7 @@ func FuzzFromMSPDI(f *testing.F) {
 			return
 		}
 		checkImportedProject(t, p)
-		again, err := FromMSPDIWithOptions(data, opts)
+		again, err := FromMSPDIWithOptions(data, opts, MSPDILimits{})
 		if err != nil || !reflect.DeepEqual(p, again) {
 			t.Fatalf("second parse err=%v", err)
 		}

@@ -153,9 +153,27 @@ const mspdiHoursPerDay = 8.0
 //     4=SNET, 5=SNLT, 6=FNET, 7=FNLT; ConstraintDate is reduced to
 //     YYYY-MM-DD. An unknown type, or a dated type without a usable date,
 //     is left out and counted in the receipt.
-func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProject, error) {
+func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions, limits MSPDILimits) (ImportedProject, error) {
+	// Count before decoding: the decode allocates per element, so a file
+	// over the limits is refused before it can use that memory.
+	if err := limits.check(countMSPDI(data)); err != nil {
+		return ImportedProject{}, err
+	}
+	return parseMSPDI(data, options)
+}
+
+// decodeMSPDI decodes the file into mspdiImport. Only parseMSPDI and the
+// count check's tests call it; an import goes through FromMSPDIWithOptions.
+func decodeMSPDI(data []byte) (mspdiImport, error) {
 	var raw mspdiImport
-	if err := xml.Unmarshal(data, &raw); err != nil {
+	err := xml.Unmarshal(data, &raw)
+	return raw, err
+}
+
+// parseMSPDI is FromMSPDIWithOptions after its count check.
+func parseMSPDI(data []byte, options MSPDIImportOptions) (ImportedProject, error) {
+	raw, err := decodeMSPDI(data)
+	if err != nil {
 		return ImportedProject{}, err
 	}
 
@@ -344,7 +362,8 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 			break
 		}
 		// Links and constraints on, so this parse does not recurse.
-		full, err := FromMSPDIWithOptions(data, MSPDIImportOptions{IncludeDependencies: true, IncludeConstraints: true, IncludeLevelingDelay: true})
+		// The file's counts were checked before this parse.
+		full, err := parseMSPDI(data, MSPDIImportOptions{IncludeDependencies: true, IncludeConstraints: true, IncludeLevelingDelay: true})
 		if err != nil {
 			return ImportedProject{}, err
 		}

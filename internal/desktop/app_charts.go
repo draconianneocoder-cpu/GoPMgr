@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1018,6 +1019,41 @@ func (a *App) ImportMSPDIChartWithOptions(options export.MSPDIImportOptions) (db
 // untrusted archive entries (maxBackupProjectSize, maxBackupCertSize).
 var maxMSPDIImportSize int64 = 64 << 20 // 64 MiB
 
+// mspdiImportError words a refusal for being over the import limits for
+// the person importing; other errors pass through unchanged.
+func mspdiImportError(err error) error {
+	var tooLarge *export.ImportTooLargeError
+	if !errors.As(err, &tooLarge) {
+		return err
+	}
+	return &importTooLargeMessage{cause: tooLarge}
+}
+
+// importTooLargeMessage is the refusal shown to the user. Its text is only
+// the sentence; Unwrap keeps the typed error for callers.
+type importTooLargeMessage struct{ cause *export.ImportTooLargeError }
+
+func (m *importTooLargeMessage) Error() string {
+	return fmt.Sprintf("This schedule has %s %s, more than the %s GoPMgr imports, so nothing was imported. "+
+		"The limit stops a very large file from using more memory than this computer can spare.",
+		groupDigits(m.cause.Count), m.cause.Element, groupDigits(m.cause.Limit))
+}
+
+func (m *importTooLargeMessage) Unwrap() error { return m.cause }
+
+// groupDigits writes a count with comma thousands separators.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // mspdiImportTooLargeErr is shared by both size guards below (the fast
 // os.Stat check and the io.LimitReader-backed post-read check) so a user
 // sees the same actionable message regardless of which one catches it.
@@ -1122,9 +1158,9 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 		return db.Chart{}, err
 	}
 
-	imported, err := export.FromMSPDIWithOptions(data, options)
+	imported, err := export.FromMSPDIWithOptions(data, options, export.MSPDILimits{})
 	if err != nil {
-		return db.Chart{}, err
+		return db.Chart{}, mspdiImportError(err)
 	}
 
 	var doc dagDoc

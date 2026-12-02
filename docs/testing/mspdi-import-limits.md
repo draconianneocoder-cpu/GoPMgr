@@ -7,11 +7,17 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 MSPDI import keeps the existing 64 MiB file cap and does not gain a task, resource, or assignment count. The allocation, entity, nesting, and short digit-run figures were printed by a temporary test that is not in the tree. The 200,000-digit regression and `FuzzFromMSPDI` are the checks that remain. Host: Linux. Go 1.27.4. The figures before the parser change are from `main` at `c5dd1e0d7274160393c038cc7d921a31a87f0eef` on 2026-12-01.
 
-## Why there is no count
+## Count limits (owner decision 2026-12-01)
 
-A count would decide which real schedules import. No owner decision names that number. The WBS aggregate cap is 10,000 nodes. The tabular import cap is 10,000 rows. ADR-010 says those limits are distinct and not to be copied. The 50,000-activity target is not qualified and waits on DEC-HARDWARE.
+An import takes at most 100,000 tasks by default (`export.DefaultMSPDITaskLimit`). The task limit is the one setting. Assignments and resources follow it one to one, as the decision asked for a similar number of assignments. Predecessor links are capped at four per task (`MSPDILinksPerTask`): schedules carry one to three links per task, and without this a file of ten tasks could bring millions of links. A real schedule averaging more than one assignment per task reaches the assignment cap before the task cap.
 
-The file cap is `maxMSPDIImportSize` in `internal/desktop/app_charts.go`. An import through the app reaches `FromMSPDIWithOptions` only after that cap. The fuzz target calls the parser directly.
+The counts are taken before the file is decoded. `countMSPDI` streams the file and counts each element by its parent's name and its own. It keeps one byte per open element; the XML decoder also keeps its own stack of open element names, as the decode does. A file over the limits is therefore refused before the decode allocates per element. Measured on an Apple M4 with 32 GB (macOS, Go 1.27.4): a file of 2,200,642 minimal tasks, just under 64 MiB, was refused in 0.88 to 0.90 s over three runs, with the live heap peaking 61 MiB above its level before the call (sampled every millisecond after a collection). The decode of a file that size would allocate about 5.7 GB (above). It counts any `Task` under a `Tasks`, at any depth, so it never counts fewer than the decode reads; `FuzzFromMSPDI` checks that on every input. `FromMSPDIWithOptions` is the only exported way into the parser, and it takes the limits.
+
+A refused file is not imported at all, and the message gives the file's count and the limit, for example: "This schedule has 100,001 tasks, more than the 100,000 GoPMgr imports, so nothing was imported."
+
+The decision also lets a user raise the limit, in steps of 50,000 up to 2,500,000 (`MaxMSPDITaskLimit`, about where the 64 MiB file cap stops more tasks fitting), after an optional measurement of their computer that recommends safe values, or through a manual override behind a safety warning. That is a separate change. The WBS aggregate cap of 10,000 nodes and the tabular import cap of 10,000 rows are distinct limits (ADR-010) and are unchanged. The 50,000-activity editing target is still not qualified and waits on DEC-HARDWARE: these limits govern importing, not editing.
+
+The file cap is `maxMSPDIImportSize` in `internal/desktop/app_charts.go`. An import through the app reaches the count check only after that cap.
 
 ## What the file bytes already bound
 
@@ -31,7 +37,7 @@ Sibling tasks allocate more memory than the file holds. Each task was `<Task><UI
 
 At 40,000 tasks the file uses 28.72 bytes per task and the parse allocates 2,434 bytes per task, 84.7 allocated bytes per input byte. Repeats moved the 1,000-task `TotalAlloc` by a few kilobytes. The 40,000-task figure stayed on 97,358,232.
 
-If those per-task sizes held, a 64 MiB file of the same shape would hold about 2.34 million tasks and allocate about 5.69 billion bytes during the parse. Longer UIDs take more than 28.72 bytes, so a 64 MiB file holds fewer tasks than that count. The figure is an extrapolation from one shape, not a retained-heap measurement. It is the reason a count cap would be a memory control. This change does not choose the number.
+If those per-task sizes held, a 64 MiB file of the same shape would hold about 2.34 million tasks and allocate about 5.69 billion bytes during the parse. Longer UIDs take more than 28.72 bytes, so a 64 MiB file holds fewer tasks than that count. The figure is an extrapolation from one shape, not a retained-heap measurement. It is why the count limits above were set.
 
 ## Duration text
 
