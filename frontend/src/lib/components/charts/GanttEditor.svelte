@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { once, refuseUndo, restoreNode } from './undo-restore';
   import Button from '../Button.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
@@ -261,16 +262,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function deleteTask(id: string) {
-    const before = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    const index = doc.nodes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    const task = $state.snapshot(doc.nodes[index]);
+    const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     onEdit();
     showToast(t('chart.taskDeleted'), {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this task and its links, keeping later edits and a
+      // later levelling run (REL-09). A newer task given the same ID wins.
+      undo: once(() => {
+        const r = restoreNode(doc.nodes, doc.edges, task, index, links);
+        if (r.outcome !== 'restored') return refuseUndo(r.outcome);
+        doc.nodes = r.nodes;
+        doc.edges = r.edges;
         void refreshLayout();
-      },
+      }),
     });
   }
 

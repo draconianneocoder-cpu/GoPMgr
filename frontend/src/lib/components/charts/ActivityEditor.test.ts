@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import ActivityEditor from './ActivityEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -249,5 +250,47 @@ describe('ActivityEditor "Remove swimlane" button (variant="remove")', () => {
 
     await fireEvent.click(removeBtn);
     expect(queryByRole('button', { name: 'Remove swimlane' })).toBeNull();
+  });
+});
+
+// REL-09: Undo after a delete puts back only what the delete removed.
+describe('ActivityEditor undo keeps a later edit (REL-09)', () => {
+  it('restores the deleted node and its links without reverting a rename made after the delete', async () => {
+    const chart = {
+      id: 'chart-1', project_id: 'p1', kind: 'activity', title: 'A', version: 1,
+      data: JSON.stringify({
+        swimlanes: [],
+        nodes: [
+          { id: 'n1', label: 'Start', shape: 'activity', swimlane_id: '' },
+          { id: 'n2', label: 'Middle', shape: 'activity', swimlane_id: '' },
+          { id: 'n3', label: 'End', shape: 'activity', swimlane_id: '' },
+        ],
+        edges: [{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }],
+      }),
+    };
+    const box = (id: string, label: string, x: number) => ({ id, label, shape: 'activity', swimlane_id: '', rank: 0, x, y: 10, width: 80, height: 40 });
+    const app = installApp({
+      GetChart: vi.fn(async () => chart),
+      SaveChart: vi.fn(async (c: any) => ({ ...c, version: (c.version ?? 0) + 1 })),
+      LayoutChart: vi.fn(async () => ({
+        body: { nodes: [box('n1', 'Start', 10), box('n2', 'Middle', 150), box('n3', 'End', 300)], edges: [], swimlanes: [], width: 400, height: 100 },
+      })),
+    });
+    const { getByRole, getByText, getByDisplayValue } = render(ActivityEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(getByRole('button', { name: 'Middle' }));
+    await fireEvent.click(getByText('Delete node'));
+    const toast = getToasts().at(-1)!;
+
+    await fireEvent.click(getByRole('button', { name: 'Start' }));
+    await fireEvent.input(getByDisplayValue('Start'), { target: { value: 'Begin' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+      expect(saved.nodes.map((n: any) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
+      expect(saved.edges).toEqual([{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }]);
+    });
   });
 });

@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { once, refuseUndo, restoreNode } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import {
@@ -197,17 +198,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function deleteNode() {
     if (!selectedId) return;
-    const before = JSON.parse(JSON.stringify(doc)) as AcDoc;
-    doc.nodes = doc.nodes.filter((n) => n.id !== selectedId);
-    doc.edges = doc.edges.filter((e) => e.from !== selectedId && e.to !== selectedId);
+    const id = selectedId;
+    const index = doc.nodes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    const node = $state.snapshot(doc.nodes[index]);
+    const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
+    doc.nodes = doc.nodes.filter((n) => n.id !== id);
+    doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
     void refreshLayout();
     showToast('Node deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this node and its links, keeping later edits (REL-09).
+      undo: once(() => {
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        if (r.outcome !== 'restored') return refuseUndo(r.outcome);
+        doc.nodes = r.nodes;
+        doc.edges = r.edges;
         void refreshLayout();
-      },
+      }),
     });
   }
 

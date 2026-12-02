@@ -12,6 +12,7 @@ import GanttEditor from './charts/GanttEditor.svelte';
 import ChartSaveProbe from './__test_harness__/ChartSaveProbe.svelte';
 import { autosave } from '../autosave.svelte';
 import { chartConflict, leaveChartConflict } from '../chart-conflict.svelte';
+import { getToasts } from '../toast.svelte';
 import { discardAndContinueNavigation, navigation, requestNavigation, session } from '../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => ({ current: {} as Record<string, ReturnType<typeof vi.fn>> }));
@@ -426,6 +427,51 @@ describe('an edit made while levelling runs', () => {
     await waitFor(() => expect(JSON.parse(b.stored().data).nodes[0].level_start).toBeUndefined());
     expect(dialog.queryByRole('alertdialog')).toBeNull();
     expect(chartConflict.chartId).toBeNull();
+  });
+
+  // REL-09: Undo for a delete made before levelling puts back only the
+  // deleted task, so the remaining tasks keep their levelled starts.
+  async function twoTasksThenDeleteSecond() {
+    session.view = 'cpm';
+    const lb = levellingBackend();
+    const m = mount(CPMEditor);
+    await waitFor(() => expect(lb.b.api.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(m.route.getByRole('button', { name: '+ Node' }));
+    await fireEvent.click(m.route.getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(JSON.parse(lb.b.stored().data).nodes).toHaveLength(2));
+    const [kept, deleted] = JSON.parse(lb.b.stored().data).nodes as { id: string }[];
+    // + Node selects the node it adds, so Delete node removes the second.
+    await fireEvent.click(m.route.getByText('Delete node'));
+    await waitFor(() => expect(JSON.parse(lb.b.stored().data).nodes).toHaveLength(1));
+    return { ...lb, ...m, kept: kept.id, deleted: deleted.id, toast: getToasts().at(-1)! };
+  }
+
+  it('Undo after levelling restores the deleted task and keeps the levelled starts', async () => {
+    const { b, route, level, finish, toast, kept, deleted } = await twoTasksThenDeleteSecond();
+    await fireEvent.click(route.getByText('Level'));
+    await waitFor(() => expect(level).toHaveBeenCalled());
+    finish();
+    await waitFor(() => expect((route.getByText('Level') as HTMLButtonElement).disabled).toBe(false));
+
+    toast.undo!();
+    await waitFor(() => expect(JSON.parse(b.stored().data).nodes).toHaveLength(2));
+    const nodes = JSON.parse(b.stored().data).nodes as { id: string; level_start?: string }[];
+    expect(nodes.map((n) => n.id)).toEqual([kept, deleted]);
+    expect(nodes[0].level_start).toBe('2026-01-05');
+    expect(nodes[1].level_start).toBeUndefined();
+  });
+
+  it('Undo pressed while levelling runs is reported as not kept, not lost silently', async () => {
+    const { b, route, level, finish, toast } = await twoTasksThenDeleteSecond();
+    await fireEvent.click(route.getByText('Level'));
+    await waitFor(() => expect(level).toHaveBeenCalled());
+    // The toast sits outside the frozen editor, so Undo can be pressed now.
+    toast.undo!();
+    finish();
+    await waitFor(() => expect(route.getAllByText(/Changes made while levelling ran were not kept\./).length).toBeGreaterThan(0));
+    const nodes = JSON.parse(b.stored().data).nodes as { level_start?: string }[];
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].level_start).toBe('2026-01-05');
   });
 
   // Gantt saves its edits through its writer, not auto-save, so auto-save

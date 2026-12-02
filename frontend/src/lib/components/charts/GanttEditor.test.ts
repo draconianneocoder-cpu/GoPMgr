@@ -13,6 +13,8 @@ vi.mock('../../autosave.svelte', () => ({
 import GanttEditor from './GanttEditor.svelte';
 import { session } from '../../session.svelte';
 import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
+import { getToasts } from '../../toast.svelte';
+import { t } from '../../i18n/i18n.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -473,5 +475,72 @@ describe('GanttEditor levelled chart that cannot be read back', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(app.SaveChart.mock.calls.length).toBe(saves);
     expect(getByText(/could not be loaded \(disk error\)/)).toBeInTheDocument();
+  });
+});
+
+// REL-09: Undo after "Delete task" puts back only that task and its links,
+// merged into the chart as it is now.
+describe('GanttEditor undo keeps a later edit (REL-09)', () => {
+  // A backend whose layout follows the stored chart, so rows come and go
+  // with the tasks.
+  function liveBackend(nodes: any[], edges: any[]) {
+    const stored = { id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 1, data: JSON.stringify({ nodes, edges }) };
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ ...stored })),
+      SaveChart: vi.fn(async (c: any) => {
+        Object.assign(stored, c, { version: stored.version + 1 });
+        return { ...stored };
+      }),
+      LayoutChart: vi.fn(async () => {
+        const doc = JSON.parse(stored.data);
+        const rows = doc.nodes.map((n: any, i: number) => ({ id: n.id, label: n.label, es: i, ef: i + 1, float: 0, is_critical: false, milestone: false, percent_complete: 0 }));
+        return { body: { layout: { rows, deps: [], horizon: rows.length + 1, anchored: false } } };
+      }),
+    });
+    return { app, stored };
+  }
+  const tasks = (stored: { data: string }) => JSON.parse(stored.data).nodes.map((n: any) => `${n.id}:${n.label}`);
+
+  it('restores the deleted task and its links without reverting a rename made after the delete', async () => {
+    const { app, stored } = liveBackend(
+      [{ id: 'A', label: 'Dig', duration: 1 }, { id: 'B', label: 'Pour', duration: 1 }, { id: 'C', label: 'Cure', duration: 1 }],
+      [{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }],
+    );
+    const { getAllByRole, getByDisplayValue } = await mountLoaded(app);
+    await waitFor(() => expect(getByDisplayValue('Pour')).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: t('chart.deleteTask') })[1]);
+    await waitFor(() => expect(tasks(stored)).toEqual(['A:Dig', 'C:Cure']));
+    const toast = getToasts().at(-1)!;
+
+    const dig = getByDisplayValue('Dig');
+    await fireEvent.input(dig, { target: { value: 'Excavate' } });
+    await fireEvent.change(dig);
+    await waitFor(() => expect(tasks(stored)).toEqual(['A:Excavate', 'C:Cure']));
+
+    toast.undo!();
+    await waitFor(() => expect(tasks(stored)).toEqual(['A:Excavate', 'B:Pour', 'C:Cure']));
+    expect(JSON.parse(stored.data).edges).toEqual([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }]);
+  });
+
+  it('refuses, visibly, to restore a task whose ID a newer task now has', async () => {
+    const { app, stored } = liveBackend(
+      [{ id: 'task-1', label: 'One', duration: 1 }, { id: 'task-2', label: 'Two', duration: 1 }, { id: 'task-3', label: 'Three', duration: 1 }],
+      [{ from: 'task-2', to: 'task-3' }],
+    );
+    const { getAllByRole, getByRole, getByDisplayValue } = await mountLoaded(app);
+    await waitFor(() => expect(getByDisplayValue('Three')).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: t('chart.deleteTask') })[2]);
+    await waitFor(() => expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two']));
+    const toast = getToasts().at(-1)!;
+    // The new task is given the freed ID task-3.
+    await fireEvent.click(getByRole('button', { name: t('chart.addTask') }));
+    await waitFor(() => expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `task-3:${t('chart.newTask')}`]));
+
+    toast.undo!();
+    await waitFor(() => expect(getToasts().at(-1)!.message).toBe(t('chart.undo.conflict')));
+    expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `task-3:${t('chart.newTask')}`]);
+    expect(JSON.parse(stored.data).edges).toEqual([]);
   });
 });

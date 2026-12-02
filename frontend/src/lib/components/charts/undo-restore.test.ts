@@ -1,0 +1,95 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+
+import { insertAt, matchByLabel, once, restoreChild, restoreEdges, restoreNode } from './undo-restore';
+
+describe('insertAt', () => {
+  it('puts the item back at its old place', () => {
+    expect(insertAt(['a', 'c'], 'b', 1)).toEqual(['a', 'b', 'c']);
+    expect(insertAt(['b'], 'a', 0)).toEqual(['a', 'b']);
+  });
+  it('appends when the list is now shorter, and keeps repeated values', () => {
+    expect(insertAt(['a'], 'z', 5)).toEqual(['a', 'z']);
+    expect(insertAt(['', ''], '', 1)).toEqual(['', '', '']);
+  });
+  it('leaves the input untouched', () => {
+    const list = ['a'];
+    insertAt(list, 'b', 0);
+    expect(list).toEqual(['a']);
+  });
+});
+
+describe('restoreEdges', () => {
+  it('adds back links whose ends exist and are not there again', () => {
+    const ids = new Set(['a', 'b', 'c']);
+    const edges = [{ from: 'a', to: 'b' }];
+    const removed = [
+      { from: 'a', to: 'b' }, // re-added since: not duplicated
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'gone' }, // other end deleted since
+    ];
+    expect(restoreEdges(ids, edges, removed)).toEqual([
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' },
+    ]);
+  });
+});
+
+describe('restoreNode', () => {
+  const removedEdges = [
+    { from: 'a', to: 'x' },
+    { from: 'x', to: 'b' },
+  ];
+  it('restores the node at its place and its links, keeping later changes', () => {
+    // Since the delete: a was renamed, c was added, b was deleted.
+    const nodes = [{ id: 'a', label: 'A renamed' }, { id: 'c', label: 'C' }];
+    const got = restoreNode(nodes, [], { id: 'x', label: 'X' }, 1, removedEdges);
+    expect(got).toEqual({
+      outcome: 'restored',
+      nodes: [{ id: 'a', label: 'A renamed' }, { id: 'x', label: 'X' }, { id: 'c', label: 'C' }],
+      edges: [{ from: 'a', to: 'x' }],
+    });
+  });
+  it('refuses when a newer node took the ID', () => {
+    const nodes = [{ id: 'x', label: 'a new task given the freed ID' }];
+    expect(restoreNode(nodes, [], { id: 'x', label: 'old' }, 0, removedEdges)).toEqual({ outcome: 'conflict' });
+  });
+});
+
+describe('restoreChild', () => {
+  type N = { id: string; label?: string; children?: N[] };
+  const tree = (): N => ({ id: 'r', children: [{ id: 'p', children: [{ id: 'k' }] }, { id: 'q' }] });
+
+  it('puts the subtree back under its parent, in place', () => {
+    const root = tree();
+    const sub: N = { id: 's', children: [{ id: 's1' }] };
+    expect(restoreChild(root, 'p', sub, 0)).toBe('restored');
+    expect(root.children![0].children!.map((c) => c.id)).toEqual(['s', 'k']);
+  });
+  it('refuses when the parent is gone', () => {
+    expect(restoreChild(tree(), 'gone', { id: 's' }, 0)).toBe('parentGone');
+  });
+  it('refuses when an ID in the subtree is in use again', () => {
+    const root = tree();
+    expect(restoreChild(root, 'p', { id: 's', children: [{ id: 'q' }] }, 0)).toBe('conflict');
+    expect(root.children![0].children!.map((c) => c.id)).toEqual(['k']);
+  });
+});
+
+describe('matchByLabel', () => {
+  it('pairs labels, repeated ones in order, and marks new ones', () => {
+    expect(matchByLabel(['A', 'B', 'A'], ['B', 'A', 'C', 'A', 'A'])).toEqual([1, 0, -1, 2, -1]);
+  });
+});
+
+describe('once', () => {
+  it('runs its function on the first press only', () => {
+    let n = 0;
+    const undo = once(() => n++);
+    undo();
+    undo();
+    expect(n).toBe(1);
+  });
+});

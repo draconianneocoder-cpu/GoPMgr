@@ -255,6 +255,8 @@ export const en = {
   'chart.saved': 'Saved',
   'chart.baselineSet': 'Baseline set',
   'chart.taskDeleted': 'Task deleted',
+  'chart.undo.conflict': "Can't undo: something added since uses the same ID.",
+  'chart.undo.parentGone': "Can't undo: the item it belonged to has been deleted.",
   'chart.newTask': 'New task',
   'chart.addTask': '+ Task',
   'chart.task': 'Task',
