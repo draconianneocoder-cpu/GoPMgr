@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -66,6 +67,12 @@ type App struct {
 	// pendingCodes holds recovery codes prepared in App Settings but not
 	// yet confirmed as saved; cleared on sign-out and shutdown.
 	pendingCodes *users.PendingRecoveryCodes
+	// importCapacity is this session's import-capacity measurement, which
+	// SetImportTaskLimit accepts as the basis for a measured limit. Cleared
+	// with the session.
+	importCapacity *CapacityReportWire
+	// measuringCapacity is set while a measurement runs; one at a time.
+	measuringCapacity atomic.Bool
 	// noCodesAcceptedFor names the user who, this session, accepted that
 	// projects they create or encrypt cannot be recovered without recovery
 	// codes (AcceptEncryptionWithoutRecoveryCodes). Cleared on sign-in,

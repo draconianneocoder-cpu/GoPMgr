@@ -242,6 +242,63 @@ export interface BudgetSummaryWire {
 }
 
 /**
+ * CapacityReportWire is the measurement and its recommendations.
+ */
+export interface CapacityReportWire {
+    "measured_at": string;
+    "os": string;
+    "arch": string;
+    "cpus": number;
+    "total_memory_bytes": number;
+    "available_memory_bytes": number;
+    "available_known": boolean;
+    "samples": CapacitySampleWire[] | null;
+
+    /**
+     * StoppedEarly names why fewer sizes were measured: "memory" or "time".
+     */
+    "stopped_early": string;
+    "bytes_per_task": number;
+    "seconds_per_task": number;
+    "superlinear": boolean;
+    "extrapolation_cap": number;
+    "recommended_tasks": number;
+    "upper_tasks": number;
+
+    /**
+     * BelowDefault: the recommendation is under the default limit. The
+     * default is not lowered.
+     */
+    "below_default": boolean;
+    "steps": CapacityStepWire[] | null;
+}
+
+/**
+ * CapacitySampleWire is one measured import.
+ */
+export interface CapacitySampleWire {
+    "tasks": number;
+    "peak_bytes": number;
+    "seconds": number;
+}
+
+/**
+ * CapacityStepWire is one task limit the measurement offers.
+ */
+export interface CapacityStepWire {
+    "tasks": number;
+
+    /**
+     * Band is "recommended" (within the recommended share of memory) or
+     * "upper" (between that and the upper share; needs the warning).
+     */
+    "band": string;
+    "estimated_seconds": number;
+    "estimated_bytes": number;
+    "slow": boolean;
+}
+
+/**
  * CombinedReportOptions makes profile intent explicit without breaking the
  * original Wails method used by existing clients.
  */
@@ -369,7 +426,8 @@ export interface ImportLimitsWire {
     "link_limit": number;
 
     /**
-     * Source is "default", or "manual" when the user set the limit.
+     * Source is "default", "manual" when the user set the limit by hand, or
+     * "measured" when they chose it from a measurement of the computer.
      */
     "source": string;
 
@@ -381,6 +439,11 @@ export interface ImportLimitsWire {
     "min_task_limit": number;
     "max_task_limit": number;
     "step": number;
+
+    /**
+     * Measurement is this session's measurement of the computer, if any.
+     */
+    "measurement": CapacityReportWire | null;
 }
 
 /**

@@ -109,6 +109,7 @@ func (a *App) clearSessionLocked() {
 	zeroBytes(a.dek)
 	a.dek = nil
 	a.pendingCodes = nil
+	a.importCapacity = nil
 	a.noCodesAcceptedFor = ""
 	a.epoch++
 }

@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package sysmem reads how much physical memory the computer has, for the
+// MSPDI import-capacity measurement. It reads; it never allocates or limits
+// memory.
+package sysmem
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// Info is the computer's physical memory in bytes. Available is what the
+// operating system says it could give a program now without swapping;
+// AvailableKnown is false where it does not say (macOS), and then Available
+// is 0.
+type Info struct {
+	Total          uint64
+	Available      uint64
+	AvailableKnown bool
+}
+
+// Read returns the computer's memory. It is a variable so tests can give a
+// machine of any size.
+var Read = read
+
+// parseMemAvailable reads MemAvailable from Linux's /proc/meminfo, in bytes.
+func parseMemAvailable(r io.Reader) (uint64, error) {
+	s := bufio.NewScanner(io.LimitReader(r, 64<<10))
+	for s.Scan() {
+		fields := strings.Fields(s.Text())
+		if len(fields) == 3 && fields[0] == "MemAvailable:" && fields[2] == "kB" {
+			kb, err := strconv.ParseUint(fields[1], 10, 64)
+			if err != nil || kb > (1<<64-1)/1024 {
+				return 0, errors.New("sysmem: MemAvailable is not a number of kB")
+			}
+			return kb * 1024, nil
+		}
+	}
+	if err := s.Err(); err != nil {
+		return 0, err
+	}
+	return 0, errors.New("sysmem: no MemAvailable line")
+}
