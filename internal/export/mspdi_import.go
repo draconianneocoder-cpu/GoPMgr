@@ -189,8 +189,11 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 	if out.Title == "" {
 		out.Title = raw.Name
 	}
-	if len(raw.StartDate) >= 10 {
-		out.StartDate = raw.StartDate[:10]
+	if dateText := strings.TrimSpace(raw.StartDate); len(dateText) >= len(kernel.DateLayout) {
+		date := dateText[:len(kernel.DateLayout)]
+		if _, err := time.Parse(kernel.DateLayout, date); err == nil {
+			out.StartDate = date
+		}
 	}
 
 	resourceNames := make(map[string]string, len(raw.Resources))
@@ -206,7 +209,7 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 			break
 		}
 		name, ok := resourceNames[a.ResourceUID]
-		if !ok {
+		if !ok || !finite(a.Units) {
 			continue
 		}
 		assignmentsByTask[a.TaskUID] = append(assignmentsByTask[a.TaskUID], kernel.Assignment{
@@ -235,7 +238,7 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 			Milestone:    t.Milestone == "1",
 			Assignments:  assignmentsByTask[t.UID],
 		}
-		if options.IncludeProgress {
+		if options.IncludeProgress && finite(t.PercentComplete) {
 			task.PercentComplete = t.PercentComplete
 		}
 		if options.IncludeLevelingDelay {
@@ -277,11 +280,15 @@ func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions) (ImportedProj
 					typ = kernel.StartToStart
 				}
 			}
+			// Tenths of a minute → days. A non-finite lag is not a lag.
+			lag := p.LinkLag / 10 / 60 / mspdiHoursPerDay
+			if !finite(lag) {
+				continue
+			}
 			task.Links = append(task.Links, kernel.Link{
 				Pred: p.PredecessorUID,
 				Type: typ,
-				// Tenths of a minute → days.
-				Lag: p.LinkLag / 10 / 60 / mspdiHoursPerDay,
+				Lag:  lag,
 			})
 		}
 		out.Tasks = append(out.Tasks, task)
@@ -412,25 +419,29 @@ func isoHoursToDays(iso string) float64 {
 		return 0
 	}
 	var hours, minutes, seconds float64
-	num := ""
-	for _, r := range s {
-		switch {
-		case r >= '0' && r <= '9' || r == '.':
-			num += string(r)
-		case r == 'H':
-			hours = parseFloatSoft(num)
-			num = ""
-		case r == 'M':
-			minutes = parseFloatSoft(num)
-			num = ""
-		case r == 'S':
-			seconds = parseFloatSoft(num)
-			num = ""
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
+			continue
+		case 'H':
+			hours = parseFloatSoft(s[start:i])
+		case 'M':
+			minutes = parseFloatSoft(s[start:i])
+		case 'S':
+			seconds = parseFloatSoft(s[start:i])
 		default:
 			return 0
 		}
+		start = i + 1
 	}
 	return (hours + minutes/60 + seconds/3600) / mspdiHoursPerDay
+}
+
+// finite reports whether v is a real number. NaN and the infinities are
+// not durations, percents, lags or assignment units.
+func finite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 func parseFloatSoft(s string) float64 {

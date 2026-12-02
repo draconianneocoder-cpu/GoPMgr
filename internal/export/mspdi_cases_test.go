@@ -6,6 +6,7 @@ package export
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/kernel"
 )
@@ -121,6 +122,23 @@ func TestISOHoursToDays(t *testing.T) {
 		if got := isoHoursToDays(c.in); got != c.want {
 			t.Errorf("isoHoursToDays(%q) = %v, want %v", c.in, got, c.want)
 		}
+	}
+}
+
+// A duration whose number is hundreds of thousands of digits is not a
+// duration. 64,000 digits took about half a second on 2026-12-01 because
+// each digit copied the whole number. 200,000 digits is (200/64) squared
+// times that, about five seconds. A single scan finishes well under a second.
+func TestISOHoursToDaysRejectsALongDigitRun(t *testing.T) {
+	in := "PT" + strings.Repeat("1", 200_000) + "H"
+	start := time.Now()
+	got := isoHoursToDays(in)
+	elapsed := time.Since(start)
+	if got != 0 {
+		t.Fatalf("isoHoursToDays = %v, want 0", got)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("isoHoursToDays took %s, want under 1s", elapsed)
 	}
 }
 

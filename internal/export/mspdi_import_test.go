@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/kernel"
 )
@@ -88,6 +89,66 @@ func TestFromMSPDI(t *testing.T) {
 
 	if !byUID["4"].Milestone || byUID["4"].DurationDays != 0 {
 		t.Errorf("Done = %+v, want zero-duration milestone", byUID["4"])
+	}
+}
+
+func TestFromMSPDIKeepsOnlyARealStartDate(t *testing.T) {
+	body := `<Project><StartDate>%s</StartDate><Tasks><Task><UID>1</UID><Name>Pack</Name></Task></Tasks></Project>`
+	for _, c := range []struct {
+		in, want string
+	}{
+		{"2026-06-01T08:00:00", "2026-06-01"},
+		{"\n  2026-06-01T08:00:00\n", "2026-06-01"},
+		{"not-a-date!!", ""},
+		{"2026-02-31T00:00:00", ""},
+	} {
+		p, err := fromMSPDI([]byte(fmt.Sprintf(body, c.in)))
+		if err != nil {
+			t.Fatalf("start %q: %v", c.in, err)
+		}
+		if p.StartDate != c.want {
+			t.Errorf("start %q yielded %q, want %q", c.in, p.StartDate, c.want)
+		}
+	}
+}
+
+func TestFromMSPDIDropsNonFiniteNumbers(t *testing.T) {
+	doc := `<Project><Tasks>
+		<Task><UID>1</UID><Name>Pack</Name><PercentComplete>NaN</PercentComplete>
+			<PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type><LinkLag>NaN</LinkLag></PredecessorLink>
+			<PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type><LinkLag>0</LinkLag></PredecessorLink>
+		</Task>
+		<Task><UID>2</UID><Name>Move</Name><PercentComplete>40</PercentComplete></Task>
+	</Tasks>
+	<Resources>
+		<Resource><UID>10</UID><Name>alice</Name></Resource>
+		<Resource><UID>11</UID><Name>bob</Name></Resource>
+	</Resources>
+	<Assignments>
+		<Assignment><TaskUID>1</TaskUID><ResourceUID>10</ResourceUID><Units>NaN</Units></Assignment>
+		<Assignment><TaskUID>1</TaskUID><ResourceUID>11</ResourceUID><Units>1</Units></Assignment>
+	</Assignments>
+	</Project>`
+	p, err := fromMSPDI([]byte(doc))
+	if err != nil {
+		t.Fatalf("fromMSPDI: %v", err)
+	}
+	byUID := map[string]ImportedTask{}
+	for _, task := range p.Tasks {
+		byUID[task.UID] = task
+	}
+	pack := byUID["1"]
+	if pack.PercentComplete != 0 {
+		t.Errorf("Pack percent = %v, want 0", pack.PercentComplete)
+	}
+	if len(pack.Links) != 1 || pack.Links[0].Pred != "2" || pack.Links[0].Lag != 0 {
+		t.Errorf("Pack links = %+v, want one FS link to 2 with no lag", pack.Links)
+	}
+	if len(pack.Assignments) != 1 || pack.Assignments[0].Resource != "bob" || pack.Assignments[0].Units != 1 {
+		t.Errorf("Pack assignments = %+v, want only bob at 1", pack.Assignments)
+	}
+	if byUID["2"].PercentComplete != 40 {
+		t.Errorf("Move percent = %v, want 40", byUID["2"].PercentComplete)
 	}
 }
 
@@ -333,5 +394,81 @@ func TestFromMSPDILevelingDelays(t *testing.T) {
 	}
 	if off.Tasks[1].LevelingDelay != nil || off.Receipt.SkippedLevelingDelays != 0 || off.LevelingNetwork != nil {
 		t.Errorf("option off: delay %+v, skipped %d, network %d", off.Tasks[1].LevelingDelay, off.Receipt.SkippedLevelingDelays, len(off.LevelingNetwork))
+	}
+}
+
+// FuzzFromMSPDI checks that any byte string is either refused with nothing
+// imported, or imported as a stable project: real dates, finite numbers,
+// and links only to tasks that were imported.
+func FuzzFromMSPDI(f *testing.F) {
+	f.Add([]byte(sampleMSPDI))
+	f.Add([]byte(""))
+	f.Add([]byte("not xml"))
+	f.Add([]byte(`<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">]><Project><Title>&lol2;</Title><Tasks><Task><UID>1</UID></Task></Tasks></Project>`))
+	f.Add([]byte(`<Project><StartDate>not-a-date!!</StartDate><Tasks>` +
+		strings.Repeat("<Tasks>", 32) +
+		`<Task><UID>1</UID><Duration>PT8H</Duration><PercentComplete>NaN</PercentComplete>` +
+		`<PredecessorLink><PredecessorUID>1</PredecessorUID><LinkLag>NaN</LinkLag></PredecessorLink></Task>` +
+		strings.Repeat("</Tasks>", 32) + `</Tasks></Project>`))
+	opts := MSPDIImportOptions{
+		IncludeDependencies:  true,
+		IncludeProgress:      true,
+		IncludeAssignments:   true,
+		IncludeConstraints:   true,
+		IncludeLevelingDelay: true,
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		p, err := FromMSPDIWithOptions(data, opts)
+		if err != nil {
+			if !reflect.DeepEqual(p, ImportedProject{}) {
+				t.Fatalf("error %v returned a project", err)
+			}
+			return
+		}
+		checkImportedProject(t, p)
+		again, err := FromMSPDIWithOptions(data, opts)
+		if err != nil || !reflect.DeepEqual(p, again) {
+			t.Fatalf("second parse err=%v", err)
+		}
+	})
+}
+
+func checkImportedProject(t *testing.T, p ImportedProject) {
+	t.Helper()
+	if len(p.Tasks) == 0 {
+		t.Fatal("success with no tasks")
+	}
+	if p.StartDate != "" {
+		if _, err := time.Parse(kernel.DateLayout, p.StartDate); err != nil {
+			t.Fatalf("start date %q", p.StartDate)
+		}
+	}
+	seen := make(map[string]bool, len(p.Tasks))
+	for _, task := range p.Tasks {
+		if task.UID == "" {
+			t.Fatal("empty task uid")
+		}
+		seen[task.UID] = true
+		if !finite(task.DurationDays) || task.DurationDays < 0 {
+			t.Fatalf("duration %v", task.DurationDays)
+		}
+		if !finite(task.PercentComplete) {
+			t.Fatalf("percent %v", task.PercentComplete)
+		}
+		for _, a := range task.Assignments {
+			if !finite(a.Units) {
+				t.Fatalf("units %v", a.Units)
+			}
+		}
+		if task.LevelingDelay != nil && !finite(task.LevelingDelay.Minutes) {
+			t.Fatalf("delay %v", task.LevelingDelay.Minutes)
+		}
+	}
+	for _, task := range p.Tasks {
+		for _, link := range task.Links {
+			if !seen[link.Pred] || !finite(link.Lag) {
+				t.Fatalf("link %+v", link)
+			}
+		}
 	}
 }
