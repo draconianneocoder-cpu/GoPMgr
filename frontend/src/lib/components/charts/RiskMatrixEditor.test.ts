@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import RiskMatrixEditor from './RiskMatrixEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -105,5 +106,46 @@ describe('RiskMatrixEditor select', () => {
     await fireEvent.click(getByText('Supplier delay'));
     await vi.advanceTimersByTimeAsync(1000);
     expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
+// REL-09: Undo puts back only the removed item, and never a second item
+// with an ID a newer item has.
+describe('RiskMatrixEditor undo keeps a later edit (REL-09)', () => {
+  const items = ['R-1', 'R-2', 'R-3'].map((id, i) => ({ id, title: `Risk ${i + 1}`, kind: 'risk', probability: 2, impact: 2, status: 'open' }));
+  const mount = () => {
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'risk_matrix', title: 'R', data: JSON.stringify({ items }) })),
+    });
+    return { app, ...render(RiskMatrixEditor) };
+  };
+  const pick = async (getAllByText: (t: string) => HTMLElement[], id: string) =>
+    fireEvent.click(getAllByText(id)[0].closest('button')!);
+  const saved = (app: AppMock) => JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).items.map((i: Record<string, string>) => `${i.id}:${i.title}`);
+
+  it('restores the removed item without reverting an edit made after it', async () => {
+    const { app, getAllByText, getByText, getByDisplayValue } = mount();
+    await waitFor(() => expect(getAllByText('R-2').length).toBeGreaterThan(0));
+    await pick(getAllByText, 'R-2');
+    await fireEvent.click(getByText('Remove item'));
+    const toast = getToasts().at(-1)!;
+    await pick(getAllByText, 'R-1');
+    await fireEvent.input(getByDisplayValue('Risk 1'), { target: { value: 'Supplier fails' } });
+
+    toast.undo!();
+    await waitFor(() => expect(saved(app)).toEqual(['R-1:Supplier fails', 'R-2:Risk 2', 'R-3:Risk 3']));
+  });
+
+  it('refuses, visibly, when a newer item has the ID', async () => {
+    const { app, getAllByText, getByText } = mount();
+    await waitFor(() => expect(getAllByText('R-3').length).toBeGreaterThan(0));
+    await pick(getAllByText, 'R-3');
+    await fireEvent.click(getByText('Remove item'));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.click(getByText('+ Item')); // takes the freed ID R-3
+
+    toast.undo!();
+    await waitFor(() => expect(getToasts().at(-1)!.message).toMatch(/Can't undo/));
+    expect(saved(app)).toEqual(['R-1:Risk 1', 'R-2:Risk 2', 'R-3:New risk']);
   });
 });

@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, matchByLabel, once } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
 
@@ -140,17 +141,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeRow(idx: number) {
-    // Removing a row/column deletes its cells too — snapshot for undo.
-    const before = JSON.parse(JSON.stringify(doc)) as MatrixDoc;
+    const label = doc.rows[idx];
+    const colsThen = [...doc.cols];
+    const cellsThen = [...doc.cells[idx]];
     doc.rows = doc.rows.filter((_, i) => i !== idx);
     doc.cells = doc.cells.filter((_, i) => i !== idx);
     void refreshLayout();
     showToast('Row deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this row, its cells lined up with the columns the
+      // matrix has now by column name (REL-09).
+      undo: once(() => {
+        const row = matchByLabel(colsThen, doc.cols).map((j) => (j < 0 ? '' : cellsThen[j]));
+        doc.rows = insertAt(doc.rows, label, idx);
+        doc.cells = insertAt(doc.cells, row, idx);
         void refreshLayout();
-      },
+      }),
     });
   }
   function addCol() {
@@ -164,7 +170,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeCol(idx: number) {
-    const before = JSON.parse(JSON.stringify(doc)) as MatrixDoc;
+    const label = doc.cols[idx];
+    const rowsThen = [...doc.rows];
+    const valuesThen = doc.cells.map((row) => row[idx]);
     doc.cols = doc.cols.filter((_, i) => i !== idx);
     for (let i = 0; i < doc.cells.length; i++) {
       doc.cells[i] = doc.cells[i].filter((_, c) => c !== idx);
@@ -173,10 +181,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
     showToast('Column deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this column, its cells lined up with the rows the
+      // matrix has now by row name (REL-09).
+      undo: once(() => {
+        const from = matchByLabel(rowsThen, doc.rows);
+        doc.cols = insertAt(doc.cols, label, idx);
+        doc.cells = doc.cells.map((row, i) => insertAt(row, from[i] < 0 ? '' : valuesThen[from[i]], idx));
         void refreshLayout();
-      },
+      }),
     });
   }
 

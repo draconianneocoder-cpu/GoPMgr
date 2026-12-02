@@ -15,6 +15,7 @@ not routed directly.
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
@@ -318,23 +319,29 @@ not routed directly.
     void refreshLayout();
   }
   // Destructive edits persist immediately (refreshLayout saves), so each
-  // offers an undo toast holding a pre-delete snapshot of the whole doc.
-  // Undo restores that snapshot; edits made in the few seconds between
-  // delete and undo are rolled back with it — an acceptable trade for a
-  // single-user editor with a short toast window.
+  // offers an undo toast. Undo puts back only what the delete removed,
+  // merged into the chart as it is now, so later edits are kept (REL-09).
   function deleteNode() {
     if (!selectedId) return;
-    const before = JSON.parse(JSON.stringify(doc)) as LayeredDoc;
-    doc.nodes = doc.nodes.filter((n) => n.id !== selectedId);
-    doc.edges = doc.edges.filter((e) => e.from !== selectedId && e.to !== selectedId);
+    const id = selectedId;
+    const index = doc.nodes.findIndex((n) => n.id === id);
+    if (index < 0) return;
+    const node = $state.snapshot(doc.nodes[index]);
+    const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
+    doc.nodes = doc.nodes.filter((n) => n.id !== id);
+    doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
     void refreshLayout();
     showToast('Node deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this node and its links, keeping later edits (REL-09).
+      undo: once(() => {
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        if (r.outcome !== 'restored') return refuseUndo(r.outcome);
+        doc.nodes = r.nodes;
+        doc.edges = r.edges;
         void refreshLayout();
-      },
+      }),
     });
   }
 
@@ -361,15 +368,17 @@ not routed directly.
   }
   function clearEdgesFromSelected() {
     if (!selectedId) return;
-    const before = JSON.parse(JSON.stringify(doc)) as LayeredDoc;
-    doc.edges = doc.edges.filter((e) => e.from !== selectedId && e.to !== selectedId);
+    const id = selectedId;
+    const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
+    doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     void refreshLayout();
     showToast('Edges cleared', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only these links, where both ends still exist (REL-09).
+      undo: once(() => {
+        doc.edges = restoreEdges(new Set(doc.nodes.map((n) => n.id)), doc.edges, links);
         void refreshLayout();
-      },
+      }),
     });
   }
 

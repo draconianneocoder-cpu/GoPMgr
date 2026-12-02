@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 // autosave.register sets up a timer; stub it so the mounted editor doesn't
 // leave a live interval running through the test.
@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import MatrixEditor from './MatrixEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -85,5 +86,60 @@ describe('MatrixEditor migrated load-error "Back to dashboard" button', () => {
         .split(/\s+/)
         .sort(),
     );
+  });
+});
+
+// REL-09: Undo puts back only the removed row or column, lined up with the
+// columns or rows the matrix has now.
+describe('MatrixEditor undo keeps a later edit (REL-09)', () => {
+  const mount = () => {
+    const app = installApp({
+      GetChart: vi.fn(async () => ({
+        id: 'chart-1', project_id: 'p1', kind: 'matrix', title: 'M',
+        data: JSON.stringify({ title: '', rows_label: '', cols_label: '', rows: ['R1', 'R2'], cols: ['A', 'B'], cells: [['1', '2'], ['3', '4']] }),
+      })),
+    });
+    return { app, ...render(MatrixEditor) };
+  };
+  const saved = (app: AppMock) => {
+    const d = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+    return { rows: d.rows, cols: d.cols, cells: d.cells };
+  };
+  const add = async (u: ReturnType<typeof mount>, label: 'New row' | 'New column', value: string) => {
+    await fireEvent.input(u.getByLabelText(label), { target: { value } });
+    await fireEvent.click(u.getByText(label === 'New row' ? '+ Row' : '+ Column'));
+  };
+
+  it('restores a removed row without dropping a column added after it', async () => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: 'Remove row' })).toHaveLength(2));
+    await fireEvent.click(u.getAllByRole('button', { name: 'Remove row' })[0]);
+    const toast = getToasts().at(-1)!;
+    await add(u, 'New column', 'C');
+
+    toast.undo!();
+    await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2'], cols: ['A', 'B', 'C'], cells: [['1', '2', ''], ['3', '4', '']] }));
+  });
+
+  it('lines a restored row up with the columns that are left', async () => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: 'Remove row' })).toHaveLength(2));
+    await fireEvent.click(u.getAllByRole('button', { name: 'Remove row' })[0]);
+    const rowToast = getToasts().at(-1)!;
+    await fireEvent.click(u.getAllByRole('button', { name: 'Remove column' })[0]);
+
+    rowToast.undo!();
+    await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2'], cols: ['B'], cells: [['2'], ['4']] }));
+  });
+
+  it('restores a removed column without dropping a row added after it', async () => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: 'Remove column' })).toHaveLength(2));
+    await fireEvent.click(u.getAllByRole('button', { name: 'Remove column' })[0]);
+    const toast = getToasts().at(-1)!;
+    await add(u, 'New row', 'R3');
+
+    toast.undo!();
+    await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2', 'R3'], cols: ['A', 'B'], cells: [['1', '2'], ['3', '4'], ['', '']] }));
   });
 });

@@ -24,6 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import { formatTime, t } from '../../i18n/i18n.svelte';
@@ -143,8 +144,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeRole(name: string) {
-    // Removing a role also deletes its column of assignments — snapshot for undo.
-    const before = JSON.parse(JSON.stringify(doc)) as RACIDoc;
+    // Removing a role also deletes its column of assignments; Undo puts
+    // back the role and those cells for tasks that still exist, keeping
+    // later edits. A role added since under the same name wins (REL-09).
+    const index = doc.roles.indexOf(name);
+    const cells: Record<string, string> = {};
+    for (const task of doc.tasks) {
+      const value = doc.assignments[task.id]?.[name];
+      if (value !== undefined) cells[task.id] = value;
+    }
     doc.roles = doc.roles.filter((r) => r !== name);
     for (const task of doc.tasks) {
       const row = doc.assignments[task.id];
@@ -153,10 +161,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
     showToast(t('raci.roleDeleted', { name }), {
       type: 'info',
-      undo: () => {
-        doc = before;
+      undo: once(() => {
+        if (doc.roles.includes(name)) return refuseUndo('conflict');
+        doc.roles = insertAt(doc.roles, name, index);
+        for (const task of doc.tasks) {
+          if (cells[task.id] === undefined) continue;
+          doc.assignments[task.id] ??= {};
+          doc.assignments[task.id][name] ??= cells[task.id];
+        }
+        doc.assignments = { ...doc.assignments };
         void refreshLayout();
-      },
+      }),
     });
   }
 
@@ -169,16 +184,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeTask(id: string) {
-    const before = JSON.parse(JSON.stringify(doc)) as RACIDoc;
+    const index = doc.tasks.findIndex((task) => task.id === id);
+    if (index < 0) return;
+    const removed = $state.snapshot(doc.tasks[index]);
+    const row = $state.snapshot(doc.assignments[id]);
     doc.tasks = doc.tasks.filter((task) => task.id !== id);
     delete doc.assignments[id];
     void refreshLayout();
     showToast(t('chart.taskDeleted'), {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this task and its row, keeping later edits (REL-09).
+      undo: once(() => {
+        if (doc.tasks.some((task) => task.id === id)) return refuseUndo('conflict');
+        doc.tasks = insertAt(doc.tasks, removed, index);
+        if (row) doc.assignments = { ...doc.assignments, [id]: row };
         void refreshLayout();
-      },
+      }),
     });
   }
   function renameTask(id: string, title: string) {

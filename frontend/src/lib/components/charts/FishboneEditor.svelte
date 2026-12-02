@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
@@ -158,16 +159,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeCategory(i: number) {
-    // Removing a category deletes all its causes — snapshot for undo.
-    const before = JSON.parse(JSON.stringify(doc)) as FishboneDoc;
+    // Removing a category deletes all its causes; Undo puts back the
+    // category with them, keeping later edits (REL-09).
+    const category = $state.snapshot(doc.categories[i]);
     doc.categories = doc.categories.filter((_, idx) => idx !== i);
     void refreshLayout();
     showToast('Category deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      undo: once(() => {
+        doc.categories = insertAt(doc.categories, category, i);
         void refreshLayout();
-      },
+      }),
     });
   }
   function addCause(catIdx: number) {
@@ -175,16 +177,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.categories = [...doc.categories];
   }
   function removeCause(catIdx: number, cIdx: number) {
-    const before = JSON.parse(JSON.stringify(doc)) as FishboneDoc;
+    const cause = doc.categories[catIdx].causes[cIdx];
+    const categoryName = doc.categories[catIdx].name;
+    const categoryCount = doc.categories.length;
     doc.categories[catIdx].causes = doc.categories[catIdx].causes.filter((_, idx) => idx !== cIdx);
     doc.categories = [...doc.categories];
     void refreshLayout();
     showToast('Cause deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this cause, into its category (REL-09): the one in the
+      // same place if it still has that name; else the only category with
+      // that name (new categories share one, so a name alone is not enough);
+      // else the one in the same place when only names changed.
+      undo: once(() => {
+        const named = doc.categories.flatMap((c, i) => (c.name === categoryName ? [i] : []));
+        let at = -1;
+        if (doc.categories[catIdx]?.name === categoryName) at = catIdx;
+        else if (named.length === 1) at = named[0];
+        else if (doc.categories.length === categoryCount) at = catIdx;
+        if (at < 0) return refuseUndo('parentGone');
+        doc.categories[at].causes = insertAt(doc.categories[at].causes, cause, cIdx);
+        doc.categories = [...doc.categories];
         void refreshLayout();
-      },
+      }),
     });
   }
 

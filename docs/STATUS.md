@@ -217,7 +217,14 @@ Decided 2026-11-30 ([decisions 2026-11-30](review/owner-decisions-2026-11-30.md)
 version column (REL-04; implemented 2026-12-01: the store refuses a stale save
 and the editor offers to reload or overwrite; an edit made during levelling is
 no longer refused or silently lost, REL-07), the GitHub Actions allow-list, Hugo 0.170.1 for the
-website, and the rows marked 2026-11-30 above. Still waiting: the ADR-011
+website, and the rows marked 2026-11-30 above.
+
+Decided 2026-12-01: Undo in the chart editors puts back only the deleted
+item, keeping edits and levelling done since, and says so when it cannot
+(REL-09 in the [reliability report](testing/reliability-2026-11-28.md);
+implemented the same day, with REL-10, the risk matrix's Remove item).
+
+Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.
 
 ## Proposed additions not yet taken up

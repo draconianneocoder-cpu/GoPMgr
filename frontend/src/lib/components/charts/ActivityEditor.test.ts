@@ -12,6 +12,7 @@ vi.mock('../../autosave.svelte', () => ({
 
 import ActivityEditor from './ActivityEditor.svelte';
 import { session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -249,5 +250,87 @@ describe('ActivityEditor "Remove swimlane" button (variant="remove")', () => {
 
     await fireEvent.click(removeBtn);
     expect(queryByRole('button', { name: 'Remove swimlane' })).toBeNull();
+  });
+});
+
+// REL-09: Undo after a delete puts back only what the delete removed.
+describe('ActivityEditor undo keeps a later edit (REL-09)', () => {
+  it('restores the deleted node and its links without reverting a rename made after the delete', async () => {
+    const chart = {
+      id: 'chart-1', project_id: 'p1', kind: 'activity', title: 'A', version: 1,
+      data: JSON.stringify({
+        swimlanes: [],
+        nodes: [
+          { id: 'n1', label: 'Start', shape: 'activity', swimlane_id: '' },
+          { id: 'n2', label: 'Middle', shape: 'activity', swimlane_id: '' },
+          { id: 'n3', label: 'End', shape: 'activity', swimlane_id: '' },
+        ],
+        edges: [{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }],
+      }),
+    };
+    const box = (id: string, label: string, x: number) => ({ id, label, shape: 'activity', swimlane_id: '', rank: 0, x, y: 10, width: 80, height: 40 });
+    const app = installApp({
+      GetChart: vi.fn(async () => chart),
+      SaveChart: vi.fn(async (c: { version?: number }) => ({ ...c, version: (c.version ?? 0) + 1 })),
+      LayoutChart: vi.fn(async () => ({
+        body: { nodes: [box('n1', 'Start', 10), box('n2', 'Middle', 150), box('n3', 'End', 300)], edges: [], swimlanes: [], width: 400, height: 100 },
+      })),
+    });
+    const { getByRole, getByText, getByDisplayValue } = render(ActivityEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(getByRole('button', { name: 'Middle' }));
+    await fireEvent.click(getByText('Delete node'));
+    const toast = getToasts().at(-1)!;
+
+    await fireEvent.click(getByRole('button', { name: 'Start' }));
+    await fireEvent.input(getByDisplayValue('Start'), { target: { value: 'Begin' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.label}`)).toEqual(['n1:Begin', 'n2:Middle', 'n3:End']);
+      expect(saved.edges).toEqual([{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }]);
+    });
+  });
+});
+
+describe('ActivityEditor swimlane undo keeps later edits (REL-09)', () => {
+  it('restores the lane and its nodes, but not a node moved to another lane since', async () => {
+    const chart = {
+      id: 'chart-1', project_id: 'p1', kind: 'activity', title: 'A', version: 1,
+      data: JSON.stringify({
+        swimlanes: [{ id: 'l1', name: 'Ops' }, { id: 'l2', name: 'Dev' }],
+        nodes: [
+          { id: 'n1', label: 'Deploy', shape: 'activity', swimlane_id: 'l1' },
+          { id: 'n2', label: 'Monitor', shape: 'activity', swimlane_id: 'l1' },
+          { id: 'n3', label: 'Build', shape: 'activity', swimlane_id: 'l2' },
+        ],
+        edges: [],
+      }),
+    };
+    const box = (id: string, label: string, x: number) => ({ id, label, shape: 'activity', swimlane_id: '', rank: 0, x, y: 10, width: 80, height: 40 });
+    const app = installApp({
+      GetChart: vi.fn(async () => chart),
+      LayoutChart: vi.fn(async () => ({
+        body: { nodes: [box('n1', 'Deploy', 10), box('n2', 'Monitor', 150), box('n3', 'Build', 300)], edges: [], swimlanes: [], width: 400, height: 100 },
+      })),
+    });
+    const { getAllByRole, getByRole, getByLabelText, getByDisplayValue } = render(ActivityEditor);
+    await waitFor(() => expect(getByDisplayValue('Ops')).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: 'Remove swimlane' })[0]);
+    const toast = getToasts().at(-1)!;
+    // Later: rename the other lane, and move Monitor into it.
+    await fireEvent.input(getByDisplayValue('Dev'), { target: { value: 'Engineering' } });
+    await fireEvent.click(getByRole('button', { name: 'Monitor' }));
+    await fireEvent.change(getByLabelText('Swimlane'), { target: { value: 'l2' } });
+
+    toast.undo!();
+    await waitFor(() => {
+      const saved = JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data);
+      expect(saved.swimlanes).toEqual([{ id: 'l1', name: 'Ops' }, { id: 'l2', name: 'Engineering' }]);
+      expect(saved.nodes.map((n: Record<string, string>) => `${n.id}:${n.swimlane_id}`)).toEqual(['n1:l1', 'n2:l2', 'n3:l2']);
+    });
   });
 });

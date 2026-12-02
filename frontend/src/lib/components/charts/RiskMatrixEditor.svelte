@@ -14,6 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from '../../autosave.svelte';
   import { goto, session } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, once, refuseUndo } from './undo-restore';
   import Button from '../Button.svelte';
 
   interface RiskItem {
@@ -140,16 +141,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function removeItem(index: number) {
-    const before = structuredClone(doc);
+    // $state.snapshot, not structuredClone: a state proxy cannot be cloned,
+    // which made Remove item throw before it removed anything (REL-10).
+    const item = $state.snapshot(doc.items[index]);
     doc.items = doc.items.filter((_, itemIndex) => itemIndex !== index);
     selectedIndex = null;
     void refreshLayout();
     showToast('Risk item deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this item, keeping later edits; a newer item given
+      // the same ID wins (REL-09).
+      undo: once(() => {
+        if (doc.items.some((other) => other.id === item.id)) return refuseUndo('conflict');
+        doc.items = insertAt(doc.items, item, index);
         void refreshLayout();
-      },
+      }),
     });
   }
 

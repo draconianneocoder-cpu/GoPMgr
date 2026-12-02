@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { insertAt, once } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
 
@@ -135,15 +136,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
   }
   function removeItem(key: string, idx: number) {
-    const before = JSON.parse(JSON.stringify(doc)) as SWOTDoc;
+    const item = listFor(key)[idx];
     setList(key, listFor(key).filter((_, i) => i !== idx));
     void refreshLayout();
     showToast('Item deleted', {
       type: 'info',
-      undo: () => {
-        doc = before;
+      // Put back only this item, keeping later edits (REL-09).
+      undo: once(() => {
+        setList(key, insertAt(listFor(key), item, idx));
         void refreshLayout();
-      },
+      }),
     });
   }
   function updateItem(key: string, idx: number, value: string) {
