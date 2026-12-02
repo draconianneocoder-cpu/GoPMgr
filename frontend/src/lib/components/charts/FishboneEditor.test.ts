@@ -236,6 +236,20 @@ describe('FishboneEditor undo keeps a later edit (REL-09)', () => {
     await waitFor(() => expect(saved(app)).toEqual([{ name: 'Man', causes: ['Tired', 'New'] }, { name: 'Methods', causes: ['Unclear'] }]));
   });
 
+  it('restores a removed cause into its own category when two share a name', async () => {
+    const twins = JSON.stringify({ effect: 'Late', categories: [{ name: 'New category', causes: ['First'] }, { name: 'New category', causes: ['Second', 'Gone'] }] });
+    const app = installApp(twins);
+    const { getAllByRole, getByDisplayValue } = render(FishboneEditor);
+    await waitFor(() => expect(getByDisplayValue('Gone')).toBeTruthy());
+
+    await fireEvent.click(getAllByRole('button', { name: 'Remove cause' })[2]);
+    const toast = getToasts().at(-1)!;
+    await fireEvent.input(getByDisplayValue('First'), { target: { value: 'First cause' } });
+
+    toast.undo!();
+    await waitFor(() => expect(saved(app)).toEqual([{ name: 'New category', causes: ['First cause'] }, { name: 'New category', causes: ['Second', 'Gone'] }]));
+  });
+
   it('restores a removed cause into its renamed category', async () => {
     const app = installApp(data);
     const { getAllByRole, getByDisplayValue } = render(FishboneEditor);

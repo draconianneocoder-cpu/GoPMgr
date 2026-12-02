@@ -474,6 +474,65 @@ describe('an edit made while levelling runs', () => {
     expect(nodes[0].level_start).toBe('2026-01-05');
   });
 
+  // REL-09 in Gantt, whose edits go through its writer: Undo for a delete
+  // made before levelling keeps the other tasks' levelled split days.
+  async function ganttTwoTasksThenDeleteSecond() {
+    session.view = 'gantt';
+    let finish!: () => void;
+    const level = vi.fn();
+    const rows = ['A', 'B'].map((id, i) => ({ id, label: id === 'A' ? 'Pour' : 'Cure', es: i, ef: i + 1, float: 0, is_critical: true, milestone: false, percent_complete: 0 }));
+    const b = backend('gantt', { nodes: [{ id: 'A', label: 'Pour', duration: 1 }, { id: 'B', label: 'Cure', duration: 1 }], edges: [{ from: 'A', to: 'B' }] }, {
+      LevelChartResources: level,
+      LayoutChart: vi.fn(async () => ({ body: { layout: { rows, deps: [], horizon: 2, anchored: false } } })),
+    });
+    level.mockImplementation(() => new Promise((resolve) => {
+      finish = () => {
+        const doc = JSON.parse(b.stored().data);
+        for (const n of doc.nodes) n.work_segments = [[0, 1], [2, 3]];
+        b.otherWindow(doc);
+        resolve({ pinned: doc.nodes.length, split: doc.nodes.length });
+      };
+    }));
+    const m = mount(GanttEditor);
+    await waitFor(() => expect(b.api.LayoutChart).toHaveBeenCalled());
+    await m.route.findByDisplayValue('Cure');
+    await fireEvent.click(m.route.getAllByRole('button', { name: 'Delete task' })[1]);
+    await waitFor(() => expect(JSON.parse(b.stored().data).nodes).toHaveLength(1));
+    const toast = getToasts().at(-1)!;
+    await fireEvent.click(m.route.getByText('Level (split)'));
+    await waitFor(() => expect(level).toHaveBeenCalled());
+    return { b, ...m, finish: () => finish(), toast };
+  }
+
+  it('Gantt: Undo after levelling restores the deleted task and keeps the levelled split days', async () => {
+    const { b, route, dialog, finish, toast } = await ganttTwoTasksThenDeleteSecond();
+    finish();
+    await waitFor(() => expect((route.getByText('Level (split)') as HTMLButtonElement).disabled).toBe(false));
+
+    toast.undo!();
+    await waitFor(() => expect(JSON.parse(b.stored().data).nodes).toHaveLength(2));
+    const doc = JSON.parse(b.stored().data) as { nodes: { id: string; work_segments?: number[][] }[]; edges: unknown[] };
+    expect(doc.nodes.map((n) => n.id)).toEqual(['A', 'B']);
+    expect(doc.nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
+    expect(doc.nodes[1].work_segments).toBeUndefined();
+    expect(doc.edges).toEqual([{ from: 'A', to: 'B' }]);
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('Gantt: Undo pressed while levelling runs is reported as not kept, not lost silently', async () => {
+    const { b, route, dialog, finish, toast } = await ganttTwoTasksThenDeleteSecond();
+    toast.undo!();
+    finish();
+    expect(await route.findByText(/Changes made while levelling ran were not kept\./)).toBeInTheDocument();
+    await waitFor(() => expect((route.getByText('Level (split)') as HTMLButtonElement).disabled).toBe(false));
+    await new Promise((r) => setTimeout(r, 30));
+    const nodes = JSON.parse(b.stored().data).nodes as { id: string; work_segments?: number[][] }[];
+    expect(nodes.map((n) => n.id)).toEqual(['A']);
+    expect(nodes[0].work_segments).toEqual([[0, 1], [2, 3]]);
+    expect(dialog.queryByRole('alertdialog')).toBeNull();
+    expect(chartConflict.chartId).toBeNull();
+  });
+
   // Gantt saves its edits through its writer, not auto-save, so auto-save
   // still holds the document from before levelling and saves the levelled
   // one on its next run. The note that an edit was not kept must survive it.

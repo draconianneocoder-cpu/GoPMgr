@@ -185,11 +185,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void refreshLayout();
     showToast('Cause deleted', {
       type: 'info',
-      // Put back only this cause, into its category: the one with the same
-      // name, or the one in the same place when only names changed (REL-09).
+      // Put back only this cause, into its category (REL-09): the one in the
+      // same place if it still has that name; else the only category with
+      // that name (new categories share one, so a name alone is not enough);
+      // else the one in the same place when only names changed.
       undo: once(() => {
-        let at = doc.categories.findIndex((c) => c.name === categoryName);
-        if (at < 0 && doc.categories.length === categoryCount) at = catIdx;
+        const named = doc.categories.flatMap((c, i) => (c.name === categoryName ? [i] : []));
+        let at = -1;
+        if (doc.categories[catIdx]?.name === categoryName) at = catIdx;
+        else if (named.length === 1) at = named[0];
+        else if (doc.categories.length === categoryCount) at = catIdx;
         if (at < 0) return refuseUndo('parentGone');
         doc.categories[at].causes = insertAt(doc.categories[at].causes, cause, cIdx);
         doc.categories = [...doc.categories];
