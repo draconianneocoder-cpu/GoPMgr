@@ -7,6 +7,9 @@ package sysmem
 
 import "errors"
 
+// Supported reports whether Read can read memory on this system.
+const Supported = false
+
 // Windows is here too: its memory query (GlobalMemoryStatusEx) needs
 // an unsafe pointer conversion, which this codebase's memory-safety gate forbids (owner
 // decision 2026-12-02). The measurement then says the memory cannot be

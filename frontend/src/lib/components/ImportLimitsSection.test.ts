@@ -14,6 +14,7 @@ function wire(taskLimit: number, source = 'default', setAt = '') {
   return {
     task_limit: taskLimit, assignment_limit: taskLimit * 2, resource_limit: taskLimit, link_limit: taskLimit * 4,
     source, set_at: setAt, default_task_limit: 100_000, min_task_limit: 50_000, max_task_limit: 2_500_000, step: 50_000,
+    measurement_supported: true,
     measurement: null as unknown,
   };
 }
@@ -185,5 +186,18 @@ describe('ImportLimitsSection measurement', () => {
     const utils = render(ImportLimitsSection);
     await fireEvent.click(await utils.findByRole('button', { name: t('importLimits.measure') }));
     expect(await utils.findByRole('alert')).toHaveTextContent('The measurement did not finish: a measurement is already running');
+  });
+});
+
+describe('ImportLimitsSection where measuring is unavailable', () => {
+  it('disables Measure, says why, and keeps the manual setting', async () => {
+    const api = install({ ...wire(100_000), measurement_supported: false });
+    const utils = render(ImportLimitsSection);
+    const button = (await utils.findByRole('button', { name: t('importLimits.measure') })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(utils.getByText(t('importLimits.measureUnavailable'))).toBeInTheDocument();
+    await fireEvent.click(button);
+    expect(api.MeasureImportCapacity).not.toHaveBeenCalled();
+    expect(utils.getByRole('button', { name: t('importLimits.change') })).toBeInTheDocument();
   });
 });

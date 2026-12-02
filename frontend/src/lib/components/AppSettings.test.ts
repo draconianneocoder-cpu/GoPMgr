@@ -53,6 +53,7 @@ beforeEach(() => {
     GetImportLimits: vi.fn(async () => ({
       task_limit: 100_000, assignment_limit: 200_000, resource_limit: 100_000, link_limit: 400_000,
       source: 'default', set_at: '', default_task_limit: 100_000, min_task_limit: 50_000, max_task_limit: 2_500_000, step: 50_000,
+      measurement_supported: true, measurement: null,
     })),
     HasAnyAdmin: vi.fn(async () => true),
     RecoveryCodeStatus: vi.fn(async () => ({ unused: 8, total: 8, legacy: false })),

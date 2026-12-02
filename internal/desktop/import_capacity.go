@@ -376,10 +376,12 @@ func runCapacitySample(n int) (CapacitySampleWire, error) {
 	return CapacitySampleWire{Tasks: n, PeakBytes: peak, Seconds: elapsed.Seconds()}, nil
 }
 
-// capacityRun and capacityMemory are the measurement's seams for tests.
+// capacityRun, capacityMemory and capacitySupported are the measurement's
+// seams for tests.
 var (
-	capacityRun    = runCapacitySample
-	capacityMemory = sysmem.Read
+	capacityRun       = runCapacitySample
+	capacityMemory    = sysmem.Read
+	capacitySupported = sysmem.Supported
 )
 
 // MeasureImportCapacity measures how large an MSPDI import this computer
@@ -390,6 +392,9 @@ func (a *App) MeasureImportCapacity() (CapacityReportWire, error) {
 	s := a.currentSession()
 	if s.user == nil {
 		return CapacityReportWire{}, errors.New("not signed in")
+	}
+	if !capacitySupported {
+		return CapacityReportWire{}, errors.New("GoPMgr cannot read this computer's memory on this system, so it cannot measure it; set the limit by hand")
 	}
 	if !a.measuringCapacity.CompareAndSwap(false, true) {
 		return CapacityReportWire{}, errors.New("a measurement is already running")
