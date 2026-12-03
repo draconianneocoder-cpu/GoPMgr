@@ -86,6 +86,10 @@ func (a *App) loadImportLimits() storedImportLimits {
 	if err != nil {
 		return defaultImportLimits()
 	}
+	return readImportLimits(path)
+}
+
+func readImportLimits(path string) storedImportLimits {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxImportLimitsFileSize {
 		return defaultImportLimits()
@@ -112,8 +116,11 @@ func (a *App) loadImportLimits() storedImportLimits {
 }
 
 // mspdiLimits is the limit an import by the signed-in user applies.
-func (a *App) mspdiLimits() export.MSPDILimits {
-	return export.MSPDILimits{Tasks: a.loadImportLimits().TaskLimit}
+func mspdiLimits(dataDir string) export.MSPDILimits {
+	if dataDir == "" {
+		return export.MSPDILimits{}
+	}
+	return export.MSPDILimits{Tasks: readImportLimits(filepath.Join(dataDir, importLimitsFile)).TaskLimit}
 }
 
 func importLimitsWire(s storedImportLimits) ImportLimitsWire {

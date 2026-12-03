@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/cli"
 	"gopmgr/internal/db"
 	"gopmgr/internal/export"
+	"gopmgr/internal/users"
 )
 
 const sampleImportXML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -34,6 +37,372 @@ const sampleImportXML = `<?xml version="1.0" encoding="UTF-8"?>
 // allMSPDIFields imports every schedule field, the import dialog's default.
 var allMSPDIFields = export.MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true, IncludeConstraints: true}
 
+func newMSPDIProject(t *testing.T, id string) *db.Database {
+	t.Helper()
+	d, err := db.InitDB(filepath.Join(t.TempDir(), id+".pmforge"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: id, Name: id}); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func assertNoMSPDIWrites(t *testing.T, d *db.Database) {
+	t.Helper()
+	proj, err := d.GetProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	charts, err := d.ListCharts(proj.ID, "cpm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proj.StartDate != "" || len(charts) != 0 {
+		t.Errorf("%s changed: start date %q, %d charts", proj.ID, proj.StartDate, len(charts))
+	}
+}
+
+func TestMSPDIImportCancelsWhenDestinationChangesBeforeSave(t *testing.T) {
+	for _, change := range []string{"project", "session"} {
+		t.Run(change, func(t *testing.T) {
+			original := newMSPDIProject(t, "original")
+			replacement := newMSPDIProject(t, "replacement")
+			app := &App{db: original}
+			path := filepath.Join(t.TempDir(), "schedule.xml")
+			if err := os.WriteFile(path, []byte(sampleImportXML), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			// Pause the first database read without adding an import hook.
+			original.Conn.SetMaxOpenConns(1)
+			conn, err := original.Conn.Conn(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			initialWaits := original.Conn.Stats().WaitCount
+			done := make(chan struct{})
+			var importErr error
+			go func() {
+				defer close(done)
+				_, importErr = app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget())
+			}()
+			t.Cleanup(func() {
+				_ = conn.Close()
+				<-done
+			})
+			deadline := time.Now().Add(5 * time.Second)
+			for original.Conn.Stats().WaitCount == initialWaits {
+				select {
+				case <-done:
+					t.Fatalf("import finished before the database read: %v", importErr)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("import did not reach the database read")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			switched := make(chan struct{})
+			go func() {
+				defer close(switched)
+				app.mu.Lock()
+				defer app.mu.Unlock()
+				if change == "project" {
+					app.db = replacement
+				} else {
+					// Keep the same handle to isolate the session check.
+					app.epoch++
+				}
+			}()
+			t.Cleanup(func() {
+				_ = conn.Close()
+				<-switched
+			})
+			select {
+			case <-switched:
+			case <-time.After(5 * time.Second):
+				t.Fatal("import preparation blocked the project or session change")
+			}
+			if err := conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			if importErr == nil || !strings.Contains(importErr.Error(), "try again") {
+				t.Errorf("import error = %v, want retryable cancellation", importErr)
+			}
+			assertNoMSPDIWrites(t, original)
+			assertNoMSPDIWrites(t, replacement)
+		})
+	}
+}
+
+func TestMSPDIPickerKeepsTheOriginalDestination(t *testing.T) {
+	for _, change := range []string{"project switch", "same path reopened", "new session", "stale selection before file access"} {
+		t.Run(change, func(t *testing.T) {
+			original := newMSPDIProject(t, "original")
+			dir := t.TempDir()
+			app := &App{db: original, user: &users.Account{DataDir: dir}}
+			path := filepath.Join(dir, "schedule.xml")
+			if change != "stale selection before file access" {
+				if err := os.WriteFile(path, []byte(sampleImportXML), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replacement := original
+			switch change {
+			case "project switch", "stale selection before file access":
+				replacement = newMSPDIProject(t, "replacement")
+			case "same path reopened":
+				var err error
+				replacement, err = db.InitDB(original.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = replacement.Close() })
+			}
+			_, err := app.importMSPDIChartWithPicker(allMSPDIFields, func(directory string) (string, error) {
+				if directory != dir {
+					t.Errorf("picker directory = %q, want %q", directory, dir)
+				}
+				if !app.mu.TryLock() {
+					t.Fatal("import held the project lock while awaiting file selection")
+				}
+				defer app.mu.Unlock()
+				app.db = replacement
+				if change == "new session" {
+					app.epoch++
+				}
+				return path, nil
+			})
+			want := "the open project changed while importing; try again"
+			if change == "new session" {
+				want = errSessionChanged.Error()
+			}
+			if err == nil || err.Error() != want {
+				t.Errorf("import error = %v, want visible retryable refusal", err)
+			}
+			assertNoMSPDIWrites(t, original)
+			if replacement != original {
+				assertNoMSPDIWrites(t, replacement)
+			}
+		})
+	}
+}
+
+func TestMSPDIImportRefusesChangedLevellingInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name, start, nextStart, nextCountry string
+		hasFileStart                        bool
+	}{
+		{"country calendar", capacityStartDate, capacityStartDate, "JP", true},
+		{"existing start", capacityStartDate, "2026-01-12", "US", true},
+		{"calendar while adopting date", "", "", "JP", true},
+		{"start set after delays were skipped", "", capacityStartDate, "US", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newMSPDIProject(t, "project-1")
+			app := &App{db: d}
+			project, err := d.GetProject()
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.StartDate, project.CountryCode = tc.start, "US"
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			data := synthMSPDI(300)
+			if !tc.hasFileStart {
+				data = []byte(strings.Replace(string(data), "<StartDate>"+capacityStartDate+"T08:00:00</StartDate>", "", 1))
+			}
+			prepared, err := prepareMSPDIImport(d, data, capacityImportOptions, export.MSPDILimits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.StartDate, project.CountryCode = tc.nextStart, tc.nextCountry
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			before, err := d.ListAuditEvents(project.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := prepared.save(d); err == nil || !strings.Contains(err.Error(), "try again") {
+				t.Errorf("stale save = %v, want retryable conflict", err)
+			}
+			charts, err := d.ListCharts(project.ID, "cpm")
+			if err != nil || len(charts) != 0 {
+				t.Errorf("stale save left %d charts, error %v", len(charts), err)
+			}
+			after, err := d.ListAuditEvents(project.ID)
+			if err != nil || !slices.Equal(before, after) {
+				t.Errorf("stale save changed audit events from %d to %d, error %v", len(before), len(after), err)
+			}
+			storedProject, err := d.GetProject()
+			if err != nil || storedProject.StartDate != tc.nextStart || storedProject.CountryCode != tc.nextCountry {
+				t.Errorf("stale save changed project to date %q, country %q, error %v", storedProject.StartDate, storedProject.CountryCode, err)
+			}
+
+			retry, err := app.importMSPDIFromBytesWithOptions(data, capacityImportOptions, app.captureMSPDIImportTarget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if layoutReportsStale(t, app, retry.ID) || storedLevelledInputs(t, d, retry.ID) == "" {
+				t.Error("fresh import should have current levelling inputs")
+			}
+			if tc.name == "country calendar" {
+				var old dagDoc
+				if err := json.Unmarshal([]byte(prepared.chart.Data), &old); err != nil {
+					t.Fatal(err)
+				}
+				fresh := storedLevelling(t, d, retry.ID)
+				changed := 0
+				for _, n := range old.Nodes {
+					if fresh[n.ID] != (levelledNode{LevelStart: n.LevelStart, LevelStartFraction: n.LevelStartFraction}) {
+						changed++
+					}
+				}
+				if changed != 24 {
+					t.Errorf("Japan retry changed %d task starts relative to US preparation, want 24", changed)
+				}
+			}
+		})
+	}
+}
+
+func TestMSPDIImportAcceptsEquivalentProjectDate(t *testing.T) {
+	d := newMSPDIProject(t, "project-1")
+	project, err := d.GetProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.StartDate = capacityStartDate
+	if _, err := d.UpsertProject(project); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := prepareMSPDIImport(d, synthMSPDI(300), capacityImportOptions, export.MSPDILimits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same wall date, different UTC date and stored representation.
+	project.StartDate = capacityStartDate + "T23:00:00-08:00"
+	project.CountryCode = " us "
+	project.Description = "Edited during import"
+	if _, err := d.UpsertProject(project); err != nil {
+		t.Fatal(err)
+	}
+	chart, err := prepared.save(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if layoutReportsStale(t, &App{db: d}, chart.ID) {
+		t.Error("the equivalent wall date and calendar should keep the levelling digest current")
+	}
+}
+
+func TestMSPDIImportRollsBackDateAndAuditWhenChartSaveFails(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"chart insert": `CREATE TRIGGER refuse_import BEFORE INSERT ON charts
+			BEGIN SELECT RAISE(ABORT, 'fixture rejected import'); END`,
+		"chart audit": `CREATE TRIGGER refuse_import BEFORE INSERT ON audit_events
+			WHEN NEW.event_type = 'chart.create'
+			BEGIN SELECT RAISE(ABORT, 'fixture rejected import'); END`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newMSPDIProject(t, "import-target")
+			app := &App{db: d}
+			before, err := d.ListAuditEvents("import-target")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Conn.Exec(trigger); err != nil {
+				t.Fatal(err)
+			}
+			_, err = app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
+			if err == nil || !strings.Contains(err.Error(), "fixture rejected import") {
+				t.Fatalf("import = %v, want the injected save error", err)
+			}
+			assertNoMSPDIWrites(t, d)
+			after, err := d.ListAuditEvents("import-target")
+			if err != nil || !slices.Equal(before, after) {
+				t.Errorf("failed import altered audit events: %d to %d, error %v", len(before), len(after), err)
+			}
+
+			if _, err := d.Conn.Exec("DROP TRIGGER refuse_import"); err != nil {
+				t.Fatal(err)
+			}
+			chart, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			project, err := d.GetProject()
+			if err != nil || project.StartDate != "2026-07-06" {
+				t.Errorf("retry date = %q, error %v", project.StartDate, err)
+			}
+			charts, err := d.ListCharts("import-target", "cpm")
+			if err != nil || len(charts) != 1 || charts[0].ID != chart.ID {
+				t.Errorf("retry charts = %d, error %v, want exactly the returned chart", len(charts), err)
+			}
+			events, err := d.ListAuditEvents("import-target")
+			if err != nil || len(events) != len(before)+2 || !slices.Equal(events[:len(before)], before) ||
+				events[len(before)].EventType != "project.update" || events[len(before)+1].EventType != "chart.create" ||
+				events[len(before)+1].EntityID != chart.ID {
+				t.Errorf("retry audit = %d events, error %v, want original events plus one date and chart event", len(events), err)
+			}
+			report, err := d.VerifyAuditChain("import-target")
+			if err != nil || !report.Valid {
+				t.Errorf("retry audit chain = %+v, error %v", report, err)
+			}
+		})
+	}
+}
+
+func TestMSPDIImportDoesNotOverwriteProjectEditsSincePreparation(t *testing.T) {
+	for _, editDate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("date_changed_%t", editDate), func(t *testing.T) {
+			d := newMSPDIProject(t, "import-target")
+			prepared, err := prepareMSPDIImport(d, []byte(sampleImportXML), allMSPDIFields, export.MSPDILimits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			project, err := d.GetProject()
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.Description = "new description"
+			wantDate := "2026-07-06"
+			if editDate {
+				wantDate = "2026-09-01"
+				project.StartDate = wantDate
+			}
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			_, err = prepared.save(d)
+			wantCharts := 1
+			if editDate {
+				wantCharts = 0
+				if err == nil || !strings.Contains(err.Error(), "try again") {
+					t.Errorf("save error = %v, want retryable date conflict", err)
+				}
+			} else if err != nil {
+				t.Errorf("save after description edit: %v", err)
+			}
+			project, err = d.GetProject()
+			if err != nil || project.Description != "new description" || project.StartDate != wantDate {
+				t.Errorf("saved description %q and date %q, expected new description and %q (error %v)", project.Description, project.StartDate, wantDate, err)
+			}
+			charts, err := d.ListCharts("import-target", "cpm")
+			if err != nil || len(charts) != wantCharts {
+				t.Errorf("stored %d charts, want %d (error %v)", len(charts), wantCharts, err)
+			}
+		})
+	}
+}
+
 func TestImportMSPDIFromBytes(t *testing.T) {
 	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-import.pmforge"))
@@ -48,7 +417,7 @@ func TestImportMSPDIFromBytes(t *testing.T) {
 	}
 	app := &App{db: d}
 
-	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields)
+	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
@@ -127,7 +496,7 @@ func TestImportMSPDIWithOptionsPersistsMappingReceipt(t *testing.T) {
 	app := &App{db: d}
 	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), export.MSPDIImportOptions{
 		IncludeDependencies: false, IncludeProgress: false, IncludeAssignments: false,
-	})
+	}, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
@@ -156,7 +525,7 @@ func TestImportMSPDIKeepsExistingStartDate(t *testing.T) {
 	}
 	app := &App{db: d}
 
-	if _, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields); err != nil {
+	if _, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget()); err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
 	proj, _ := d.GetProject()
@@ -219,7 +588,7 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 	for _, withLinks := range []bool{true, false} {
 		options := allMSPDIFields
 		options.IncludeDependencies, options.IncludeLevelingDelay = withLinks, true
-		imported, err := app.importMSPDIFromBytesWithOptions(data, options)
+		imported, err := app.importMSPDIFromBytesWithOptions(data, options, app.captureMSPDIImportTarget())
 		if err != nil {
 			t.Fatalf("import (links %v): %v", withLinks, err)
 		}
@@ -255,7 +624,7 @@ func TestMSPDIImportSkipsLevelingDelaysWithoutAStartDate(t *testing.T) {
 	options.IncludeLevelingDelay = true
 	c, err := app.importMSPDIFromBytesWithOptions([]byte(`<Project xmlns="http://schemas.microsoft.com/project"><Tasks>
 		<Task><UID>1</UID><Name>A</Name><Duration>PT8H0M0S</Duration><LevelingDelay>9600</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>
-		</Tasks></Project>`), options)
+		</Tasks></Project>`), options, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -294,7 +663,7 @@ func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
 	}
 	b.WriteString(`</Tasks></Project>`)
 
-	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields)
+	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields, app.captureMSPDIImportTarget())
 	want := "This schedule has 100,001 tasks, more than the 100,000 GoPMgr imports, so nothing was imported. " +
 		"The limit stops a very large file from using more memory than this computer can spare. " +
 		"You can raise the limit in Settings, under Large schedule imports."

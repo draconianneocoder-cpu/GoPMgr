@@ -76,7 +76,7 @@ func TestImportRefusesAnOverlongScheduleAndStoresNothing(t *testing.T) {
 	if xml == sampleImportXML {
 		t.Fatal("sample XML no longer has the PT16H0M0S duration this test rewrites")
 	}
-	_, err = app.importMSPDIFromBytesWithOptions([]byte(xml), allMSPDIFields)
+	_, err = app.importMSPDIFromBytesWithOptions([]byte(xml), allMSPDIFields, app.captureMSPDIImportTarget())
 	if !errors.Is(err, kernel.ErrScheduleTooLong) || !strings.Contains(err.Error(), "this file was not imported") {
 		t.Fatalf("import = %v, want a not-imported kernel.ErrScheduleTooLong", err)
 	}

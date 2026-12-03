@@ -17,6 +17,27 @@ A refused file is not imported at all, and the message gives the file's count an
 
 Each account keeps its own limit in `import-limits.json` in its data folder, read with a 4 KiB bound and checked in Go: a value that is unreadable, off the 50,000 step, or outside 50,000 to 2,500,000 (`MaxMSPDITaskLimit`, about where the 64 MiB file cap stops more tasks fitting) reads as the default. In Settings, under Large schedule imports, a user can choose another step; a limit above 100,000 is applied only after the user confirms a warning that a large file can use several gigabytes of memory and that GoPMgr may stop responding or close (`SetImportTaskLimit`, which refuses it unconfirmed). The decision also asks for an optional measurement of the computer that recommends safe limits.
 
+An import uses the project open when the file picker starts and reads the
+import limit from the account active at that point. If you close, switch, or
+reopen the project, or change accounts before the import starts saving, GoPMgr
+asks you to try again. The interrupted import leaves both the chart list and
+the project start date untouched. If saving has already started, a project
+or account change waits for the save to finish.
+
+When an import adopts a start date, GoPMgr saves the date, the new chart,
+and both audit entries together. A save failure leaves all four changes
+unwritten. If the date changed since import preparation, GoPMgr asks you
+to try again so the chart can use the current date.
+
+If the file contains levelling delays to interpret, GoPMgr also checks
+the effective project start and country work calendar in the save
+transaction. A change during preparation asks you to retry before
+creating the chart. This includes a start date added while the import
+was preparing to skip otherwise valid delays. Equivalent date formats
+for the same local calendar day are accepted when no date is being
+adopted. Changes to resource capacity remain covered by the saved
+chart's stale-levelling warning.
+
 ## Measuring the computer
 
 **Measure this computer** (`MeasureImportCapacity`) imports synthetic schedules of 10,000, 20,000 and 40,000 tasks through the real import (`importMSPDIInto`: count, parse, chart, levelling delays, CPM layout, save) into a new encrypted database in a temporary folder, which is removed afterwards. Each schedule is reproducible: an acyclic network with two links to earlier tasks, two assignments per task, one resource per ten tasks and a levelling delay on every tenth task, so the import takes its most expensive path. Each size is imported twice, because the heap peak of the same import differed by up to 1.8 times between runs (time agreed within 2%); the higher reading of each decides. For each run it records the time taken and the peak of the Go heap's objects (`/memory/classes/heap/objects:bytes`), sampled every millisecond above its level after a collection. That figure includes garbage not yet collected, so no further headroom factor is applied. It does not include memory the SQLCipher engine allocates in C.
