@@ -686,16 +686,15 @@ been tested. Each account keeps its own limit, and **Reset** returns it to
 **Measure this computer**, in the same section, imports a few test
 schedules into a temporary file that is then deleted, and reports the
 computer's memory, how much memory and time importing took per task, and
-the limits it recommends, each with an estimated import time. A limit up to
-the recommendation applies directly; one above it, up to the measured upper
-limit, asks you to confirm the same warning. The measurement covers
-importing only, not opening or editing a schedule, and it recommends
-nothing it did not measure: when importing takes more memory or more time
-per task as the test schedules grow, it recommends no raise. At present the
-memory an import uses per task grows this way, so the measurement
-recommends no raise on any computer; you can still change the limit by
-hand. On Windows the measurement cannot read the computer's memory, so it
-does not run there; change the limit by hand instead.
+the limits it recommends, each with an estimated import time. Every choice
+above 100,000 tasks requires confirmation of the same safety warning, even
+within the recommended range. The measurement covers importing only. If the
+larger test schedules take substantially more memory or time per task, GoPMgr
+limits its recommendation to sizes it measured.
+Any higher estimate depends on this computer's results and does not guarantee
+that every file of that size will import successfully. You can still change
+the limit by hand. On Windows, set the limit by hand because the measurement
+cannot read the computer's memory.
 
 In Project Settings, schedule and time-series context can use the United
 States, Canada, a supported Western European country, Japan, or Australia

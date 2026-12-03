@@ -600,6 +600,24 @@ func overallocationFixtures(t *testing.T) []overallocationFixture {
 			usage: map[string][]float64{"r": {0, 0, 0}},
 		},
 		{
+			id:             "KRN-04 nonfinite demand stays on its own resource-day",
+			productionOnly: true,
+			build: func() map[string]*Task {
+				return map[string]*Task{
+					// The epsilon places this sliver on day 2 with zero share.
+					"A": resTask("A", 1e-10, 1.9999999995, 1.9999999996, resAssign("r", math.Inf(1))),
+					"B": resTask("B", 0.5, 2, 2.5, resAssign("r", 2)),
+					"C": resTask("C", 1, 2, 3, resAssign("s", 1)),
+				}
+			},
+			plan: unit,
+			want: []Overallocation{
+				{Resource: "r", Day: 2, Demand: math.NaN(), Capacity: 1, TaskIDs: []string{"B"}},
+			},
+			flags: map[string]bool{"A": false, "B": true, "C": false},
+			usage: map[string][]float64{"r": {0, 0, math.NaN()}, "s": {0, 0, 1}},
+		},
+		{
 			// 2.5 days from day 0 at 1 unit against capacity 0.6: days 0
 			// and 1 whole (breaches), day 2 half (0.5 total, within
 			// capacity, but 1 unit at once is not: a breach too).

@@ -21,13 +21,89 @@ Each account keeps its own limit in `import-limits.json` in its data folder, rea
 
 **Measure this computer** (`MeasureImportCapacity`) imports synthetic schedules of 10,000, 20,000 and 40,000 tasks through the real import (`importMSPDIInto`: count, parse, chart, levelling delays, CPM layout, save) into a new encrypted database in a temporary folder, which is removed afterwards. Each schedule is reproducible: an acyclic network with two links to earlier tasks, two assignments per task, one resource per ten tasks and a levelling delay on every tenth task, so the import takes its most expensive path. Each size is imported twice, because the heap peak of the same import differed by up to 1.8 times between runs (time agreed within 2%); the higher reading of each decides. For each run it records the time taken and the peak of the Go heap's objects (`/memory/classes/heap/objects:bytes`), sampled every millisecond above its level after a collection. That figure includes garbage not yet collected, so no further headroom factor is applied. It does not include memory the SQLCipher engine allocates in C.
 
-The recommendation (`recommendImportLimits`) uses the worst memory and time per task of any measured run, and recommends nothing if any run read no memory or no time. The recommended limit fits in 25% of installed memory, and the upper limit in 40%, each capped at half (three quarters) of the memory the system says is available where it says (Linux; macOS reports installed memory only). On Windows the memory cannot be read without an unsafe pointer conversion, which the memory-safety gate forbids (owner decision 2026-12-02), so the measurement says it cannot measure there and the limit can be set by hand. Nothing beyond ten times the largest measured size is offered as measured, and nothing beyond that size at all when memory or time per task rose more than 20% from the smallest size to the largest. Each offered step shows its estimated import time; one over five minutes is marked slow. A computer whose recommendation is below the default is told so; the default is not lowered. The measurement stops before a size projected to use more than 10% of the memory, and after a size that took more than 10 s. One measurement runs at a time (it does not yet refuse to run while a real import is under way, which would add the two), and its result belongs to the session: a limit chosen from it is checked against it in Go, up to the recommendation freely and to the upper limit only with the warning confirmed.
+The recommendation (`recommendImportLimits`) uses the worst memory and time per task of any measured run, and recommends nothing if any run read no memory or no time. The recommended limit fits in 25% of installed memory, and the upper limit in 40%, each capped at half (three quarters) of the memory the system says is available where it says (Linux; macOS reports installed memory only). On Windows the memory cannot be read without an unsafe pointer conversion, which the memory-safety gate forbids (owner decision 2026-12-02), so the measurement says it cannot measure there and the limit can be set by hand. Nothing beyond ten times the largest measured size is offered as measured, and nothing beyond that size at all when memory or time per task rose more than 20% from the smallest size to the largest. Each offered step shows its estimated import time; one over five minutes is marked slow. A computer whose recommendation is below the default is told so; the default is not lowered. The measurement stops before a size projected to use more than 10% of the memory, and after a size that took more than 10 s. One measurement runs at a time (it does not yet refuse to run while a real import is under way, which would add the two), and its result belongs to the session: Go checks the report's upper limit for choices above the default. Every choice above the default requires warning confirmation, including choices in the recommended range.
 
 It measures importing in GoPMgr's own process. Opening and drawing the chart happens in the window's WebView process, which it does not measure, and editing at these sizes is not qualified (ARC-05, DEC-HARDWARE).
 
-Measured on an Apple M4 with 32 GB (macOS, Go 1.27.4), two runs: 10,000 tasks took 1.99 to 2.03 s with a heap peak of 43 to 78 MiB; 20,000 tasks took 12.1 to 12.3 s with 153 to 238 MiB; the measurement then stopped for time. Time per task rose about sixfold, so no raise was recommended. A profile put 92% of the time in `kernel.DayOffset`'s day-by-day calendar walk (KRN-03 in STATUS). After that fix (2026-12-02), on the same computer, two measurements: 10,000 tasks took 0.38 to 0.42 s with a heap peak of 41 to 81 MiB; 20,000 tasks 0.92 to 1.03 s with 160 to 243 MiB; 40,000 tasks 1.98 to 2.12 s with 484 to 763 MiB. Time per task now holds at about 0.05 ms, but memory per task rose from about 8 KiB to about 19 KiB, so no raise was recommended still (KRN-04 in STATUS: an allocation profile puts the fastest growth in `kernel.ResourceUsage` and `charts.Layout`). Until that is fixed the measurement will not recommend a raise on any computer; the manual setting remains. The WBS aggregate cap of 10,000 nodes and the tabular import cap of 10,000 rows are distinct limits (ADR-010) and are unchanged. The 50,000-activity editing target is still not qualified and waits on DEC-HARDWARE: these limits govern importing, not editing.
+Measured on an Apple M4 with 32 GB (macOS, Go 1.27.4), two runs: 10,000 tasks took 1.99 to 2.03 s with a heap peak of 43 to 78 MiB; 20,000 tasks took 12.1 to 12.3 s with 153 to 238 MiB; the measurement then stopped for time. Time per task rose about sixfold, so no raise was recommended. A profile put 92% of the time in `kernel.DayOffset`'s day-by-day calendar walk (KRN-03 in STATUS). After that fix (2026-12-02), on the same computer, two measurements: 10,000 tasks took 0.38 to 0.42 s with a heap peak of 41 to 81 MiB; 20,000 tasks 0.92 to 1.03 s with 160 to 243 MiB; 40,000 tasks 1.98 to 2.12 s with 484 to 763 MiB. Time per task now holds at about 0.05 ms, but memory per task rose from about 8 KiB to about 19 KiB, so no raise was recommended still (KRN-04 in STATUS: an allocation profile puts the fastest growth in `kernel.ResourceUsage` and `charts.Layout`). That measurement offered no increase on the reference Mac. The WBS aggregate cap of 10,000 nodes and the tabular import cap of 10,000 rows are distinct limits (ADR-010) and are unchanged. The 50,000-activity editing target is still not qualified and waits on DEC-HARDWARE: these limits govern importing, not editing.
 
 The file cap is `maxMSPDIImportSize` in `internal/desktop/app_charts.go`. An import through the app reaches the count check only after that cap.
+
+## KRN-04 detector and Settings policy
+
+The candidate changes overallocation detection to reuse one working-day demand
+buffer across resources. Membership runs let the detector skip days with no
+assignments. The resource histogram still consumes the dense profiles. The
+detector preserves the existing task-map summation order, repeated split-day
+contributions and sorted participant order.
+
+Paired tests used Go 1.27.4, the built-in synthetic MSPDI workload, two imports
+per size into fresh temporary encrypted databases, and the existing report
+formula. The baseline is `f919cd8b`. The candidate kernel source has SHA-256
+`16299eb01e73964f885e6ad8ad878da13242e722c84d5e3b4f33077ad9353b73`.
+The temporary test calls `measureCapacity(capacitySizes, mem, runCapacitySample)`
+with the host memory snapshot from `sysmem.Read`. The table records the
+backend reports from that probe. Settings was outside the probe scope.
+All runs reached 40,000 tasks without stopping early.
+
+| Host and build | Memory input | 10,000 peak heap and time | 20,000 peak heap and time | 40,000 peak heap and time | Superlinear | Extrapolation cap | Recommendation / upper limit |
+| --- | --- | --- | --- | --- | --- | ---: | ---: |
+| Apple M4, baseline | 32.00 GiB total | 80.4 MiB, 0.360 s / 60.3 MiB, 0.357 s | 160.0 MiB, 0.808 s / 159.1 MiB, 0.803 s | 604.6 MiB, 1.791 s / 614.9 MiB, 1.765 s | true | 0 | 0 / 0 |
+| Apple M4, candidate | 32.00 GiB total | 44.8 MiB, 0.361 s / 42.6 MiB, 0.355 s | 71.8 MiB, 0.794 s / 85.1 MiB, 0.834 s | 154.2 MiB, 1.825 s / 146.2 MiB, 1.702 s | true | 0 | 0 / 0 |
+| Ubuntu x86-64, baseline | 30.28 GiB total, 26.12 GiB available | 54.2 MiB, 1.175 s / 79.7 MiB, 1.207 s | 135.5 MiB, 2.648 s / 153.2 MiB, 2.593 s | 711.9 MiB, 5.601 s / 483.8 MiB, 5.467 s | true | 0 | 0 / 0 |
+| Ubuntu x86-64, candidate | 30.28 GiB total, 26.71 GiB available | 38.1 MiB, 1.125 s / 38.6 MiB, 1.294 s | 73.4 MiB, 2.564 s / 88.1 MiB, 2.557 s | 170.5 MiB, 5.188 s / 161.9 MiB, 5.138 s | false | 400,000 | 400,000 / 400,000 |
+| Apple M4, allocation profiling, baseline | 32.00 GiB total | 52.5 MiB, 0.378 s / 79.7 MiB, 0.377 s | 161.1 MiB, 0.845 s / 217.9 MiB, 0.849 s | 767.6 MiB, 1.855 s / 612.4 MiB, 1.832 s | true | 0 | 0 / 0 |
+| Apple M4, allocation profiling, candidate | 32.00 GiB total | 36.4 MiB, 0.370 s / 41.9 MiB, 0.368 s | 85.1 MiB, 0.807 s / 74.0 MiB, 0.804 s | 170.6 MiB, 1.709 s / 170.4 MiB, 1.703 s | false | 400,000 | 400,000 / 400,000 |
+
+In the ordinary Mac run, peak heap per task fell from 10,000 to 40,000,
+but worst time per task rose by about 26%, above the formula's 20% cutoff.
+Across the profiled Mac sample series,
+cumulative allocations attributed to detector calls fell from about 975 to
+38 MB in the profile. Layout still accounted for about 1,305 MB cumulative
+across the candidate run, including layered parsing and layout. The profile
+measures allocation traffic and the table reports sampled peak Go heap.
+WebView memory was outside the measurement scope.
+
+In a separate detector benchmark with 256 occupied resource-days and an
+unassigned span of 18,000 days, the median allocation fell from about 37.8 MB
+to 222 KB per call and median runtime fell from 8.42 ms to 0.082 ms. The
+10,000-task whole-day and fractional-day benchmarks retained exact breach
+and participant counts. Median runtime changed from 7.31 to 6.72 ms and
+12.20 to 11.58 ms respectively. The allocation regression failed on the
+baseline. Temporary faults removing addition-order preservation and omitting
+buffer reset both triggered their assertions.
+
+The detector candidate sometimes offered 150,000 through 400,000 tasks in
+steps of 50,000. The previous policy let those recommended choices apply
+without a warning. The maintainer approved requiring confirmation for
+every choice above the 100,000-task default. Settings and the Go setter
+enforce the same threshold. The report still labels its recommended and
+upper ranges and bounds the measured choices above the default. These runs
+measured imports through 40,000 tasks. Larger offers are extrapolations.
+
+### Detector consolidation
+
+The consolidation retained the reusable buffer from `8f6ade50` and
+adapted the dense-reference test from `c6dca98f`. The alternative stores
+and sorts one demand contribution per assignment-day before compacting
+the slices. A paired local Apple M4 benchmark ran each exact branch with
+three 100 ms samples per fixture. The reported bytes are allocations per
+call. Every fixture included an unassigned task setting an 18,000-day
+horizon, and none produced a breach.
+
+| Fixture | Reusable buffer, median | Materialized assignment-days, median |
+| --- | ---: | ---: |
+| 256 one-day tasks, 256 resources | 222 KB, 0.080 ms | 100 KB, 0.089 ms |
+| 256 tasks spanning 1,000 days, 16 resources | 184 KB, 3.19 ms | 21.5 MB, 12.04 ms |
+| Eight one-day tasks assigned to 1,024 resources each | 1.21 MB, 37.18 ms | 1.53 MB, 22.32 ms |
+
+The reusable buffer avoids storing every assignment-day on long overlaps.
+Its demand pass scans each task's assignments once per resource that task
+uses, which costs time in the high-fan-out fixture. The 1,800-case test
+compares full detector records and task flags to the pre-KRN-04 traversal
+for whole-day, split and fractional schedules. The hand oracle also
+checks that a nonfinite contribution on one resource stays isolated
+from a clean resource on the same day.
 
 ## What the file bytes already bound
 
