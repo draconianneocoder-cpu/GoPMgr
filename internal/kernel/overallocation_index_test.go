@@ -4,7 +4,9 @@
 package kernel
 
 import (
+	"fmt"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -59,9 +61,8 @@ func TestOverallocationMembershipRunsArePerEntryAndResource(t *testing.T) {
 		// Assigned only to a resource with no profile: no runs anywhere.
 		"z": {ID: "Z", Duration: 0, ES: 0, EF: 0, Assignments: []Assignment{{Resource: "q"}}},
 	}
-	usage := ResourceUsage(tasks)
 	entries := overallocationEntries(tasks)
-	runs := overallocationMembershipRuns(entries, usage)
+	runs := overallocationMembershipRuns(entries, resourceHorizon(tasks))
 
 	keys := make([]string, len(entries))
 	for i, e := range entries {
@@ -101,5 +102,45 @@ func BenchmarkDetectOverallocationsWithPlanLarge(b *testing.B) {
 			b.ReportMetric(float64(len(records)), "breaches/op")
 			b.ReportMetric(float64(refs), "task-refs/op")
 		})
+	}
+}
+
+func TestOverallocationAllocationDoesNotScaleWithUnassignedHorizon(t *testing.T) {
+	tasks := make(map[string]*Task)
+	for i := range 256 {
+		id := fmt.Sprintf("resource-%d", i)
+		tasks[id] = &Task{ID: id, Duration: 1, EF: 1, Assignments: []Assignment{{Resource: id, Units: 1}}}
+	}
+	allocated := func(horizon int) uint64 {
+		tasks["unassigned"] = &Task{ID: "unassigned", Duration: 1, ES: float64(horizon - 1), EF: float64(horizon)}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if got := DetectOverallocations(tasks, nil); len(got) != 0 {
+			t.Fatalf("unexpected breaches: %v", got)
+		}
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	short, long := allocated(1), allocated(18_000)
+	// Allow one reusable horizon buffer and generous process noise. The old
+	// matrix needs roughly 35 MiB for the same 256 occupied resource-days.
+	if long > short+2<<20 {
+		t.Fatalf("extending only the unassigned horizon raised allocated bytes from %d to %d", short, long)
+	}
+}
+
+// At a capacity of 2³⁰, two half-ULP contributions can change
+// whether a full-day breach is reported, depending on their summation order.
+func TestResourceDayDemandPreservesAdditionOrder(t *testing.T) {
+	entries := []overallocationEntry{
+		{task: resTask("A", 1, 0, 1, resAssign("r", 0x1p30)), demandOrder: 2},
+		{task: resTask("B", 1, 0, 1, resAssign("r", 0x1p-23)), demandOrder: 0},
+		{task: resTask("C", 1, 0, 1, resAssign("r", 0x1p-23)), demandOrder: 1},
+	}
+	runs := []overallocationRun{{start: 0, end: 1, entry: 0}, {start: 0, end: 1, entry: 1}, {start: 0, end: 1, entry: 2}}
+	demand := make([]float64, 1)
+	addResourceDayDemand(demand, "r", runs, entries)
+	if got, want := demand[0], 0x1p30+0x1p-22; got != want {
+		t.Fatalf("demand = %g, want %g", got, want)
 	}
 }

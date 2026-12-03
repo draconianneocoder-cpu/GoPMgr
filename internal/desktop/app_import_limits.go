@@ -145,12 +145,9 @@ func (a *App) GetImportLimits() (ImportLimitsWire, error) {
 }
 
 // SetImportTaskLimit sets the signed-in user's MSPDI import task limit.
-// source names how the user chose it:
-//   - "manual": a limit above the default needs acknowledged, the user's
-//     confirmation of the safety warning.
-//   - "measured": the limit must be one this session's measurement offers;
-//     up to its recommendation it needs no confirmation, above it (to the
-//     measurement's upper limit) it needs acknowledged.
+// Source is manual or measured. A measured increase must be supported by the
+// current session's report. Any limit above the default needs acknowledgment
+// of the safety warning.
 func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool) (ImportLimitsWire, error) {
 	path, err := a.importLimitsPath()
 	if err != nil {
@@ -162,9 +159,6 @@ func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool
 	var measurement *CapacityReportWire
 	switch source {
 	case importLimitManual:
-		if taskLimit > export.DefaultMSPDITaskLimit && !acknowledged {
-			return ImportLimitsWire{}, errors.New("raising the import limit above 100,000 tasks needs the safety warning confirmed")
-		}
 	case importLimitMeasured:
 		measurement = a.sessionCapacity()
 		switch {
@@ -172,11 +166,12 @@ func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool
 			return ImportLimitsWire{}, errors.New("measure this computer before choosing a measured limit")
 		case taskLimit > measurement.UpperTasks && taskLimit > export.DefaultMSPDITaskLimit:
 			return ImportLimitsWire{}, errors.New("the measurement does not support that limit; set it manually instead")
-		case taskLimit > measurement.RecommendedTasks && taskLimit > export.DefaultMSPDITaskLimit && !acknowledged:
-			return ImportLimitsWire{}, errors.New("a limit above the measured recommendation needs the safety warning confirmed")
 		}
 	default:
 		return ImportLimitsWire{}, errors.New("the import limit can be set manually or from a measurement")
+	}
+	if taskLimit > export.DefaultMSPDITaskLimit && !acknowledged {
+		return ImportLimitsWire{}, errors.New("raising the import limit above 100,000 tasks needs the safety warning confirmed")
 	}
 	s := storedImportLimits{TaskLimit: taskLimit, Source: source, SetAt: time.Now().UTC().Format(time.RFC3339)}
 	data, err := json.MarshalIndent(s, "", "  ")

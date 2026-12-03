@@ -4,9 +4,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   // The MSPDI import limit (owner decision 2026-12-01): 100,000 tasks by
-  // default, raised at the user's discretion after a measurement of the
-  // computer, or by hand behind a safety warning. Go checks every rule
-  // again; this screen only explains and asks.
+  // default. Any choice above the default requires confirmation of the
+  // safety warning. Go also enforces the limit when saving.
   import { onMount } from 'svelte';
   import type { CapacityReportWire, ImportLimitsWire } from '../../../bindings/gopmgr/internal/desktop/models';
   import { desktopApi } from '../desktop-api';
@@ -35,9 +34,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     limits !== null && !busy && chosen !== limits.task_limit && (!raising || acknowledged),
   );
   const measuredStep = $derived(report?.steps?.find((s) => s.tasks === measuredChoice) ?? null);
-  const measuredUpper = $derived(measuredStep?.band === 'upper');
+  const measuredAboveDefault = $derived(
+    limits !== null && measuredStep !== null && measuredStep.tasks > limits.default_task_limit,
+  );
   const canApplyMeasured = $derived(
-    measuredStep !== null && !busy && !measuring && (!measuredUpper || measuredAcknowledged),
+    measuredStep !== null && !busy && !measuring && (!measuredAboveDefault || measuredAcknowledged),
   );
 
   function message(err: unknown): string {
@@ -232,7 +233,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {/each}
             </select>
           </label>
-          {#if measuredUpper}
+          {#if measuredAboveDefault}
             <div class="rounded border border-amber-700/60 bg-amber-950/30 p-3 space-y-2" role="note" aria-labelledby="import-limits-measured-warning">
               <p id="import-limits-measured-warning" class="font-bold text-amber-300">{t('importLimits.warningTitle')}</p>
               <p class="text-amber-100/90">{t('importLimits.warning')}</p>

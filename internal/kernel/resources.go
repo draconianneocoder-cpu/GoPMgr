@@ -257,12 +257,7 @@ func taskDayShare(t *Task, d int) float64 {
 // (taskDayShare). All profiles share the same length (the last day of any
 // task's span + 1; split days never extend it).
 func ResourceUsage(tasks map[string]*Task) map[string][]float64 {
-	horizon := 0
-	for _, t := range tasks {
-		if _, last, ok := taskSpan(t); ok && last+1 > horizon {
-			horizon = last + 1
-		}
-	}
+	horizon := resourceHorizon(tasks)
 
 	usage := make(map[string][]float64)
 	for _, t := range tasks {
@@ -287,6 +282,17 @@ func ResourceUsage(tasks map[string]*Task) map[string][]float64 {
 		}
 	}
 	return usage
+}
+
+func resourceHorizon(tasks map[string]*Task) int {
+	horizon := 0
+	for _, t := range tasks {
+		if _, last, ok := taskSpan(t); ok && last+1 > horizon {
+			horizon = last + 1
+		}
+	}
+
+	return horizon
 }
 
 // ResourceCapacityProfiles builds calendar-aware per-day capacity
@@ -354,37 +360,51 @@ func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacity
 		t.Overallocated = false
 	}
 
-	usage := ResourceUsage(tasks)
+	horizon := resourceHorizon(tasks)
 	entries := overallocationEntries(tasks)
-	runs := overallocationMembershipRuns(entries, usage)
+	runs := overallocationMembershipRuns(entries, horizon)
 
-	resources := make([]string, 0, len(usage))
-	for r := range usage {
+	resources := make([]string, 0, len(runs))
+	for r := range runs {
 		resources = append(resources, r)
 	}
 	sort.Strings(resources)
 
+	if len(resources) == 0 {
+		return nil
+	}
+	// Only one resource is evaluated at a time. Clear its occupied slots
+	// as they are consumed so empty days need no per-resource scan.
+	demand := make([]float64, horizon)
 	var out []Overallocation
 	members := newOverallocationMembers(len(entries))
 	sweep := &instantSweep{entries: entries, plan: plan, workDays: map[int][]int{}}
 	for _, r := range resources {
-		members.start(runs[r])
+		resourceRuns := runs[r]
+		addResourceDayDemand(demand, r, resourceRuns, entries)
+		members.start(resourceRuns)
 		sweep.startResource(r)
-		for day, demand := range usage[r] {
+		for day := members.events[0].day; day < horizon; {
 			members.advanceTo(day)
 			if len(members.active) == 0 {
+				if members.next == len(members.events) {
+					break
+				}
+				day = members.events[members.next].day
 				continue
 			}
-			participants, capacity, breach := sweep.day(day, demand, members)
-			if !breach {
-				continue
+			total := demand[day]
+			demand[day] = 0
+			participants, capacity, breach := sweep.day(day, total, members)
+			if breach {
+				record := Overallocation{Resource: r, Day: day, Demand: total, Capacity: capacity}
+				for _, i := range participants {
+					record.TaskIDs = append(record.TaskIDs, entries[i].task.ID)
+					entries[i].task.Overallocated = true
+				}
+				out = append(out, record)
 			}
-			record := Overallocation{Resource: r, Day: day, Demand: demand, Capacity: capacity}
-			for _, i := range participants {
-				record.TaskIDs = append(record.TaskIDs, entries[i].task.ID)
-				entries[i].task.Overallocated = true
-			}
-			out = append(out, record)
+			day++
 		}
 	}
 	return out
@@ -731,8 +751,9 @@ func cmpFloat(a, b float64) int {
 // entry, not per *Task or printed ID: a task referenced by two map keys is
 // listed twice, as it always has been.
 type overallocationEntry struct {
-	key  string
-	task *Task
+	key         string
+	task        *Task
+	demandOrder int
 }
 
 // overallocationEntries returns the map's entries ordered by printed ID and
@@ -740,7 +761,7 @@ type overallocationEntry struct {
 func overallocationEntries(tasks map[string]*Task) []overallocationEntry {
 	entries := make([]overallocationEntry, 0, len(tasks))
 	for key, t := range tasks {
-		entries = append(entries, overallocationEntry{key: key, task: t})
+		entries = append(entries, overallocationEntry{key: key, task: t, demandOrder: len(entries)})
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		if entries[i].task.ID != entries[j].task.ID {
@@ -757,27 +778,64 @@ type overallocationRun struct {
 	start, end, entry int
 }
 
-// overallocationMembershipRuns returns, per resource with a usage profile,
-// the runs of days each entry occupies it. An entry takes part when it has
-// an assignment to the resource and occupies the day: a non-empty WorkDays
-// list names the exact days, otherwise the task's span does. Runs are
-// clipped to the resource's profile, the only days detection examines.
-func overallocationMembershipRuns(entries []overallocationEntry, usage map[string][]float64) map[string][]overallocationRun {
-	runs := make(map[string][]overallocationRun, len(usage))
+// overallocationMembershipRuns indexes occupied days per resource, clipped
+// to the same horizon as the demand profiles.
+func overallocationMembershipRuns(entries []overallocationEntry, horizon int) map[string][]overallocationRun {
+	runs := make(map[string][]overallocationRun)
 	for i, e := range entries {
+		if len(e.task.Assignments) == 0 {
+			continue
+		}
+		occupied := occupiedRuns(e.task, horizon)
+		if len(occupied) == 0 {
+			continue
+		}
 		var resources []string
 		for _, a := range e.task.Assignments {
-			if _, ok := usage[a.Resource]; ok && !slices.Contains(resources, a.Resource) {
-				resources = append(resources, a.Resource)
+			if a.Resource == "" || slices.Contains(resources, a.Resource) {
+				continue
 			}
-		}
-		for _, r := range resources {
-			for _, run := range occupiedRuns(e.task, len(usage[r])) {
-				runs[r] = append(runs[r], overallocationRun{start: run[0], end: run[1], entry: i})
+			resources = append(resources, a.Resource)
+			for _, run := range occupied {
+				runs[a.Resource] = append(runs[a.Resource], overallocationRun{start: run[0], end: run[1], entry: i})
 			}
 		}
 	}
 	return runs
+}
+
+// addResourceDayDemand retains the map traversal order used by ResourceUsage
+// for floating-point addition, separately from the sorted participant order.
+func addResourceDayDemand(demand []float64, resource string, runs []overallocationRun, entries []overallocationEntry) {
+	slices.SortFunc(runs, func(a, b overallocationRun) int {
+		return entries[a.entry].demandOrder - entries[b.entry].demandOrder
+	})
+	previousEntry := -1
+	for _, run := range runs {
+		if run.entry == previousEntry {
+			continue
+		}
+		previousEntry = run.entry
+		task := entries[run.entry].task
+		for _, a := range task.Assignments {
+			if a.Resource != resource {
+				continue
+			}
+			if len(task.WorkDays) != 0 {
+				// Membership runs deduplicate split days, but the existing
+				// demand calculation counts each occurrence individually.
+				for _, day := range task.WorkDays {
+					if day >= 0 && day < len(demand) {
+						demand[day] += a.effectiveUnits()
+					}
+				}
+				continue
+			}
+			for day := run.start; day < run.end; day++ {
+				demand[day] += a.effectiveUnits() * taskDayShare(task, day)
+			}
+		}
+	}
 }
 
 // occupiedRuns returns the days in [0, limit) a task occupies as sorted,

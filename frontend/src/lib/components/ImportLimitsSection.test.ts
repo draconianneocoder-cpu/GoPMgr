@@ -145,7 +145,7 @@ describe('ImportLimitsSection measurement', () => {
     expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.');
   });
 
-  it('applies a recommended limit without the warning', async () => {
+  it('requires confirmation even within the recommendation', async () => {
     const { api, utils } = await measured();
     const select = utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }) as HTMLSelectElement;
     expect(Array.from(select.options, (o) => o.textContent?.trim())).toEqual([
@@ -153,9 +153,15 @@ describe('ImportLimitsSection measurement', () => {
       '250,000 tasks, about 25 sec (above the recommendation)', '300,000 tasks, about 7 min (above the recommendation), slow',
     ]);
     await fireEvent.change(select, { target: { value: '200000' } });
-    expect(utils.queryByRole('note')).toBeNull();
-    await fireEvent.click(utils.getByRole('button', { name: t('importLimits.applyMeasured') }));
-    await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(200_000, 'measured', false));
+    const use = utils.getByRole('button', { name: t('importLimits.applyMeasured') }) as HTMLButtonElement;
+    expect(utils.getByRole('note')).toHaveTextContent(t('importLimits.warningTitle'));
+    expect(use.disabled).toBe(true);
+    await fireEvent.click(use);
+    expect(api.SetImportTaskLimit).not.toHaveBeenCalled();
+    await fireEvent.click(utils.getByRole('checkbox', { name: t('importLimits.acknowledge') }));
+    expect(use.disabled).toBe(false);
+    await fireEvent.click(use);
+    await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(200_000, 'measured', true));
   });
 
   it('asks for the warning above the recommendation', async () => {
@@ -167,6 +173,28 @@ describe('ImportLimitsSection measurement', () => {
     await fireEvent.click(utils.getByRole('checkbox', { name: t('importLimits.acknowledge') }));
     await fireEvent.click(use);
     await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(250_000, 'measured', true));
+  });
+
+  it('clears confirmation when the choice changes or the computer is measured again', async () => {
+    const { api, utils } = await measured();
+    const select = utils.getByRole('combobox', { name: t('importLimits.measuredChoice') });
+    const use = utils.getByRole('button', { name: t('importLimits.applyMeasured') }) as HTMLButtonElement;
+    const checkbox = utils.getByRole('checkbox', { name: t('importLimits.acknowledge') });
+    await fireEvent.click(checkbox);
+    expect(use.disabled).toBe(false);
+    await fireEvent.change(select, { target: { value: '200000' } });
+    expect(checkbox).not.toBeChecked();
+    expect(use.disabled).toBe(true);
+
+    await fireEvent.change(select, { target: { value: '150000' } });
+    await fireEvent.click(checkbox);
+    expect(use.disabled).toBe(false);
+    await fireEvent.click(utils.getByRole('button', { name: t('importLimits.measure') }));
+    await waitFor(() => expect(utils.getByRole('status')).toHaveTextContent('Recommended: up to 200,000 tasks.'));
+    expect(select).toHaveValue('150000');
+    expect(checkbox).not.toBeChecked();
+    expect(use.disabled).toBe(true);
+    expect(api.SetImportTaskLimit).not.toHaveBeenCalled();
   });
 
   it('offers no measured limit when the measurement does not support one', async () => {

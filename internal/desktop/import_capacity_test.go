@@ -234,13 +234,12 @@ func useCapacitySeams(t *testing.T, mem sysmem.Info, run func(int) (CapacitySamp
 	t.Cleanup(func() { capacityRun, capacityMemory, capacitySupported = oldRun, oldMem, oldSupported })
 }
 
-// The measured source accepts only what this session's measurement offers:
-// up to the recommendation freely, above it to the upper limit with the
-// warning confirmed, nothing more.
+// A measured increase needs both a current report and confirmation of the
+// safety warning, even within the recommended band.
 func TestMeasuredImportLimit(t *testing.T) {
 	useCapacitySeams(t, sysmem.Info{Total: 16 * gib, Available: 2 * gib, AvailableKnown: true}, fakeRun(5000, 1))
 	app, _ := adminAccessApp(t)
-	if _, err := app.SetImportTaskLimit(150_000, "measured", false); err == nil {
+	if _, err := app.SetImportTaskLimit(150_000, "measured", true); err == nil {
 		t.Fatal("a measured limit before any measurement was accepted")
 	}
 	r, err := app.MeasureImportCapacity()
@@ -253,7 +252,17 @@ func TestMeasuredImportLimit(t *testing.T) {
 	if got, _ := app.GetImportLimits(); got.Measurement == nil || got.Measurement.RecommendedTasks != 200_000 {
 		t.Errorf("GetImportLimits measurement = %+v", got.Measurement)
 	}
-	if got, err := app.SetImportTaskLimit(200_000, "measured", false); err != nil || got.TaskLimit != 200_000 || got.Source != "measured" {
+	saved, err := app.SetImportTaskLimit(250_000, "manual", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SetImportTaskLimit(200_000, "measured", false); err == nil || !strings.Contains(err.Error(), "safety warning") {
+		t.Errorf("unacknowledged recommended limit should be refused for the warning, got %v", err)
+	}
+	if got, err := app.GetImportLimits(); err != nil || got.TaskLimit != saved.TaskLimit || got.Source != saved.Source || got.SetAt != saved.SetAt {
+		t.Fatalf("refused limit changed saved settings: %+v, %v", got, err)
+	}
+	if got, err := app.SetImportTaskLimit(200_000, "measured", true); err != nil || got.TaskLimit != 200_000 || got.Source != "measured" {
 		t.Errorf("recommended limit = %+v, %v", got, err)
 	}
 	if _, err := app.SetImportTaskLimit(300_000, "measured", false); err == nil {
@@ -275,8 +284,22 @@ func TestMeasuredImportLimit(t *testing.T) {
 	if got, _ := app.GetImportLimits(); got.Measurement != nil || got.TaskLimit != 300_000 {
 		t.Errorf("after signing in again: measurement %+v, limit %d", got.Measurement, got.TaskLimit)
 	}
-	if _, err := app.SetImportTaskLimit(200_000, "measured", false); err == nil {
+	if _, err := app.SetImportTaskLimit(200_000, "measured", true); err == nil {
 		t.Error("a measured limit was accepted from the previous session's measurement")
+	}
+}
+
+func TestMeasuredImportLimitAtOrBelowDefaultNeedsNoWarning(t *testing.T) {
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, fakeRun(100_000, 1))
+	app, _ := adminAccessApp(t)
+	report, err := app.MeasureImportCapacity()
+	if err != nil || report.UpperTasks >= export.DefaultMSPDITaskLimit {
+		t.Fatalf("expected a measurement below the default: %+v, %v", report, err)
+	}
+	for _, limit := range []int{50_000, export.DefaultMSPDITaskLimit} {
+		if got, err := app.SetImportTaskLimit(limit, "measured", false); err != nil || got.TaskLimit != limit || got.Source != "measured" {
+			t.Errorf("measured limit %d: %+v, %v", limit, got, err)
+		}
 	}
 }
 
