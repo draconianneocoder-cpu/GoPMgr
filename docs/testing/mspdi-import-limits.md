@@ -81,6 +81,30 @@ enforce the same threshold. The report still labels its recommended and
 upper ranges and bounds the measured choices above the default. These runs
 measured imports through 40,000 tasks. Larger offers are extrapolations.
 
+### Detector consolidation
+
+The consolidation retained the reusable buffer from `8f6ade50` and
+adapted the dense-reference test from `c6dca98f`. The alternative stores
+and sorts one demand contribution per assignment-day before compacting
+the slices. A paired local Apple M4 benchmark ran each exact branch with
+three 100 ms samples per fixture. The reported bytes are allocations per
+call. Every fixture included an unassigned task setting an 18,000-day
+horizon, and none produced a breach.
+
+| Fixture | Reusable buffer, median | Materialized assignment-days, median |
+| --- | ---: | ---: |
+| 256 one-day tasks, 256 resources | 222 KB, 0.080 ms | 100 KB, 0.089 ms |
+| 256 tasks spanning 1,000 days, 16 resources | 184 KB, 3.19 ms | 21.5 MB, 12.04 ms |
+| Eight one-day tasks assigned to 1,024 resources each | 1.21 MB, 37.18 ms | 1.53 MB, 22.32 ms |
+
+The reusable buffer avoids storing every assignment-day on long overlaps.
+Its demand pass scans each task's assignments once per resource that task
+uses, which costs time in the high-fan-out fixture. The 1,800-case test
+compares full detector records and task flags to the pre-KRN-04 traversal
+for whole-day, split and fractional schedules. The hand oracle also
+checks that a nonfinite contribution on one resource stays isolated
+from a clean resource on the same day.
+
 ## What the file bytes already bound
 
 `encoding/xml` does not expand an entity declared in a DTD. A document that defined `lol2` as ten copies of `lol`, then used `&lol2;`, failed in 55 to 77 microseconds across four runs. The error was `invalid character entity &lol2;`. Entity expansion does not make the text larger than the file.
