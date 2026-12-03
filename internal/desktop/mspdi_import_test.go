@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/cli"
 	"gopmgr/internal/db"
 	"gopmgr/internal/export"
+	"gopmgr/internal/users"
 )
 
 const sampleImportXML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -34,6 +36,161 @@ const sampleImportXML = `<?xml version="1.0" encoding="UTF-8"?>
 // allMSPDIFields imports every schedule field, the import dialog's default.
 var allMSPDIFields = export.MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true, IncludeConstraints: true}
 
+func newMSPDIProject(t *testing.T, id string) *db.Database {
+	t.Helper()
+	d, err := db.InitDB(filepath.Join(t.TempDir(), id+".pmforge"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: id, Name: id}); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func assertNoMSPDIWrites(t *testing.T, d *db.Database) {
+	t.Helper()
+	proj, err := d.GetProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	charts, err := d.ListCharts(proj.ID, "cpm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proj.StartDate != "" || len(charts) != 0 {
+		t.Errorf("%s changed: start date %q, %d charts", proj.ID, proj.StartDate, len(charts))
+	}
+}
+
+func TestMSPDIImportCancelsWhenDestinationChangesBeforeSave(t *testing.T) {
+	for _, change := range []string{"project", "session"} {
+		t.Run(change, func(t *testing.T) {
+			original := newMSPDIProject(t, "original")
+			replacement := newMSPDIProject(t, "replacement")
+			app := &App{db: original}
+			path := filepath.Join(t.TempDir(), "schedule.xml")
+			if err := os.WriteFile(path, []byte(sampleImportXML), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			// Pause the first database read without adding an import hook.
+			original.Conn.SetMaxOpenConns(1)
+			conn, err := original.Conn.Conn(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			initialWaits := original.Conn.Stats().WaitCount
+			done := make(chan struct{})
+			var importErr error
+			go func() {
+				defer close(done)
+				_, importErr = app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget())
+			}()
+			t.Cleanup(func() {
+				_ = conn.Close()
+				<-done
+			})
+			deadline := time.Now().Add(5 * time.Second)
+			for original.Conn.Stats().WaitCount == initialWaits {
+				select {
+				case <-done:
+					t.Fatalf("import finished before the database read: %v", importErr)
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("import did not reach the database read")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			switched := make(chan struct{})
+			go func() {
+				defer close(switched)
+				app.mu.Lock()
+				defer app.mu.Unlock()
+				if change == "project" {
+					app.db = replacement
+				} else {
+					// Keep the same handle to isolate the session check.
+					app.epoch++
+				}
+			}()
+			t.Cleanup(func() {
+				_ = conn.Close()
+				<-switched
+			})
+			select {
+			case <-switched:
+			case <-time.After(5 * time.Second):
+				t.Fatal("import preparation blocked the project or session change")
+			}
+			if err := conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			if importErr == nil || !strings.Contains(importErr.Error(), "try again") {
+				t.Errorf("import error = %v, want retryable cancellation", importErr)
+			}
+			assertNoMSPDIWrites(t, original)
+			assertNoMSPDIWrites(t, replacement)
+		})
+	}
+}
+
+func TestMSPDIPickerKeepsTheOriginalDestination(t *testing.T) {
+	for _, change := range []string{"project switch", "same path reopened", "new session", "stale selection before file access"} {
+		t.Run(change, func(t *testing.T) {
+			original := newMSPDIProject(t, "original")
+			dir := t.TempDir()
+			app := &App{db: original, user: &users.Account{DataDir: dir}}
+			path := filepath.Join(dir, "schedule.xml")
+			if change != "stale selection before file access" {
+				if err := os.WriteFile(path, []byte(sampleImportXML), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replacement := original
+			switch change {
+			case "project switch", "stale selection before file access":
+				replacement = newMSPDIProject(t, "replacement")
+			case "same path reopened":
+				var err error
+				replacement, err = db.InitDB(original.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = replacement.Close() })
+			}
+			_, err := app.importMSPDIChartWithPicker(allMSPDIFields, func(directory string) (string, error) {
+				if directory != dir {
+					t.Errorf("picker directory = %q, want %q", directory, dir)
+				}
+				if !app.mu.TryLock() {
+					t.Fatal("import held the project lock while awaiting file selection")
+				}
+				defer app.mu.Unlock()
+				app.db = replacement
+				if change == "new session" {
+					app.epoch++
+				}
+				return path, nil
+			})
+			want := "the open project changed while importing; try again"
+			if change == "new session" {
+				want = errSessionChanged.Error()
+			}
+			if err == nil || err.Error() != want {
+				t.Errorf("import error = %v, want visible retryable refusal", err)
+			}
+			assertNoMSPDIWrites(t, original)
+			if replacement != original {
+				assertNoMSPDIWrites(t, replacement)
+			}
+		})
+	}
+}
+
 func TestImportMSPDIFromBytes(t *testing.T) {
 	t.Parallel()
 	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-import.pmforge"))
@@ -48,7 +205,7 @@ func TestImportMSPDIFromBytes(t *testing.T) {
 	}
 	app := &App{db: d}
 
-	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields)
+	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
@@ -127,7 +284,7 @@ func TestImportMSPDIWithOptionsPersistsMappingReceipt(t *testing.T) {
 	app := &App{db: d}
 	c, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), export.MSPDIImportOptions{
 		IncludeDependencies: false, IncludeProgress: false, IncludeAssignments: false,
-	})
+	}, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
@@ -156,7 +313,7 @@ func TestImportMSPDIKeepsExistingStartDate(t *testing.T) {
 	}
 	app := &App{db: d}
 
-	if _, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields); err != nil {
+	if _, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget()); err != nil {
 		t.Fatalf("importMSPDIFromBytesWithOptions: %v", err)
 	}
 	proj, _ := d.GetProject()
@@ -219,7 +376,7 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 	for _, withLinks := range []bool{true, false} {
 		options := allMSPDIFields
 		options.IncludeDependencies, options.IncludeLevelingDelay = withLinks, true
-		imported, err := app.importMSPDIFromBytesWithOptions(data, options)
+		imported, err := app.importMSPDIFromBytesWithOptions(data, options, app.captureMSPDIImportTarget())
 		if err != nil {
 			t.Fatalf("import (links %v): %v", withLinks, err)
 		}
@@ -255,7 +412,7 @@ func TestMSPDIImportSkipsLevelingDelaysWithoutAStartDate(t *testing.T) {
 	options.IncludeLevelingDelay = true
 	c, err := app.importMSPDIFromBytesWithOptions([]byte(`<Project xmlns="http://schemas.microsoft.com/project"><Tasks>
 		<Task><UID>1</UID><Name>A</Name><Duration>PT8H0M0S</Duration><LevelingDelay>9600</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>
-		</Tasks></Project>`), options)
+		</Tasks></Project>`), options, app.captureMSPDIImportTarget())
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -294,7 +451,7 @@ func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
 	}
 	b.WriteString(`</Tasks></Project>`)
 
-	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields)
+	_, err = app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields, app.captureMSPDIImportTarget())
 	want := "This schedule has 100,001 tasks, more than the 100,000 GoPMgr imports, so nothing was imported. " +
 		"The limit stops a very large file from using more memory than this computer can spare. " +
 		"You can raise the limit in Settings, under Large schedule imports."

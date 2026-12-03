@@ -172,7 +172,7 @@ func TestImportMSPDIAppliesTheUsersLimit(t *testing.T) {
 		fmt.Fprintf(&b, "<Task><UID>%d</UID></Task>", i)
 	}
 	b.WriteString(`</Tasks></Project>`)
-	_, err := app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields)
+	_, err := app.importMSPDIFromBytesWithOptions([]byte(b.String()), allMSPDIFields, app.captureMSPDIImportTarget())
 	var tooLarge *export.ImportTooLargeError
 	if !errors.As(err, &tooLarge) || tooLarge.Limit != 50_000 {
 		t.Fatalf("err = %v, want a refusal at bob's limit of 50,000", err)
@@ -192,16 +192,16 @@ func TestRaisedImportLimitLetsALargerFileThrough(t *testing.T) {
 	file := []byte(b.String())
 
 	var tooLarge *export.ImportTooLargeError
-	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, app.mspdiLimits()); !errors.As(err, &tooLarge) {
+	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, mspdiLimits(app.userDir())); !errors.As(err, &tooLarge) {
 		t.Fatalf("at the default limit: err = %v, want refused", err)
 	}
 	if _, err := app.SetImportTaskLimit(150_000, "manual", true); err != nil {
 		t.Fatal(err)
 	}
-	if got := app.mspdiLimits().TaskLimit(); got != 150_000 {
+	if got := mspdiLimits(app.userDir()).TaskLimit(); got != 150_000 {
 		t.Fatalf("limit applied to imports = %d, want 150,000", got)
 	}
-	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, app.mspdiLimits()); errors.As(err, &tooLarge) {
+	if _, err := export.FromMSPDIWithOptions(file, allMSPDIFields, mspdiLimits(app.userDir())); errors.As(err, &tooLarge) {
 		t.Fatalf("after raising to 150,000 the 100,001-task file is still refused: %v", err)
 	}
 }

@@ -972,7 +972,7 @@
     {
       "method": "GetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 138,
+      "line": 145,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": []
@@ -1059,9 +1059,7 @@
       "line": 983,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
-      "uses_internal_packages": [
-        "gopmgr/internal/db"
-      ]
+      "uses_internal_packages": []
     },
     {
       "method": "IsProjectEncrypted",
@@ -1531,7 +1529,7 @@
     {
       "method": "ResetImportLimits",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 192,
+      "line": 199,
       "params": "",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [
@@ -1812,7 +1810,7 @@
     {
       "method": "SetImportTaskLimit",
       "file": "internal/desktop/app_import_limits.go",
-      "line": 151,
+      "line": 158,
       "params": "taskLimit int, source string, acknowledged bool",
       "returns": "ImportLimitsWire, error",
       "uses_internal_packages": [

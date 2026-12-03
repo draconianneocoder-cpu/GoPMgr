@@ -981,30 +981,62 @@ type dagDoc struct {
 // config contains a durable mapping receipt for later audit and re-import
 // decisions.
 func (a *App) ImportMSPDIChartWithOptions(options export.MSPDIImportOptions) (db.Chart, error) {
-	// Refuse before the dialog: without an open project the chosen file
-	// would be read into memory and then refused.
-	if a.requireDB() == nil {
+	return a.importMSPDIChartWithPicker(options, func(directory string) (string, error) {
+		if a.ctx == nil {
+			return "", errors.New("no context (Wails not started)")
+		}
+		return a.native.openFileDialog(a.ctx, application.OpenFileDialogOptions{
+			Title:     "Import project schedule",
+			Directory: directory,
+			Filters: []application.FileFilter{
+				{DisplayName: "Project schedules (*.xml, *.mpp, *.mpx, *.pod)", Pattern: "*.xml;*.mpp;*.mpx;*.pod"},
+				{DisplayName: "MS Project XML (*.xml)", Pattern: "*.xml"},
+				{DisplayName: "All files", Pattern: "*.*"},
+			},
+		})
+	})
+}
+
+type mspdiImportTarget struct {
+	db      *db.Database
+	epoch   uint64
+	dataDir string
+}
+
+func (a *App) captureMSPDIImportTarget() mspdiImportTarget {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	target := mspdiImportTarget{db: a.db, epoch: a.epoch}
+	if a.user != nil {
+		target.dataDir = a.user.DataDir
+	}
+	return target
+}
+
+// checkMSPDIImportTargetLocked requires a.mu to be held.
+func (a *App) checkMSPDIImportTargetLocked(target mspdiImportTarget) error {
+	if a.epoch != target.epoch {
+		return errSessionChanged
+	}
+	if a.db != target.db {
+		return errors.New("the open project changed while importing; try again")
+	}
+	return nil
+}
+
+func (a *App) importMSPDIChartWithPicker(options export.MSPDIImportOptions, pick func(string) (string, error)) (db.Chart, error) {
+	target := a.captureMSPDIImportTarget()
+	if target.db == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
-	if a.ctx == nil {
-		return db.Chart{}, errors.New("no context (Wails not started)")
-	}
-	path, err := a.native.openFileDialog(a.ctx, application.OpenFileDialogOptions{
-		Title:     "Import project schedule",
-		Directory: a.userDir(),
-		Filters: []application.FileFilter{
-			{DisplayName: "Project schedules (*.xml, *.mpp, *.mpx, *.pod)", Pattern: "*.xml;*.mpp;*.mpx;*.pod"},
-			{DisplayName: "MS Project XML (*.xml)", Pattern: "*.xml"},
-			{DisplayName: "All files", Pattern: "*.*"},
-		},
-	})
+	path, err := pick(target.dataDir)
 	if err != nil {
 		return db.Chart{}, err
 	}
 	if path == "" {
 		return db.Chart{}, errors.New("import cancelled")
 	}
-	return a.importScheduleFileWithOptions(path, options)
+	return a.importScheduleFileWithOptions(path, options, target)
 }
 
 // maxMSPDIImportSize bounds the user-selected MSPDI/.xml chart import file
@@ -1100,7 +1132,13 @@ func scheduleTooLongErr(err error) error {
 // cannot be read in pure Go, so we return a precise, actionable message
 // pointing at the universally-supported MS Project XML interchange path
 // rather than failing opaquely.
-func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImportOptions) (db.Chart, error) {
+func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImportOptions, target mspdiImportTarget) (db.Chart, error) {
+	a.mu.RLock()
+	err := a.checkMSPDIImportTargetLocked(target)
+	a.mu.RUnlock()
+	if err != nil {
+		return db.Chart{}, err
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mpp":
 		return db.Chart{}, errors.New(
@@ -1146,33 +1184,63 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 		if int64(len(data)) > maxMSPDIImportSize {
 			return db.Chart{}, mspdiImportTooLargeErr()
 		}
-		return a.importMSPDIFromBytesWithOptions(data, options)
+		return a.importMSPDIFromBytesWithOptions(data, options, target)
 	}
 }
 
-// importMSPDIFromBytesWithOptions is ImportMSPDIChartWithOptions minus the
-// file dialog, so the conversion is unit-testable.
-func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDIImportOptions) (db.Chart, error) {
-	d := a.requireDB()
-	if d == nil {
+func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDIImportOptions, target mspdiImportTarget) (db.Chart, error) {
+	if target.db == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
-	return importMSPDIInto(d, data, options, a.mspdiLimits())
-}
+	prepared, err := prepareMSPDIImport(target.db, data, options, mspdiLimits(target.dataDir))
 
-// importMSPDIInto imports an MSPDI file into the project open in d: the
-// count check, the parse, the chart, levelling delays, the CPM layout and
-// the save. The import-capacity measurement runs this same path against a
-// throwaway database.
-func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOptions, limits export.MSPDILimits) (db.Chart, error) {
-	proj, err := d.GetProject()
+	// Project and session transitions take the write lock. Keep them out
+	// from the final identity check through both existing persistence calls.
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if scopeErr := a.checkMSPDIImportTargetLocked(target); scopeErr != nil {
+		return db.Chart{}, scopeErr
+	}
 	if err != nil {
 		return db.Chart{}, err
+	}
+	return prepared.save(target.db)
+}
+
+// importMSPDIInto runs the same preparation and persistence for a synthetic
+// capacity sample against its own throwaway project.
+func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOptions, limits export.MSPDILimits) (db.Chart, error) {
+	prepared, err := prepareMSPDIImport(d, data, options, limits)
+	if err != nil {
+		return db.Chart{}, err
+	}
+	return prepared.save(d)
+}
+
+type preparedMSPDIImport struct {
+	chart         db.Chart
+	projectUpdate *db.Project
+}
+
+func (p preparedMSPDIImport) save(d *db.Database) (db.Chart, error) {
+	if p.projectUpdate != nil {
+		if _, err := d.UpsertProject(*p.projectUpdate); err != nil {
+			return db.Chart{}, err
+		}
+	}
+	return d.SaveChart(p.chart)
+}
+
+// prepareMSPDIImport builds the chart and any start-date update without writing.
+func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportOptions, limits export.MSPDILimits) (preparedMSPDIImport, error) {
+	proj, err := d.GetProject()
+	if err != nil {
+		return preparedMSPDIImport{}, err
 	}
 
 	imported, err := export.FromMSPDIWithOptions(data, options, limits)
 	if err != nil {
-		return db.Chart{}, mspdiImportError(err)
+		return preparedMSPDIImport{}, mspdiImportError(err)
 	}
 
 	var doc dagDoc
@@ -1210,7 +1278,7 @@ func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOpti
 
 	blob, err := json.Marshal(doc)
 	if err != nil {
-		return db.Chart{}, err
+		return preparedMSPDIImport{}, err
 	}
 	// Refuse a file whose schedule is beyond the kernel's limit before
 	// anything is stored, including the project start date below. Other
@@ -1218,15 +1286,15 @@ func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOpti
 	// they can be corrected. Levelled starts count: they are checked on
 	// the anchored schedule.
 	if _, err := charts.Layout(charts.KindCPM, string(blob)); errors.Is(err, kernel.ErrScheduleTooLong) {
-		return db.Chart{}, fmt.Errorf("this file was not imported: %w", scheduleTooLongErr(err))
+		return preparedMSPDIImport{}, fmt.Errorf("this file was not imported: %w", scheduleTooLongErr(err))
 	}
 	if levelled {
 		tasks, err := cpmChartDataToKernelTasks(string(blob))
 		if err != nil {
-			return db.Chart{}, err
+			return preparedMSPDIImport{}, err
 		}
 		if err := scheduleProjectTasks(startProj, tasks); err != nil && !errors.Is(err, errScheduleCycle) {
-			return db.Chart{}, fmt.Errorf("this file was not imported: %w", err)
+			return preparedMSPDIImport{}, fmt.Errorf("this file was not imported: %w", err)
 		}
 	}
 
@@ -1235,25 +1303,21 @@ func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOpti
 		title = "Imported Schedule"
 	}
 
-	// Adopt the file's start date when the project lacks one.
-	if _, ok := parseProjectDate(proj.StartDate); !ok && imported.StartDate != "" {
-		proj.StartDate = imported.StartDate
-		if _, err := d.UpsertProject(proj); err != nil {
-			return db.Chart{}, err
-		}
-	}
-
 	receipt, err := json.Marshal(map[string]any{"mspdi_import_receipt": imported.Receipt})
 	if err != nil {
-		return db.Chart{}, fmt.Errorf("encode MSPDI import receipt: %w", err)
+		return preparedMSPDIImport{}, fmt.Errorf("encode MSPDI import receipt: %w", err)
 	}
-	return d.SaveChart(db.Chart{
+	prepared := preparedMSPDIImport{chart: db.Chart{
 		ProjectID: proj.ID,
 		Kind:      string(charts.KindCPM),
 		Title:     title,
 		Data:      string(blob),
 		Config:    string(receipt),
-	})
+	}}
+	if startProj.StartDate != proj.StartDate {
+		prepared.projectUpdate = &startProj
+	}
+	return prepared, nil
 }
 
 // applyImportedLevelingDelays turns the levelling delays read from an MSPDI
