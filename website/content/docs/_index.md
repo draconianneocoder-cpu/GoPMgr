@@ -9,7 +9,7 @@ last_reviewed = "2026-11-23"
 claim_ids = ["page.docs"]
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/e8aa7cd1119c3e96aecc834a76ffe6668116df9c/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/200cabef80033b62383905b5581dad7fa9897640/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408/docs/INSTALL.md"
@@ -26,7 +26,7 @@ This site's tutorial describes a recorded development snapshot. For historical i
 
 - [Getting started](getting-started/): prerequisites, local accounts and recovery.
 - [Create your first project](getting-started/first-project/): a concrete Launchpad workflow.
-- [Full canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/e8aa7cd1119c3e96aecc834a76ffe6668116df9c/docs/user-guide.md): tasks, reports, imports and recovery, with linked contents, a subject index and term definitions.
+- [Full canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/200cabef80033b62383905b5581dad7fa9897640/docs/user-guide.md): tasks, reports, imports and recovery, with linked contents, a subject index and term definitions.
 - [Build from source](https://github.com/draconianneocoder-cpu/GoPMgr/blob/49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408/docs/INSTALL.md#run--build-from-source): current toolchain and native prerequisites.
 
 The full manuals stay in the repository. This companion site is a curated starting point, with status and source evidence on each page.
