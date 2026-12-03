@@ -192,6 +192,117 @@ func TestMSPDIPickerKeepsTheOriginalDestination(t *testing.T) {
 	}
 }
 
+func TestMSPDIImportRefusesChangedLevellingInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name, start, nextStart, nextCountry string
+		hasFileStart                        bool
+	}{
+		{"country calendar", capacityStartDate, capacityStartDate, "JP", true},
+		{"existing start", capacityStartDate, "2026-01-12", "US", true},
+		{"calendar while adopting date", "", "", "JP", true},
+		{"start set after delays were skipped", "", capacityStartDate, "US", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newMSPDIProject(t, "project-1")
+			app := &App{db: d}
+			project, err := d.GetProject()
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.StartDate, project.CountryCode = tc.start, "US"
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			data := synthMSPDI(300)
+			if !tc.hasFileStart {
+				data = []byte(strings.Replace(string(data), "<StartDate>"+capacityStartDate+"T08:00:00</StartDate>", "", 1))
+			}
+			prepared, err := prepareMSPDIImport(d, data, capacityImportOptions, export.MSPDILimits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.StartDate, project.CountryCode = tc.nextStart, tc.nextCountry
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			before, err := d.ListAuditEvents(project.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := prepared.save(d); err == nil || !strings.Contains(err.Error(), "try again") {
+				t.Errorf("stale save = %v, want retryable conflict", err)
+			}
+			charts, err := d.ListCharts(project.ID, "cpm")
+			if err != nil || len(charts) != 0 {
+				t.Errorf("stale save left %d charts, error %v", len(charts), err)
+			}
+			after, err := d.ListAuditEvents(project.ID)
+			if err != nil || !slices.Equal(before, after) {
+				t.Errorf("stale save changed audit events from %d to %d, error %v", len(before), len(after), err)
+			}
+			storedProject, err := d.GetProject()
+			if err != nil || storedProject.StartDate != tc.nextStart || storedProject.CountryCode != tc.nextCountry {
+				t.Errorf("stale save changed project to date %q, country %q, error %v", storedProject.StartDate, storedProject.CountryCode, err)
+			}
+
+			retry, err := app.importMSPDIFromBytesWithOptions(data, capacityImportOptions, app.captureMSPDIImportTarget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if layoutReportsStale(t, app, retry.ID) || storedLevelledInputs(t, d, retry.ID) == "" {
+				t.Error("fresh import should have current levelling inputs")
+			}
+			if tc.name == "country calendar" {
+				var old dagDoc
+				if err := json.Unmarshal([]byte(prepared.chart.Data), &old); err != nil {
+					t.Fatal(err)
+				}
+				fresh := storedLevelling(t, d, retry.ID)
+				changed := 0
+				for _, n := range old.Nodes {
+					if fresh[n.ID] != (levelledNode{LevelStart: n.LevelStart, LevelStartFraction: n.LevelStartFraction}) {
+						changed++
+					}
+				}
+				if changed != 24 {
+					t.Errorf("Japan retry changed %d task starts relative to US preparation, want 24", changed)
+				}
+			}
+		})
+	}
+}
+
+func TestMSPDIImportAcceptsEquivalentProjectDate(t *testing.T) {
+	d := newMSPDIProject(t, "project-1")
+	project, err := d.GetProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.StartDate = capacityStartDate
+	if _, err := d.UpsertProject(project); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := prepareMSPDIImport(d, synthMSPDI(300), capacityImportOptions, export.MSPDILimits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same wall date, different UTC date and stored representation.
+	project.StartDate = capacityStartDate + "T23:00:00-08:00"
+	project.CountryCode = " us "
+	project.Description = "Edited during import"
+	if _, err := d.UpsertProject(project); err != nil {
+		t.Fatal(err)
+	}
+	chart, err := prepared.save(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if layoutReportsStale(t, &App{db: d}, chart.ID) {
+		t.Error("the equivalent wall date and calendar should keep the levelling digest current")
+	}
+}
+
 func TestMSPDIImportRollsBackDateAndAuditWhenChartSaveFails(t *testing.T) {
 	for name, trigger := range map[string]string{
 		"chart insert": `CREATE TRIGGER refuse_import BEFORE INSERT ON charts

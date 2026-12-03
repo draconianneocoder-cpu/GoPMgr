@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1218,14 +1219,14 @@ func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOpti
 }
 
 type preparedMSPDIImport struct {
-	chart             db.Chart
-	previousStartDate string
-	adoptedStartDate  string
+	chart            db.Chart
+	adoptedStartDate string
+	matchesProject   func(db.Project) bool
 }
 
 func (p preparedMSPDIImport) save(d *db.Database) (db.Chart, error) {
-	if p.adoptedStartDate != "" {
-		return d.SaveChartWithImportedStartDate(p.chart, p.previousStartDate, p.adoptedStartDate)
+	if p.matchesProject != nil {
+		return d.SaveImportedCPMChart(p.chart, p.adoptedStartDate, p.matchesProject)
 	}
 	return d.SaveChart(p.chart)
 }
@@ -1314,8 +1315,19 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 		Config:    string(receipt),
 	}}
 	if startProj.StartDate != proj.StartDate {
-		prepared.previousStartDate = proj.StartDate
 		prepared.adoptedStartDate = startProj.StartDate
+	}
+	usesLevellingInputs := slices.ContainsFunc(imported.LevelingNetwork, func(task export.ImportedTask) bool {
+		return task.LevelingDelay != nil
+	})
+	checkAdoption := prepared.adoptedStartDate != ""
+	if usesLevellingInputs || checkAdoption {
+		previousStartDate := proj.StartDate
+		expected := projectLevellingAnchor(proj)
+		prepared.matchesProject = func(current db.Project) bool {
+			return (!checkAdoption || current.StartDate == previousStartDate) &&
+				(!usesLevellingInputs || projectLevellingAnchor(current) == expected)
+		}
 	}
 	return prepared, nil
 }
@@ -1376,6 +1388,19 @@ func applyImportedLevelingDelays(doc *dagDoc, imported *export.ImportedProject, 
 	return true
 }
 
+type levellingAnchor struct {
+	start    string
+	calendar string
+}
+
+func projectLevellingAnchor(proj db.Project) levellingAnchor {
+	anchor := levellingAnchor{calendar: calendar.For(proj.CountryCode).CountryCode}
+	if start, ok := parseProjectDate(proj.StartDate); ok {
+		anchor.start = start.Format(kernel.DateLayout)
+	}
+	return anchor
+}
+
 // levellingContext is what resource levelling reads from outside a chart,
 // in a canonical form for dag.LevellingInputsDigest: the project start date
 // (normalised), the work calendar (calendar.For's country code) and the
@@ -1401,6 +1426,7 @@ func levellingContext(proj db.Project, plan kernel.ResourceCapacityPlan, doc dag
 		}
 		return &calendarCapacity{cal.DefaultCapacity, cal.WeeklyCapacity, cal.Overrides}
 	}
+	anchor := projectLevellingAnchor(proj)
 	ctx := struct {
 		Start     string                       `json:"start"`
 		Calendar  string                       `json:"calendar"`
@@ -1408,13 +1434,11 @@ func levellingContext(proj db.Project, plan kernel.ResourceCapacityPlan, doc dag
 		Resources map[string]resourceCapacity  `json:"resources"`
 		Calendars map[string]*calendarCapacity `json:"calendars"`
 	}{
-		Calendar:  calendar.For(proj.CountryCode).CountryCode,
+		Start:     anchor.start,
+		Calendar:  anchor.calendar,
 		Default:   plan.DefaultCapacity,
 		Resources: map[string]resourceCapacity{},
 		Calendars: map[string]*calendarCapacity{},
-	}
-	if start, ok := parseProjectDate(proj.StartDate); ok {
-		ctx.Start = start.Format(kernel.DateLayout)
 	}
 	for _, n := range doc.Nodes {
 		for _, a := range n.Assignments {
