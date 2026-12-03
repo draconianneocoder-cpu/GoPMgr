@@ -289,6 +289,67 @@ func ResourceUsage(tasks map[string]*Task) map[string][]float64 {
 	return usage
 }
 
+// dayDemand is one resource's demand on one working day.
+type dayDemand struct {
+	day    int
+	demand float64
+}
+
+// resourceDemandDays is ResourceUsage holding only the days some task of
+// the resource occupies, ascending, with the horizon ResourceUsage would
+// size its profiles to. A resource is listed exactly when ResourceUsage
+// would give it a profile, and each listed day's demand is that profile's
+// value, summed in the same order; the days ResourceUsage leaves at zero
+// because no task of the resource occupies them are left out. Its size
+// follows the days the assignments occupy, where ResourceUsage's follows
+// resources times the schedule's length (KRN-04).
+func resourceDemandDays(tasks map[string]*Task) (map[string][]dayDemand, int) {
+	horizon := 0
+	for _, t := range tasks {
+		if _, last, ok := taskSpan(t); ok && last+1 > horizon {
+			horizon = last + 1
+		}
+	}
+
+	demand := make(map[string][]dayDemand)
+	for _, t := range tasks {
+		od := occupiedDays(t)
+		if len(od) == 0 {
+			continue
+		}
+		for _, a := range t.Assignments {
+			if a.Resource == "" {
+				continue
+			}
+			list := demand[a.Resource]
+			if list == nil {
+				list = []dayDemand{}
+			}
+			for _, d := range od {
+				if d >= 0 && d < horizon {
+					list = append(list, dayDemand{d, a.effectiveUnits() * taskDayShare(t, d)})
+				}
+			}
+			demand[a.Resource] = list
+		}
+	}
+	for r, list := range demand {
+		// Stable, so each day's contributions add up in the order
+		// ResourceUsage adds them.
+		slices.SortStableFunc(list, func(a, b dayDemand) int { return a.day - b.day })
+		merged := list[:0]
+		for _, dd := range list {
+			if n := len(merged); n > 0 && merged[n-1].day == dd.day {
+				merged[n-1].demand += dd.demand
+				continue
+			}
+			merged = append(merged, dd)
+		}
+		demand[r] = merged
+	}
+	return demand, horizon
+}
+
 // ResourceCapacityProfiles builds calendar-aware per-day capacity
 // profiles for the requested resources. Every returned slice has
 // length horizon, with index d matching project working-day offset d.
@@ -354,9 +415,12 @@ func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacity
 		t.Overallocated = false
 	}
 
-	usage := ResourceUsage(tasks)
+	// Only the days a resource is in use can be overloaded, so detection
+	// reads them alone: a dense profile per resource cost resources times
+	// the schedule's length (KRN-04).
+	usage, horizon := resourceDemandDays(tasks)
 	entries := overallocationEntries(tasks)
-	runs := overallocationMembershipRuns(entries, usage)
+	runs := overallocationMembershipRuns(entries, usage, horizon)
 
 	resources := make([]string, 0, len(usage))
 	for r := range usage {
@@ -370,7 +434,8 @@ func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacity
 	for _, r := range resources {
 		members.start(runs[r])
 		sweep.startResource(r)
-		for day, demand := range usage[r] {
+		for _, dd := range usage[r] {
+			day, demand := dd.day, dd.demand
 			members.advanceTo(day)
 			if len(members.active) == 0 {
 				continue
@@ -757,12 +822,13 @@ type overallocationRun struct {
 	start, end, entry int
 }
 
-// overallocationMembershipRuns returns, per resource with a usage profile,
-// the runs of days each entry occupies it. An entry takes part when it has
-// an assignment to the resource and occupies the day: a non-empty WorkDays
-// list names the exact days, otherwise the task's span does. Runs are
-// clipped to the resource's profile, the only days detection examines.
-func overallocationMembershipRuns(entries []overallocationEntry, usage map[string][]float64) map[string][]overallocationRun {
+// overallocationMembershipRuns returns, per resource in usage (those
+// ResourceUsage gives a profile), the runs of days each entry occupies it.
+// An entry takes part when it has an assignment to the resource and
+// occupies the day: a non-empty WorkDays list names the exact days,
+// otherwise the task's span does. Runs are clipped to [0, horizon), the
+// days a profile covers.
+func overallocationMembershipRuns(entries []overallocationEntry, usage map[string][]dayDemand, horizon int) map[string][]overallocationRun {
 	runs := make(map[string][]overallocationRun, len(usage))
 	for i, e := range entries {
 		var resources []string
@@ -772,7 +838,7 @@ func overallocationMembershipRuns(entries []overallocationEntry, usage map[strin
 			}
 		}
 		for _, r := range resources {
-			for _, run := range occupiedRuns(e.task, len(usage[r])) {
+			for _, run := range occupiedRuns(e.task, horizon) {
 				runs[r] = append(runs[r], overallocationRun{start: run[0], end: run[1], entry: i})
 			}
 		}

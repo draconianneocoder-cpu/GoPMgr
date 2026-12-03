@@ -59,9 +59,9 @@ func TestOverallocationMembershipRunsArePerEntryAndResource(t *testing.T) {
 		// Assigned only to a resource with no profile: no runs anywhere.
 		"z": {ID: "Z", Duration: 0, ES: 0, EF: 0, Assignments: []Assignment{{Resource: "q"}}},
 	}
-	usage := ResourceUsage(tasks)
+	usage, horizon := resourceDemandDays(tasks)
 	entries := overallocationEntries(tasks)
-	runs := overallocationMembershipRuns(entries, usage)
+	runs := overallocationMembershipRuns(entries, usage, horizon)
 
 	keys := make([]string, len(entries))
 	for i, e := range entries {
