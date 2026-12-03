@@ -1723,12 +1723,9 @@ export function SetDefaultFont(family: string): $CancellablePromise<void> {
 
 /**
  * SetImportTaskLimit sets the signed-in user's MSPDI import task limit.
- * source names how the user chose it:
- *   - "manual": a limit above the default needs acknowledged, the user's
- *     confirmation of the safety warning.
- *   - "measured": the limit must be one this session's measurement offers;
- *     up to its recommendation it needs no confirmation, above it (to the
- *     measurement's upper limit) it needs acknowledged.
+ * Source is manual or measured. A measured increase must be supported by the
+ * current session's report. Any limit above the default needs acknowledgment
+ * of the safety warning.
  */
 export function SetImportTaskLimit(taskLimit: number, source: string, acknowledged: boolean): $CancellablePromise<$models.ImportLimitsWire> {
     return $Call.ByName("gopmgr/internal/desktop.App.SetImportTaskLimit", taskLimit, source, acknowledged);
