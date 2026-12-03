@@ -249,6 +249,37 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 	return after, nil
 }
 
+// adoptImportedStartDate changes only the date and revision timestamps. The
+// chart transaction has already checked the date against the import snapshot.
+func adoptImportedStartDate(tx *sql.Tx, before Project, date string, now timestampCapture) error {
+	_, err := tx.Exec(`UPDATE project SET start_date = ?, updated_at = ?, updated_at_unixnano = ? WHERE id = ?`,
+		date, now.text, now.unixNano, before.ID)
+	if err != nil {
+		return err
+	}
+	after, err := getProjectByIDTx(tx, before.ID)
+	if err != nil {
+		return err
+	}
+	beforeJSON, err := projectAuditJSON(before)
+	if err != nil {
+		return err
+	}
+	afterJSON, err := projectAuditJSON(after)
+	if err != nil {
+		return err
+	}
+	_, err = appendAuditEventTx(tx, AuditEventInput{
+		ProjectID:  after.ID,
+		EventType:  "project.update",
+		EntityType: "project",
+		EntityID:   after.ID,
+		BeforeJSON: beforeJSON,
+		AfterJSON:  afterJSON,
+	})
+	return err
+}
+
 func getProjectByIDTx(tx *sql.Tx, id string) (Project, error) {
 	row := tx.QueryRow(
 		`SELECT id, name, description, status, phase, start_date, end_date,

@@ -160,6 +160,49 @@ func TestSaveChartRefusesAChangeMadeDuringTheSave(t *testing.T) {
 	}
 }
 
+func TestImportedStartDateRechecksAfterAnotherConnectionWrites(t *testing.T) {
+	d := newBackupTestDB(t)
+	project, err := d.UpsertProject(Project{Name: "Import target"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := InitDB(d.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+
+	old := beforeChartWrite
+	t.Cleanup(func() { beforeChartWrite = old })
+	ran := false
+	beforeChartWrite = func() {
+		if ran {
+			return
+		}
+		ran = true
+		project.StartDate = "2026-09-01"
+		if _, err := other.UpsertProject(project); err != nil {
+			t.Fatalf("concurrent date edit: %v", err)
+		}
+	}
+	_, err = d.SaveChartWithImportedStartDate(Chart{ProjectID: project.ID, Kind: "cpm", Title: "Imported"}, "", "2026-07-06")
+	if !ran || !errors.Is(err, errImportedStartDateChanged) {
+		t.Fatalf("save across another connection's edit = %v (edit ran: %t), want date conflict", err, ran)
+	}
+	stored, err := d.GetProject()
+	if err != nil || stored.StartDate != "2026-09-01" {
+		t.Errorf("stored start date = %q, error %v, want the other connection's date", stored.StartDate, err)
+	}
+	charts, err := d.ListCharts(project.ID, "")
+	if err != nil || len(charts) != 0 {
+		t.Errorf("stored charts = %d, error %v, want none", len(charts), err)
+	}
+	events, err := d.ListAuditEvents(project.ID)
+	if err != nil || len(events) != 2 || events[1].EventType != "project.update" {
+		t.Errorf("stored audit events = %d, error %v, want only creation and the concurrent edit", len(events), err)
+	}
+}
+
 // A file from before chart versions gets the column at its next migration,
 // with every chart at version 1; until then it still reads.
 func TestChartVersionColumnMigration(t *testing.T) {

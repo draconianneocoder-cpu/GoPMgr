@@ -1195,7 +1195,7 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 	prepared, err := prepareMSPDIImport(target.db, data, options, mspdiLimits(target.dataDir))
 
 	// Project and session transitions take the write lock. Keep them out
-	// from the final identity check through both existing persistence calls.
+	// from the final identity check through the persistence transaction.
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	if scopeErr := a.checkMSPDIImportTargetLocked(target); scopeErr != nil {
@@ -1218,15 +1218,14 @@ func importMSPDIInto(d *db.Database, data []byte, options export.MSPDIImportOpti
 }
 
 type preparedMSPDIImport struct {
-	chart         db.Chart
-	projectUpdate *db.Project
+	chart             db.Chart
+	previousStartDate string
+	adoptedStartDate  string
 }
 
 func (p preparedMSPDIImport) save(d *db.Database) (db.Chart, error) {
-	if p.projectUpdate != nil {
-		if _, err := d.UpsertProject(*p.projectUpdate); err != nil {
-			return db.Chart{}, err
-		}
+	if p.adoptedStartDate != "" {
+		return d.SaveChartWithImportedStartDate(p.chart, p.previousStartDate, p.adoptedStartDate)
 	}
 	return d.SaveChart(p.chart)
 }
@@ -1315,7 +1314,8 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 		Config:    string(receipt),
 	}}
 	if startProj.StartDate != proj.StartDate {
-		prepared.projectUpdate = &startProj
+		prepared.previousStartDate = proj.StartDate
+		prepared.adoptedStartDate = startProj.StartDate
 	}
 	return prepared, nil
 }

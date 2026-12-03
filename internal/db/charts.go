@@ -79,6 +79,26 @@ const chartSaveAttempts = 3
 // SaveChart inserts or updates a chart. If c.ID is empty, it's set to
 // a new ID; the resulting Chart is returned.
 func (db *Database) SaveChart(c Chart) (Chart, error) {
+	return db.saveChart(c, nil)
+}
+
+type importedStartDate struct {
+	previous string
+	adopted  string
+}
+
+var errImportedStartDateChanged = errors.New("the project or its start date changed while importing; try again")
+
+// SaveChartWithImportedStartDate creates a CPM chart and adopts its start date
+// in one transaction. The caller supplies the date seen during preparation.
+func (db *Database) SaveChartWithImportedStartDate(c Chart, previous, adopted string) (Chart, error) {
+	if c.ProjectID == "" || c.ID != "" || c.Version != 0 || c.Kind != "cpm" || adopted == "" {
+		return Chart{}, errors.New("an imported start date requires a new CPM chart for an existing project")
+	}
+	return db.saveChart(c, &importedStartDate{previous: previous, adopted: adopted})
+}
+
+func (db *Database) saveChart(c Chart, startDate *importedStartDate) (Chart, error) {
 	if protectedWBSPayload(c.Kind, c.Data) {
 		return Chart{}, ErrWBSProtected
 	}
@@ -99,7 +119,7 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 		c.Config = "{}"
 	}
 	for attempt := 0; ; attempt++ {
-		saved, err := db.saveChartTx(c, generated)
+		saved, err := db.saveChartTx(c, generated, startDate)
 		if sqlitedriver.IsBusySnapshot(err) && attempt+1 < chartSaveAttempts {
 			// Another connection wrote after this attempt read; read again,
 			// so a save based on what it replaced is refused as changed.
@@ -110,7 +130,7 @@ func (db *Database) SaveChart(c Chart) (Chart, error) {
 }
 
 // saveChartTx is one attempt of SaveChart.
-func (db *Database) saveChartTx(c Chart, generated bool) (Chart, error) {
+func (db *Database) saveChartTx(c Chart, generated bool, startDate *importedStartDate) (Chart, error) {
 	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
@@ -159,7 +179,25 @@ func (db *Database) saveChartTx(c Chart, generated bool) (Chart, error) {
 			return Chart{}, &ChartChangedError{Based: c.Version, Stored: before.Version}
 		}
 	}
+	var project Project
+	if startDate != nil {
+		project, err = getProjectByIDTx(tx, c.ProjectID)
+		if errors.Is(err, ErrNoProject) {
+			return Chart{}, errImportedStartDateChanged
+		}
+		if err != nil {
+			return Chart{}, err
+		}
+		if project.StartDate != startDate.previous {
+			return Chart{}, errImportedStartDateChanged
+		}
+	}
 	beforeChartWrite()
+	if startDate != nil {
+		if err := adoptImportedStartDate(tx, project, startDate.adopted, now); err != nil {
+			return Chart{}, err
+		}
+	}
 
 	// The version condition is part of the write, so a save based on a
 	// version another save has replaced writes nothing.

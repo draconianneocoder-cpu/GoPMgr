@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,106 @@ func TestMSPDIPickerKeepsTheOriginalDestination(t *testing.T) {
 			assertNoMSPDIWrites(t, original)
 			if replacement != original {
 				assertNoMSPDIWrites(t, replacement)
+			}
+		})
+	}
+}
+
+func TestMSPDIImportRollsBackDateAndAuditWhenChartSaveFails(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"chart insert": `CREATE TRIGGER refuse_import BEFORE INSERT ON charts
+			BEGIN SELECT RAISE(ABORT, 'fixture rejected import'); END`,
+		"chart audit": `CREATE TRIGGER refuse_import BEFORE INSERT ON audit_events
+			WHEN NEW.event_type = 'chart.create'
+			BEGIN SELECT RAISE(ABORT, 'fixture rejected import'); END`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newMSPDIProject(t, "import-target")
+			app := &App{db: d}
+			before, err := d.ListAuditEvents("import-target")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Conn.Exec(trigger); err != nil {
+				t.Fatal(err)
+			}
+			_, err = app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
+			if err == nil || !strings.Contains(err.Error(), "fixture rejected import") {
+				t.Fatalf("import = %v, want the injected save error", err)
+			}
+			assertNoMSPDIWrites(t, d)
+			after, err := d.ListAuditEvents("import-target")
+			if err != nil || !slices.Equal(before, after) {
+				t.Errorf("failed import altered audit events: %d to %d, error %v", len(before), len(after), err)
+			}
+
+			if _, err := d.Conn.Exec("DROP TRIGGER refuse_import"); err != nil {
+				t.Fatal(err)
+			}
+			chart, err := app.importMSPDIFromBytesWithOptions([]byte(sampleImportXML), allMSPDIFields, app.captureMSPDIImportTarget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			project, err := d.GetProject()
+			if err != nil || project.StartDate != "2026-07-06" {
+				t.Errorf("retry date = %q, error %v", project.StartDate, err)
+			}
+			charts, err := d.ListCharts("import-target", "cpm")
+			if err != nil || len(charts) != 1 || charts[0].ID != chart.ID {
+				t.Errorf("retry charts = %d, error %v, want exactly the returned chart", len(charts), err)
+			}
+			events, err := d.ListAuditEvents("import-target")
+			if err != nil || len(events) != len(before)+2 || !slices.Equal(events[:len(before)], before) ||
+				events[len(before)].EventType != "project.update" || events[len(before)+1].EventType != "chart.create" ||
+				events[len(before)+1].EntityID != chart.ID {
+				t.Errorf("retry audit = %d events, error %v, want original events plus one date and chart event", len(events), err)
+			}
+			report, err := d.VerifyAuditChain("import-target")
+			if err != nil || !report.Valid {
+				t.Errorf("retry audit chain = %+v, error %v", report, err)
+			}
+		})
+	}
+}
+
+func TestMSPDIImportDoesNotOverwriteProjectEditsSincePreparation(t *testing.T) {
+	for _, editDate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("date_changed_%t", editDate), func(t *testing.T) {
+			d := newMSPDIProject(t, "import-target")
+			prepared, err := prepareMSPDIImport(d, []byte(sampleImportXML), allMSPDIFields, export.MSPDILimits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			project, err := d.GetProject()
+			if err != nil {
+				t.Fatal(err)
+			}
+			project.Description = "new description"
+			wantDate := "2026-07-06"
+			if editDate {
+				wantDate = "2026-09-01"
+				project.StartDate = wantDate
+			}
+			if _, err := d.UpsertProject(project); err != nil {
+				t.Fatal(err)
+			}
+			_, err = prepared.save(d)
+			wantCharts := 1
+			if editDate {
+				wantCharts = 0
+				if err == nil || !strings.Contains(err.Error(), "try again") {
+					t.Errorf("save error = %v, want retryable date conflict", err)
+				}
+			} else if err != nil {
+				t.Errorf("save after description edit: %v", err)
+			}
+			project, err = d.GetProject()
+			if err != nil || project.Description != "new description" || project.StartDate != wantDate {
+				t.Errorf("saved description %q and date %q, expected new description and %q (error %v)", project.Description, project.StartDate, wantDate, err)
+			}
+			charts, err := d.ListCharts("import-target", "cpm")
+			if err != nil || len(charts) != wantCharts {
+				t.Errorf("stored %d charts, want %d (error %v)", len(charts), wantCharts, err)
 			}
 		})
 	}

@@ -24,6 +24,11 @@ asks you to try again. The interrupted import leaves both the chart list and
 the project start date untouched. If saving has already started, a project
 or account change waits for the save to finish.
 
+When an import adopts a start date, GoPMgr saves the date, the new chart,
+and both audit entries together. A save failure leaves all four changes
+unwritten. If the date changed since import preparation, GoPMgr asks you
+to try again so the chart can use the current date.
+
 ## Measuring the computer
 
 **Measure this computer** (`MeasureImportCapacity`) imports synthetic schedules of 10,000, 20,000 and 40,000 tasks through the real import (`importMSPDIInto`: count, parse, chart, levelling delays, CPM layout, save) into a new encrypted database in a temporary folder, which is removed afterwards. Each schedule is reproducible: an acyclic network with two links to earlier tasks, two assignments per task, one resource per ten tasks and a levelling delay on every tenth task, so the import takes its most expensive path. Each size is imported twice, because the heap peak of the same import differed by up to 1.8 times between runs (time agreed within 2%); the higher reading of each decides. For each run it records the time taken and the peak of the Go heap's objects (`/memory/classes/heap/objects:bytes`), sampled every millisecond above its level after a collection. That figure includes garbage not yet collected, so no further headroom factor is applied. It does not include memory the SQLCipher engine allocates in C.
