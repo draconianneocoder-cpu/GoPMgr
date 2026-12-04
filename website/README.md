@@ -30,12 +30,13 @@ make website-check WEBSITE_REPORT=/absolute/path/to/build-report.json
 make website-prepare-publication WEBSITE_REPORT=/absolute/path/to/build-report.json
 ```
 
-The final command is local only and fails closed while publication acceptance is
-blocked. No website command activates Actions, pushes, changes Pages settings or
-modifies the source checkout's Git index or refs. The owner-approved website CI job runs the checker tests and `make website-ci`
-on every PR and main push. It provisions the pinned Linux Hugo, builds production
-output, and checks the exact returned artifact. It has no deployment permissions
-or publication step. Existing application assurance jobs remain unconditional.
+No local website command pushes, changes Pages settings or modifies the source
+checkout's Git index or refs. The final command prepares the superseded branch
+publication and fails closed without an acceptance record. The website CI job runs
+the checker tests and `make website-ci` on every PR and main push. It provisions
+the pinned Linux Hugo, builds production output, and checks the exact returned
+artifact. It has no deployment permissions. Publication is a separate workflow;
+see [Publication](#publication).
 
 These commands need the full Git history: each page is checked against the
 commit its sources were reviewed at, which a shallow clone does not have.
@@ -48,90 +49,65 @@ artifact, outside the public output. Changing an implementation input invalidate
 the reviewed-input register; changing a canonical dependency requires reviewing
 its affected pages and updating their source commit and hash deliberately.
 
+A dependency marked `"snapshot": true` is the exception. Its page summarises the
+source as it stood at the reviewed commit, says so with a date, and links to the
+current file: the status page and `docs/STATUS.md`, which changes with most merged
+work. The checker still requires the file to exist and verifies the reviewed bytes
+at that commit, but later edits do not fail the build. Refresh the page and its
+pin when the summary falls behind.
+
 `quality/reviewed-inputs.json` excludes itself to avoid a circular hash; the full
 source snapshot includes it. Reviewers must inspect changes before updating the
 register. Tests use disposable directories and never authorize publication.
 
-## Acceptance stages
+## Publication
 
-Development checks cover each changed slice. Publication acceptance additionally
-requires artifact-bound browser evidence, accessibility and privacy review,
-release evidence refresh, complete license distribution, independent final
-review, and an acceptance record that names this repository's GitHub
-private-reporting channel. Automated HTML checks are not a screen-reader test
-or a native application qualification.
+The owner authorized publication on 2026-12-04
+([decisions](../docs/review/owner-decisions-2026-12-04.md)).
+`.github/workflows/pages.yml` runs on every push to `main` and on demand:
 
-Visual acceptance also checks the three documentation routes at 767, 768 and
-769 CSS pixels in both themes. Hextra 0.13's inclusive mobile drawer rule overlaps
-its desktop utilities at exactly 48rem; the local CSS restores desktop sidebar
-geometry. Verify heading and body content are unobstructed with screenshots and
-point hit-testing inside `main`, plus mobile open/close, focus and scrolling.
-Zero axe violations or horizontal overflow alone cannot establish this contract.
+1. A build job with read-only repository access runs `make website-tests` and
+   `make website-ci`, the same checks as CI's website job.
+2. It uploads exactly the `public` directory that the build reported and the
+   checker passed, with `actions/upload-pages-artifact`.
+3. A deploy job, the only one allowed to write to Pages, publishes that
+   artifact with `actions/deploy-pages`. It runs no repository code.
+
+Every action is pinned by commit hash. The `pages` concurrency group runs one
+deployment at a time and never cancels one part-way. A failed check stops the
+deploy, and the previous deployment stays live. To roll back, revert the change
+on `main`; the next run publishes the earlier bytes.
+
+One repository setting is needed, once: Settings → Pages → Source: **GitHub
+Actions**. Until it is set, the deploy job fails and nothing is published.
+
+### Waived for this publication
+
+The acceptance gates A01–A15 and R1–R11 named by `website-prepare-publication`
+were never defined, and the manual accessibility checks were not run: a screen
+reader, browser zoom at 200% and 400%, and the 767/768/769-pixel documentation
+layout check. The owner waived both for this publication. They are not passed.
+Automated HTML, accessibility-relevant output and content checks still gate
+every deploy. Automated checks are not a screen-reader test or a native
+application qualification.
+
+When the layout check is run: Hextra 0.13's mobile drawer rule overlaps its
+desktop utilities at exactly 48rem, and the local CSS restores the desktop
+sidebar there. Check the three documentation routes at 767, 768 and 769 CSS
+pixels in both themes, with screenshots and point hit-testing inside `main`, plus
+mobile open/close, focus and scrolling. Zero axe violations or no horizontal
+overflow alone do not establish this.
 
 GitHub private vulnerability reporting is enabled. The public security page
 links <https://github.com/draconianneocoder-cpu/GoPMgr/security/advisories/new>.
-No artifact is publication-accepted until the outstanding acceptance checks are
-completed and the maintainer separately authorizes publication. Never change a
-failed gate to PASS merely to generate a candidate.
 
-The intended publication branch is output-only `gh-pages`. A local staging
-repository must commit the exact verified bytes against the previously observed
-remote tip; an authorized later push must name `refs/heads/gh-pages` explicitly
-and use an exact force-with-lease after checking that the observed tip is its
-single direct parent. A matching lease never permits a non-forward rewrite.
-A stale tip aborts. Rollback is
-a new commit with previously accepted bytes. Local bare-repository transaction
-tests are separate from live GitHub Pages delivery evidence. No hosting claim
-is established by these local tests.
+### Superseded branch publisher
 
-The maintainer is the publication and maintenance owner. Before any separately
-authorized transaction, archive the accepted report, public inventory, required
-gate evidence and prior accepted artifact outside the public tree. Verify the
-served bytes and GitHub's built-in Pages delivery after an authorized push;
-local staging does not establish delivery identity. Keep failed delivery records
-and restore by preparing a new forward commit from the previous accepted bytes.
-
-For future accepted local preparation, pass `WEBSITE_ACCEPTANCE` as an absolute
-path to a reviewed JSON record (schema_version 1, reviewer, reviewed_at,
-source_digest, output_digest, private_channel, owner_channel_approval and gates).
-`gates` must contain exactly A01 through A15 and R1 through R11, each `PASS`.
-The record is a review attestation, not a substitute for running the checks, a
-cryptographic signature, or permission to push. Do not put it in the public tree.
-The shell helper also accepts `--parent-repository /absolute/local/mirror`
-and `--expected-tip <observed SHA>`; the candidate is an isolated local Git tree.
-The separately reviewed `tools/publisher.py` implements the conditional network
-boundary. It is not called by any Make build/preparation target, CI job or hook.
-Its default command is read-only `preflight`; `publish` is an explicit operation
-requiring a separate, current owner grant. Implementing this tool does not grant
-permission to run `publish`. No live publication grant is supplied in the tree.
-
-The private JSON grant must have exactly these fields: `schema_version` (1),
-`approval_id`, `status` (`approved`, or `revoked` to deny), timezone-aware
-`expires_at`, `repository`, `repository_id`, `ref`, `approved_by`, `publisher_id`,
-`commit`, `tree`, `expected_tip` (null only for initial absence), `source_digest`,
-`output_digest`, and `acceptance_sha256`. The maintainer creates and controls this
-file only after explicit publication approval. It binds the reviewed candidate
-and acceptance record; it is neither a signature nor an independent source of
-owner consent. Do not generate it automatically from an all-PASS acceptance file.
-Keep it and its revocation history outside the public payload.
-
-The destination is fixed to `draconianneocoder-cpu/GoPMgr`, repository ID
-`1277267642`, and `refs/heads/gh-pages`. Recreating/transferring the repository or
-changing its owner requires a reviewed policy change. The tool checks the
-immutable authenticated publisher ID, approving owner ID and repository push
-permission with the same credential used for Git. Credentials stay in child
-process environments, never arguments or receipts; Git error output is suppressed.
-The object transfer uses a fresh bare repository, not candidate/global Git
-configuration, then rechecks the raw tree and parents. The conditional update
-names the immutable commit and exact expected remote value. It never configures
-Pages or retries against a changed tip.
-
-The grant and acceptance are re-read before transport. Revocation is a final
-point-in-time check; it cannot atomically cancel a remote update already in
-flight. A timeout or failed update is unconfirmed: inspect the remote read-only
-before deciding any next action. Successful branch transfer still requires
-separate Pages delivery and served-byte verification. Local disposable-repository
-tests establish these control paths, not live GitHub publication or hosting.
+`tools/publisher.py` and `make website-prepare-publication` implement an earlier
+design that pushed verified bytes to an output-only `gh-pages` branch under a
+private, artifact-bound owner grant. The Actions deploy replaced that design.
+Both stay in the tree with their tests; no Make, CI or deploy step calls the
+publisher, and it never configures Pages.
 
 ## What a visitor's browser may load
 
@@ -168,7 +144,6 @@ the same checks apply. The source pin is in `quality/dependencies.json`.
 
 CI uses full Git history and the repository's pinned Go with `GOWORK=off`,
 without a shared writable cache. The JSON build result supplies the exact report
-path to the checker; no newest-directory lookup is used. Only the existing
-website job is extended. No Pages artifact, protected environment, deployment
-or required-check setting is created by this change. Linux build evidence does
-not close the manual accessibility or publication-acceptance gates.
+path to the checker and the artifact path to the Pages upload; no newest-directory
+lookup is used. The website check is not required for merging. Linux build
+evidence does not close the waived manual accessibility checks.

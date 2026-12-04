@@ -61,9 +61,9 @@ installed-app and screen-reader qualification remain unverified.
 | Item | Status | Pointer |
 | --- | --- | --- |
 | Companion website source (`website/`, Hugo 0.170.1 unified edition, Hextra v0.13.0) | Implemented (PR 203, PR 204); owner-approved Hugo security update prepared locally on 2026-11-15. Opt-in `website-*` Make targets only; no application or release target depends on it | [website/README.md](../website/README.md) |
-| Website publication on GitHub Pages | Blocked: nothing is published and Pages is off. Needs the acceptance record and separate owner authorization | [website/README.md](../website/README.md), acceptance stages |
-| Website conditional publication safeguards | Implemented locally on 2026-11-15 under owner approval; exact artifact-bound owner grant, authenticated publisher/destination checks, immutable commit and forward-only lease. No live grant, push or Pages change; full publication acceptance still pending | `website/tools/publisher.py`, [contract](../website/README.md) |
-| Website pages pin the repository files they cite by commit and hash | Implemented (PR 203). A change to a cited file fails the site build until the page is reviewed and re-pinned | `website/quality/source-dependencies.json` |
+| Website publication on GitHub Pages | Authorized 2026-12-04 ([decisions](review/owner-decisions-2026-12-04.md)): `.github/workflows/pages.yml` builds and checks the site on every push to `main` and deploys that artifact with `actions/deploy-pages`. Goes live once Settings → Pages → Source is "GitHub Actions". The undefined acceptance gates A01–A15/R1–R11 and the manual accessibility checks are waived by the owner for this publication, not passed | [website/README.md](../website/README.md), Publication |
+| Website `gh-pages` branch publisher | Implemented locally on 2026-11-15; superseded 2026-12-04 by the Actions deploy and not used. Kept in the tree with its tests | `website/tools/publisher.py` |
+| Website pages pin the repository files they cite by commit and hash | Implemented (PR 203). A change to a cited file fails the site build until the page is reviewed and re-pinned. Exception since 2026-12-04: the status page's `docs/STATUS.md` dependency is a dated `snapshot`, checked at its reviewed commit only, and the page links to the current file | `website/quality/source-dependencies.json` |
 | Website page policy: scripts, styles and data from the site only, no inline script | Implemented (PR 203). A meta tag, because GitHub Pages cannot send headers: another site can still show these pages in a frame. The checker also rejects automatic meta refresh and duplicate attributes (PR 207) | `website/tools/site.py` |
 | Website accessibility | Recorded evidence 2026-11-12: axe 4.14.0 reports no violation on 11 pages, light and dark, at four widths; keyboard use of the skip link, search and menus checked. Unverified: a screen reader, browser zoom at 200% and 400% | PR 204 |
 | Website tests in hosted CI | Checker CI implemented (PR 206). Production build implemented (PR 207). All 14 hosted checks passed on its final revision `f27c989` on 2026-11-13 (run 43336827515). A configuration guard preserves the reviewed execution contract. Website check is not required for merging | `.github/workflows/ci.yml` |
@@ -232,6 +232,11 @@ assignments at two per task (first one to one, raised the same day), and
 refuses a larger file with a clear message. A user may raise the limit in steps after an optional measurement of
 their computer that recommends safe values, or without it through a manual
 override behind a safety warning ([measurement](testing/mspdi-import-limits.md)).
+
+Decided 2026-12-04 ([record](review/owner-decisions-2026-12-04.md)): publish
+the website through a GitHub Actions deploy, with the undefined acceptance
+gates and manual accessibility checks waived, and add a dated project status
+page.
 
 Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.

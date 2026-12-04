@@ -28,6 +28,7 @@ as written; later decisions are new records, not edits.
 | DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
+| DOC-0261 | [`owner-decisions-2026-12-04.md`](owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
 | DOC-0131 | [`ADR-010-G1-authorization-clarification-2026-10-28.md`](ADR-010-G1-authorization-clarification-2026-10-28.md) | review | historical | ADR-010 G1: authorization clarification, 2026-10-28 |
 | DOC-0134 | [`ADR-010-v2.2-integration-review.md`](ADR-010-v2.2-integration-review.md) | review | historical | ADR-010 v2.2 integration review |
 | DOC-0135 | [`ADR-010-v2.2-review-and-traceability.md`](ADR-010-v2.2-review-and-traceability.md) | review | historical | ADR-010 v2.2 — Critical independent review, decisions and traceability |

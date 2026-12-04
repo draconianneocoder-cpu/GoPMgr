@@ -281,6 +281,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](review/independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](review/owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](review/owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
+| DOC-0261 | [`owner-decisions-2026-12-04.md`](review/owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](review/provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |
 | DOC-0152 | [`reporting-extension-integration.md`](review/reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |

@@ -15,7 +15,10 @@ The existing `Website checks (source pins + output rules)` job retains its name,
 runner and full-history checkout with credentials disabled. It runs checker
 tests, sets up the root-pinned Go without a shared cache, then runs
 `make website-ci`. No application job, required check, workflow trigger or
-application build prerequisite changes. There is no deployment job or upload.
+application build prerequisite changes. There is no deployment job or upload
+in this job. Publication, authorized on 2026-12-04, is the separate
+`.github/workflows/pages.yml`, which reruns these steps before deploying
+([decisions](../review/owner-decisions-2026-12-04.md)).
 
 The Make target calls `website/tools/ci.sh`. It provisions Hugo
 0.170.1 for Linux AMD64, runs the existing production builder, parses its JSON

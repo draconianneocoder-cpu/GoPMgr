@@ -253,11 +253,13 @@ Before ending a meaningful task:
 targets; never add it to application or release prerequisites. Set `GOWORK=off`.
 Keep generated output in ignored fresh temporary directories. Website sources
 and assets must stay outside `frontend/dist` and application packaging inputs.
-No hosted builds, pushes, Pages settings or publication are authorized by a
-local website build. The owner-approved hosted website job runs checker tests
-and `make website-ci`, including the pinned Linux Hugo production build and
-output checks. It does not publish or authorize deployment. Follow
-`website/README.md` for evidence and blockers.
+A local website build authorizes no push or Pages setting. The CI website job
+runs checker tests and `make website-ci`, including the pinned Linux Hugo
+production build and output checks; it does not deploy. Since 2026-12-04
+(`docs/review/owner-decisions-2026-12-04.md`) `.github/workflows/pages.yml`
+reruns those checks on each `main` push and deploys the checked artifact to
+GitHub Pages; keep its build job read-only and its actions pinned. Follow
+`website/README.md` for evidence, waivers and blockers.
 
 ## Reporting and extension plan work
 

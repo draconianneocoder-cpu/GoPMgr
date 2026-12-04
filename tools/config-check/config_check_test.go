@@ -417,6 +417,15 @@ jobs:
     runs-on: ubuntu-latest
     steps: []
 `),
+		".github/workflows/pages.yml": []byte(`
+name: Website (GitHub Pages)
+on:
+  push: {branches: [main]}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps: []
+`),
 		".golangci.yml": []byte(`
 version: "2"
 linters: {}

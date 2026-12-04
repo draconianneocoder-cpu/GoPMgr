@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Publishes the companion website to GitHub Pages (owner decision 2026-12-04,
+# docs/review/owner-decisions-2026-12-04.md).
+#
+# The build job has read-only access. It runs the same checker tests and
+# pinned-Hugo production build as CI's website job, then uploads the exact
+# artifact `make website-ci` checked. Only the deploy job may write to Pages,
+# and it runs no repository code. Pages must use the "GitHub Actions" source.
+
+name: Website (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deployment at a time; never cancel one part-way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build and check the website
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Each page is checked against the commit its sources were reviewed at.
+          fetch-depth: 0
+
+      - name: Website checker tests
+        run: make website-tests
+
+      - name: Set up Go for the isolated website module
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verified Hugo production build and output checks
+        id: site
+        run: |
+          set -euo pipefail
+          make website-ci | tee "$RUNNER_TEMP/website-ci.log"
+          # Publish exactly the directory the build reported and the checker passed.
+          python3 -I -c '
+          import json, os, pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text()
+          build, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
+          public = pathlib.Path(build["public"]).resolve()
+          tmp = (pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / ".tmp").resolve()
+          assert public.is_relative_to(tmp) and public.name == "public" and public.is_dir(), public
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"public={public}", file=out)
+          ' "$RUNNER_TEMP/website-ci.log"
+
+      - name: Upload the checked site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ steps.site.outputs.public }}
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
