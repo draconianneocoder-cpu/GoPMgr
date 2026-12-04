@@ -8,10 +8,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	sqlite3 "github.com/mutecomm/go-sqlcipher/v4"
 
 	"gopmgr/internal/crypto"
 	"gopmgr/internal/db"
@@ -337,6 +341,260 @@ func TestMeasureImportCapacityRunsOnceAndBelongsToItsSession(t *testing.T) {
 	if stored != nil {
 		t.Error("a measurement from before the sign-out was kept")
 	}
+}
+
+func TestFileImportRefusesWhileMeasuringAndCanRetry(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	sampleErr := errors.New("sample failed")
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, func(int) (CapacitySampleWire, error) {
+		close(started)
+		<-release
+		return CapacitySampleWire{}, sampleErr
+	})
+	app, d, path := capacityImportFixture(t)
+
+	finish := sync.OnceFunc(func() { close(release) })
+	done := make(chan struct{})
+	var measureErr error
+	go func() {
+		defer close(done)
+		_, measureErr = app.MeasureImportCapacity()
+	}()
+	t.Cleanup(func() {
+		finish()
+		<-done
+	})
+	select {
+	case <-started:
+	case <-done:
+		t.Fatalf("measurement finished before sampling: %v", measureErr)
+	case <-time.After(5 * time.Second):
+		t.Fatal("measurement did not reach sampling")
+	}
+
+	paths := []string{filepath.Join(filepath.Dir(path), "missing.xml"), path, filepath.Join(filepath.Dir(path), "schedule.mpp")}
+	results := make([]error, len(paths))
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		for i, path := range paths {
+			_, results[i] = app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget())
+		}
+	}()
+	t.Cleanup(func() {
+		finish()
+		<-checked
+	})
+	select {
+	case <-checked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("file imports did not return while the measurement was active")
+	}
+	for i, want := range []string{"retry the import", "retry the import", "binary format"} {
+		if err := results[i]; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("import %s during measurement: got %v, want %q", filepath.Base(paths[i]), err, want)
+		}
+	}
+	proj, err := d.GetProject()
+	if err != nil || proj.StartDate != "" {
+		t.Errorf("refused import: start = %q, err = %v", proj.StartDate, err)
+	}
+	charts, err := d.ListCharts("project-1", "cpm")
+	if err != nil || len(charts) != 0 {
+		t.Errorf("refused import: %d charts, err = %v", len(charts), err)
+	}
+	finish()
+	<-done
+	if !errors.Is(measureErr, sampleErr) {
+		t.Errorf("measurement: got %v, want sample failure", measureErr)
+	}
+	if chart, err := app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget()); err != nil || chart.Title != "Imported Plan" {
+		t.Errorf("retried import: title = %q, err = %v", chart.Title, err)
+	}
+}
+
+func TestMeasurementRefusesWhileFileImportRunsAndCanRetry(t *testing.T) {
+	mem := sysmem.Info{Total: 16 * gib}
+	useCapacitySeams(t, mem, fakeRun(5000, 1))
+	app, d, path := capacityImportFixture(t)
+	if _, err := app.MeasureImportCapacity(); err != nil {
+		t.Fatal(err)
+	}
+	previous := app.sessionCapacity()
+	reads := 0
+	capacityMemory = func() (sysmem.Info, error) {
+		reads++
+		return mem, nil
+	}
+
+	// Hold the only SQL connection until the real import queues its first
+	// project read. The wait count confirms the import reached the database.
+	d.Conn.SetMaxOpenConns(1)
+	conn, err := d.Conn.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCount := d.Conn.Stats().WaitCount
+	importDone := make(chan struct{})
+	var importErr error
+	go func() {
+		defer close(importDone)
+		_, importErr = app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget())
+	}()
+	t.Cleanup(func() {
+		_ = conn.Close()
+		<-importDone
+	})
+	deadline := time.Now().Add(5 * time.Second)
+	for d.Conn.Stats().WaitCount == waitCount {
+		select {
+		case <-importDone:
+			t.Fatalf("file import finished before its database read: %v", importErr)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("file import did not reach its database read")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	// The second file must reach Stat even with another import admitted.
+	missing := filepath.Join(filepath.Dir(path), "missing.xml")
+	checked := make(chan struct{})
+	var measureErr, secondErr error
+	go func() {
+		defer close(checked)
+		_, measureErr = app.MeasureImportCapacity()
+		_, secondErr = app.importScheduleFileWithOptions(missing, allMSPDIFields, app.captureMSPDIImportTarget())
+	}()
+	t.Cleanup(func() {
+		_ = conn.Close()
+		<-checked
+	})
+	select {
+	case <-checked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("competing requests did not return while the import was active")
+	}
+	if measureErr == nil || !strings.Contains(measureErr.Error(), "retry the measurement") {
+		t.Errorf("measurement during import: got %v, want retryable busy", measureErr)
+	}
+	if reads != 0 || app.sessionCapacity() != previous {
+		t.Errorf("busy measurement read memory %d times or replaced the report", reads)
+	}
+	if !errors.Is(secondErr, os.ErrNotExist) {
+		t.Errorf("second import: got %v, want os.ErrNotExist", secondErr)
+	}
+
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-importDone
+	if importErr != nil {
+		t.Errorf("admitted import: %v", importErr)
+	}
+	if _, err := app.MeasureImportCapacity(); err != nil || reads != 1 || app.sessionCapacity() == previous {
+		t.Errorf("retried measurement: err = %v, memory reads = %d, new report = %v", err, reads, app.sessionCapacity() != previous)
+	}
+}
+
+func TestMeasurementRefusesDuringFileImportCommit(t *testing.T) {
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, fakeRun(5000, 1))
+	// An incorrectly admitted measurement returns before trying to publish
+	// under the session lock that the paused import holds for its save.
+	memoryErr := errors.New("measurement reached the memory probe")
+	capacityMemory = func() (sysmem.Info, error) { return sysmem.Info{}, memoryErr }
+	app, d, path := capacityImportFixture(t)
+
+	committing, release := make(chan struct{}), make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	d.Conn.SetMaxOpenConns(1)
+	setHook := func(hook func() int) error {
+		conn, err := d.Conn.Conn(t.Context())
+		if err != nil {
+			return err
+		}
+		defer func() { _ = conn.Close() }()
+		return conn.Raw(func(raw any) error {
+			raw.(*sqlite3.SQLiteConn).RegisterCommitHook(hook)
+			return nil
+		})
+	}
+	signal := sync.OnceFunc(func() { close(committing) })
+	if err := setHook(func() int {
+		signal()
+		<-release
+		return 0
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var workers sync.WaitGroup
+	t.Cleanup(func() {
+		resume()
+		workers.Wait()
+		// The fixture's database is closed next, which also removes its hook.
+	})
+
+	imported := make(chan error, 1)
+	workers.Go(func() {
+		_, err := app.importScheduleFileWithOptions(path, allMSPDIFields, app.captureMSPDIImportTarget())
+		imported <- err
+	})
+	select {
+	case <-committing:
+	case err := <-imported:
+		t.Fatalf("import returned before reaching commit: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("import did not reach commit")
+	}
+
+	measured := make(chan error, 1)
+	workers.Go(func() {
+		_, err := app.MeasureImportCapacity()
+		measured <- err
+	})
+	select {
+	case err := <-measured:
+		if err == nil || !strings.Contains(err.Error(), "retry the measurement") {
+			t.Errorf("measurement during import commit: got %v, want retryable busy", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("measurement did not return while import commit was active")
+	}
+
+	resume()
+	if err := <-imported; err != nil {
+		t.Fatalf("admitted import did not commit: %v", err)
+	}
+	project, err := d.GetProject()
+	if err != nil || project.StartDate != "2026-07-06" {
+		t.Errorf("adopted start date = %q, err = %v", project.StartDate, err)
+	}
+	charts, err := d.ListCharts("project-1", "cpm")
+	if err != nil || len(charts) != 1 || charts[0].Title != "Imported Plan" {
+		t.Errorf("imported charts = %v, err = %v", charts, err)
+	}
+}
+
+func capacityImportFixture(t *testing.T) (*App, *db.Database, string) {
+	t.Helper()
+	app, _ := adminAccessApp(t)
+	dir := t.TempDir()
+	d, err := db.InitDB(filepath.Join(dir, "project.pmforge"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: "project-1", Name: "Import Target"}); err != nil {
+		t.Fatal(err)
+	}
+	app.db = d
+	path := filepath.Join(dir, "schedule.xml")
+	if err := os.WriteFile(path, []byte(sampleImportXML), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	return app, d, path
 }
 
 func equalInts(a, b []int) bool {

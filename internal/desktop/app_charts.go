@@ -1158,6 +1158,11 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 	default:
 		// .xml or any other extension: attempt the MSPDI parser (it fails
 		// clearly if the content is not MSPDI XML).
+		if !a.mspdiActivity.TryRLock() {
+			return db.Chart{}, errors.New("an MSPDI capacity measurement is running; wait for it to finish and retry the import")
+		}
+		defer a.mspdiActivity.RUnlock()
+
 		info, err := os.Stat(path)
 		if err != nil {
 			return db.Chart{}, err

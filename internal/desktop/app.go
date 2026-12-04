@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -71,8 +70,9 @@ type App struct {
 	// SetImportTaskLimit accepts as the basis for a measured limit. Cleared
 	// with the session.
 	importCapacity *CapacityReportWire
-	// measuringCapacity is set while a measurement runs; one at a time.
-	measuringCapacity atomic.Bool
+	// mspdiActivity admits file imports as readers and a capacity measurement
+	// as the exclusive writer. Both use try-locks and return busy on contention.
+	mspdiActivity sync.RWMutex
 	// noCodesAcceptedFor names the user who, this session, accepted that
 	// projects they create or encrypt cannot be recovered without recovery
 	// codes (AcceptEncryptionWithoutRecoveryCodes). Cleared on sign-in,
