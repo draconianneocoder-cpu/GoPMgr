@@ -105,7 +105,7 @@ the [2026-11-10 evaluation](review/independent-evaluation-2026-11-10.md).
 | SEC-06 | No advisory check for the vendored C engine | Check implemented, PR 209 (2026-11-13) ([procedure](engineering/engine-advisories.md)). Offline: `make test` fails when the engine is not the reviewed one. Online: `make engine-advisories` fails on an NVD advisory without a disposition; passed 2026-11-13 with one `not_affected` (CVE-2026-119586, CLI shell only). Since 2026-11-14 ([decision](review/owner-decisions-2026-11-14.md)) the scan is required in `make check-release`, so in every tag's hosted preflight too, and fails on a review more than 90 UTC days old or dated after today; `make release-scope` fails if it is removed or simply weakened (a Makefile written to evade the check is left to review). Not yet run as part of a real tag. Not covered: CVEs NVD has not analysed |
 | SEC-07 | Power-loss and hostile-input qualification of migration and restore | Open; depends on the new format |
 | SEC-08 | FIDO2 / FIPS security keys | Proposed, approved in principle 2026-10-28 |
-| SEC-09 | minimatch, deepmerge (development only) | Open by decision: no compatible fix exists |
+| SEC-09 | minimatch, deepmerge (development only) | Rechecked 2026-12-04. The lockfile resolves minimatch 11.0.10 for GHSA-3924-r96c-gp9w. GitHub withdrew the deepmerge advisory. Both npm audits reported zero findings. [Dependency review](DEPENDENCIES.md#advisory-review-2026-12-04). |
 
 ## Architecture foundations
 

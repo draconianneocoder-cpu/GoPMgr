@@ -370,6 +370,19 @@ Two open Dependabot alerts concern development-only packages in
 No suppression or alert dismissal was made; closing the alerts requires the
 upstream releases above.
 
+### Advisory review, 2026-12-04
+
+The lint and TypeScript tooling now accept minimatch 11. Its resolved
+development package moved from 11.0.9 to 11.0.10 for
+[GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+The declared dependency ranges already allow the patch, so the update
+changes only the lockfile entry. A clean install and both the full and
+production-only npm audits passed.
+
+The earlier deepmerge advisory
+[GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4)
+was withdrawn by GitHub on 2026-11-16.
+
 ## External Tools
 
 Some gates use optional or required tools outside Go/npm:
