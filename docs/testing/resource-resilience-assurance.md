@@ -70,9 +70,61 @@ and both theme palettes in Chromium and macOS WKWebView. Both renderers
 also displayed the flagged point's reason in its tooltip.
 
 KRN-05 remains open. The backend still builds schedule-wide series and the
-frontend still draws every resource-day. Peak memory, installed-application
-performance with this change, and full MEM-T02/MEM-T12 qualification are
-unmeasured.
+frontend still draws every resource-day.
+
+#### Native histogram memory diagnostic (2026-12-04)
+
+A local Wails bundle derived from `145f838f9eb36a4ea0309ad7aa90e6582e908436`
+ran on an Apple M4 with 32 GB RAM, macOS 27.2.1 and Go 1.27.4. The scratch
+entry point drove the existing Save, Generate and Layout bindings and
+mounted the production `StatsChart` with its normal animation. The Go
+patch only logged phase markers. The renderer and configuration builder
+matched the base commit. The bundle was ad hoc signed and ran through
+`scripts/launch-isolated-native.sh` in three fresh profiles.
+
+Each run verified a 128-resource × 720-day synthetic schedule, all 256
+demand and capacity series, the 392,307-byte saved payload and 394,036-byte
+layout payload. The visible 960 × 380 canvas at DPR 1 rendered with scalar
+point colors. The window started focused in all three runs and had lost
+keyboard focus by `afterRender` in run 13.
+
+The sampler queried macOS `proc_pid_rusage` for physical footprint. It
+summed the app and three newly observed WebKit processes (WebContent, GPU
+and Networking) at each complete sample. Attribution used a stable
+prelaunch inventory, process start identifiers and return to the original
+inventory after cleanup. The sum is a process accounting metric. Shared
+memory and services outside these four processes prevent interpreting it
+as unique system RAM. The pre-generation baseline is the median of the
+one-second sample window after the source chart was saved.
+
+| Run | Baseline sum (MiB) | Peak sum (MiB) | WebContent at peak (MiB) | Peak phase | Samples / longest gap |
+| --- | ---: | ---: | ---: | --- | --- |
+| 13 | 314.4 | 928.3 | 627.6 | Render | 549 / 39.3 ms |
+| 14 | 313.1 | 1,011.1 | 702.4 | After render through close | 588 / 44.9 ms |
+| 15 | 260.6 | 1,059.4 | 757.4 | After render through close | 578 / 57.9 ms |
+
+WebContent accounted for 67.6–71.5% of the observed peaks. All three peaks
+occurred after chart mount. Generation and layout had only one to three
+complete samples per phase, so those intervals can hide shorter spikes.
+Memory pressure, other platforms, an unmodified installed build and full
+MEM-T02/MEM-T12 qualification were outside this diagnostic. The values
+do not establish a capacity limit or isolate animation's contribution.
+
+The bundle was built with `make build` and verified with
+`codesign --verify --deep --strict`. The executable hash was
+`a0be75d5dbb55e1dfa6e70ad522ea6c8df3ea284ce049cb4e6277ae7ee8c5e1d`.
+Earlier attempts were excluded for a focus requirement or a sampling gap
+above 120 ms. The final sampler inventories helper processes separately
+from the footprint loop and records focus separately from visibility.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `3ec668f0aa6136aa0c83ccadb220cf9b114580ef23ea9124c76d53855603e0bc` |
+| `capture.py` | `1237d1f9d4b602b2232b2024f8019947db75eda9777f7a97d2193d0a0fae41f8` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `run-13.json` | `ad1a9dc048417654637a989e21bcd8c124fd73a65e27bd6bf035a1c092e42d03` |
+| `run-14.json` | `28fa84652e8f3c7168eb6dbd9c094ebcbf374a9acb16591d6b202527f0b4d41f` |
+| `run-15.json` | `9ec81e1f45ab3903c36c5bee73b4cca91a4d861bd90e1e6ccf4014a8c0bf6a75` |
 
 ### Time-interval resource detection and levelling (2026-11-23)
 
