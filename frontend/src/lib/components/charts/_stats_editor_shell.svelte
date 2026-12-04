@@ -46,6 +46,20 @@ JSON.stringified back to db.charts.data.
 
   let chart = $state<ChartRecord | null>(null);
   let layout = $state<StatsLayout | null>(null);
+  // The histogram generator uses this marker to find and refresh its saved bar chart.
+  let disableAnimation = $derived(chart?.kind === 'bar' && hasHistogramSource(chart.config));
+
+  function hasHistogramSource(rawConfig: string): boolean {
+    if (!rawConfig) return false;
+    try {
+      const config: unknown = JSON.parse(rawConfig);
+      return config !== null && typeof config === 'object' && 'source_chart_id' in config
+        && typeof config.source_chart_id === 'string' && config.source_chart_id.trim().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -206,7 +220,7 @@ JSON.stringified back to db.charts.data.
     <!-- Chart preview -->
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">
       {#if layout}
-        <StatsChart {layout} height={380} />
+        <StatsChart {layout} height={380} {disableAnimation} />
       {:else}
         <p class="text-sm text-slate-500 text-center py-12" role="status" aria-live="polite">Loading chart...</p>
       {/if}

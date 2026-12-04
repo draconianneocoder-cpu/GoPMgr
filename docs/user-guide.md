@@ -351,7 +351,8 @@ deleted until the scenario's source changes.
 
 CPM charts can generate a Resource Histogram. The generated histogram shows
 resource demand as bars and overlays dashed capacity lines from stakeholder
-availability and Project Settings Resource Capacity calendars.
+availability and Project Settings Resource Capacity calendars. Generated
+histograms draw without animation so the complete chart appears sooner.
 CPM and Gantt task over-allocation badges use the same Resource Capacity
 calendars when a project has a start date. A resource is overallocated when,
 at some moment, the tasks working then need more of it than it has. Two

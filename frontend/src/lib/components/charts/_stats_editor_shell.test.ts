@@ -10,7 +10,9 @@ vi.mock('../../autosave.svelte', () => ({
   autosave: { register: () => () => {} },
 }));
 
+import BarEditor from './BarEditor.svelte';
 import PieEditor from './PieEditor.svelte';
+import * as statsChartConfig from './stats_chart_config';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -88,6 +90,35 @@ describe('stats editor open', () => {
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledWith('chart-1'));
     await vi.advanceTimersByTimeAsync(350);
     expect(app.SaveChart).not.toHaveBeenCalled();
+  });
+});
+
+describe('stats editor animation', () => {
+  it.each([
+    { name: 'a saved histogram after renaming', kind: 'bar', title: 'Labour', config: '{ "source_chart_id": "cpm-1" }', animation: false },
+    { name: 'an ordinary bar with a histogram title', kind: 'bar', title: 'Resource Histogram', config: '{}', animation: undefined },
+    { name: 'a bar with invalid JSON', kind: 'bar', title: 'Labour', config: '{', animation: undefined },
+    { name: 'a bar with a blank source ID', kind: 'bar', title: 'Labour', config: '{"source_chart_id":" "}', animation: undefined },
+    { name: 'a bar with a nonstring source ID', kind: 'bar', title: 'Labour', config: '{"source_chart_id":42}', animation: undefined },
+    { name: 'a non-bar chart with a source ID', kind: 'pie', title: 'Labour', config: '{"source_chart_id":"cpm-1"}', animation: undefined },
+  ])('selects the animation default for $name', async ({ kind, title, config, animation }) => {
+    const bar = { categories: ['Monday'], series: [{ name: 'Labour', values: [1] }] };
+    const pie = { slices: [{ label: 'Labour', value: 1, pct: 100 }] };
+    const data = kind === 'bar' ? bar : pie;
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind, title, config, data: JSON.stringify(data) })),
+      LayoutChart: vi.fn(async () => ({ body: { kind, title, x_axis: {}, y_axis: {}, ...data } })),
+    });
+    const buildConfig = vi.spyOn(statsChartConfig, 'buildStatsChartConfig');
+    try {
+      const { findByRole } = render(kind === 'bar' ? BarEditor : PieEditor);
+      await findByRole('img', { name: new RegExp(title) });
+      await waitFor(() => expect(buildConfig).toHaveBeenCalled());
+      expect(buildConfig.mock.results.at(-1)?.value.options?.animation).toBe(animation);
+      expect(app.SaveChart).not.toHaveBeenCalled();
+    } finally {
+      buildConfig.mockRestore();
+    }
   });
 });
 

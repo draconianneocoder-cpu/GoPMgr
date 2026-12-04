@@ -234,6 +234,23 @@ The retained summary contains the per-arm readings and trace hashes.
 | `analyze.py` | `dadc4937c15acafbe73e04a0a0f7d97fdeb651b3996afad2ea1f43d751f207b5` |
 | `summary.log` | `a6980ba6cf3e0087e7341471740bfc5f51f48b503a08e7c5383ab57419b5c748` |
 
+#### Generated histogram animation default (2026-12-04)
+
+The owner approved disabling animation for generated resource histograms,
+including previously saved histograms with the existing source marker.
+The stats editor passes that setting to Chart.js for bar records with a
+nonblank `source_chart_id` in the stored config. Ordinary bar charts
+keep their previous behavior. The setting is applied at render time
+without a file format change or migration.
+
+An isolated macOS diagnostic reopened a renamed generated histogram
+and an ordinary bar with the same data using the real bar editor and
+desktop bindings. It verified the effective animation options, matching
+chart data and final canvas pixels, and unchanged saved revisions.
+The diagnostic executable SHA-256 was
+`cf661a19c696900ce9ded7e71a98aa9a682d1a599c69ab856fbcb00635581f11`.
+KRN-05 remains open because the renderer still draws every resource-day.
+
 ### Time-interval resource detection and levelling (2026-11-23)
 
 Changes `internal/kernel` overallocation detection and resource levelling
