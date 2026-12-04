@@ -32,3 +32,5 @@ nav button,.hextra-footer button{min-height:44px;min-width:44px}
 /* Hextra 0.13's inclusive max-width:48rem drawer overlaps its >=48rem desktop
    utilities at exactly 768px. Restore desktop sidebar geometry at that boundary. */
 @media(min-width:48rem){.hextra-sidebar-container{position:sticky;top:var(--hextra-navbar-height);bottom:auto;width:16rem;padding-top:0;z-index:auto;background:transparent}}
+/* Hextra's sticky sidebar and table-of-contents footers use its own #111 dark background; match the site surface. */
+.dark .hx\:sticky.hx\:bottom-0.hx\:dark\:bg-dark{background:var(--site-surface);box-shadow:0 -12px 16px var(--site-surface)}

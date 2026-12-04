@@ -1,11 +1,11 @@
 +++
 title = "Create your first project"
-description = "Create a small fictional workspace through the Launchpad."
+description = "Create a small test project with the Launchpad and check its calendar and time zone."
 weight = 40
 [params]
 status = "development"
 applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
-last_reviewed = "2026-11-23"
+last_reviewed = "2026-12-04"
 claim_ids = ["page.docs.getting-started.first-project"]
 [[params.sources]]
 label = "docs/user-guide.md"
@@ -20,11 +20,11 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-This procedure is derived from the reviewed user guide. It has not been exercised against every native installer. Use a source build or evaluate your release's matching instructions.
+This walkthrough follows the user guide for the current source. It has not been checked against every installer; if you use the older evaluation release, follow its own notes.
 
-## Preconditions
+## Before you begin
 
-Use a supported development environment, a backed-up test account and fictional project data. Complete local account creation and save the recovery codes first. Do not use this walkthrough to migrate a production project.
+Create your local account and save your recovery codes first (see [getting started](../)). Use made-up project data, not a real project.
 
 ## Create the workspace
 
@@ -44,6 +44,6 @@ The new test project appears in the Portfolio and opens into a workspace for its
 
 **Start with a blank project** on the first Launchpad step skips the wizard and asks for a name and description. The canonical guide says this creates an empty project with the US business calendar; review and change that policy in Project Settings when needed.
 
-## If the result differs
+## If something looks different
 
-Stop before adding important data. Compare your build/release to the source links below. Report a non-sensitive reproduction through [community](../../../community/); omit databases, recovery codes, private paths and certificates. Do not delete account metadata or overwrite an existing project to make the tutorial match.
+Stop before adding important data, and check that you are using the version these steps describe. To report a problem, follow [community](../../../community/). Leave out databases, recovery codes, private file paths and certificates. Do not delete account data or overwrite a project to make the steps match.

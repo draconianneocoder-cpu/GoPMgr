@@ -1,11 +1,11 @@
 +++
 title = "Getting started"
-description = "Prepare a safe evaluation workspace."
+description = "Prepare a safe place to try GoPMgr, create your account and keep your recovery codes."
 weight = 30
 [params]
 status = "development"
 applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
-last_reviewed = "2026-11-23"
+last_reviewed = "2026-12-04"
 claim_ids = ["page.docs.getting-started"]
 [[params.sources]]
 label = "docs/INSTALL.md"
@@ -20,17 +20,42 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-## Before opening a project
+GoPMgr is still in development. Try it with test data, not with projects you
+depend on.
 
-1. Choose either the historical evaluation release or a source build. Read its requirements and known gaps before installation.
-2. Back up existing GoPMgr data. Use fictional test data for evaluation.
-3. On first launch, create a local account and store the one-time recovery codes safely. Do not put recovery codes in a project, screenshot, issue or shared log.
-4. Follow [your first project](first-project/) to create a small test workspace.
+## Before you start
 
-## Keep versions distinct
+1. **Choose a version.** Either install the older
+   [evaluation release](../../downloads/) or build the current source. Read the
+   requirements and known gaps for the one you choose.
+2. **Back up** any existing GoPMgr data.
+3. **Use made-up data** while you evaluate it.
 
-The reviewed current source requires macOS 26 Tahoe or Ubuntu 26.04 for those release targets. Windows installer qualification remains separate. Published alpha.2 packages retain their own historical requirements and evidence; consult [downloads](../../downloads/).
+## Supported systems
 
-## Backup and recovery
+The current source targets macOS 26 Tahoe or later on Apple Silicon and
+Ubuntu 26.04 or later. Windows is an unsupported preview. The evaluation release
+has its own, older requirements: see [downloads](../../downloads/).
 
-Removing the application may leave your project and account data on disk. Recovery codes are one-time credentials. New codes replace the previous codes only after you choose **Use the new codes**. Read the [canonical recovery guidance](https://github.com/draconianneocoder-cpu/GoPMgr/blob/e82426f35466164671a9385908cb2d480767f7eb/docs/user-guide.md#recovery-codes-and-encryption) before relying on them. This tutorial does not ask you to delete, migrate or reset existing data.
+## Create your account
+
+On first launch, GoPMgr asks you to create a local account. It then shows
+one-time **recovery codes**. Each code can reset your password once and unlock
+your encrypted projects.
+
+- Store the codes somewhere safe, away from your computer.
+- Never put them in a project, screenshot, issue or shared log.
+- If you make new codes, the old ones stop working only after you choose
+  **Use the new codes**.
+
+Read the [recovery guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/e82426f35466164671a9385908cb2d480767f7eb/docs/user-guide.md#recovery-codes-and-encryption) before relying on
+them.
+
+## Removing GoPMgr
+
+Uninstalling the application can leave your projects and account data on disk.
+This guide never asks you to delete, migrate or reset existing data.
+
+## Next
+
+[Create your first project](first-project/).
