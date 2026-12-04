@@ -183,6 +183,57 @@ canvas digest, animation mode, or process identity.
 | `analyze.py` | `5999fc0cc4c2e4ed62e455836c1a394f31dff08b26b6abfdcd921447a5e126b2` |
 | `summary.log` | `568253b9c03068afa93eec137a2b5ca9cd6c2ecf6a215c84da69ba93b82f9cd6` |
 
+#### Histogram animation across smaller fixtures (2026-12-04)
+
+A macOS arm64 diagnostic bundle derived from `a542f6b99e0e94e6cbdcba82addee0e74c6b7bcc`
+repeated the ten-second, post-mount footprint comparison for three
+smaller fixtures on the same Apple M4. Each shape ran in both orders,
+with a fresh isolated app and WebKit process set per arm. All 12
+accepted launches verified their fixture values, effective animation
+mode, and nonblank canvas. Within each shape the saved payload, layout
+and final canvas hashes matched across all four launches. The largest
+gap between samples was 58.8 ms.
+
+| Resources × days | Plotted values | Accepted runs (enabled / disabled) | Peak reduction in the two pairs (MiB) | Reduction above baseline (MiB) | Time to `afterRender` reduction (ms) |
+| --- | ---: | --- | --- | --- | --- |
+| 32 × 90 | 5,760 | 1 / 2, 31 / 30 | 229.4, 183.4 | 291.6, 183.5 | 1,090, 1,104 |
+| 128 × 90 | 23,040 | 23 / 13, 28 / 29 | 83.1, 87.7 | 88.4, 34.5 | 1,397, 1,466 |
+| 32 × 360 | 23,040 | 24 / 25, 27 / 26 | 155.8, 153.5 | 158.9, 153.5 | 1,308, 1,327 |
+
+The 128 × 90 fixture peaked at 672.5–691.4 MiB with animation disabled.
+The 32 × 360 fixture has the same number of plotted values and peaked
+at 574.5–576.8 MiB with animation disabled. Both series count and span
+differ between the fixtures. A point-count cutoff alone would miss
+the variation seen here. The smallest tested fixture still finished
+over one second sooner with animation disabled. The evidence supports
+considering a histogram-specific animation default and leaves any
+production decision to the owner. Smaller fixtures, other platforms,
+an installed unmodified bundle and memory-pressure behavior remain
+unmeasured.
+
+Two 128 × 90 enabled attempts failed the visibility or observation
+checks. One otherwise valid disabled launch was excluded with its
+failed partner. Starting with run 23, `caffeinate -di` kept the display
+awake for the capture. Run 13, paired with run 23, preceded that change.
+The second 128 × 90 pair used `caffeinate` for both arms and still
+showed an 87.7 MiB reduction. Keyboard focus was recorded separately
+from visibility. Recomputing the peaks over six and eight seconds
+gave the same reductions. The analyzer rejected traces with altered
+fixture shapes, payload hashes, or canvas hashes.
+
+The diagnostic passed `make build`, signature verification and
+Svelte checking. The executable SHA-256 was
+`2152620237db4ce4a97b91d70a68f051ba1d73ead7838640d3fb6d433fbb4cdb`.
+The retained summary contains the per-arm readings and trace hashes.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `52739dc569e5493393326ef420fda904d3654f7a2702b44a13526ff34c9bc382` |
+| `capture.py` | `f4d5b9609663ff0e234e78b4bf513abbc8a0d5d27f4642c2d3a9e102939947b5` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `analyze.py` | `dadc4937c15acafbe73e04a0a0f7d97fdeb651b3996afad2ea1f43d751f207b5` |
+| `summary.log` | `a6980ba6cf3e0087e7341471740bfc5f51f48b503a08e7c5383ab57419b5c748` |
+
 ### Time-interval resource detection and levelling (2026-11-23)
 
 Changes `internal/kernel` overallocation detection and resource levelling
