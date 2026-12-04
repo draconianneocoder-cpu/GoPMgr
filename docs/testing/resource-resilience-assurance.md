@@ -290,3 +290,64 @@ executable SHA-256 matched before and after capture
 | `krn05-profile-capture.py` | `d15a58cb9551f0449cd390abd8c56630e68b09d85364ac82a69fca0887addc25` |
 | `krn05-profile-launch.log` | `c90fef2e27588e4d00f0efae429eda616c318a6f8f777e87a7e3ac99312846d6` |
 | `krn05-profile.json` | `bbdbc1923874a1206102f433e2f17734410e82edddfbc225dcab3d47ea949493` |
+
+#### Paired point color representation
+
+An animation-disabled diagnostic on the same Mac compared the current
+per-point arrays to one scalar per color field for layouts with no flags.
+The scratch patch used base `ca11603c0346f0cd59e1b3446116100372c1f3ab`.
+Both modes ran in the same executable. For each pair, two fresh charts used
+the same backend-generated layout. Across six rounds each fixture occupied
+each position once with arrays first and once with scalars first. The
+container, theme, font preload and Chart.js timing hooks matched the
+animation-disabled render profile.
+
+All 36 timed mounts checked labels, series data, canvas dimensions and both
+point color fields on every dataset. The array mode checked every entry
+against the dataset's base color. The scalar mode checked the exact base
+color string. The probe checked the resolved fill and stroke on the first,
+middle and last line points, then compared every canvas RGBA byte within
+each pair after timing. The capture verified all 18 distinct database paths
+and the expected payload sizes. A separate untimed two-line control ran
+both modes with an explicit flag at the middle point. Both modes retained
+the arrays and matched the resolved flag and neighbor colors, the
+unflagged series at the same index, and the complete canvas buffer.
+
+| Resources × days | Interval | Array median, ms | Scalar median, ms | Paired reduction median, ms | Paired reductions in capture order, ms | Reduction median, array first / scalar first, ms |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| 32 × 90 | Mount to `afterRender` | 19 | 15 | 4 | 38, 4, 5, 3, 4, 4 | 5 / 4 |
+| 32 × 90 | Config | 1 | 1 | 0 | 2, 0, 1, −1, 0, 0 | 1 / 0 |
+| 32 × 90 | `afterLayout` to `afterUpdate` | 12 | 8 | 4 | 14, 4, 3, 4, 3, 4 | 3 / 4 |
+| 128 × 90 | Mount to `afterRender` | 142 | 126 | 18.5 | 34, 20, 14, 18, 11, 19 | 14 / 19 |
+| 128 × 90 | Config | 4.5 | 5 | 0 | 0, −1, 0, −1, 1, 0 | 0 / −1 |
+| 128 × 90 | `afterLayout` to `afterUpdate` | 120 | 104.5 | 17 | 33, 20, 14, 16, 10, 18 | 14 / 18 |
+| 128 × 720 | Mount to `afterRender` | 1,141 | 1,011 | 123 | 98, 182, 97, 151, 87, 148 | 97 / 151 |
+| 128 × 720 | Config | 34.5 | 33 | 1 | 1, 2, 1, 2, 1, 1 | 1 / 2 |
+| 128 × 720 | `afterLayout` to `afterUpdate` | 955.5 | 833.5 | 116.5 | 100, 171, 100, 139, 93, 133 | 100 / 139 |
+
+The reduction is array time minus scalar time within each pair. Both
+orders favored scalars for mount and the after-layout interval in every
+fixture. The difference varied by arm order, which tracked round parity.
+The first 32 × 90 array mount took 60 ms versus 18–19 ms on the other
+array mounts for that fixture. Config intervals were
+mixed or close to the timer's resolution, so they are inconclusive.
+About one second of mount time remained at the largest size. This
+isolates the effect of the color representation in this diagnostic.
+Individual Chart.js functions, CPU time, first presentation, tooltip
+interaction, peak memory and other platforms were outside the capture.
+The evaluated scalar path is scratch-only and KRN-05 stays open.
+
+In the detached worktree, `make build` built the bundle.
+`python3 .tmp/krn05-color-capture.py` ran the bundle through the isolated
+native launcher with the diagnostic environment from the prior profile.
+Replay uses unused output paths, a worktree-local `.tmp/native-runs`
+directory and the scratch entry's project path guard adjusted to that
+worktree. The executable SHA-256 matched before and after capture
+(`f1858806f1aa6820e1993c4d4e438f6194e3c5f249b03e810d9680daa98a13ae`).
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-colors.patch` | `2966b8401542d68c72e1f6c0f517b5337e224ee1a1bfb9aba1c331a6019a4e8c` |
+| `krn05-color-capture.py` | `7cea77edba2ac5b4247424e2c1c62f59777b8959b9f29d7ba9c4a00d75a4281a` |
+| `krn05-color-launch.log` | `63e88f8689559dde50a4446847788064e8ff365806df9e6d74714b01d4b44735` |
+| `krn05-color.json` | `8b9767bef9fe7fe2b582472229528df84668b826ec9118bb94fe463ed871f3a5` |
