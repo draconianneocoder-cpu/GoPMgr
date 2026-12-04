@@ -22,7 +22,7 @@ from urllib.parse import unquote, urlsplit, urljoin
 SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parent
 ROUTES = ('/', '/features/', '/docs/', '/docs/getting-started/',
-          '/docs/getting-started/first-project/', '/downloads/', '/roadmap/',
+          '/docs/getting-started/first-project/', '/downloads/', '/roadmap/', '/status/',
           '/community/', '/security/', '/legal/')
 PREFIX = '/GoPMgr/'
 BASE = 'https://draconianneocoder-cpu.github.io' + PREFIX
@@ -113,7 +113,15 @@ def canonical_check():
         for dep in page['dependencies']:
             source = ROOT / dep['path']
             require('..' not in Path(dep['path']).parts and not source.is_symlink(), 'unsafe dependency')
-            require(source.is_file() and digest(source) == dep['sha256'], f'canonical source drift: {dep["path"]}')
+            # A snapshot dependency is summarised as it stood at its reviewed
+            # commit, and the page says so with a date and a link to the live
+            # file (the status page and docs/STATUS.md, which changes with most
+            # pull requests). It must still exist, and the reviewed bytes are
+            # still checked below; later edits do not fail the build.
+            snapshot = dep.get('snapshot', False)
+            require(snapshot in (True, False), f'snapshot must be true or false: {dep["path"]}')
+            require(source.is_file(), f'canonical source missing: {dep["path"]}')
+            require(snapshot or digest(source) == dep['sha256'], f'canonical source drift: {dep["path"]}')
             try:
                 historical = subprocess.check_output(
                     ['git', 'show', f'{dep["reviewed_commit"]}:{dep["path"]}'], cwd=ROOT, stderr=subprocess.DEVNULL)

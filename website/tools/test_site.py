@@ -189,7 +189,8 @@ class SourceLedgerTests(unittest.TestCase):
         ledger = json.loads((original_site / 'quality/source-dependencies.json').read_text())
         dependencies = {dep['path'] for page in ledger['pages'] for dep in page['dependencies']}
         mutations = ('canonical drift', 'extra content', 'missing content', 'duplicate claim',
-                     'template drift', 'renamed content', 'duplicate route', 'stale snapshot label')
+                     'template drift', 'renamed content', 'duplicate route', 'stale snapshot label',
+                     'snapshot drift', 'snapshot rewritten history', 'snapshot not boolean')
         for mutation in mutations:
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -212,11 +213,31 @@ class SourceLedgerTests(unittest.TestCase):
                         'duplicate route': 'duplicate route',
                         'template drift': 'implementation inputs changed',
                         'stale snapshot label': 'stale snapshot label',
+                        'snapshot drift': None,
+                        'snapshot rewritten history': 'reviewed commit does not match source',
+                        'snapshot not boolean': 'snapshot must be true or false',
                     }[mutation]
+                    snapshot = next(dep for page in ledger['pages'] for dep in page['dependencies']
+                                    if dep.get('snapshot'))
                     if mutation == 'stale snapshot label':
                         # Re-register afterwards so only the label check can reject it.
                         page = copied_site / 'content/features/_index.md'
                         page.write_text(page.read_text().replace(ledger['canonical_commit'][:12], '0' * 12, 1))
+                        reviewed.write_text(json.dumps({'files': site.input_inventory()}))
+                    elif mutation.startswith('snapshot'):
+                        # A snapshot page summarises its source at the reviewed
+                        # commit: later edits pass, but the reviewed bytes and the
+                        # flag itself are still checked.
+                        (root / snapshot['path']).write_text('edited after review')
+                        changed = copy.deepcopy(ledger)
+                        dep = next(d for page in changed['pages'] for d in page['dependencies']
+                                   if d['path'] == snapshot['path'] and d.get('snapshot'))
+                        if mutation == 'snapshot rewritten history':
+                            dep['sha256'] = '0' * 64
+                        elif mutation == 'snapshot not boolean':
+                            dep['snapshot'] = 'yes'
+                        (copied_site / 'quality/source-dependencies.json').write_text(json.dumps(changed))
+                        # Re-register so only the dependency check can decide.
                         reviewed.write_text(json.dumps({'files': site.input_inventory()}))
                     elif mutation == 'canonical drift':
                         (root / sorted(dependencies)[0]).write_text('changed source')
@@ -244,6 +265,9 @@ class SourceLedgerTests(unittest.TestCase):
                     def git_output(args, **kwargs):
                         return actual_output(args, cwd=original_root)
                     with patch.object(site.subprocess, 'check_output', side_effect=git_output):
+                        if expected is None:
+                            site.canonical_check()
+                            continue
                         with self.assertRaisesRegex((ValueError, FileNotFoundError), expected):
                             site.canonical_check()
 

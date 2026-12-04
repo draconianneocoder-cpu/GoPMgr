@@ -172,6 +172,29 @@
       ]
     },
     {
+      "claim_ids": [
+        "page.status"
+      ],
+      "content_path": "website/content/status/_index.md",
+      "dependencies": [
+        {
+          "path": "docs/STATUS.md",
+          "reviewed_commit": "92990c812eed039e95a1407703c13fe86ccf1d74",
+          "sha256": "9af661c11d95e23c3eb2afa8d904d8dcc700740ca79379bca109289ea46043df",
+          "snapshot": true
+        },
+        {
+          "path": "docs/published-release-tags.txt",
+          "reviewed_commit": "6090c342c049eb1175b4ef06c7bebe490079f744",
+          "sha256": "936ee6dc277748fe57ee8c830ecfbf91f1dbfcb0b8df9fb9b5969b67a1b67076"
+        }
+      ],
+      "last_reviewed": "2026-12-04",
+      "reviewer": "GoPMgr status snapshot review",
+      "route": "/status/",
+      "status": "development"
+    },
+    {
       "route": "/community/",
       "content_path": "website/content/community/_index.md",
       "claim_ids": [
@@ -200,7 +223,7 @@
         "page.security"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {

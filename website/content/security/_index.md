@@ -6,7 +6,7 @@ layout = "wide"
 [params]
 status = "development"
 applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, d704af051d60, f54b26428f70"
-last_reviewed = "2026-11-23"
+last_reviewed = "2026-12-04"
 claim_ids = ["page.security"]
 [[params.sources]]
 label = "docs/SECURITY.md"
@@ -35,4 +35,4 @@ Include a summary, the details, a proof of concept, and the impact. Do not put v
 
 ## Website privacy
 
-This static companion site adds no analytics, telemetry, login, service worker or project uploads. Search runs locally in your browser using a locally served index. Outbound links open external services only when you follow them. GitHub Pages, if enabled later, applies its own [hosting privacy policy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+This static companion site adds no analytics, telemetry, login, service worker or project uploads. Search runs locally in your browser using a locally served index. Outbound links open external services only when you follow them. The site is hosted on GitHub Pages, which applies its own [hosting privacy policy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).

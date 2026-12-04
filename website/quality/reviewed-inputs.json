@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewer": "GoPMgr website implementation author",
+  "reviewer": "GoPMgr status page and publication review",
   "files": {
     "README.md": {
-      "sha256": "71f20e2c5f7743c3ac3bbb707e024e3d5efbf6b32af3428eea4237beac0c64a3",
-      "size": 10622,
+      "sha256": "8125cd44ed847a0621dfa88b47ba62daaf3ef699b46bba9cc641aa55d562f196",
+      "size": 8201,
       "mode": "100644"
     },
     "assets/css/custom.css": {
@@ -73,8 +73,13 @@
       "mode": "100644"
     },
     "content/security/_index.md": {
-      "sha256": "86ff96b084c880539ba51bb00a6c2f197ed88f1eaa167f88b0a1b91cc8f59257",
-      "size": 2170,
+      "sha256": "de1df1677a4a277669b783bdd80a44a8099fd07f4c3567c590f212391b4802bf",
+      "size": 2180,
+      "mode": "100644"
+    },
+    "content/status/_index.md": {
+      "sha256": "b264861f94732652bf3883e7fab75b4ae24fac9123cb58474a9b860f3693c7c7",
+      "size": 4111,
       "mode": "100644"
     },
     "data/release-records.yaml": {
@@ -93,8 +98,8 @@
       "mode": "100644"
     },
     "hugo.yaml": {
-      "sha256": "6b351fe5c8df387771941b970f5f3655342839a48e67a506ddd1a37a56fc769c",
-      "size": 2260,
+      "sha256": "3586aaf98d26ffd10a0b3f9f9de462e7d84f239c3708e93b9a44844ab28f69ea",
+      "size": 2320,
       "mode": "100644"
     },
     "layouts/404.html": {
@@ -153,8 +158,8 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "5b30f992ef0ce64be48d7dc6e01916de383271192cef0e6a401e7561c990b438",
-      "size": 8426,
+      "sha256": "7556b4a930497ad21694c4dab214f6107d53bddb172a85ae009227982ad5fabf",
+      "size": 9205,
       "mode": "100644"
     },
     "static/branding/bobby-dark.png": {
@@ -233,8 +238,8 @@
       "mode": "100644"
     },
     "tools/site.py": {
-      "sha256": "640380a21c2a11bacebbbd5cddcf04166b78e0aff399b0b5503f5067ea788323",
-      "size": 19937,
+      "sha256": "23e40a52c737ff0f79b486a2c1657e591c216d7f38b79c3763345abca121416a",
+      "size": 20553,
       "mode": "100644"
     },
     "tools/test_provision_hugo.py": {
@@ -253,10 +258,10 @@
       "mode": "100644"
     },
     "tools/test_site.py": {
-      "sha256": "9695cdf5e01c8dea0d25b125b5a79617bb89f77d5dd6c70c2a0313b53badfcd2",
-      "size": 25937,
+      "sha256": "c6e54f30bc44f9d4a0a1541f216cc983f3871987cf899904385a594528662614",
+      "size": 27669,
       "mode": "100644"
     }
   },
-  "reviewed_at": "2026-11-30"
+  "reviewed_at": "2026-12-04"
 }

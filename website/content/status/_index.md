@@ -1,0 +1,84 @@
++++
+title = "Project status"
+description = "What works today, what is still open, and the known defects, as of 4 December 2026."
+weight = 55
+layout = "wide"
+[params]
+status = "development"
+applies_to = "Application snapshot 6090c342c049; status as of 92990c812eed (4 December 2026)"
+last_reviewed = "2026-12-04"
+claim_ids = ["page.status"]
+[[params.sources]]
+label = "docs/STATUS.md as of 4 December 2026"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/92990c812eed039e95a1407703c13fe86ccf1d74/docs/STATUS.md"
+[[params.sources]]
+label = "docs/published-release-tags.txt"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/published-release-tags.txt"
++++
+
+<!--
+SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GFDL-1.3-or-later
+-->
+
+This page summarises the project's status file as it stood on 4 December 2026.
+The status file changes with most merged work. For today's version, read
+[docs/STATUS.md on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/main/docs/STATUS.md).
+
+"Implemented" means the code is in the main branch. It does not mean the feature
+has been qualified on your platform.
+
+## Releases
+
+The latest published release is v1.1.0-alpha.2, an unsigned evaluation build.
+It predates most of the work below. See the [evaluation release](../downloads/)
+page before installing it. No newer release has been published.
+
+## Implemented
+
+- **Desktop foundation.** Go 1.27.4, Wails 3.1.0 and Svelte 5; GTK 4 and
+  WebKitGTK 6.0 on Linux.
+- **Encrypted project storage.** SQLCipher 4.20.0 on SQLite 3.54.1. The engine
+  distrusts schemas stored in a file, and a restored backup must match the
+  schema this build creates.
+- **Schedule-quality audit.** Eighteen rules, with a findings panel in the
+  critical-path editor and a section in combined reports.
+- **Constraints and levelling.** All eight constraint types. Levelling works in
+  part days, keeps its delays separate from constraints, and Monte Carlo
+  simulation applies the levelled starts.
+- **Microsoft Project exchange (MSPDI).** Import and export carry constraints
+  and levelling delays. Imports are limited to 64 MiB and, by default, 100,000
+  tasks; a larger file is refused with a clear message.
+- **Save protection.** A chart saved from an out-of-date copy is refused, and
+  the editor offers to reload or overwrite.
+- **Sign-in boundary.** Every desktop action refuses a caller who is not signed
+  in, and administrator actions refuse a standard user.
+
+## Still open
+
+- **Native qualification.** Installation, upgrade, recovery, dialogs and
+  accessibility are not yet qualified on macOS 26 or Ubuntu 26.04.
+- **Trusted distribution.** Signing, notarization and the live update channel
+  are built but have no keys yet.
+- **Windows.** An unsupported preview: the installer is built, but no Windows
+  host has built or run the current source.
+- **Large schedules.** 50,000 editable activities is the target, not a
+  qualified capacity. It depends on the normalized storage design (ADR-011
+  Amendment 2), which awaits the owner's walkthrough and ratification.
+- **Accessibility.** Keyboard and screen-reader coverage of the desktop
+  application is incomplete.
+
+## Known defects
+
+| ID | Defect | Status |
+| --- | --- | --- |
+| KRN-05 | The resource histogram's memory grows with the number of resources times the schedule's length. | Open since 2 December 2026. |
+| KRN-04 | Memory used by a Microsoft Project import grows faster than the file. | Reduced. Imports above 40,000 tasks are not qualified, and choices above 100,000 need confirmation. |
+| KRN-03 | Importing levelling delays took time growing with the square of the schedule's size. | Fixed 2 December 2026: 20,000 tasks in 0.9 s, down from 12.2 s. |
+| SIG-01 | A new Six Sigma list row could take the ID of an existing row. | Fixed 28 November 2026. |
+
+## Waiting on decisions
+
+The ADR-011 Amendment 2 walkthrough and ratification, and numeric performance
+budgets for the reference hardware. Plans beyond these are on the
+[roadmap](../roadmap/).
