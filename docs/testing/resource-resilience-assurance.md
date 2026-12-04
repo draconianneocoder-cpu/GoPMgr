@@ -230,3 +230,63 @@ executable SHA-256 before launch and after collection as
 | `krn05-pair-capture.py` | `9f549f31e161705163300459e9c9159c2442dc991adb76bbf12ea85ced49d663` |
 | `krn05-pair-launch.log` | `308a361e893ad4598f78c7877ce23316dd4e1ecaa5311e1369cb59e809919beb` |
 | `krn05-pairs.json` | `82a54516cd012476a9e0b88a3a921478b309539851375ca5ee1cf13f9b20234c` |
+
+#### Animation-disabled render profile
+
+A third diagnostic on the same Mac used commit
+`3c13a4bdc5cc024c6bfcc65658a726cf2e66328f` and the same three fixtures,
+960 × 380 CSS-pixel container, DPR 1, dark theme and preloaded font as
+the paired run. Animation was disabled and the extra font-ready redraw
+was skipped. Each of the six execution rounds used a different ordering
+of the three fixtures. The 18 samples each used a fresh isolated project
+and a fresh chart.
+
+The scratch probe timed config preparation from before theme resolution and
+the Svelte snapshot to just before construction. It recorded the Chart.js
+update, layout, draw and dataset-draw hook boundaries through
+`afterRender`. Hooks had to occur once, in order, on the constructed chart
+and the intended canvas. Adjacent timestamps could coincide at WebKit's
+clock resolution. Full live dataset and label checks, canvas dimensions
+and a nontransparent-pixel check ran after timing. The capture reconciled
+all 18 database paths with the disposable profile and checked the earlier
+Bar and layout byte counts.
+
+| Resources × days | Mount to `afterRender` median (min–max), ms | Config, ms | Before layout, ms | Layout, ms | After layout, ms | Draw, ms | Dataset draw within draw, ms | Other, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 × 90 | 19 (18–52) | 1 | 1 | 1 | 12 | 3 | 2 | 2 |
+| 128 × 90 | 138 (135–177) | 4.5 | 4 | 2 | 117 | 9 | 7.5 | 2.5 |
+| 128 × 720 | 1,101.5 (1,081–1,118) | 34 | 14 | 6 | 925 | 121 | 117 | 2 |
+
+The phase columns show medians. Before layout runs from `beforeUpdate`
+to `beforeLayout`. After layout runs from `afterLayout` to `afterUpdate`.
+The layout and draw intervals use their matching before/after hooks.
+Dataset drawing is included in draw. Other time is the per-sample
+remainder after subtracting the disjoint intervals, then taking its
+median. Individual medians need not add up to the median total.
+
+At 128 resources, increasing from 90 to 720 days moved the median
+after-layout window from 117 ms to 925 ms. The Chart.js 4.6.2
+`Chart.update` source places dataset updates in that window. The
+measurement brackets the window and does not isolate individual
+controllers, resolving options, or other work within it. The samples
+are hook-to-hook wall time with diagnostic instrumentation. They do not
+establish CPU attribution, first presentation, data-mark correctness,
+editor behavior, peak memory or a cross-platform budget. The earlier
+paired run used different instrumentation and execution order. KRN-05
+remains open.
+
+In the detached worktree, `make build` built the profile bundle and
+`python3 .tmp/krn05-profile-capture.py` ran it through
+`scripts/launch-isolated-native.sh` with `GOPMGR_KRN05_DIAGNOSTIC=1`
+and a worktree-local `TMPDIR`. To replay in a fresh worktree, update the
+project path guard in the scratch entry to that worktree, create
+`.tmp/native-runs` and use unused capture log and JSON paths. The
+executable SHA-256 matched before and after capture
+(`394b79199c3467423883badfc1b00270781d62ac0f5724a7d6ef0568454aae7d`).
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-profile.patch` | `e322cec3bc1e16dd3ef60e3672b00db4d9f0971f12d8d2806422e706942aaf8e` |
+| `krn05-profile-capture.py` | `d15a58cb9551f0449cd390abd8c56630e68b09d85364ac82a69fca0887addc25` |
+| `krn05-profile-launch.log` | `c90fef2e27588e4d00f0efae429eda616c318a6f8f777e87a7e3ac99312846d6` |
+| `krn05-profile.json` | `bbdbc1923874a1206102f433e2f17734410e82edddfbc225dcab3d47ea949493` |
