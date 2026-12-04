@@ -122,3 +122,60 @@ in-process path and its existing derived-chart save in isolated temporary
 databases. There is no new admission, retry, cancellation, schema or
 durability contract. DEC-HARDWARE budgets remain undecided, the formal
 MEM-T qualification cases remain unrun, and KRN-05 remains open.
+
+#### Native Wails and Chart.js measurement
+
+Fixtures matching the three Go baseline workload shapes ran five times each
+on macOS 27.2.1 (Apple M4, 32 GiB) with an unlocked desktop. A local
+diagnostic build from
+`c78f30070b32002060713b18c14fe6512aa43358` used Go 1.27.4, Wails 3.1.0
+and Chart.js 4.6.2. A temporary patch mounted the existing `StatsChart`
+and reported results through a diagnostic Wails event. The retained
+executable matched SHA-256
+`4182efd235107e946cea187dfc0317ecb8130445ffc5890fba11f9965290befa` during review.
+
+The repo's isolated native launcher supplied the disposable account root.
+Each sample opened a fresh encrypted project, set its start to 2026-06-01,
+and saved the synthetic CPM chart described above. The WebKit client
+timed each generated binding from invocation to promise resolution.
+It then timed mounting the chart to the first matching Chart.js
+`afterRender` for its canvas, using the existing animation behavior, a
+960 × 380 CSS-pixel container, dark theme, loaded IBM Plex Sans and a
+device-pixel ratio of 1. All samples checked every layout series value
+against the fixture and checked the generated chart type and version.
+Live Chart.js checks covered dimensions, dataset counts, and selected types
+and endpoint values. The canvas smoke check found at least one
+nontransparent pixel after timing ended. The capture resolved 15 discovered
+database files and separately resolved the last returned project path
+within the disposable root. The identical resource profiles cannot detect
+resource-label swaps, and only the first date label was checked.
+
+| Resources × days | Generate median (min–max), ms | Layout median (min–max), ms | Mount to `afterRender` median (min–max), ms |
+| --- | ---: | ---: | ---: |
+| 32 × 90 | 2 (2–3) | 1 (1–2) | 1,118 (1,117–1,182) |
+| 128 × 90 | 5 (5–5) | 2 (2–2) | 1,656 (1,647–1,660) |
+| 128 × 720 | 24 (24–31) | 15 (14–16) | 6,263 (6,229–6,270) |
+
+Saved Bar and layout-body JSON byte counts matched the Go baseline for
+every sample. The mount-to-render interval was the longest measured stage
+in all 15 samples. It includes component setup, Chart.js work, animation
+and frame scheduling. The bridge intervals include backend work and
+transport, so the separate Go benchmark cannot isolate transport overhead
+by subtraction. Axes alone could satisfy the canvas check. The run did
+not verify individual drawn data marks, first presentation, visual
+readability, interaction or accessibility. Peak resident memory, other
+platforms, the shipped editor flow and installer behavior remain unmeasured. No hardware budget or qualification result is
+established by these samples.
+
+The diagnostic ran from a detached worktree with `make build` and
+`python3 .tmp/krn05-capture.py`. The capture called
+`scripts/launch-isolated-native.sh --app <diagnostic-binary>` with a
+worktree-local `TMPDIR` and `GOPMGR_KRN05_DIAGNOSTIC=1`. The local worktree
+retains these artifacts for review:
+
+| Artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-checkpoints.patch` | `4592ed71a29d7b5dee7e346922fbf50ff694d914b811a8396f5933596d3095a7` |
+| `krn05-capture.py` | `c5e79f6a0028fa1e455c5e5af2d21f5f39db25755eb120b0cde9154f11d748a1` |
+| `krn05-launch.log` | `c43178c8339ff71e326640a2d5a418be5ffc704ed9d0b340a684efe2ffca0116` |
+| `krn05-native.json` | `f689506c899b72078fcc70a3d9f283c9642a1b2a677ef3e74e9d91b82a13a35c` |
