@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewer": "GoPMgr status page and publication review",
+  "reviewer": "GoPMgr roadmap page review",
   "files": {
     "README.md": {
       "sha256": "8125cd44ed847a0621dfa88b47ba62daaf3ef699b46bba9cc641aa55d562f196",
@@ -68,8 +68,8 @@
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
-      "sha256": "3a5583a879605652c0359221a684d3ab4d6c602e6281109d40b34242282fe24d",
-      "size": 2615,
+      "sha256": "a11dab5796b0bcbf4b52b658221ad22375d4cf1b3945806c85e5c1181df3e596",
+      "size": 6672,
       "mode": "100644"
     },
     "content/security/_index.md": {
@@ -158,7 +158,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "7556b4a930497ad21694c4dab214f6107d53bddb172a85ae009227982ad5fabf",
+      "sha256": "4099f8a781f1ca8ad1000dca8ffdb8904fd5d8db0de1509f36ad8c1ad703dfe0",
       "size": 9205,
       "mode": "100644"
     },
