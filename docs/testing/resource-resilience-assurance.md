@@ -126,6 +126,63 @@ from the footprint loop and records focus separately from visibility.
 | `run-14.json` | `28fa84652e8f3c7168eb6dbd9c094ebcbf374a9acb16591d6b202527f0b4d41f` |
 | `run-15.json` | `9ec81e1f45ab3903c36c5bee73b4cca91a4d861bd90e1e6ccf4014a8c0bf6a75` |
 
+#### Paired histogram animation memory diagnostic (2026-12-04)
+
+A single ad hoc signed macOS arm64 diagnostic bundle, derived from
+`e83e87819e05502816b11f7230ef946141264dec`, ran both animation modes on
+the same Apple M4 with 32 GB RAM and macOS 27.2.1. The scratch renderer
+set Chart.js `animation: false` for the disabled arm. The enabled arm
+kept its normal settings. Both used scalar point colors, the same
+128-resource × 720-day fixture, and a new isolated app and WebKit
+process set for each launch. The four pair orders were enabled first,
+disabled first, enabled first, and disabled first.
+
+The sampler used the same physical-footprint metric as the preceding
+diagnostic. Each arm measured the first ten seconds from mount,
+including any time after `afterRender`. This gives both arms the same
+opportunity to reach an observed peak. The baseline was the median
+sample in the second before histogram generation. The eight runs had
+464–473 complete samples in the observation window, with a longest
+capture gap of 64.8 ms. Two earlier launches failed the visibility
+check and were excluded. Run 15 lost keyboard focus while remaining
+visible. All eight accepted runs verified the complete layout and the
+same final canvas SHA-256 after sampling ended.
+
+| Runs (enabled / disabled) | Peak enabled (MiB) | Peak disabled (MiB) | Paired reduction (MiB) | Reduction above baseline (MiB) | Render time reduction (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 / 2 | 1,078.6 | 761.8 | 316.8 | 316.8 | 3,939 |
+| 10 / 9 | 1,006.1 | 760.4 | 245.7 | 193.3 | 4,055 |
+| 15 / 16 | 1,010.6 | 822.4 | 188.2 | 188.0 | 3,829 |
+| 18 / 17 | 1,103.8 | 767.1 | 336.7 | 274.0 | 4,297 |
+| Median paired reduction | | | 281.2 | 233.7 | 3,997 |
+
+WebContent footprint at the aggregate peak dropped in every pair.
+Even with animation disabled, the sampled aggregate still reached
+760.4–822.4 MiB. These measurements characterize the tested fixture
+on one machine and are distinct from system RAM, memory-pressure tests,
+an unmodified installed build, or MEM-T02/MEM-T12 qualification.
+They do not establish a chart size threshold or a capacity limit.
+
+`make build`, `codesign --verify --deep --strict`, and Svelte checking
+passed for the diagnostic. The executable hash was
+`bdb994505cfa72f4ca277fd3b205bf1d0b010f27397d5a9e389cfa28b0d08420`.
+The retained summary contains the eight trace hashes and the paired
+calculations. The final four launches added a two-second pause before
+prelaunch inventory to let the session settle. Sampling and acceptance
+checks were the same for all eight launches.
+Recomputing with eight- and nine-second windows gave the same peak
+reductions. The analyzer rejected modified traces with a mismatched
+canvas digest, animation mode, or process identity.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `7ad25e9ebcdc7a0c16a6bcfd2a2c254b7880b38adb1f6738b973545a79557830` |
+| `capture-initial.py` | `8ef18888b8b9d1702507a2a897084507e349f0a245c2373754a5bbd79bb98e42` |
+| `capture.py` | `bbfe183eb0019ad8e902189c904bec73a46879c5455def65f8bb6ea1a2f05250` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `analyze.py` | `5999fc0cc4c2e4ed62e455836c1a394f31dff08b26b6abfdcd921447a5e126b2` |
+| `summary.log` | `568253b9c03068afa93eec137a2b5ca9cd6c2ecf6a215c84da69ba93b82f9cd6` |
+
 ### Time-interval resource detection and levelling (2026-11-23)
 
 Changes `internal/kernel` overallocation detection and resource levelling
