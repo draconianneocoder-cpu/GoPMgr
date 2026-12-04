@@ -68,3 +68,57 @@ levelling delays, under the [development contract](../design/resource-resilience
 | Identity and durability | Results persist only through the existing chart save and import paths; no new acknowledgement or checkpoint. |
 | MEM-T results | MEM-T02 and MEM-T12 NOT RUN as qualification cases; the unit, property and differential tests in the contract ran on linux/amd64, Go 1.27.4, at the commits named in the change. |
 | Prohibited effects | No approximation, cap or silent truncation: records, participants and levelled starts are exact against hand and independent oracles. |
+
+### KRN-05 resource histogram baseline
+
+MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.
+The [benchmark source](../../internal/desktop/resources_action_test.go) has Git
+blob `f4c57967f2702b015a20242d48df9470a296f444`. It ran on macOS 27.2.1
+(arm64, Apple M4, 32 GiB, Go 1.27.4, macOS 26 deployment target).
+
+```sh
+GOPMGR_KRN05_BASELINE=1 python3 -B scripts/native-go-env.py go -- \
+  go test ./internal/desktop -run '^TestGenerateResourceHistogram' \
+  -bench '^BenchmarkResourceHistogram$' -benchtime=1x -count=5 -benchmem -timeout=3m
+```
+
+Each sample uses a temporary project and one timed call. The synthetic CPM
+source has one half-day task per resource and one unassigned task that sets
+the working-day horizon. Generate times the first save via
+`App.GenerateResourceHistogram`. Layout times `App.LayoutChart` after an
+untimed generation. Both check the output dimension and values outside the
+timer: two series per resource, one value per working day, first-day demand
+0.5, last-day demand zero, and unit capacity at both ends.
+
+| Resources × days | Numeric values per output | Source JSON bytes | Saved Bar JSON bytes | Layout body bytes | Generate median ms / B/op | Layout median ms / B/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 × 90 | 5,760 | 2,961 | 16,341 | 16,822 | 0.785 / 599,168 | 0.456 / 252,208 |
+| 128 × 90 | 23,040 | 11,601 | 61,557 | 63,286 | 1.987 / 2,099,048 | 1.666 / 1,198,808 |
+| 128 × 720 | 184,320 | 11,602 | 392,307 | 394,036 | 10.399 / 12,104,592 | 10.043 / 7,581,944 |
+
+| Resources × days | Generate samples (ms / B/op) | Layout samples (ms / B/op) |
+| --- | --- | --- |
+| 32 × 90 | 0.795/599168, 0.751/598944, 0.800/599168, 0.785/599904, 0.766/598944 | 0.604/259944, 0.456/252208, 0.445/252208, 0.473/252192, 0.445/252192 |
+| 128 × 90 | 2.041/2098936, 1.987/2099048, 1.982/2097064, 1.930/2254728, 2.009/2255136 | 1.452/910896, 1.666/1199528, 1.755/1198808, 1.741/1199512, 1.444/910896 |
+| 128 × 720 | 10.501/12094960, 10.328/12992792, 10.364/12104592, 10.399/12100432, 10.548/12994272 | 9.967/7582488, 10.275/7583392, 10.095/7576752, 10.043/7581944, 9.918/7578144 |
+
+At 128 resources, increasing the horizon eightfold increased median Go
+allocation per generation 5.8× and per layout 6.3×. The source grew by one
+byte, while the saved Bar document grew 6.4×. The task that defines the
+horizon also grows in duration, so this is a path measurement for the
+fixture, with both profile work and scheduling included. The resource
+sweep adds CPM tasks along with series. Generation builds two dense
+profiles per resource, copies them into the Bar document, marshals the
+document and saves it. Layout decodes the saved Bar and marshals the
+layout body. The two dense profiles and their copies alone contain
+`4 × resources × days` float64 values, or about 2.8 MiB at the largest
+fixture, before headers, JSON and other work.
+
+All samples passed their fixture checks. `B/op` is cumulative Go allocation
+for one call. Peak live memory, native SQLite allocations, Wails transport,
+Chart.js rendering, accessibility and installed-platform behavior were
+outside this baseline. The fixture exercises the existing synchronous,
+in-process path and its existing derived-chart save in isolated temporary
+databases. There is no new admission, retry, cancellation, schema or
+durability contract. DEC-HARDWARE budgets remain undecided, the formal
+MEM-T qualification cases remain unrun, and KRN-05 remains open.
