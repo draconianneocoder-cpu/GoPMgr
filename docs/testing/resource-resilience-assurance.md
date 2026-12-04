@@ -179,3 +179,54 @@ retains these artifacts for review:
 | `krn05-capture.py` | `c5e79f6a0028fa1e455c5e5af2d21f5f39db25755eb120b0cde9154f11d748a1` |
 | `krn05-launch.log` | `c43178c8339ff71e326640a2d5a418be5ffc704ed9d0b340a684efe2ffca0116` |
 | `krn05-native.json` | `f689506c899b72078fcc70a3d9f283c9642a1b2a677ef3e74e9d91b82a13a35c` |
+
+#### Paired animation comparison
+
+A second native diagnostic on the same Mac, based on
+`3d424e7ee2cb895fc46869c1395f00997880cd14`, compared the existing
+Chart.js animation default with `options.animation = false`. Six pairs
+per fixture alternated which mode ran first. Each pair opened one fresh
+isolated project, generated one Bar chart and mounted two fresh views
+serially from the same layout. Both arms preloaded the font and skipped
+the component's extra font-ready redraw in the diagnostic. That differs
+from the preceding baseline, so use only the within-run pairs to estimate
+the effect of the option.
+
+Times run from mount to the first matching Chart.js `afterRender`. The
+probe checked the effective option, the full live dataset arrays and
+labels against the layout, canvas dimensions and nontransparent pixels.
+Default animation produced multiple draw callbacks in every mount.
+Disabled animation produced one. The harness rejected changes in window
+focus, visibility or size observed during a timed mount and required DPR 1.
+The capture checked the counts and alternating order, matched all 18
+returned database paths to files inside the disposable profile, and
+verified that Bar and layout byte counts matched the first native run.
+
+| Resources × days | Default median (min–max), ms | Disabled median (min–max), ms | Paired reduction median (min–max), ms | Reduction median, default first / disabled first, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 32 × 90 | 1,081 (1,078–1,115) | 22.5 (21–27) | 1,060 (1,055–1,088) | 1,056 / 1,060 |
+| 128 × 90 | 1,397 (1,389–1,412) | 146.5 (142–154) | 1,249 (1,247–1,258) | 1,252 / 1,249 |
+| 128 × 720 | 4,214 (4,145–4,253) | 1,172.5 (1,140–1,185) | 3,039.5 (2,980–3,077) | 3,031 / 3,068 |
+
+The largest view still took a median 1.17 s with animation disabled.
+The paired reduction includes any change to Chart.js controller work,
+drawing and frame scheduling induced by the option. First presentation,
+data-mark correctness, interactive responsiveness, accessibility and
+peak memory remain unmeasured. This is a single-host diagnostic with
+synthetic fixtures. KRN-05 remains open.
+
+In the detached diagnostic worktree, `make build` built the bundle and
+`python3 .tmp/krn05-pair-capture.py` launched it through
+`scripts/launch-isolated-native.sh` with
+`GOPMGR_KRN05_DIAGNOSTIC=1` and a worktree-local `TMPDIR`. Only the
+second capture, run after the type check and without other task builds
+or tests running, contributes to the table. The capture verified the
+executable SHA-256 before launch and after collection as
+`c80cf8912ca8c26eea6f3307832d2e0b03a7dc189791cb7067877b418bd151c1`.
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-paired.patch` | `6c953394ce93e187d2063cfb788d9168b8a735e71598b03aff2e180c4ca92114` |
+| `krn05-pair-capture.py` | `9f549f31e161705163300459e9c9159c2442dc991adb76bbf12ea85ced49d663` |
+| `krn05-pair-launch.log` | `308a361e893ad4598f78c7877ce23316dd4e1ecaa5311e1369cb59e809919beb` |
+| `krn05-pairs.json` | `82a54516cd012476a9e0b88a3a921478b309539851375ca5ee1cf13f9b20234c` |
