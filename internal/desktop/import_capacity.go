@@ -396,10 +396,10 @@ func (a *App) MeasureImportCapacity() (CapacityReportWire, error) {
 	if !capacitySupported {
 		return CapacityReportWire{}, errors.New("GoPMgr cannot read this computer's memory on this system, so it cannot measure it; set the limit by hand")
 	}
-	if !a.measuringCapacity.CompareAndSwap(false, true) {
-		return CapacityReportWire{}, errors.New("a measurement is already running")
+	if !a.mspdiActivity.TryLock() {
+		return CapacityReportWire{}, errors.New("an MSPDI import or capacity measurement is already running; wait for it to finish and retry the measurement")
 	}
-	defer a.measuringCapacity.Store(false)
+	defer a.mspdiActivity.Unlock()
 
 	mem, err := capacityMemory()
 	if err != nil {
