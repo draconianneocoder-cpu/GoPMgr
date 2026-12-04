@@ -25,14 +25,17 @@ This page summarises the project's status file as it stood on 4 December 2026.
 The status file changes with most merged work. For today's version, read
 [docs/STATUS.md on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/main/docs/STATUS.md).
 
+## At a glance
+
+| Item | Where it stands |
+| --- | --- |
+| Latest release | v1.1.0-alpha.2, an unsigned evaluation build that predates most of the work below. Read the [evaluation release](../downloads/) page before installing it. |
+| Next release | v1.1.0-alpha.3, not ready yet. See the [roadmap](../roadmap/#next-prerelease-v110-alpha3). |
+| Platforms | macOS 26 and Ubuntu 26.04 are the targets but are not yet qualified. Windows is an unsupported preview. |
+| Open defects | KRN-05, listed below. Two confirmed security findings are tracked privately until they are fixed. |
+
 "Implemented" means the code is in the main branch. It does not mean the feature
 has been qualified on your platform.
-
-## Releases
-
-The latest published release is v1.1.0-alpha.2, an unsigned evaluation build.
-It predates most of the work below. See the [evaluation release](../downloads/)
-page before installing it. No newer release has been published.
 
 ## Implemented
 
@@ -70,12 +73,12 @@ page before installing it. No newer release has been published.
 
 ## Known defects
 
-| ID | Defect | Status |
+| Problem | Status | ID |
 | --- | --- | --- |
-| KRN-05 | The resource histogram's memory grows with the number of resources times the schedule's length. | Open since 2 December 2026. |
-| KRN-04 | Memory used by a Microsoft Project import grows faster than the file. | Reduced. Imports above 40,000 tasks are not qualified, and choices above 100,000 need confirmation. |
-| KRN-03 | Importing levelling delays took time growing with the square of the schedule's size. | Fixed 2 December 2026: 20,000 tasks in 0.9 s, down from 12.2 s. |
-| SIG-01 | A new Six Sigma list row could take the ID of an existing row. | Fixed 28 November 2026. |
+| The resource histogram's memory grows with the number of resources times the schedule's length. | **Open** since 2 December 2026. | KRN‑05 |
+| Memory used by a Microsoft Project import grows faster than the file. | Reduced. Imports above 40,000 tasks are not qualified, and choices above 100,000 need confirmation. | KRN‑04 |
+| Importing levelling delays took time growing with the square of the schedule's size. | Fixed 2 December 2026: 20,000 tasks in 0.9 s, down from 12.2 s. | KRN‑03 |
+| A new Six Sigma list row could take the ID of an existing row. | Fixed 28 November 2026. | SIG‑01 |
 
 ## Waiting on decisions
 

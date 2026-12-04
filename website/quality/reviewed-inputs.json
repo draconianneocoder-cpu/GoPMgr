@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewer": "GoPMgr status page and publication review",
+  "reviewer": "GoPMgr visitor page review",
   "files": {
     "README.md": {
       "sha256": "8125cd44ed847a0621dfa88b47ba62daaf3ef699b46bba9cc641aa55d562f196",
@@ -8,8 +8,8 @@
       "mode": "100644"
     },
     "assets/css/custom.css": {
-      "sha256": "0464ba7f66cf8c57ee349a5bb1234c1d58da7946e67bc590147870e31cb92a40",
-      "size": 3815,
+      "sha256": "377896fb73b1a722d7243eb191c7ea97624addaabdc4ea8acba2dc39d5641117",
+      "size": 4058,
       "mode": "100644"
     },
     "assets/js/core/menu.js": {
@@ -38,18 +38,18 @@
       "mode": "100644"
     },
     "content/docs/_index.md": {
-      "sha256": "716a9c24cd5dca1e91f966e456fded2da4dc44074056ef656c4bdfedbd5a6efa",
-      "size": 1819,
+      "sha256": "09480d0c15df0a1b7ac8e3cd3d6cf766ed708850baebb61d5d417484bd798ac1",
+      "size": 4510,
       "mode": "100644"
     },
     "content/docs/getting-started/_index.md": {
-      "sha256": "637a4cf2f4aa56a2ae8e5129849dab053c7449f9dff9a76311d20605c14fb706",
-      "size": 2035,
+      "sha256": "1aab1df90f4b85f19fcf734011e2de4e727ae1182241ddc52789dbc460eba2eb",
+      "size": 2285,
       "mode": "100644"
     },
     "content/docs/getting-started/first-project.md": {
-      "sha256": "5445b30b41ac279fcf256750d5819303435f8f38de0eff82a46c173b26b8e5cb",
-      "size": 2867,
+      "sha256": "a4bac440ebb5ccf726a8475b7ef5353bd2758e8438b1f04a4f13e87bde55e1db",
+      "size": 2798,
       "mode": "100644"
     },
     "content/downloads/_index.md": {
@@ -58,8 +58,8 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "5ac5045e098ad1a3c41616814b71eec039d737ca5fcb6c026ff1db9b5429c729",
-      "size": 2485,
+      "sha256": "bddff2265853edd0cf3f01dad9cb7a9ce2a30e7e148b4e82cd58d7161d899719",
+      "size": 7060,
       "mode": "100644"
     },
     "content/legal/_index.md": {
@@ -68,8 +68,8 @@
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
-      "sha256": "3a5583a879605652c0359221a684d3ab4d6c602e6281109d40b34242282fe24d",
-      "size": 2615,
+      "sha256": "a11dab5796b0bcbf4b52b658221ad22375d4cf1b3945806c85e5c1181df3e596",
+      "size": 6672,
       "mode": "100644"
     },
     "content/security/_index.md": {
@@ -78,8 +78,8 @@
       "mode": "100644"
     },
     "content/status/_index.md": {
-      "sha256": "b264861f94732652bf3883e7fab75b4ae24fac9123cb58474a9b860f3693c7c7",
-      "size": 4111,
+      "sha256": "684e19c0a8537deb2565312f580c568ea47194f3af063e0ffd43fbc9925883a3",
+      "size": 4469,
       "mode": "100644"
     },
     "data/release-records.yaml": {
@@ -158,7 +158,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "7556b4a930497ad21694c4dab214f6107d53bddb172a85ae009227982ad5fabf",
+      "sha256": "5441b045f5ae1379a1d2aae05a6ae68a44300dfa15f0a3afc6d3df35bdf54b6f",
       "size": 9205,
       "mode": "100644"
     },

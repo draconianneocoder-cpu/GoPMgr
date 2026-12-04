@@ -1,12 +1,12 @@
 +++
 title = "Roadmap"
-description = "Direction and evidence gaps, without release promises."
+description = "Where GoPMgr is heading: current priorities, the next prerelease and planned work. Direction, not promises."
 weight = 60
 layout = "wide"
 [params]
 status = "planned"
 applies_to = "Application snapshot 6090c342c049; planning review ba39f39fc8c9"
-last_reviewed = "2026-11-18"
+last_reviewed = "2026-12-04"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
@@ -21,28 +21,118 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-## Development source
+This page describes where GoPMgr is heading. It is a direction, not a release
+promise: nothing here has a date, and no figure on this site is a performance
+guarantee. For what works today and what is still open, see the
+[project status](../status/).
 
-Local project storage, scheduling, earned-value analysis, reports and exports exist in the reviewed source. See [capabilities](../features/) for what each one covers. None is a guarantee of support on your platform.
+## Now: making existing work dependable
 
-## Current priorities
+GoPMgr already stores projects locally and handles scheduling, earned value,
+charts, documents, exports, encrypted storage and PDF signing. The work in
+progress makes those workflows dependable enough for wider testing, in this
+order:
 
-The canonical roadmap prioritizes dependable save/recovery workflows, native installation and upgrade evidence, trustworthy distribution, and keyboard/assistive-technology coverage.
+1. **Qualify the desktop runtime** on the macOS 26 and Ubuntu 26.04 minimums:
+   native saving and recovery, data and dialogs. Check the Windows installer.
+2. **Prevent lost edits** by verifying save, discard and cancel in every editor
+   that holds unsaved changes.
+3. **Prove installation and upgrade** for every advertised package format, on
+   real machines.
+4. **Make downloads trustworthy** with code signing, notarization and a live
+   update channel. The signed update mechanism is built and tested; it needs
+   signing keys before releases can use it.
+5. **Improve keyboard and assistive-technology support** before a broad
+   release.
 
-## Reporting and extension plans
+Memory planning is part of this work, not a later optimisation: each
+memory-heavy change must show how it behaves when the computer runs short.
 
-The proposed work starts with reporting definitions and truthful findings, then consistent snapshots and core reports on qualified inputs. Immutable issuance and connected records require their own decisions. Executable extensions have separate security and qualification gates; host-native reports need not await Wasm. These are plans, not implemented or qualified capabilities. See the canonical roadmap for the complete dependency sequence.
+## Next prerelease: v1.1.0-alpha.3
 
-## Memory resilience plans
+The next prerelease will be unsigned, with the in-app update channel switched
+off. It is not ready to tag.
 
-The roadmap requires memory planning and verification during affected development. Proposed controls include memory-aware admission, bounded waiting, isolated heavy jobs and safe recovery, with capacity protected for saving and cancellation. Application-wide protection is not implemented or qualified yet; hardware budgets and platform evidence remain open.
+| Item | Where it stands |
+| --- | --- |
+| Package versions taken from version tags only | Done |
+| Account data marked so a build refuses data written by a newer one | Done |
+| Release notes say going back to alpha.2 is unsupported | Done, and enforced by the release checks |
+| Update channel confirmed off in the candidate | Partly checked; no release binary inspected yet |
+| Review of the 550+ changes since alpha.2 | Not started |
+| Install, upgrade and removal on macOS and Linux | Not started; the macOS 26 test machine is unavailable |
+| Windows installer | Blocked: the installer build fails on the build machine |
+| Target platforms, accepted risks and release operator | Awaiting the maintainer's decisions |
 
-## Planned, not measured
+## Direction: professional scheduling
 
-High-scale scheduling is a direction, not an achieved performance benchmark. No dates, user counts or scalability numbers on this site are promises.
+In October 2026 the maintainer set the long-term goal: professional-grade
+scheduling, project controls, interoperability, security, documentation and
+analysis, without giving up local-first storage. The work is split into
+packages, in this priority order:
 
-## Historical decisions
+| Work package | Priority | Where it stands |
+| --- | --- | --- |
+| Verified performance baseline | Immediate | Partial: hardware profiles and budgets are open |
+| Connected project model (new storage design) | Critical, foundational | Proposed |
+| Schedule-quality audit | High | First slice implemented |
+| File inspection and interoperability | Critical | Partial |
+| Large-schedule storage, audit and Gantt | Critical | Waits for the new storage design |
+| Connected scheduling workspace | High | Proposed |
+| Task and resource usage views | High | Proposed |
+| Resource and financial planning | High | Partial |
+| Advanced scheduling | Medium | Partial |
+| Analysis, comparison and reporting | High | Partial |
+| Advanced local-first features | Later | Proposed |
 
-DuckDB was retired in favor of Go-native analytics. The DataFusion spike concluded without adoption. Neither is part of GoPMgr.
+The target for large schedules is 50,000 editable activities, tested up to
+100,000. That is a goal, not a measured result. Each package needs its own
+approval before it is built.
 
-[Read the complete canonical roadmap](https://github.com/draconianneocoder-cpu/GoPMgr/blob/0969bea860ff54a91455626c8f586a382bf2fdc0/docs/ROADMAP.md).
+## Planned features
+
+These are approved in principle or proposed. None is scheduled.
+
+- **Hardware security keys.** Optional sign-in with a FIDO2 security key for
+  any local user, and later an administrator policy that requires FIPS 140-3
+  certified keys. Passwords, recovery codes and administrator recovery stay
+  available. Approved in principle; design only.
+- **Integrations with other tools.** A provider-neutral framework for
+  connecting services such as Jira. Approved in principle; no implementation
+  is authorized, and it stays behind the current release work.
+- **Scheduling and controls.** Deeper cost forecasting, formal rebaselining,
+  more contract, procurement and stakeholder controls, and more checking of
+  resource levelling and schedule risk against real project data.
+- **Usability and scale.** Keyboard-complete workflows, faster Gantt charts
+  for large projects, and translation of the interface. Translation is under
+  way: account screens and work-item editors are done.
+- **Interoperability.** Wider project-file import and export. Local
+  collaboration only once file locking and conflicts behave predictably.
+
+## Later: reporting and extensions
+
+Reporting will grow in stages: shared definitions and checks first, then
+consistent report snapshots, then reports that are issued once and never
+change. Third-party extensions would come only after a narrow, permissioned
+boundary has proven safe, with their own security review. Both are design
+proposals with no implementation approved.
+
+## Commitments
+
+- You never need a cloud account or a network connection to use GoPMgr.
+- Every new dependency gets a maintenance, licence, security and packaging
+  review.
+- Keeping your project data and exports compatible comes before adding
+  features.
+- Release claims are backed by current evidence that can be reproduced.
+
+## Not planned
+
+- Hosted accounts, mandatory telemetry, or online access for core project
+  management and export.
+- Real-time collaborative editing, until there is a conflict model that
+  protects local project data.
+- DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
+  analytics written in Go, and a DataFusion trial ended without adoption.
+
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/0969bea860ff54a91455626c8f586a382bf2fdc0/docs/ROADMAP.md).

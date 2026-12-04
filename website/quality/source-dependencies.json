@@ -41,7 +41,7 @@
         "page.features"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -63,7 +63,7 @@
         "page.docs"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -85,7 +85,7 @@
         "page.docs.getting-started"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -107,7 +107,7 @@
         "page.docs.getting-started.first-project"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -156,7 +156,7 @@
         "page.roadmap"
       ],
       "status": "planned",
-      "last_reviewed": "2026-11-18",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr resource-resilience planning source review",
       "dependencies": [
         {
