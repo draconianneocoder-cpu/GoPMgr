@@ -49,6 +49,31 @@ These specifications add no executed evidence or implementation authorization.
 
 ## Slice records
 
+### KRN-05 histogram point colors (2026-12-04)
+
+The owner approved scalar point fill and stroke colors for unflagged layouts
+on the Cartesian configuration path. Previously, each series sent Chart.js
+two arrays of repeated colors. A layout with flags still uses indexed colors
+for every series. Pie and Pareto use their existing configuration paths.
+
+The paired macOS desktop diagnostic recorded at `a63e1dfc` compared 18
+array/scalar pairs with animation disabled. At 128 resources × 720 days,
+the median paired reduction from mount to `afterRender` was 123 ms.
+It compared series data, resolved point colors and canvas pixels. This
+measurement applies to the diagnostic fixture and build.
+
+The production configuration tests cover missing and empty flags, mixed
+bars and lines, area fills and indexed colors in flagged layouts. A local
+Chart.js comparison against the original configuration at `0f958f9b`
+matched the full canvas and resolved point and hover colors across six layouts
+and both theme palettes in Chromium and macOS WKWebView. Both renderers
+also displayed the flagged point's reason in its tooltip.
+
+KRN-05 remains open. The backend still builds schedule-wide series and the
+frontend still draws every resource-day. Peak memory, installed-application
+performance with this change, and full MEM-T02/MEM-T12 qualification are
+unmeasured.
+
 ### Time-interval resource detection and levelling (2026-11-23)
 
 Changes `internal/kernel` overallocation detection and resource levelling
