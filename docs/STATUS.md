@@ -241,10 +241,17 @@ page.
 
 Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.
-Requested 2026-12-05 by the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md):
-DEC-CI-GATES (make existing checks blocking), DEC-LINT-SET (Go linters, one at a
-time), DEC-CI-PLATFORMS (Windows 10 as a G1 target; hosted macOS and Windows test
-jobs) and DEC-PROVENANCE (release attestations, ADR-013 P7).
+
+Decided 2026-12-05 ([record](review/owner-decisions-2026-12-05.md)), on the
+[2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md);
+recorded only, implementation not started:
+
+| Decision | Chosen | Authorizes |
+| --- | --- | --- |
+| DEC-CI-GATES | All checks, staged | Shell baselines restored first, then one PR each: blocking memory scan, ADR-013 shell and workflow checks in CI, pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays the owner's. Not started |
+| DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. Not started |
+| DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5); hosted macOS 26 Go tests and a Windows compile-and-test job before G1-4. Not started |
+| DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |
 
 ## Proposed additions not yet taken up
 
@@ -266,5 +273,4 @@ Read these as records of their date, not as current status.
 | ADR-011, Draft 1 and Amendment 1, before Amendment 2 (2026-11-18) | Those sections stay as written. Amendment 2 is the design for ratification. The earlier sections discuss SQLite 3.33. The engine is now 3.54.1. Amendment 2 still excludes STRICT, RETURNING, JSON1, FTS5 and DROP COLUMN |
 | [Connected project model](design/professional-scheduling-domain-model.md), open-decision table | Those rows are the questions as they stood before Amendment 2 |
 | ADR-010, status lines written before the 2026-10-28 G1 clarification | Later decisions authorize bounded G1 work |
-| [G1 implementation plan](design/adr-010-g1-implementation-plan.md), blocked-items table (§7) | Lists macOS 13 as the minimum (macOS 26 since 2026-11) and retains Windows 10, which predates DEC-WINDOWS (2026-11-14). Awaiting DEC-CI-PLATFORMS |
 | [beta-release-backlog.md](beta-release-backlog.md) | A running log; a later row can supersede an earlier one |

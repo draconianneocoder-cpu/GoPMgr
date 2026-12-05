@@ -219,8 +219,8 @@ ratchet applies.
 | Item | Needed for | Resource | Status |
 |---|---|---|---|
 | Windows 11 x64 desktop | Any Windows desktop claim (G1-Q4) | A hosted larger runner with the Windows 11 desktop image, a self-hosted runner, an Azure VM, or an owner device | **BLOCKED** |
-| Windows 10 x64 | Only if it stays in the support matrix (`docs/INSTALL.md` lists it today) | No hosted image exists; a VM or device | **BLOCKED**, and a maintainer decision |
-| macOS 13 arm64 | GoPMgr's stated minimum | No hosted image; an owner device | **BLOCKED** |
+| Windows 10 x64 | Not a G1 target since 2026-12-05 ([DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md), superseding decision 5 below) | None | **WITHDRAWN** |
+| macOS 26 arm64 | GoPMgr's minimum since 2026-11 (formerly macOS 13 in this row). Non-GUI tests run on hosted `macos-26` once DEC-CI-PLATFORMS is implemented; native qualification still needs an owner device | Hosted runner for tests; an owner device for native checks | Tests: planned. Native: **BLOCKED** |
 | Developer-ID test signing | Team-ID library validation and notarization behavior | A test signing identity held in a signing service or CI secret store. **No private key in the repository, fixtures, logs or chat** | **BLOCKED** |
 | Authenticode test signing | Signed execution on Windows; WDAC behavior | A test signing service and a WDAC test VM | **BLOCKED** |
 | Approved hardware profiles (OWN-10) | Final G, K and M; design §4.1 | Owner decision after S0 | **BLOCKED** |
@@ -237,7 +237,7 @@ The maintainer's dispositions are in the
 | 2 | OWN-11 dependencies | **CONDITIONALLY APPROVED**: security, licensing, compatibility and reproducible-build checks; patched x/net and x/text; full graph in `docs/DEPENDENCIES.md` |
 | 3 | Windows admission additions | **APPROVED, mandatory** |
 | 4 | G, K, M and the 20 % threshold | **PROVISIONALLY APPROVED** for engineering and measurement. Finalized only on representative hardware. An unreaped process stays unhealthy, and M is no OS guarantee. Results over the threshold are investigated |
-| 5 | Windows 10 x64 | **RETAINED** in the support target. Its tests stay BLOCKED until run |
+| 5 | Windows 10 x64 | **RETAINED** in the support target. Its tests stay BLOCKED until run. *Superseded 2026-12-05 by [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md): no longer a G1 target* |
 | 6 | Resources | **PENDING AVAILABILITY**: see the [BLOCKED list](../testing/adr-010-g1-blocked.md) |
 | 7 | TPT-002 wording | **APPROVED**: "selected UDS runtime"; no coverage reduced |
 | 8 | Replay testing | **APPROVED**: two required tests, TPT-023 and TPT-024 |

@@ -35,10 +35,12 @@ near-term priority is making those workflows dependable for wider testing.
 5. Improve keyboard and assistive-technology coverage before broad release.
 
 Alongside these, the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md)
-proposes making existing assurance checks block pull requests: the memory scan,
-the ADR-013 shell and workflow checks, a secret scan and a production npm audit.
-Two of the opt-in shell checks already fail on `main`. Each becomes blocking only
-after an owner decision (DEC-CI-GATES).
+makes existing assurance checks block pull requests: the memory scan, the
+ADR-013 shell and workflow checks, a secret scan and a production npm audit.
+The owner approved this on 2026-12-05 ([decisions](review/owner-decisions-2026-12-05.md)),
+with stricter Go linters, hosted macOS and Windows test jobs and release
+provenance from alpha.3. Implementation has not started; it begins by fixing
+the two opt-in shell checks that already fail on `main`.
 
 Resource resilience is part of dependable save/recovery work, not a late optional
 optimization. Apply the [required resource contract](design/resource-resilience.md)
@@ -291,7 +293,7 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | --- | --- | --- |
 | 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
 | 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
-| 2. G1 foundation | Platform decision first (DEC-CI-PLATFORMS: Windows 10 target, hosted macOS 26 and Windows test jobs), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the rest not started |
+| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the rest not started |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
 | 3. Storage gates | DEC-FORMAT walkthrough and ratification, DEC-AUDIT, ARC-02 to ARC-04, MR-3 | Waiting on the owner |
 | 4. Interop and extensions | MPXJ G2 and G3 (after the Microsoft Project levelling check), ADR-014, ADR-015 EX0–EX6 | Not authorized |
