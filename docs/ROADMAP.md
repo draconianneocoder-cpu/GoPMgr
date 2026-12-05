@@ -34,6 +34,12 @@ near-term priority is making those workflows dependable for wider testing.
    builds, which today ship with the update channel disabled by design.
 5. Improve keyboard and assistive-technology coverage before broad release.
 
+Alongside these, the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md)
+proposes making existing assurance checks block pull requests: the memory scan,
+the ADR-013 shell and workflow checks, a secret scan and a production npm audit.
+Two of the opt-in shell checks already fail on `main`. Each becomes blocking only
+after an owner decision (DEC-CI-GATES).
+
 Resource resilience is part of dependable save/recovery work, not a late optional
 optimization. Apply the [required resource contract](design/resource-resilience.md)
 and [acceptance matrix](testing/resource-resilience-assurance.md) before each affected
@@ -143,7 +149,11 @@ PDF/A/PAdES generators. Direct analysis helpers and standalone coverage remain
 outside these slices. The owner adopted the
 [macOS 26 Tahoe minimum](engineering/macos26-support-policy.md) for current
 builds and package metadata; compiler selection is unchanged. No new mandatory
-scanner target or hosted run was added.
+scanner target or hosted run was added. Because the shell checks stayed opt-in,
+they regressed: on 2026-12-05 `make shellcheck` reported three findings and
+`make shfmt-check` one unformatted script across 91 scripts, all added on
+2026-11-19. Restoring them and proposing CI adoption are steps A6 and B2 of the
+[audit response](review/pre-plugin-audit-response-plan-2026-12-05.md).
 
 ## DuckDB retirement (2026-11-02)
 
@@ -269,6 +279,24 @@ Follow the [shared dependency sequence](design/reporting-extension/implementatio
 | RILD-2b / RILD-3 / dependent RILD-5 | Immutable issue/approval/recovery and connected domain expansion require applicable format/audit/retention/financial/authority decisions and ADR-011 gates. No silent data-model or imported-fact change. |
 | RILD-6–7 | Catalog, user workflows and accessibility accompany each family; per-format/platform/workload qualification precedes corresponding release claims. |
 | EXT EX0–EX6 | Separate threat/contract design, existing ordered G1 foundation, separately authorized runtime/confinement feasibility, then mutation/package/SDK/product gates. A proposed gate grants no implementation authority. |
+
+### Path to plugin infrastructure
+
+The G1 worker foundation and the extension platform are separate milestones.
+G1 is authorized (DEC-INTEROP: G1 only, inactive behind a flag); extensions are
+not. The order below corrects the [2026-12-04 audit](review/pre-plugin-readiness-audit-2026-12-04.md)
+as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-05.md).
+
+| Layer | Contents | Status |
+| --- | --- | --- |
+| 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
+| 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
+| 2. G1 foundation | Platform decision first (DEC-CI-PLATFORMS: Windows 10 target, hosted macOS 26 and Windows test jobs), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the rest not started |
+| 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
+| 3. Storage gates | DEC-FORMAT walkthrough and ratification, DEC-AUDIT, ARC-02 to ARC-04, MR-3 | Waiting on the owner |
+| 4. Interop and extensions | MPXJ G2 and G3 (after the Microsoft Project levelling check), ADR-014, ADR-015 EX0–EX6 | Not authorized |
+
+Layer 2 does not wait for layer 3; extensions that write project data do.
 
 Use the qualified name **RILD evidence E0–E4** for report evidence and **EXT profile
 E0–E3** for execution trust. Preserve one host authority, offline core operation,
