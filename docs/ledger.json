@@ -1,5 +1,5 @@
 {
-  "next_id": 262,
+  "next_id": 264,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2511,6 +2511,22 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-04.md",
       "summary": "Owner decisions, 2026-12-04: publish the website"
+    },
+    {
+      "id": "DOC-0262",
+      "path": "docs/review/pre-plugin-readiness-audit-2026-12-04.md",
+      "kind": "review",
+      "status": "historical",
+      "status_evidence": "docs/review/pre-plugin-readiness-audit-2026-12-04.md",
+      "summary": "GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04)"
+    },
+    {
+      "id": "DOC-0263",
+      "path": "docs/review/pre-plugin-audit-response-plan-2026-12-05.md",
+      "kind": "review",
+      "status": "proposed",
+      "status_evidence": "docs/review/pre-plugin-audit-response-plan-2026-12-05.md",
+      "summary": "Response plan for the 2026-12-04 pre-plugin readiness audit"
     }
   ],
   "planned": [

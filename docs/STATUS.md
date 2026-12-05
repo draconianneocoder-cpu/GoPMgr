@@ -172,6 +172,7 @@ This is documentary reconciliation; no new product behavior was implemented.
 | Phase | Status |
 | --- | --- |
 | P0 to P5 | Implemented; see [ROADMAP.md](ROADMAP.md) |
+| P2, P3 baselines | Regressed: on 2026-12-05 `make shellcheck` reported 3 findings and `make shfmt-check` 1 unformatted script, all added 2026-11-19, because neither runs in CI. Repair is step A6 of the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md) |
 | P6 | Partly implemented: checkout guard, licensing, pinned govulncheck, native Make environments |
 | P7 to P9 | Proposed |
 
@@ -240,6 +241,10 @@ page.
 
 Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.
+Requested 2026-12-05 by the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md):
+DEC-CI-GATES (make existing checks blocking), DEC-LINT-SET (Go linters, one at a
+time), DEC-CI-PLATFORMS (Windows 10 as a G1 target; hosted macOS and Windows test
+jobs) and DEC-PROVENANCE (release attestations, ADR-013 P7).
 
 ## Proposed additions not yet taken up
 
@@ -261,4 +266,5 @@ Read these as records of their date, not as current status.
 | ADR-011, Draft 1 and Amendment 1, before Amendment 2 (2026-11-18) | Those sections stay as written. Amendment 2 is the design for ratification. The earlier sections discuss SQLite 3.33. The engine is now 3.54.1. Amendment 2 still excludes STRICT, RETURNING, JSON1, FTS5 and DROP COLUMN |
 | [Connected project model](design/professional-scheduling-domain-model.md), open-decision table | Those rows are the questions as they stood before Amendment 2 |
 | ADR-010, status lines written before the 2026-10-28 G1 clarification | Later decisions authorize bounded G1 work |
+| [G1 implementation plan](design/adr-010-g1-implementation-plan.md), blocked-items table (§7) | Lists macOS 13 as the minimum (macOS 26 since 2026-11) and retains Windows 10, which predates DEC-WINDOWS (2026-11-14). Awaiting DEC-CI-PLATFORMS |
 | [beta-release-backlog.md](beta-release-backlog.md) | A running log; a later row can supersede an earlier one |

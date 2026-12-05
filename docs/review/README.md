@@ -39,6 +39,8 @@ as written; later decisions are new records, not edits.
 | DOC-0020 | [`cornucopia-elicitation-2026-09-01.md`](cornucopia-elicitation-2026-09-01.md) | review | historical | OWASP Cornucopia security review |
 | DOC-0149 | [`evaluation-2026-11-10-response-plan.md`](evaluation-2026-11-10-response-plan.md) | review | historical | Response plan for the 2026-11-10 independent evaluation |
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
+| DOC-0263 | [`pre-plugin-audit-response-plan-2026-12-05.md`](pre-plugin-audit-response-plan-2026-12-05.md) | review | proposed | Response plan for the 2026-12-04 pre-plugin readiness audit |
+| DOC-0262 | [`pre-plugin-readiness-audit-2026-12-04.md`](pre-plugin-readiness-audit-2026-12-04.md) | review | historical | GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04) |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |
 | DOC-0152 | [`reporting-extension-integration.md`](reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
