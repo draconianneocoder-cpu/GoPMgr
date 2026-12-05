@@ -145,6 +145,64 @@ describe('buildStatsChartConfig', () => {
     expect(yOf({ ...base, kind: 'line', series: [{ name: 'Temp', values: [40, 42], type: 'line' }] }).beginAtZero).toBe(false);
   });
 
+  it.each([
+    { description: 'absent flags', flags: undefined },
+    { description: 'empty flags', flags: [] },
+  ])('uses scalar point colors for an unflagged mixed chart ($description)', ({ flags }) => {
+    const config = buildStatsChartConfig({
+      kind: 'line',
+      x_axis: {},
+      y_axis: {},
+      categories: ['Mon', 'Tue', 'Wed'],
+      series: [
+        { name: 'Demand', type: 'bar', values: [3, 0, 5] },
+        { name: 'Capacity', type: 'line', values: [4, 4, 4], color: '#123456' },
+        { name: 'Reserve', type: 'area', values: [1, 1, 2], color: '#abcdef' },
+      ],
+      flags,
+    }, lightTheme);
+
+    expect(config.data.datasets).toMatchObject([
+      { type: 'bar', data: [3, 0, 5], pointBackgroundColor: '#2a78d6', pointBorderColor: '#2a78d6' },
+      { type: 'line', data: [4, 4, 4], pointBackgroundColor: '#123456', pointBorderColor: '#123456' },
+      {
+        type: 'line',
+        fill: true,
+        backgroundColor: 'rgba(171, 205, 239, 0.45)',
+        pointBackgroundColor: '#abcdef',
+        pointBorderColor: '#abcdef',
+      },
+    ]);
+  });
+
+  it('retains indexed colors for all series when the layout has flags', () => {
+    const config = buildStatsChartConfig({
+      kind: 'control',
+      x_axis: {},
+      y_axis: {},
+      categories: ['Mon', 'Tue', 'Wed'],
+      series: [
+        { name: 'Observed', values: [3, 5, 2] },
+        { name: 'Mean', values: [3, 3, 3] },
+      ],
+      flags: [
+        { series: 0, point: 1, color: '#ef4444' },
+        { series: 0, point: 2, color: '', reason: 'Review' },
+      ],
+    }, lightTheme);
+
+    expect(config.data.datasets).toMatchObject([
+      {
+        pointBackgroundColor: ['#2a78d6', '#e34948', '#2a78d6'],
+        pointBorderColor: ['#2a78d6', '#e34948', '#2a78d6'],
+      },
+      {
+        pointBackgroundColor: ['#eb6834', '#eb6834', '#eb6834'],
+        pointBorderColor: ['#eb6834', '#eb6834', '#eb6834'],
+      },
+    ]);
+  });
+
   it('draws Pareto annotations against the configured percentage axis', () => {
     const leftPixel = vi.fn(() => 12);
     const rightPixel = vi.fn(() => 34);

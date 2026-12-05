@@ -5,12 +5,17 @@ package desktop
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"gopmgr/internal/charts/dag"
+	"gopmgr/internal/charts/stats"
 	"gopmgr/internal/db"
+	"gopmgr/internal/kernel"
 )
 
 func newResourceTestApp(t *testing.T) (*App, *db.Database, db.Chart) {
@@ -679,6 +684,114 @@ func TestGenerateResourceHistogramNoAssignments(t *testing.T) {
 	}
 	if _, err := app.GenerateResourceHistogram(c.ID); err == nil {
 		t.Error("histogram with no assignments must error")
+	}
+}
+
+// BenchmarkResourceHistogram measures first-save generation and the Go-side
+// layout of a saved bar separately. Use GOPMGR_KRN05_BASELINE=1 and -benchtime=1x
+// so each timed sample uses one operation against its own temporary project.
+func BenchmarkResourceHistogram(b *testing.B) {
+	if os.Getenv("GOPMGR_KRN05_BASELINE") != "1" {
+		b.Skip("set GOPMGR_KRN05_BASELINE=1 and use -benchtime=1x")
+	}
+	for _, size := range []struct{ resources, days int }{{32, 90}, {128, 90}, {128, 720}} {
+		for _, phase := range []string{"Generate", "Layout"} {
+			b.Run(fmt.Sprintf("%s/R%d-D%d", phase, size.resources, size.days), func(b *testing.B) {
+				if b.N != 1 {
+					b.Fatal("use -benchtime=1x to measure one operation per project")
+				}
+				app, source := histogramBenchmarkProject(b, size.resources, size.days)
+				var hist db.Chart
+				var raw string
+				var length int
+				var err error
+				if phase == "Layout" {
+					hist, err = app.GenerateResourceHistogram(source.ID)
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				if phase == "Generate" {
+					hist, err = app.GenerateResourceHistogram(source.ID)
+					b.StopTimer()
+					raw, length = hist.Data, len(hist.Data)
+				} else {
+					layout, layoutErr := app.LayoutChart(hist.ID)
+					b.StopTimer()
+					err, raw, length = layoutErr, string(layout.Body), len(layout.Body)
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+				if hist.Version != 1 {
+					b.Fatalf("histogram version = %d, want first save", hist.Version)
+				}
+				checkHistogramBenchmarkShape(b, raw, size.resources, size.days)
+				b.ReportMetric(float64(len(source.Data)), "source-json-B")
+				b.ReportMetric(float64(length), "output-json-B")
+			})
+		}
+	}
+}
+
+func histogramBenchmarkProject(b *testing.B, resources, days int) (*App, db.Chart) {
+	b.Helper()
+	d, err := db.InitDB(filepath.Join(b.TempDir(), "histogram.gopmgr"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			b.Error(err)
+		}
+	})
+	p, err := d.UpsertProject(db.Project{ID: "project-1", Name: "Histogram benchmark", StartDate: "2026-06-01"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	nodes := []dag.LayeredNode{{ID: "span", Label: "Unassigned horizon", Duration: float64(days)}}
+	for i := range resources {
+		name := fmt.Sprintf("R%03d", i)
+		nodes = append(nodes, dag.LayeredNode{
+			ID: name, Label: name, Duration: 0.5,
+			Assignments: []kernel.Assignment{{Resource: name, Units: 1}},
+		})
+	}
+	data, err := json.Marshal(dagDoc{Nodes: nodes})
+	if err != nil {
+		b.Fatal(err)
+	}
+	source, err := d.SaveChart(db.Chart{ProjectID: p.ID, Kind: "cpm", Title: "Schedule", Data: string(data)})
+	if err != nil {
+		b.Fatal(err)
+	}
+	return &App{db: d}, source
+}
+
+func checkHistogramBenchmarkShape(b *testing.B, raw string, resources, days int) {
+	b.Helper()
+	var doc stats.StatsLayout // The stored Bar document shares these JSON fields.
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		b.Fatal(err)
+	}
+	if len(doc.Categories) != days || len(doc.Series) != 2*resources {
+		b.Fatalf("got %d days and %d series, want %d and %d", len(doc.Categories), len(doc.Series), days, 2*resources)
+	}
+	if doc.Categories[0] != "2026-06-01" {
+		b.Fatalf("first category = %q, want project start", doc.Categories[0])
+	}
+	for i, series := range doc.Series {
+		name := fmt.Sprintf("R%03d", i%resources)
+		first, last := 0.5, 0.0
+		if i >= resources {
+			name += " capacity"
+			first, last = 1, 1
+		}
+		if series.Name != name || len(series.Values) != days || series.Values[0] != first || series.Values[days-1] != last {
+			b.Fatalf("series %d (%q, %d values) did not match the fixture", i, series.Name, len(series.Values))
+		}
 	}
 }
 

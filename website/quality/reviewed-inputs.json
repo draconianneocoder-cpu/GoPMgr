@@ -28,7 +28,7 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "ef8710832d930bf6e0ae04bc76f9bae4ea670cf733dbee2fc2d0079b3e0cb43c",
+      "sha256": "277f626c40b7b8f17e1dcf5e2c7de04a0c677122537565b28ee4c3c55cd2308a",
       "size": 2188,
       "mode": "100644"
     },
@@ -38,17 +38,17 @@
       "mode": "100644"
     },
     "content/docs/_index.md": {
-      "sha256": "09480d0c15df0a1b7ac8e3cd3d6cf766ed708850baebb61d5d417484bd798ac1",
+      "sha256": "cb437e64e1db891daf3620bf7e4faea080fb9bd288afc5281012e391abfbfa7d",
       "size": 4510,
       "mode": "100644"
     },
     "content/docs/getting-started/_index.md": {
-      "sha256": "1aab1df90f4b85f19fcf734011e2de4e727ae1182241ddc52789dbc460eba2eb",
+      "sha256": "81c52cac14de86b9ef9e7839053c796a98a0f1607352732ae964116cb882fa5b",
       "size": 2285,
       "mode": "100644"
     },
     "content/docs/getting-started/first-project.md": {
-      "sha256": "a4bac440ebb5ccf726a8475b7ef5353bd2758e8438b1f04a4f13e87bde55e1db",
+      "sha256": "efd730aebe7b1d600db84b9e67a9b48b6b12aee2515515a3fc88ed573f5d6a2f",
       "size": 2798,
       "mode": "100644"
     },
@@ -58,7 +58,7 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "bddff2265853edd0cf3f01dad9cb7a9ce2a30e7e148b4e82cd58d7161d899719",
+      "sha256": "dd70034673c3403be87e585f4fb0ba09c0a66489824e5595437fc9387e9eabf5",
       "size": 7060,
       "mode": "100644"
     },
@@ -73,7 +73,7 @@
       "mode": "100644"
     },
     "content/security/_index.md": {
-      "sha256": "de1df1677a4a277669b783bdd80a44a8099fd07f4c3567c590f212391b4802bf",
+      "sha256": "fe88a5cba2616effb49cee3825ce0162f9b884d9bb7f0ca57e607f83aacf45e6",
       "size": 2180,
       "mode": "100644"
     },
@@ -158,7 +158,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "5441b045f5ae1379a1d2aae05a6ae68a44300dfa15f0a3afc6d3df35bdf54b6f",
+      "sha256": "3e8aeee8b2f18b65fe9b01cae57f438998f88b580c73445f8b41f99a82177ff6",
       "size": 9205,
       "mode": "100644"
     },

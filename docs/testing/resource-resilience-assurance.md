@@ -49,6 +49,208 @@ These specifications add no executed evidence or implementation authorization.
 
 ## Slice records
 
+### KRN-05 histogram point colors (2026-12-04)
+
+The owner approved scalar point fill and stroke colors for unflagged layouts
+on the Cartesian configuration path. Previously, each series sent Chart.js
+two arrays of repeated colors. A layout with flags still uses indexed colors
+for every series. Pie and Pareto use their existing configuration paths.
+
+The paired macOS desktop diagnostic recorded at `a63e1dfc` compared 18
+array/scalar pairs with animation disabled. At 128 resources × 720 days,
+the median paired reduction from mount to `afterRender` was 123 ms.
+It compared series data, resolved point colors and canvas pixels. This
+measurement applies to the diagnostic fixture and build.
+
+The production configuration tests cover missing and empty flags, mixed
+bars and lines, area fills and indexed colors in flagged layouts. A local
+Chart.js comparison against the original configuration at `0f958f9b`
+matched the full canvas and resolved point and hover colors across six layouts
+and both theme palettes in Chromium and macOS WKWebView. Both renderers
+also displayed the flagged point's reason in its tooltip.
+
+KRN-05 remains open. The backend still builds schedule-wide series and the
+frontend still draws every resource-day.
+
+#### Native histogram memory diagnostic (2026-12-04)
+
+A local Wails bundle derived from `145f838f9eb36a4ea0309ad7aa90e6582e908436`
+ran on an Apple M4 with 32 GB RAM, macOS 27.2.1 and Go 1.27.4. The scratch
+entry point drove the existing Save, Generate and Layout bindings and
+mounted the production `StatsChart` with its normal animation. The Go
+patch only logged phase markers. The renderer and configuration builder
+matched the base commit. The bundle was ad hoc signed and ran through
+`scripts/launch-isolated-native.sh` in three fresh profiles.
+
+Each run verified a 128-resource × 720-day synthetic schedule, all 256
+demand and capacity series, the 392,307-byte saved payload and 394,036-byte
+layout payload. The visible 960 × 380 canvas at DPR 1 rendered with scalar
+point colors. The window started focused in all three runs and had lost
+keyboard focus by `afterRender` in run 13.
+
+The sampler queried macOS `proc_pid_rusage` for physical footprint. It
+summed the app and three newly observed WebKit processes (WebContent, GPU
+and Networking) at each complete sample. Attribution used a stable
+prelaunch inventory, process start identifiers and return to the original
+inventory after cleanup. The sum is a process accounting metric. Shared
+memory and services outside these four processes prevent interpreting it
+as unique system RAM. The pre-generation baseline is the median of the
+one-second sample window after the source chart was saved.
+
+| Run | Baseline sum (MiB) | Peak sum (MiB) | WebContent at peak (MiB) | Peak phase | Samples / longest gap |
+| --- | ---: | ---: | ---: | --- | --- |
+| 13 | 314.4 | 928.3 | 627.6 | Render | 549 / 39.3 ms |
+| 14 | 313.1 | 1,011.1 | 702.4 | After render through close | 588 / 44.9 ms |
+| 15 | 260.6 | 1,059.4 | 757.4 | After render through close | 578 / 57.9 ms |
+
+WebContent accounted for 67.6–71.5% of the observed peaks. All three peaks
+occurred after chart mount. Generation and layout had only one to three
+complete samples per phase, so those intervals can hide shorter spikes.
+Memory pressure, other platforms, an unmodified installed build and full
+MEM-T02/MEM-T12 qualification were outside this diagnostic. The values
+do not establish a capacity limit or isolate animation's contribution.
+
+The bundle was built with `make build` and verified with
+`codesign --verify --deep --strict`. The executable hash was
+`a0be75d5dbb55e1dfa6e70ad522ea6c8df3ea284ce049cb4e6277ae7ee8c5e1d`.
+Earlier attempts were excluded for a focus requirement or a sampling gap
+above 120 ms. The final sampler inventories helper processes separately
+from the footprint loop and records focus separately from visibility.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `3ec668f0aa6136aa0c83ccadb220cf9b114580ef23ea9124c76d53855603e0bc` |
+| `capture.py` | `1237d1f9d4b602b2232b2024f8019947db75eda9777f7a97d2193d0a0fae41f8` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `run-13.json` | `ad1a9dc048417654637a989e21bcd8c124fd73a65e27bd6bf035a1c092e42d03` |
+| `run-14.json` | `28fa84652e8f3c7168eb6dbd9c094ebcbf374a9acb16591d6b202527f0b4d41f` |
+| `run-15.json` | `9ec81e1f45ab3903c36c5bee73b4cca91a4d861bd90e1e6ccf4014a8c0bf6a75` |
+
+#### Paired histogram animation memory diagnostic (2026-12-04)
+
+A single ad hoc signed macOS arm64 diagnostic bundle, derived from
+`e83e87819e05502816b11f7230ef946141264dec`, ran both animation modes on
+the same Apple M4 with 32 GB RAM and macOS 27.2.1. The scratch renderer
+set Chart.js `animation: false` for the disabled arm. The enabled arm
+kept its normal settings. Both used scalar point colors, the same
+128-resource × 720-day fixture, and a new isolated app and WebKit
+process set for each launch. The four pair orders were enabled first,
+disabled first, enabled first, and disabled first.
+
+The sampler used the same physical-footprint metric as the preceding
+diagnostic. Each arm measured the first ten seconds from mount,
+including any time after `afterRender`. This gives both arms the same
+opportunity to reach an observed peak. The baseline was the median
+sample in the second before histogram generation. The eight runs had
+464–473 complete samples in the observation window, with a longest
+capture gap of 64.8 ms. Two earlier launches failed the visibility
+check and were excluded. Run 15 lost keyboard focus while remaining
+visible. All eight accepted runs verified the complete layout and the
+same final canvas SHA-256 after sampling ended.
+
+| Runs (enabled / disabled) | Peak enabled (MiB) | Peak disabled (MiB) | Paired reduction (MiB) | Reduction above baseline (MiB) | Render time reduction (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 / 2 | 1,078.6 | 761.8 | 316.8 | 316.8 | 3,939 |
+| 10 / 9 | 1,006.1 | 760.4 | 245.7 | 193.3 | 4,055 |
+| 15 / 16 | 1,010.6 | 822.4 | 188.2 | 188.0 | 3,829 |
+| 18 / 17 | 1,103.8 | 767.1 | 336.7 | 274.0 | 4,297 |
+| Median paired reduction | | | 281.2 | 233.7 | 3,997 |
+
+WebContent footprint at the aggregate peak dropped in every pair.
+Even with animation disabled, the sampled aggregate still reached
+760.4–822.4 MiB. These measurements characterize the tested fixture
+on one machine and are distinct from system RAM, memory-pressure tests,
+an unmodified installed build, or MEM-T02/MEM-T12 qualification.
+They do not establish a chart size threshold or a capacity limit.
+
+`make build`, `codesign --verify --deep --strict`, and Svelte checking
+passed for the diagnostic. The executable hash was
+`bdb994505cfa72f4ca277fd3b205bf1d0b010f27397d5a9e389cfa28b0d08420`.
+The retained summary contains the eight trace hashes and the paired
+calculations. The final four launches added a two-second pause before
+prelaunch inventory to let the session settle. Sampling and acceptance
+checks were the same for all eight launches.
+Recomputing with eight- and nine-second windows gave the same peak
+reductions. The analyzer rejected modified traces with a mismatched
+canvas digest, animation mode, or process identity.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `7ad25e9ebcdc7a0c16a6bcfd2a2c254b7880b38adb1f6738b973545a79557830` |
+| `capture-initial.py` | `8ef18888b8b9d1702507a2a897084507e349f0a245c2373754a5bbd79bb98e42` |
+| `capture.py` | `bbfe183eb0019ad8e902189c904bec73a46879c5455def65f8bb6ea1a2f05250` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `analyze.py` | `5999fc0cc4c2e4ed62e455836c1a394f31dff08b26b6abfdcd921447a5e126b2` |
+| `summary.log` | `568253b9c03068afa93eec137a2b5ca9cd6c2ecf6a215c84da69ba93b82f9cd6` |
+
+#### Histogram animation across smaller fixtures (2026-12-04)
+
+A macOS arm64 diagnostic bundle derived from `a542f6b99e0e94e6cbdcba82addee0e74c6b7bcc`
+repeated the ten-second, post-mount footprint comparison for three
+smaller fixtures on the same Apple M4. Each shape ran in both orders,
+with a fresh isolated app and WebKit process set per arm. All 12
+accepted launches verified their fixture values, effective animation
+mode, and nonblank canvas. Within each shape the saved payload, layout
+and final canvas hashes matched across all four launches. The largest
+gap between samples was 58.8 ms.
+
+| Resources × days | Plotted values | Accepted runs (enabled / disabled) | Peak reduction in the two pairs (MiB) | Reduction above baseline (MiB) | Time to `afterRender` reduction (ms) |
+| --- | ---: | --- | --- | --- | --- |
+| 32 × 90 | 5,760 | 1 / 2, 31 / 30 | 229.4, 183.4 | 291.6, 183.5 | 1,090, 1,104 |
+| 128 × 90 | 23,040 | 23 / 13, 28 / 29 | 83.1, 87.7 | 88.4, 34.5 | 1,397, 1,466 |
+| 32 × 360 | 23,040 | 24 / 25, 27 / 26 | 155.8, 153.5 | 158.9, 153.5 | 1,308, 1,327 |
+
+The 128 × 90 fixture peaked at 672.5–691.4 MiB with animation disabled.
+The 32 × 360 fixture has the same number of plotted values and peaked
+at 574.5–576.8 MiB with animation disabled. Both series count and span
+differ between the fixtures. A point-count cutoff alone would miss
+the variation seen here. The smallest tested fixture still finished
+over one second sooner with animation disabled. The evidence supports
+considering a histogram-specific animation default and leaves any
+production decision to the owner. Smaller fixtures, other platforms,
+an installed unmodified bundle and memory-pressure behavior remain
+unmeasured.
+
+Two 128 × 90 enabled attempts failed the visibility or observation
+checks. One otherwise valid disabled launch was excluded with its
+failed partner. Starting with run 23, `caffeinate -di` kept the display
+awake for the capture. Run 13, paired with run 23, preceded that change.
+The second 128 × 90 pair used `caffeinate` for both arms and still
+showed an 87.7 MiB reduction. Keyboard focus was recorded separately
+from visibility. Recomputing the peaks over six and eight seconds
+gave the same reductions. The analyzer rejected traces with altered
+fixture shapes, payload hashes, or canvas hashes.
+
+The diagnostic passed `make build`, signature verification and
+Svelte checking. The executable SHA-256 was
+`2152620237db4ce4a97b91d70a68f051ba1d73ead7838640d3fb6d433fbb4cdb`.
+The retained summary contains the per-arm readings and trace hashes.
+
+| Retained diagnostic artifact | SHA-256 |
+| --- | --- |
+| `diagnostic.patch` | `52739dc569e5493393326ef420fda904d3654f7a2702b44a13526ff34c9bc382` |
+| `capture.py` | `f4d5b9609663ff0e234e78b4bf513abbc8a0d5d27f4642c2d3a9e102939947b5` |
+| `activate.swift` | `330a473c1371d3d1d31dc64df798c0841c20e984e738b9cceb057e697bbf0cbd` |
+| `analyze.py` | `dadc4937c15acafbe73e04a0a0f7d97fdeb651b3996afad2ea1f43d751f207b5` |
+| `summary.log` | `a6980ba6cf3e0087e7341471740bfc5f51f48b503a08e7c5383ab57419b5c748` |
+
+#### Generated histogram animation default (2026-12-04)
+
+The owner approved disabling animation for generated resource histograms,
+including previously saved histograms with the existing source marker.
+The stats editor passes that setting to Chart.js for bar records with a
+nonblank `source_chart_id` in the stored config. Ordinary bar charts
+keep their previous behavior. The setting is applied at render time
+without a file format change or migration.
+
+An isolated macOS diagnostic reopened a renamed generated histogram
+and an ordinary bar with the same data using the real bar editor and
+desktop bindings. It verified the effective animation options, matching
+chart data and final canvas pixels, and unchanged saved revisions.
+The diagnostic executable SHA-256 was
+`cf661a19c696900ce9ded7e71a98aa9a682d1a599c69ab856fbcb00635581f11`.
+KRN-05 remains open because the renderer still draws every resource-day.
+
 ### Time-interval resource detection and levelling (2026-11-23)
 
 Changes `internal/kernel` overallocation detection and resource levelling
@@ -68,3 +270,287 @@ levelling delays, under the [development contract](../design/resource-resilience
 | Identity and durability | Results persist only through the existing chart save and import paths; no new acknowledgement or checkpoint. |
 | MEM-T results | MEM-T02 and MEM-T12 NOT RUN as qualification cases; the unit, property and differential tests in the contract ran on linux/amd64, Go 1.27.4, at the commits named in the change. |
 | Prohibited effects | No approximation, cap or silent truncation: records, participants and levelled starts are exact against hand and independent oracles. |
+
+### KRN-05 resource histogram baseline
+
+MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.
+The [benchmark source](../../internal/desktop/resources_action_test.go) has Git
+blob `f4c57967f2702b015a20242d48df9470a296f444`. It ran on macOS 27.2.1
+(arm64, Apple M4, 32 GiB, Go 1.27.4, macOS 26 deployment target).
+
+```sh
+GOPMGR_KRN05_BASELINE=1 python3 -B scripts/native-go-env.py go -- \
+  go test ./internal/desktop -run '^TestGenerateResourceHistogram' \
+  -bench '^BenchmarkResourceHistogram$' -benchtime=1x -count=5 -benchmem -timeout=3m
+```
+
+Each sample uses a temporary project and one timed call. The synthetic CPM
+source has one half-day task per resource and one unassigned task that sets
+the working-day horizon. Generate times the first save via
+`App.GenerateResourceHistogram`. Layout times `App.LayoutChart` after an
+untimed generation. Both check the output dimension and values outside the
+timer: two series per resource, one value per working day, first-day demand
+0.5, last-day demand zero, and unit capacity at both ends.
+
+| Resources × days | Numeric values per output | Source JSON bytes | Saved Bar JSON bytes | Layout body bytes | Generate median ms / B/op | Layout median ms / B/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 × 90 | 5,760 | 2,961 | 16,341 | 16,822 | 0.785 / 599,168 | 0.456 / 252,208 |
+| 128 × 90 | 23,040 | 11,601 | 61,557 | 63,286 | 1.987 / 2,099,048 | 1.666 / 1,198,808 |
+| 128 × 720 | 184,320 | 11,602 | 392,307 | 394,036 | 10.399 / 12,104,592 | 10.043 / 7,581,944 |
+
+| Resources × days | Generate samples (ms / B/op) | Layout samples (ms / B/op) |
+| --- | --- | --- |
+| 32 × 90 | 0.795/599168, 0.751/598944, 0.800/599168, 0.785/599904, 0.766/598944 | 0.604/259944, 0.456/252208, 0.445/252208, 0.473/252192, 0.445/252192 |
+| 128 × 90 | 2.041/2098936, 1.987/2099048, 1.982/2097064, 1.930/2254728, 2.009/2255136 | 1.452/910896, 1.666/1199528, 1.755/1198808, 1.741/1199512, 1.444/910896 |
+| 128 × 720 | 10.501/12094960, 10.328/12992792, 10.364/12104592, 10.399/12100432, 10.548/12994272 | 9.967/7582488, 10.275/7583392, 10.095/7576752, 10.043/7581944, 9.918/7578144 |
+
+At 128 resources, increasing the horizon eightfold increased median Go
+allocation per generation 5.8× and per layout 6.3×. The source grew by one
+byte, while the saved Bar document grew 6.4×. The task that defines the
+horizon also grows in duration, so this is a path measurement for the
+fixture, with both profile work and scheduling included. The resource
+sweep adds CPM tasks along with series. Generation builds two dense
+profiles per resource, copies them into the Bar document, marshals the
+document and saves it. Layout decodes the saved Bar and marshals the
+layout body. The two dense profiles and their copies alone contain
+`4 × resources × days` float64 values, or about 2.8 MiB at the largest
+fixture, before headers, JSON and other work.
+
+All samples passed their fixture checks. `B/op` is cumulative Go allocation
+for one call. Peak live memory, native SQLite allocations, Wails transport,
+Chart.js rendering, accessibility and installed-platform behavior were
+outside this baseline. The fixture exercises the existing synchronous,
+in-process path and its existing derived-chart save in isolated temporary
+databases. There is no new admission, retry, cancellation, schema or
+durability contract. DEC-HARDWARE budgets remain undecided, the formal
+MEM-T qualification cases remain unrun, and KRN-05 remains open.
+
+#### Native Wails and Chart.js measurement
+
+Fixtures matching the three Go baseline workload shapes ran five times each
+on macOS 27.2.1 (Apple M4, 32 GiB) with an unlocked desktop. A local
+diagnostic build from
+`c78f30070b32002060713b18c14fe6512aa43358` used Go 1.27.4, Wails 3.1.0
+and Chart.js 4.6.2. A temporary patch mounted the existing `StatsChart`
+and reported results through a diagnostic Wails event. The retained
+executable matched SHA-256
+`4182efd235107e946cea187dfc0317ecb8130445ffc5890fba11f9965290befa` during review.
+
+The repo's isolated native launcher supplied the disposable account root.
+Each sample opened a fresh encrypted project, set its start to 2026-06-01,
+and saved the synthetic CPM chart described above. The WebKit client
+timed each generated binding from invocation to promise resolution.
+It then timed mounting the chart to the first matching Chart.js
+`afterRender` for its canvas, using the existing animation behavior, a
+960 × 380 CSS-pixel container, dark theme, loaded IBM Plex Sans and a
+device-pixel ratio of 1. All samples checked every layout series value
+against the fixture and checked the generated chart type and version.
+Live Chart.js checks covered dimensions, dataset counts, and selected types
+and endpoint values. The canvas smoke check found at least one
+nontransparent pixel after timing ended. The capture resolved 15 discovered
+database files and separately resolved the last returned project path
+within the disposable root. The identical resource profiles cannot detect
+resource-label swaps, and only the first date label was checked.
+
+| Resources × days | Generate median (min–max), ms | Layout median (min–max), ms | Mount to `afterRender` median (min–max), ms |
+| --- | ---: | ---: | ---: |
+| 32 × 90 | 2 (2–3) | 1 (1–2) | 1,118 (1,117–1,182) |
+| 128 × 90 | 5 (5–5) | 2 (2–2) | 1,656 (1,647–1,660) |
+| 128 × 720 | 24 (24–31) | 15 (14–16) | 6,263 (6,229–6,270) |
+
+Saved Bar and layout-body JSON byte counts matched the Go baseline for
+every sample. The mount-to-render interval was the longest measured stage
+in all 15 samples. It includes component setup, Chart.js work, animation
+and frame scheduling. The bridge intervals include backend work and
+transport, so the separate Go benchmark cannot isolate transport overhead
+by subtraction. Axes alone could satisfy the canvas check. The run did
+not verify individual drawn data marks, first presentation, visual
+readability, interaction or accessibility. Peak resident memory, other
+platforms, the shipped editor flow and installer behavior remain unmeasured. No hardware budget or qualification result is
+established by these samples.
+
+The diagnostic ran from a detached worktree with `make build` and
+`python3 .tmp/krn05-capture.py`. The capture called
+`scripts/launch-isolated-native.sh --app <diagnostic-binary>` with a
+worktree-local `TMPDIR` and `GOPMGR_KRN05_DIAGNOSTIC=1`. The local worktree
+retains these artifacts for review:
+
+| Artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-checkpoints.patch` | `4592ed71a29d7b5dee7e346922fbf50ff694d914b811a8396f5933596d3095a7` |
+| `krn05-capture.py` | `c5e79f6a0028fa1e455c5e5af2d21f5f39db25755eb120b0cde9154f11d748a1` |
+| `krn05-launch.log` | `c43178c8339ff71e326640a2d5a418be5ffc704ed9d0b340a684efe2ffca0116` |
+| `krn05-native.json` | `f689506c899b72078fcc70a3d9f283c9642a1b2a677ef3e74e9d91b82a13a35c` |
+
+#### Paired animation comparison
+
+A second native diagnostic on the same Mac, based on
+`3d424e7ee2cb895fc46869c1395f00997880cd14`, compared the existing
+Chart.js animation default with `options.animation = false`. Six pairs
+per fixture alternated which mode ran first. Each pair opened one fresh
+isolated project, generated one Bar chart and mounted two fresh views
+serially from the same layout. Both arms preloaded the font and skipped
+the component's extra font-ready redraw in the diagnostic. That differs
+from the preceding baseline, so use only the within-run pairs to estimate
+the effect of the option.
+
+Times run from mount to the first matching Chart.js `afterRender`. The
+probe checked the effective option, the full live dataset arrays and
+labels against the layout, canvas dimensions and nontransparent pixels.
+Default animation produced multiple draw callbacks in every mount.
+Disabled animation produced one. The harness rejected changes in window
+focus, visibility or size observed during a timed mount and required DPR 1.
+The capture checked the counts and alternating order, matched all 18
+returned database paths to files inside the disposable profile, and
+verified that Bar and layout byte counts matched the first native run.
+
+| Resources × days | Default median (min–max), ms | Disabled median (min–max), ms | Paired reduction median (min–max), ms | Reduction median, default first / disabled first, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 32 × 90 | 1,081 (1,078–1,115) | 22.5 (21–27) | 1,060 (1,055–1,088) | 1,056 / 1,060 |
+| 128 × 90 | 1,397 (1,389–1,412) | 146.5 (142–154) | 1,249 (1,247–1,258) | 1,252 / 1,249 |
+| 128 × 720 | 4,214 (4,145–4,253) | 1,172.5 (1,140–1,185) | 3,039.5 (2,980–3,077) | 3,031 / 3,068 |
+
+The largest view still took a median 1.17 s with animation disabled.
+The paired reduction includes any change to Chart.js controller work,
+drawing and frame scheduling induced by the option. First presentation,
+data-mark correctness, interactive responsiveness, accessibility and
+peak memory remain unmeasured. This is a single-host diagnostic with
+synthetic fixtures. KRN-05 remains open.
+
+In the detached diagnostic worktree, `make build` built the bundle and
+`python3 .tmp/krn05-pair-capture.py` launched it through
+`scripts/launch-isolated-native.sh` with
+`GOPMGR_KRN05_DIAGNOSTIC=1` and a worktree-local `TMPDIR`. Only the
+second capture, run after the type check and without other task builds
+or tests running, contributes to the table. The capture verified the
+executable SHA-256 before launch and after collection as
+`c80cf8912ca8c26eea6f3307832d2e0b03a7dc189791cb7067877b418bd151c1`.
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-paired.patch` | `6c953394ce93e187d2063cfb788d9168b8a735e71598b03aff2e180c4ca92114` |
+| `krn05-pair-capture.py` | `9f549f31e161705163300459e9c9159c2442dc991adb76bbf12ea85ced49d663` |
+| `krn05-pair-launch.log` | `308a361e893ad4598f78c7877ce23316dd4e1ecaa5311e1369cb59e809919beb` |
+| `krn05-pairs.json` | `82a54516cd012476a9e0b88a3a921478b309539851375ca5ee1cf13f9b20234c` |
+
+#### Animation-disabled render profile
+
+A third diagnostic on the same Mac used commit
+`3c13a4bdc5cc024c6bfcc65658a726cf2e66328f` and the same three fixtures,
+960 × 380 CSS-pixel container, DPR 1, dark theme and preloaded font as
+the paired run. Animation was disabled and the extra font-ready redraw
+was skipped. Each of the six execution rounds used a different ordering
+of the three fixtures. The 18 samples each used a fresh isolated project
+and a fresh chart.
+
+The scratch probe timed config preparation from before theme resolution and
+the Svelte snapshot to just before construction. It recorded the Chart.js
+update, layout, draw and dataset-draw hook boundaries through
+`afterRender`. Hooks had to occur once, in order, on the constructed chart
+and the intended canvas. Adjacent timestamps could coincide at WebKit's
+clock resolution. Full live dataset and label checks, canvas dimensions
+and a nontransparent-pixel check ran after timing. The capture reconciled
+all 18 database paths with the disposable profile and checked the earlier
+Bar and layout byte counts.
+
+| Resources × days | Mount to `afterRender` median (min–max), ms | Config, ms | Before layout, ms | Layout, ms | After layout, ms | Draw, ms | Dataset draw within draw, ms | Other, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 × 90 | 19 (18–52) | 1 | 1 | 1 | 12 | 3 | 2 | 2 |
+| 128 × 90 | 138 (135–177) | 4.5 | 4 | 2 | 117 | 9 | 7.5 | 2.5 |
+| 128 × 720 | 1,101.5 (1,081–1,118) | 34 | 14 | 6 | 925 | 121 | 117 | 2 |
+
+The phase columns show medians. Before layout runs from `beforeUpdate`
+to `beforeLayout`. After layout runs from `afterLayout` to `afterUpdate`.
+The layout and draw intervals use their matching before/after hooks.
+Dataset drawing is included in draw. Other time is the per-sample
+remainder after subtracting the disjoint intervals, then taking its
+median. Individual medians need not add up to the median total.
+
+At 128 resources, increasing from 90 to 720 days moved the median
+after-layout window from 117 ms to 925 ms. The Chart.js 4.6.2
+`Chart.update` source places dataset updates in that window. The
+measurement brackets the window and does not isolate individual
+controllers, resolving options, or other work within it. The samples
+are hook-to-hook wall time with diagnostic instrumentation. They do not
+establish CPU attribution, first presentation, data-mark correctness,
+editor behavior, peak memory or a cross-platform budget. The earlier
+paired run used different instrumentation and execution order. KRN-05
+remains open.
+
+In the detached worktree, `make build` built the profile bundle and
+`python3 .tmp/krn05-profile-capture.py` ran it through
+`scripts/launch-isolated-native.sh` with `GOPMGR_KRN05_DIAGNOSTIC=1`
+and a worktree-local `TMPDIR`. To replay in a fresh worktree, update the
+project path guard in the scratch entry to that worktree, create
+`.tmp/native-runs` and use unused capture log and JSON paths. The
+executable SHA-256 matched before and after capture
+(`394b79199c3467423883badfc1b00270781d62ac0f5724a7d6ef0568454aae7d`).
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-profile.patch` | `e322cec3bc1e16dd3ef60e3672b00db4d9f0971f12d8d2806422e706942aaf8e` |
+| `krn05-profile-capture.py` | `d15a58cb9551f0449cd390abd8c56630e68b09d85364ac82a69fca0887addc25` |
+| `krn05-profile-launch.log` | `c90fef2e27588e4d00f0efae429eda616c318a6f8f777e87a7e3ac99312846d6` |
+| `krn05-profile.json` | `bbdbc1923874a1206102f433e2f17734410e82edddfbc225dcab3d47ea949493` |
+
+#### Paired point color representation
+
+An animation-disabled diagnostic on the same Mac compared the current
+per-point arrays to one scalar per color field for layouts with no flags.
+The scratch patch used base `ca11603c0346f0cd59e1b3446116100372c1f3ab`.
+Both modes ran in the same executable. For each pair, two fresh charts used
+the same backend-generated layout. Across six rounds each fixture occupied
+each position once with arrays first and once with scalars first. The
+container, theme, font preload and Chart.js timing hooks matched the
+animation-disabled render profile.
+
+All 36 timed mounts checked labels, series data, canvas dimensions and both
+point color fields on every dataset. The array mode checked every entry
+against the dataset's base color. The scalar mode checked the exact base
+color string. The probe checked the resolved fill and stroke on the first,
+middle and last line points, then compared every canvas RGBA byte within
+each pair after timing. The capture verified all 18 distinct database paths
+and the expected payload sizes. A separate untimed two-line control ran
+both modes with an explicit flag at the middle point. Both modes retained
+the arrays and matched the resolved flag and neighbor colors, the
+unflagged series at the same index, and the complete canvas buffer.
+
+| Resources × days | Interval | Array median, ms | Scalar median, ms | Paired reduction median, ms | Paired reductions in capture order, ms | Reduction median, array first / scalar first, ms |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| 32 × 90 | Mount to `afterRender` | 19 | 15 | 4 | 38, 4, 5, 3, 4, 4 | 5 / 4 |
+| 32 × 90 | Config | 1 | 1 | 0 | 2, 0, 1, −1, 0, 0 | 1 / 0 |
+| 32 × 90 | `afterLayout` to `afterUpdate` | 12 | 8 | 4 | 14, 4, 3, 4, 3, 4 | 3 / 4 |
+| 128 × 90 | Mount to `afterRender` | 142 | 126 | 18.5 | 34, 20, 14, 18, 11, 19 | 14 / 19 |
+| 128 × 90 | Config | 4.5 | 5 | 0 | 0, −1, 0, −1, 1, 0 | 0 / −1 |
+| 128 × 90 | `afterLayout` to `afterUpdate` | 120 | 104.5 | 17 | 33, 20, 14, 16, 10, 18 | 14 / 18 |
+| 128 × 720 | Mount to `afterRender` | 1,141 | 1,011 | 123 | 98, 182, 97, 151, 87, 148 | 97 / 151 |
+| 128 × 720 | Config | 34.5 | 33 | 1 | 1, 2, 1, 2, 1, 1 | 1 / 2 |
+| 128 × 720 | `afterLayout` to `afterUpdate` | 955.5 | 833.5 | 116.5 | 100, 171, 100, 139, 93, 133 | 100 / 139 |
+
+The reduction is array time minus scalar time within each pair. Both
+orders favored scalars for mount and the after-layout interval in every
+fixture. The difference varied by arm order, which tracked round parity.
+The first 32 × 90 array mount took 60 ms versus 18–19 ms on the other
+array mounts for that fixture. Config intervals were
+mixed or close to the timer's resolution, so they are inconclusive.
+About one second of mount time remained at the largest size. This
+isolates the effect of the color representation in this diagnostic.
+Individual Chart.js functions, CPU time, first presentation, tooltip
+interaction, peak memory and other platforms were outside the capture.
+This experiment used a scratch implementation. See the [production change and
+its limits](#krn-05-histogram-point-colors-2026-12-04).
+
+In the detached worktree, `make build` built the bundle.
+`python3 .tmp/krn05-color-capture.py` ran the bundle through the isolated
+native launcher with the diagnostic environment from the prior profile.
+Replay uses unused output paths, a worktree-local `.tmp/native-runs`
+directory and the scratch entry's project path guard adjusted to that
+worktree. The executable SHA-256 matched before and after capture
+(`f1858806f1aa6820e1993c4d4e438f6194e3c5f249b03e810d9680daa98a13ae`).
+
+| Retained diagnostic artifact under `.tmp/` | SHA-256 |
+| --- | --- |
+| `krn05-colors.patch` | `2966b8401542d68c72e1f6c0f517b5337e224ee1a1bfb9aba1c331a6019a4e8c` |
+| `krn05-color-capture.py` | `7cea77edba2ac5b4247424e2c1c62f59777b8959b9f29d7ba9c4a00d75a4281a` |
+| `krn05-color-launch.log` | `63e88f8689559dde50a4446847788064e8ff365806df9e6d74714b01d4b44735` |
+| `krn05-color.json` | `8b9767bef9fe7fe2b582472229528df84668b826ec9118bb94fe463ed871f3a5` |

@@ -46,7 +46,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Chart.js defaults to Helvetica Neue/Arial; draw labels in the app's font.
   Chart.defaults.font.family = FONT_SANS;
 
-  let { layout, height = 400 }: { layout: StatsLayout; height?: number } = $props();
+  let { layout, height = 400, disableAnimation = false }: {
+    layout: StatsLayout;
+    height?: number;
+    disableAnimation?: boolean;
+  } = $props();
   let canvas = $state<HTMLCanvasElement | null>(null);
   let chart: Chart | null = null;
 
@@ -102,6 +106,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // refuse that write (state_descriptors_fixed), so the chart drew nothing.
     // Chart.js gets a plain copy instead.
     const config = buildStatsChartConfig($state.snapshot(layout) as StatsLayout, theme);
+    if (disableAnimation && config.options) config.options.animation = false;
     chart = new Chart(canvas, config);
   }
 

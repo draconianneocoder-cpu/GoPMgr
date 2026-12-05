@@ -138,8 +138,9 @@ function pointColors(
   baseColor: string,
   theme: StatsChartTheme,
   layout?: StatsLayout,
-): string[] {
-  if (!layout?.flags?.length) return values.map(() => baseColor);
+): string | string[] {
+  if (!layout) return values.map(() => baseColor);
+  if (!layout.flags?.length) return baseColor;
   return values.map((_, pointIndex) => {
     const flag = layout.flags?.find((candidate) => candidate.series === seriesIndex && candidate.point === pointIndex);
     return flag?.color ? seriesColor(theme, seriesIndex, flag.color) : baseColor;
