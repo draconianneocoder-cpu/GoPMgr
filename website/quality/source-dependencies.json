@@ -9,7 +9,7 @@
         "page.home"
       ],
       "status": "development",
-      "last_reviewed": "2026-11-23",
+      "last_reviewed": "2026-12-04",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -29,8 +29,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         }
       ]
     },
@@ -51,8 +51,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         }
       ]
     },
@@ -68,8 +68,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         },
         {
           "path": "docs/INSTALL.md",
@@ -95,8 +95,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         }
       ]
     },
@@ -112,8 +112,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         },
         {
           "path": "docs/INSTALL.md",
@@ -233,8 +233,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "a2b4c67d11d4135504d0a88cfd36b18c0abbb6c21bb6870108aeaf2e769bb36e",
-          "reviewed_commit": "e82426f35466164671a9385908cb2d480767f7eb"
+          "sha256": "e96cb9a7e556c70bcdc30db7f6681dea789f082bd03cc5f2dae04ff982a99779",
+          "reviewed_commit": "cc01e49321afee9d49b39c0d3055e998892e49d9"
         }
       ]
     },
