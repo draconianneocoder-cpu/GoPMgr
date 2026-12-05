@@ -54,6 +54,44 @@ That result took six live-GUI cycles to reach because the first five, all run un
 | Native-verify chosen-location and financial-report exports | Done — isolated darwin/arm64 evidence for the scoped financial export | Document, combined-report, signed, GnuPG, and schedule exports now prompt desktop users for a new destination; existing files and report `.manifest.json`/`.asc` sidecars are refused rather than replaced. Selected parent directories are not retained in project audit data. The new Cost Control action exports a printable, project-scoped PDF that separates Legacy Budget context from Cost Control ledger, reserves, and baseline history. Automated tests cover private new-file publication, collision preservation, cancellation/extension handling, snapshot arithmetic, PAdES audit path redaction, and the UI action. On 2026-08-21, the guarded launcher used a built app with a disposable administrator/project; a real Save panel was cancelled and left the retained export inventory unchanged, then a new PDF was saved, checked with `pdfinfo` and extracted text, rasterized page by page, opened in Preview, and taken as far as Preview's Print dialog before cancelling without sending a print job. The raster review found a Cost Control ledger-cell overflow; `internal/documents/financial_report.go` now fits every cell to fpdf's actual inner width, keeps canonical signed-`int64` money unabridged in the amount column, and constrains all three report tables to the A4 landscape content width. The rebuilt native app re-exported the retained project and both corrected pages were inspected without overlap or right-margin overflow. Other export families (charts, calendar, audit, Sigma) retain their current location behavior and are not covered by this slice. |
 | Confirm self-heal is reachable on real encrypted corruption | Investigated, closed — see `repair_and_swap_test.go`. Correction 2026-09-29: "reachable" here means reachable once a project is open; no screen called `App.RepairAndSwap` until Check and repair was added to Project Settings on 2026-09-29, and the command-line `--repair` writes a healed `.bak` without swapping it in | `App.RepairAndSwap()` requires `a.db != nil`, which requires `OpenProject` to have already succeeded — every project is SQLCipher-encrypted. An initial single-offset probe found `OpenProject` itself failing on the exact light-corruption fixture `internal/db/repair_selfheal_test.go` uses, raising the concern that `RepairAndSwap` might be unreachable exactly when it's needed. A systematic sweep — one byte flipped per 4096-byte page across a 105-page encrypted fixture, `OpenProject`/a real query/`RepairAndSwap` recorded per page, byte restored before the next trial, reproducible across repeated runs — resolved it: `OpenProject` succeeded after single-page corruption on 80 of 105 pages (76%); the earlier failure was one unlucky page (page 1, hit by the schema/settings bootstrap), not a systemic problem. This sweep covers single-page corruption only — not multi-page corruption, torn writes, or truncation — so the closure is scoped accordingly. Within that scope, `RepairAndSwap` is reachable in the large majority of cases: `TestRepairAndSwapHealsReachableLightCorruption` pins one such case end-to-end (open succeeds, a real query succeeds, `RepairAndSwap` detects and heals the corruption during its own `VACUUM INTO` pass). Of the 3 pages (out of 105) where corruption was severe enough that a query failed even after a successful open — the scenario `RepairAndSwap` actually targets — its own healing attempt also failed on all 3 in this sample rather than producing a healthy copy; `TestRepairAndSwapCanFailToHealEvenWhenReached` pins this as current, real behavior, not a bug (no test can require `VACUUM INTO` to heal arbitrary corruption). This mirrors the same light-vs-severe distinction already documented for plaintext SQLite, and confirms it holds on the encrypted path too. The small sample (n=3) suggests user-visible corruption may skew toward the unhealable side more than the overall 76/24 split implies — worth revisiting with a larger sample if this becomes a real support signal — but no code change was needed to close this item, since `RepairAndSwap` was already doing the right thing when reachable. |
 
+### Application Settings pending writes
+
+Before this fix, the form sent its current preferences to the desktop API and
+marked the live controls clean after the response. An intervening edit could
+appear saved even though the request never contained it. Save and continue
+could start another write while the form was saving or resetting.
+
+Save and Reset now lock the preferences they write until the request returns.
+A refused or failed save keeps the draft. Account controls, the import-limit
+section, and manual update checks remain available. A late Load, Save, or
+Reset response cannot re-register a closed view's draft or apply its active
+settings. If an earlier action has already closed Settings, a late Save cannot
+follow the old navigation target. The existing prompt remains available for
+Cancel.
+
+#### Verification and limits
+
+The repair was tested on macOS 27.2.1 arm64 against base `ff778d19` and
+committed as `d258b97c`. The focused component, autosave, session, and
+native-close suite passed 47 tests. `make verify` passed, including 959 frontend
+tests and a Svelte check with zero errors or warnings. Frontend lint, build,
+and the SSR smoke check also passed. Eight single-fault runs checked the
+preference lock, Save and Reset re-entry, each late response, stale navigation,
+and theme preservation on early exit. Each failed at its intended assertion.
+
+The tests control response order at the desktop API boundary. Packaged
+interaction and filesystem interruption were outside this run. A dispatched
+request can still persist after the view closes, and the retained prompt can
+show a generic save error even if that write succeeded.
+
+#### Follow-up
+
+`SaveAppSettings` writes directly to the live preferences JSON file. Assess
+whether the existing import-limit atomic-write helper preserves the prior
+preferences across an interrupted write on each supported filesystem. Use a
+controlled write failure and read the file again to verify that the previous
+settings survive.
+
 ## P1: release trust and usability
 
 | Item | Status | Completion evidence |

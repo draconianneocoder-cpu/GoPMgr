@@ -34,6 +34,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loading = $state(true);
   let saving = $state(false);
   let resetting = $state(false);
+  const writingSettings = $derived(saving || resetting);
+  let destroyed = false;
   let status = $state('');
   let error = $state('');
   let openingLogs = $state(false);
@@ -84,6 +86,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     await load();
+    if (destroyed) return;
     // If App.svelte's automatic check-on-launch already ran this session,
     // show its result immediately instead of leaving the panel blank
     // until the user clicks "Check for updates" again.
@@ -97,12 +100,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const draftGuard = createDraftGuard(
     () => JSON.stringify([font, theme, appTheme, autoSaveOn ? autoSaveSeconds : 0, autoCheckUpdates]),
     () => save(),
-    () => error,
+    () => writingSettings ? 'A settings change is already in progress.' : error,
   );
 
   onDestroy(() => {
+    destroyed = true;
     draftGuard.disarm();
-    applyTheme(committedAppTheme);
+    if (info) applyTheme(committedAppTheme);
   });
 
   async function load() {
@@ -110,6 +114,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       const i = normaliseAppInfo(await desktopApi.GetAppInfo());
+      if (destroyed) return;
       info = i;
       font = i.settings.default_font ?? '';
       theme = i.settings.default_theme ?? '';
@@ -228,6 +233,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function save(): Promise<boolean> {
+    if (writingSettings) return false;
     saving = true;
     status = '';
     error = '';
@@ -240,6 +246,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         auto_save_seconds: autoVal,
         auto_check_updates: autoCheckUpdates,
       });
+      // A completed write can outlive its view. Do not resume its navigation.
+      if (destroyed) return false;
       applyTheme(appTheme);
       rememberTheme(appTheme, session.user?.username);
       committedAppTheme = appTheme;
@@ -271,11 +279,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function resetDefaults() {
+    if (writingSettings) return;
     resetting = true;
     status = '';
     error = '';
     try {
       const defaults = await desktopApi.ResetAppSettings();
+      if (destroyed) return;
       if (info) info = { ...info, settings: defaults };
       applySettings(defaults);
       status = 'Defaults restored.';
@@ -353,6 +363,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       name="app-theme"
                       value={choice.value}
                       bind:group={appTheme}
+                      disabled={writingSettings}
                       onchange={previewTheme}
                       class="mt-0.5 shrink-0"
                     />
@@ -375,14 +386,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <section class="p-4 bg-slate-900 border border-slate-800 rounded-lg space-y-4">
           <h2 class="text-xs font-bold uppercase tracking-widest text-cyan-400">Saving</h2>
           <label class="flex items-center gap-2">
-            <input type="checkbox" bind:checked={autoSaveOn} />
+            <input type="checkbox" bind:checked={autoSaveOn} disabled={writingSettings} />
             <span class="text-xs font-semibold text-slate-300">Auto-save open editors</span>
           </label>
           <label class="block">
             <span class="text-xs font-semibold text-slate-500 uppercase">Auto-save interval</span>
             <select
               bind:value={autoSaveSeconds}
-              disabled={!autoSaveOn}
+              disabled={writingSettings || !autoSaveOn}
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none disabled:opacity-50"
             >
               {#each autoSaveChoices as c (c.value)}
@@ -405,6 +416,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <span class="text-xs font-semibold text-slate-500 uppercase">Default document font</span>
             <select
               bind:value={font}
+              disabled={writingSettings}
               aria-describedby={selectedFontDescription ? 'app-default-font-description' : undefined}
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
             >
@@ -424,6 +436,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <span class="text-xs font-semibold text-slate-500 uppercase">Default report/PDF theme</span>
             <select
               bind:value={theme}
+              disabled={writingSettings}
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
             >
               {#each themes as t (t.value)}
@@ -439,14 +452,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="flex flex-wrap items-center gap-3 pt-2">
           <button
             onclick={save}
-            disabled={saving || resetting}
+            disabled={writingSettings}
             class="bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider px-4 py-2 rounded"
           >
             {saving ? 'Saving…' : 'Save settings'}
           </button>
           <button
             onclick={resetDefaults}
-            disabled={saving || resetting}
+            disabled={writingSettings}
             class="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-bold uppercase tracking-wider px-4 py-2 rounded"
           >
             {resetting ? 'Resetting…' : 'Reset defaults'}
@@ -501,7 +514,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             Beta packages may be unsigned. Windows and Fedora lifecycle validation and publicly trusted PAdES evidence remain release limitations until their native evidence is recorded.
           </p>
           <label class="mt-2 flex items-center gap-2">
-            <input type="checkbox" bind:checked={autoCheckUpdates} />
+            <input type="checkbox" bind:checked={autoCheckUpdates} disabled={writingSettings} />
             <span class="text-xs font-semibold text-slate-300">Automatically check for updates on launch</span>
           </label>
           <p class="text-[11px] text-slate-500">

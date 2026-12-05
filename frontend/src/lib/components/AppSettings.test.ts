@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 
 import AppSettings from './AppSettings.svelte';
 import { THEME_STORAGE_KEY } from '../theme';
@@ -301,6 +302,144 @@ describe('AppSettings unsaved changes', () => {
     cancelNavigation();
     navigation.saving = false;
     navigation.error = '';
+  });
+
+  it.each([
+    { label: 'save', button: 'Save settings', operation: 'SaveAppSettings', fail: false },
+    { label: 'failed save', button: 'Save settings', operation: 'SaveAppSettings', fail: true },
+    { label: 'reset', button: 'Reset defaults', operation: 'ResetAppSettings', fail: false },
+  ])('protects editable preferences during a pending $label', async ({ button, operation, fail }) => {
+    const pending = Promise.withResolvers<typeof appInfo.settings>();
+    app.MyDataAccessHistory = vi.fn(async () => []);
+    app.ResetAppSettings = vi.fn(async () => appInfo.settings);
+    app[operation] = vi.fn(() => pending.promise);
+    const ui = render(AppSettings);
+    const reportTheme = await ui.findByRole('combobox', { name: /default report\/PDF theme/i });
+    await fireEvent.change(reportTheme, { target: { value: 'classic' } });
+
+    const preferences = [
+      ...ui.getAllByRole('radio'),
+      ui.getByRole('checkbox', { name: /auto-save open editors/i }),
+      ui.getByRole('combobox', { name: /auto-save interval/i }),
+      ui.getByRole('combobox', { name: /default document font/i }),
+      reportTheme,
+      ui.getByRole('checkbox', { name: /automatically check for updates on launch/i }),
+    ];
+    for (const control of preferences) expect(control).toBeEnabled();
+
+    const saveButton = ui.getByRole('button', { name: 'Save settings' });
+    const resetButton = ui.getByRole('button', { name: 'Reset defaults' });
+    const save = operation === 'SaveAppSettings';
+    ui.getByRole('button', { name: button }).click();
+    (save ? resetButton : saveButton).click();
+    await tick();
+
+    expect(app.ResetAppSettings).toHaveBeenCalledTimes(save ? 0 : 1);
+    if (save) {
+      expect(app.SaveAppSettings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ default_theme: 'classic' }));
+    }
+    for (const control of preferences) expect(control).toBeDisabled();
+    expect(ui.getByRole('button', { name: 'Check for updates' })).toBeEnabled();
+    expect(ui.getByLabelText('Current password')).toBeEnabled();
+    expect(ui.getByRole('button', { name: /change the limit/i })).toBeEnabled();
+
+    navSession.view = 'app_settings';
+    requestNavigation('dashboard');
+    const guardedSave = saveAndContinueNavigation();
+    expect(app.SaveAppSettings).toHaveBeenCalledTimes(save ? 1 : 0);
+    await guardedSave;
+    expect(navSession.view).toBe('app_settings');
+    expect(navigation.pending?.view).toBe('dashboard');
+    expect(navigation.error).toMatch(/settings change.*in progress/i);
+
+    if (fail) {
+      pending.reject(new Error('Preferences could not be saved'));
+      expect(await ui.findByRole('alert')).toHaveTextContent('Preferences could not be saved');
+      expect(autosave.hasDirty()).toBe(true);
+      expect(reportTheme).toHaveValue('classic');
+    } else {
+      const message = operation === 'ResetAppSettings' ? 'Defaults restored.' : 'Saved.';
+      pending.resolve(appInfo.settings);
+      expect(await ui.findByText(message)).toBeInTheDocument();
+      expect(autosave.hasDirty()).toBe(false);
+    }
+    for (const control of preferences) expect(control).toBeEnabled();
+  });
+
+  it.each([
+    { button: 'Save settings', operation: 'SaveAppSettings' },
+    { button: 'Reset defaults', operation: 'ResetAppSettings' },
+  ])('ignores a late $operation response after leaving Settings', async ({ button, operation }) => {
+    const pending = Promise.withResolvers<typeof appInfo.settings>();
+    app[operation] = vi.fn(() => pending.promise);
+    const ui = render(AppSettings);
+    await fireEvent.click(await ui.findByRole('radio', { name: /light fieldbook/i }));
+    await fireEvent.click(ui.getByRole('checkbox', { name: /auto-save open editors/i }));
+    await fireEvent.click(ui.getByRole('button', { name: button }));
+    expect(app[operation]).toHaveBeenCalledTimes(1);
+    ui.unmount();
+    const previousInterval = autosave.intervalSeconds;
+    autosave.setInterval(67);
+
+    pending.resolve({ ...appInfo.settings, app_theme: 'light', auto_save_seconds: 120 });
+    await pending.promise;
+    await tick();
+
+    try {
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+      expect(autosave.intervalSeconds).toBe(67);
+      await autosave.saveAllNow();
+      expect(app.SaveAppSettings).toHaveBeenCalledTimes(operation === 'SaveAppSettings' ? 1 : 0);
+    } finally {
+      autosave.setInterval(previousInterval);
+    }
+  });
+
+  it('does not register a draft when loading finishes after leaving Settings', async () => {
+    const pending = Promise.withResolvers<typeof appInfo>();
+    app.GetAppInfo = vi.fn(() => pending.promise);
+    document.documentElement.dataset.theme = 'light';
+    const ui = render(AppSettings);
+    expect(app.GetAppInfo).toHaveBeenCalledTimes(1);
+    ui.unmount();
+
+    pending.resolve(appInfo);
+    await pending.promise;
+    await tick();
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(app.HasAnyAdmin).not.toHaveBeenCalled();
+    await autosave.saveAllNow();
+    expect(app.SaveAppSettings).not.toHaveBeenCalled();
+  });
+
+  it('does not continue guarded navigation after an earlier action leaves Settings', async () => {
+    const projectClose = Promise.withResolvers<boolean>();
+    const settingsSave = Promise.withResolvers<void>();
+    app.SaveAppSettings = vi.fn(() => settingsSave.promise);
+    const ui = render(AppSettings);
+    const themeSelect = await ui.findByLabelText(/Default report\/PDF theme/i);
+    navSession.view = 'app_settings';
+    requestNavigation('portfolio', null, () => projectClose.promise);
+
+    await fireEvent.change(themeSelect, { target: { value: 'classic' } });
+    const openHelp = vi.fn(async () => true);
+    requestNavigation('help', null, openHelp);
+    const continuing = saveAndContinueNavigation();
+    expect(app.SaveAppSettings).toHaveBeenCalledTimes(1);
+
+    projectClose.resolve(true);
+    await waitFor(() => expect(navSession.view).toBe('portfolio'));
+    ui.unmount();
+
+    settingsSave.resolve();
+    await continuing;
+
+    expect(navSession.view).toBe('portfolio');
+    expect(openHelp).not.toHaveBeenCalled();
+    expect(navigation.pending?.view).toBe('help');
+    expect(navigation.saving).toBe(false);
   });
 
   it('asks before leaving with a changed setting, then saves it', async () => {
