@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review ba39f39fc8c9"
-last_reviewed = "2026-12-04"
+applies_to = "Application snapshot 6090c342c049; planning review 128cba438b4e"
+last_reviewed = "2026-12-05"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/0969bea860ff54a91455626c8f586a382bf2fdc0/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/128cba438b4e1c4f34e9a710ec105ef582c34a8b/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -109,13 +109,26 @@ These are approved in principle or proposed. None is scheduled.
 - **Interoperability.** Wider project-file import and export. Local
   collaboration only once file locking and conflicts behave predictably.
 
-## Later: reporting and extensions
+## Later: plugins, reporting and extensions
 
-Reporting will grow in stages: shared definitions and checks first, then
-consistent report snapshots, then reports that are issued once and never
-change. Third-party extensions would come only after a narrow, permissioned
-boundary has proven safe, with their own security review. Both are design
-proposals with no implementation approved.
+Plugins come in separate stages, and each needs the one before it:
+
+1. **A dependable application.** The current work above.
+2. **A worker foundation.** Heavy jobs, such as reading other tools' project
+   files, would run in separate processes that GoPMgr starts, checks and
+   stops, so a failure there cannot take your open project with it. This
+   stage is approved and will stay switched off until it is proven. Work is
+   planned to begin once its supported platforms are settled.
+3. **A new storage design.** Plugins that change project data need a
+   storage format with typed, checked changes and a compact audit trail.
+   The design is written and waits for the maintainer's review.
+4. **Extensions and richer reporting.** Third-party extensions, wider file
+   import, and reports that are issued once and never change. These are
+   design proposals with no approval to build, and each would get its own
+   security review.
+
+Alongside this, proposed changes would make more of the project's existing
+automated checks mandatory, so fewer problems reach the main branch unnoticed.
 
 ## Commitments
 
@@ -135,4 +148,4 @@ proposals with no implementation approved.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/0969bea860ff54a91455626c8f586a382bf2fdc0/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/128cba438b4e1c4f34e9a710ec105ef582c34a8b/docs/ROADMAP.md).
