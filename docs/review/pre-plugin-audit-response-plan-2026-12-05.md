@@ -13,8 +13,10 @@ inspected `main` at `0f958f9` by reading; it built and ran nothing.
 **Checked against:** `main` at `ff778d1` (PR 300), by reading the files named
 below and the check runs on that commit.
 **This plan** records which claims hold, the corrected path to plugin
-infrastructure, and an order of work. It is a proposal. It authorizes nothing;
-items marked *owner decision* wait for one. Current status lives in
+infrastructure, and an order of work. It authorizes nothing by itself. The
+four decisions it requested were made on 2026-12-05
+([record](owner-decisions-2026-12-05.md)), each choosing the recommended
+option; no implementation has started. Current status lives in
 [STATUS.md](../STATUS.md).
 
 ## 1. Summary
@@ -106,7 +108,7 @@ the owner decision named.
 | A5 | Test each error return in the three escrow files. | One table-driven test per file, each case failing if its error is swallowed. |
 | A6 | Restore the ADR-013 baselines: record the three SC2016 findings as statement-scoped literal exceptions under the [ShellCheck adjudication](../engineering/adr-013-shellcheck.md) rules, and format the one script as its own reviewed change. | `make shellcheck` and `make shfmt-check` report zero again. Needed before B2. |
 
-### Stage B: make existing checks blocking (owner decision DEC-CI-GATES)
+### Stage B: make existing checks blocking (DEC-CI-GATES, decided 2026-12-05)
 
 The checks below already exist and pass. Making them block changes what a pull
 request must pass, so it is the maintainer's call.
@@ -120,7 +122,7 @@ request must pass, so it is the maintainer's call.
 | B5 | Add `/website` to Dependabot. | PRs will fail the website source-pin check until reviewed, as intended. |
 | B6 | Mark the Assurance, Security and Vulnerability jobs as required in branch protection. | A repository setting; the maintainer changes it. |
 
-### Stage C: stronger Go lint (owner decision DEC-LINT-SET)
+### Stage C: stronger Go lint (DEC-LINT-SET, decided 2026-12-05)
 
 Enable one linter per PR. Run it, fix or adjudicate each finding in writing,
 and suppress nothing broadly. Proposed order: `errorlint`, `bodyclose`,
@@ -130,16 +132,16 @@ existing adjudication. `tagliatelle` applies only to Wails-bound structs in
 `internal/desktop`; repo-wide it would flag external formats GoPMgr does not
 own, such as the NVD fields read by `tools/engine-advisories`. Narrow the `_test.go` errcheck exclusion last.
 
-### Stage D: platforms ahead of G1 (owner decision DEC-CI-PLATFORMS)
+### Stage D: platforms ahead of G1 (DEC-CI-PLATFORMS, decided 2026-12-05)
 
-1. Decide whether Windows 10 stays a G1 target given DEC-WINDOWS, and update
-   the G1 plan's platform table (macOS 26 minimum).
+1. Windows 10 is no longer a G1 target (decided 2026-12-05); the G1 plan's
+   blocked-items table now shows macOS 26 as the minimum.
 2. Run `go test` for non-GUI packages on hosted `macos-26` (N-3).
 3. Add a `windows-latest` job before G1-4: compile everything, then test the
    packages G1 touches. This is G1-8's "every reachable platform" requirement,
    brought forward so the named-pipe work is not written blind.
 
-### Stage E: release provenance (owner decision; ADR-013 P7)
+### Stage E: release provenance (DEC-PROVENANCE, decided 2026-12-05; ADR-013 P7)
 
 Attest the final release artifacts with `actions/attest-build-provenance`
 after the last signing or packaging step, and verify with
@@ -170,11 +172,14 @@ layer 3.
   add no screens. Gate it on the first job or plugin UI (MEM-11) instead, after
   an accurate count.
 
-## 5. Decisions requested
+## 5. Decisions
 
-| Decision | Question | Recommendation |
+Decided 2026-12-05 ([record](owner-decisions-2026-12-05.md)). Implementation
+has not started.
+
+| Decision | Question | Decided |
 | --- | --- | --- |
-| DEC-CI-GATES | Make B1–B6 blocking? | Yes, one PR per check. |
-| DEC-LINT-SET | Adopt Stage C linters one at a time? | Yes, in the order given. |
-| DEC-CI-PLATFORMS | Keep Windows 10 as a G1 target? Add hosted macOS and Windows test jobs? | Drop Windows 10 from the G1 target while Windows is a preview; add both jobs. |
-| DEC-PROVENANCE | Attest release artifacts (ADR-013 P7 pilot)? | Yes, for alpha.3 if ready; it needs no key. |
+| DEC-CI-GATES | Make B1–B6 blocking? | All, staged: A6 first, then one PR per check. |
+| DEC-LINT-SET | Adopt Stage C linters one at a time? | The full set, in the order given. |
+| DEC-CI-PLATFORMS | Keep Windows 10 as a G1 target? Add hosted macOS and Windows test jobs? | Windows 10 dropped from G1's targets; both jobs added. |
+| DEC-PROVENANCE | Attest release artifacts (ADR-013 P7 pilot)? | Yes, from alpha.3. |

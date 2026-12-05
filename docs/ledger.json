@@ -1,5 +1,5 @@
 {
-  "next_id": 264,
+  "next_id": 265,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2527,6 +2527,14 @@
       "status": "proposed",
       "status_evidence": "docs/review/pre-plugin-audit-response-plan-2026-12-05.md",
       "summary": "Response plan for the 2026-12-04 pre-plugin readiness audit"
+    },
+    {
+      "id": "DOC-0264",
+      "path": "docs/review/owner-decisions-2026-12-05.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-05.md",
+      "summary": "Owner decisions, 2026-12-05: CI gates, Go linters, G1 platforms and release provenance"
     }
   ],
   "planned": [
