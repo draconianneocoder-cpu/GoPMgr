@@ -44,6 +44,11 @@ The subsequent formatting-only change normalizes those 48 scripts, including
 reviewed indentation alignment of the release race witness. The final inventory
 remains 90 scripts, with zero formatting differences and zero ShellCheck findings.
 
+`scripts/release-update-ldflags_test.sh`, added after that baseline, needed
+formatting. The only change the printer makes is spaces around `|` in one
+`case` pattern. It was formatted on its own on 2026-12-05. The check then
+reported 91 scripts and zero differences.
+
 Fifteen behavioral tests use the real pinned formatter, disposable Git roots
 and hand-derived expected output. They cover passing input, drift without writes,
 parser errors, Bash versus POSIX, ambient configuration, unusual extensionless

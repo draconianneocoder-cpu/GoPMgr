@@ -75,6 +75,15 @@ literal checks reject changed workflow pins, publication rules, installer data
 and timestamp ordering. Exceptions must be reviewed when their statements
 change; a clean report does not certify every shell path.
 
+Three further SC2016 findings were introduced on 2026-11-19, after that
+baseline. They are single-quoted copies of workflow source in
+`scripts/check-release-publication-mode.sh`,
+`scripts/release-gate-scope-check.sh` and
+`scripts/release-gate-scope-check_test.sh`. Expansion would change the text
+those guards match. Each statement has its own exception, with the same
+explanation as the earlier literal patterns. On 2026-12-05 the runner reported
+91 tracked scripts and zero findings. The checks remain opt-in.
+
 One older SC2086 directive in `coverage-go.sh` is retained unchanged. It covers
 trusted `go list` splitting and the documented Bash 3.2 empty-array/tag workaround;
 it is not a new P2 waiver. Obsolete tag plumbing and the previously recorded
