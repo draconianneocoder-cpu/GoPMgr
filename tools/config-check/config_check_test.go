@@ -370,6 +370,8 @@ jobs:
         run: make tools-bootstrap tools-install
       - name: Secret scan
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
+      - name: Production frontend audit
+        run: make frontend-audit
   assurance:
     name: Assurance checks
     runs-on: macos-26

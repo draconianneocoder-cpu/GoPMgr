@@ -6,8 +6,9 @@
 #
 # Successor to the retired GitLab pipeline:
 #   verify   -> `make verify` (config + docs ledger + Wails pin + code-map + Go tests + frontend checks),
-#               `make secret-scan` over full history, and `make docs-ledger-history` against the merge base.
-#               A failed secret scan fails this job.
+#               `make secret-scan` over full history, `make frontend-audit` for production
+#               npm advisories at high or above, and `make docs-ledger-history` against the merge base.
+#               A failed secret scan or production audit fails this job.
 #   build    -> `GOOS=linux GOARCH=amd64 bash scripts/wails-build.sh` smoke build + artifact (GitLab "build" stage).
 #   lint     -> golangci-lint + `npm run lint`, blocking.
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
@@ -130,6 +131,9 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
+
+      - name: Production frontend audit
+        run: make frontend-audit
 
       - name: Install pinned Wails v3 CLI
         run: |
