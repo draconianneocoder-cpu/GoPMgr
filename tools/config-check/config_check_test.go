@@ -358,8 +358,18 @@ on:
     branches: [main, master]
 jobs:
   verify:
+    name: Verify (config + Wails pin + code-map + Go tests + frontend checks)
     runs-on: ubuntu-latest
-    steps: []
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          # ledger with the one at the merge base (owner decision D8).
+          fetch-depth: 0
+      - name: Install pinned gitleaks
+        run: make tools-bootstrap tools-install
+      - name: Secret scan
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
   assurance:
     name: Assurance checks
     runs-on: macos-26

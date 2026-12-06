@@ -472,6 +472,9 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCIShellWorkflowJob(config); err != nil {
 		return err
 	}
+	if err := validateCIVerifySecretScan(config); err != nil {
+		return err
+	}
 	return validateCIWebsiteWorkflow(config)
 }
 
@@ -541,6 +544,57 @@ func validateCIShellWorkflowJob(config map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// The verify job fails when the pinned gitleaks scan fails. The checkout is
+// already full history for the documentation ledger; a shallow checkout would
+// hide a secret that is not on HEAD. A tolerated error, a skipped step, a
+// command that discards its exit, or a shell that can discard it, leaves a
+// finding green inside a job that is already required.
+func validateCIVerifySecretScan(config map[string]any) error {
+	jobs, _ := stringMap(config["jobs"])
+	raw, ok := jobs["verify"]
+	if !ok {
+		return fmt.Errorf("jobs.verify is required")
+	}
+	job, _ := stringMap(raw)
+	if _, ok := job["if"]; ok {
+		return fmt.Errorf("jobs.verify must not define if")
+	}
+	if _, ok := job["needs"]; ok {
+		return fmt.Errorf("jobs.verify must not define needs")
+	}
+	if value, ok := job["continue-on-error"]; ok && value != false {
+		return fmt.Errorf("jobs.verify continue-on-error must be absent or false")
+	}
+	if hasDefaultRunShell(job) {
+		return fmt.Errorf("jobs.verify defaults.run.shell must not be defined")
+	}
+	steps, _ := job["steps"].([]any)
+	if err := requireFullHistoryCheckout(steps); err != nil {
+		return err
+	}
+	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-bootstrap tools-install", "tools-install"); err != nil {
+		return err
+	}
+	return requireExactRootCommand(steps, "jobs.verify", `PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan`, "secret-scan")
+}
+
+func requireFullHistoryCheckout(steps []any) error {
+	for _, rawStep := range steps {
+		step, _ := stringMap(rawStep)
+		uses, _ := step["uses"].(string)
+		if !strings.Contains(strings.ToLower(uses), "actions/checkout") {
+			continue
+		}
+		with, _ := stringMap(step["with"])
+		depth, ok := integerValue(with["fetch-depth"])
+		if !ok || depth != 0 {
+			return fmt.Errorf("jobs.verify checkout fetch-depth must be 0")
+		}
+		return nil
+	}
+	return fmt.Errorf("jobs.verify must check out the repository")
 }
 
 func requireExactRootCommand(steps []any, jobID, command, label string) error {

@@ -34,6 +34,7 @@ def read_policy(root):
     expected_backends = {
         'shellcheck': 'github:koalaman/shellcheck', 'shfmt': 'github:mvdan/sh',
         'actionlint': 'github:rhysd/actionlint', 'zizmor': 'github:zizmorcore/zizmor',
+        'gitleaks': 'github:gitleaks/gitleaks',
     }
     require(set(inventory['tools']) == set(expected_backends), 'artifact tool inventory differs')
     backends = set(expected_backends.values())
@@ -143,7 +144,7 @@ def publish_archive(archive, artifact, destination):
 
 
 VERSION_FLAGS = {'shellcheck': '--version', 'shfmt': '-version',
-                 'actionlint': '-version', 'zizmor': '--version'}
+                 'actionlint': '-version', 'zizmor': '--version', 'gitleaks': 'version'}
 
 
 def host_platform():

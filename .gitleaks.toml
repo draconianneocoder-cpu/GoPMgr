@@ -5,19 +5,27 @@
 #
 # GoPMgr ships no credentials. The design-spike scratch file contains a
 # deliberately fake SQLCipher key (see the comment at its definition). The
-# exact regex allowlist entries are false positives from the hash-pinned
-# upstream go-sqlcipher snapshot: one documented example key and four generated
-# SQLite identifiers. Do not broaden them to file or directory exclusions.
+# exact regex allowlist entries are false positives: the hash-pinned upstream
+# go-sqlcipher snapshot (one documented example key and four generated SQLite
+# identifiers) and the generic-api-key hits cleared for the secret scan (an
+# identifier assignment, published digests, and upstream constant names).
+# Do not broaden them to file or directory exclusions, and do not turn off
+# generic-api-key.
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Documented fake keys and exact hash-pinned upstream false positives"
+description = "Exact false positives: documented fake keys, upstream identifiers, and generic-api-key hits"
 regexTarget = "match"
 paths = ['''docs/design/spike-sqlcipher/.*''']
 regexes = [
     '''2DD29CA851E7B56E4697B0E1F08507293D761A05CE4D1B628663F411A8086D99''',
     '''sqlite3_api->(?:column_bytes16|soft_heap_limit64|hard_heap_limit64)''',
     '''iKey==FTS5_AVERAGES_ROWID''',
+    '''deriveKey = argon2\.IDKey''',
+    '''sqlcipher-4\.4\.2-keyed\.db", "d1bd456f7a1a768e4810709c1f965c890dd475a5660bc39d816596fc90aa7381"''',
+    '''sandbox-access\.json": "21401c53e44ff10395a190f6a8f0f002643a05d4a80070d48bb9963c4f233207"''',
+    '''footer_key = AES_128_FOOTER_KEY;''',
+    '''aes256_footer_key = AES_256_FOOTER_KEY;''',
 ]
