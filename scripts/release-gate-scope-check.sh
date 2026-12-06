@@ -360,6 +360,7 @@ if ! bash scripts/release-update-ldflags_test.sh >/dev/null; then
 	echo "release-scope: release build must take update ldflags from release-update-ldflags.sh" >&2
 	fail=1
 fi
+# shellcheck disable=SC2016 # Match literal source text; expansion would change the guard.
 ldflags_line='          echo "GOPMGR_RELEASE_LDFLAGS=$(bash scripts/release-update-ldflags.sh "$GITHUB_REF_NAME" "${{ matrix.platform }}" "$GOPMGR_UPDATE_PUBLIC_KEY" "$GITHUB_REPOSITORY")" >> "$GITHUB_ENV"'
 ldflags_writes="$(grep -Fc 'GOPMGR_RELEASE_LDFLAGS=' .github/workflows/release.yml || true)"
 if [ "$ldflags_writes" -ne 1 ] ||

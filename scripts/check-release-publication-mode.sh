@@ -48,6 +48,7 @@ channel_calls="$(grep -Fc "$channel_line" "$WORKFLOW" || true)"
 ldflags_script="$ROOT/scripts/release-update-ldflags.sh"
 script_calls=0
 if [ -f "$ldflags_script" ]; then
+	# shellcheck disable=SC2016 # Match literal source text; expansion would change the guard.
 	script_calls="$(grep -Fc 'channel="$(bash "$root/release-update-channel.sh" "$tag")"' "$ldflags_script" || true)"
 fi
 publish_block="$(awk '
