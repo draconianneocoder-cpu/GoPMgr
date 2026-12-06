@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review e46c39bc603a"
+applies_to = "Application snapshot 6090c342c049; planning review 2c9461d20b8d"
 last_reviewed = "2026-12-05"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/e46c39bc603a13741191d8c851d7248a00133fd9/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/2c9461d20b8d420f48248e744d6585577e9cd4a5/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -130,6 +130,8 @@ Plugins come in separate stages, and each needs the one before it:
 Alongside this, the maintainer has approved making more of the project's
 automated checks mandatory, so fewer problems reach the main branch unnoticed.
 The shell checks are clean again. Making them mandatory has not started.
+The memory-scan job fails when the scan fails. Requiring that check on the
+main branch has not started.
 
 ## Commitments
 
@@ -149,4 +151,4 @@ The shell checks are clean again. Making them mandatory has not started.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/e46c39bc603a13741191d8c851d7248a00133fd9/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/2c9461d20b8d420f48248e744d6585577e9cd4a5/docs/ROADMAP.md).
