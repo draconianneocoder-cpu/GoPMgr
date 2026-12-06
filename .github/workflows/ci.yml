@@ -9,7 +9,8 @@
 #               and `make docs-ledger-history` against the merge base: pre-merge gate.
 #   build    -> `GOOS=linux GOARCH=amd64 bash scripts/wails-build.sh` smoke build + artifact (GitLab "build" stage).
 #   lint     -> golangci-lint + `npm run lint`, blocking.
-#   security -> `make memory-scan` (go vet + safety scans), non-blocking (GitLab placeholder stage).
+#   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
+#               Branch protection, not this file, decides whether that failure blocks a merge.
 #
 # GoPMgr also runs a blocking PAdES generator/evidence-harness regression job
 # so release-script failures are caught before a tag invokes release.yml.
@@ -366,10 +367,9 @@ jobs:
         run: npm run lint
 
   security:
-    name: Security scan (non-blocking)
+    name: Security scan
     runs-on: ubuntu-26.04
-    # Mirrors GitLab `security` (allow_failure: true), upgraded from a placeholder to a real scan.
-    continue-on-error: true
+    # A failed scan fails the job. Requiring this check on main is a branch-protection setting.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -248,7 +248,7 @@ recorded only, implementation not started:
 
 | Decision | Chosen | Authorizes |
 | --- | --- | --- |
-| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). Still one pull request each, not started: blocking memory scan, ADR-013 shell and workflow checks in CI, pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays a repository setting |
+| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The job is not a required branch-protection check. Still one pull request each, not started: ADR-013 shell and workflow checks in CI, pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays a repository setting |
 | DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. Not started |
 | DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5); hosted macOS 26 Go tests and a Windows compile-and-test job before G1-4. Not started |
 | DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |
