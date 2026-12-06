@@ -41,7 +41,9 @@ The owner approved this on 2026-12-05 ([decisions](review/owner-decisions-2026-1
 with stricter Go linters, hosted macOS and Windows test jobs and release
 provenance from alpha.3. The shell baselines are restored. The memory-scan
 job fails when the scan fails, and it is not yet a required branch-protection
-check. The other checks in that decision are not started.
+check. The verify job, which is already required, runs a pinned gitleaks scan
+of the full history and fails when that scan fails. A production npm audit and
+Dependabot for the website are not started.
 
 Resource resilience is part of dependable save/recovery work, not a late optional
 optimization. Apply the [required resource contract](design/resource-resilience.md)
@@ -151,8 +153,10 @@ extends the guard to release race execution, encrypted-database tests and
 PDF/A/PAdES generators. Direct analysis helpers and standalone coverage remain
 outside these slices. The owner adopted the
 [macOS 26 Tahoe minimum](engineering/macos26-support-policy.md) for current
-builds and package metadata; compiler selection is unchanged. No new mandatory
-scanner target or hosted run was added. The shell checks stayed opt-in, so on 2026-12-05 they were behind: three
+builds and package metadata; compiler selection is unchanged. On 2026-12-05 the
+verify job gained a pinned gitleaks scan of full history; a finding fails that
+job. The shell checks stayed opt-in until the same day, and before that they
+were behind: three
 ShellCheck findings and one unformatted script, across 91 scripts, all added
 on 2026-11-19. Those baselines are restored. The three SC2016 findings are
 statement-scoped literal exceptions, and `scripts/release-update-ldflags_test.sh`

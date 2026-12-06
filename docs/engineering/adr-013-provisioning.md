@@ -12,6 +12,7 @@ install Go, Node, npm, Wails, Rust, OS packages or production dependencies.
 Make remains canonical. P1 itself enables no lint gate. On 2026-12-05 the CI
 job `shell-workflow` runs `make tools-bootstrap tools-install` and then the
 four checks; requiring that job on `main` is a branch-protection setting.
+The verify job runs the same install and then `make secret-scan`.
 Python **3.11 or newer** is required for these targets (`tomllib` is stdlib).
 The existing application build requirements are unchanged.
 
@@ -22,6 +23,7 @@ The existing application build requirements are unchanged.
 | shfmt | 3.14.1 | `github:mvdan/sh` |
 | actionlint | 1.7.12 | `github:rhysd/actionlint` |
 | zizmor | 1.32.0 | `github:zizmorcore/zizmor` |
+| gitleaks | 8.30.1 | `github:gitleaks/gitleaks` |
 
 From the repository root, explicitly opt in:
 
@@ -58,7 +60,7 @@ not native application execution, SDK provenance or release qualification.
 ## Integrity and version ownership
 
 `mise.toml` declares exact auxiliary versions. `mise.lock` is genuine mise
-2026.11.0 output for `macos-arm64,linux-x64`, with eight platform entries.
+2026.11.0 output for `macos-arm64,linux-x64`, with ten platform entries.
 `tools/engineering/artifacts.json` records reviewed release URLs and exact API asset IDs, archive/member
 identities and executable hashes; it pins mise outside mise's own configuration.
 The checker rejects drift between declaration, lock and inventory, unknown tools,
@@ -117,7 +119,7 @@ when the dependency is available. Neither verification nor a developer shell
 retries installation automatically.
 
 Installed caches are not trusted merely because mise marks a version installed:
-the wrapper rehashes all four binaries before exposing the tool links. If a
+the wrapper rehashes all five binaries before exposing the tool links. If a
 cached binary is altered, the wrapper fails without executing it. Stop using
 that directory, inspect the cause, and remove the affected task-local version
 before explicitly reinstalling. Do not edit the inventory to accept unknown bytes.
