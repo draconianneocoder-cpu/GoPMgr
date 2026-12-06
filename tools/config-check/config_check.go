@@ -469,6 +469,9 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCIMemoryScanJob(config); err != nil {
 		return err
 	}
+	if err := validateCIShellWorkflowJob(config); err != nil {
+		return err
+	}
 	return validateCIWebsiteWorkflow(config)
 }
 
@@ -495,11 +498,57 @@ func validateCIMemoryScanJob(config map[string]any) error {
 		return fmt.Errorf("jobs.security defaults.run.shell must not be defined")
 	}
 	steps, _ := job["steps"].([]any)
+	return requireExactRootCommand(steps, "jobs.security", "make memory-scan", "memory-scan")
+}
+
+// The shell-workflow job fails when any ADR-013 check fails. The tools are
+// the pinned binaries from tools-install; PATH is unchanged by that target,
+// so each check names the task-local directory in the same command.
+func validateCIShellWorkflowJob(config map[string]any) error {
+	jobs, _ := stringMap(config["jobs"])
+	raw, ok := jobs["shell-workflow"]
+	if !ok {
+		return fmt.Errorf("jobs.shell-workflow is required")
+	}
+	job, _ := stringMap(raw)
+	if _, ok := job["if"]; ok {
+		return fmt.Errorf("jobs.shell-workflow must not define if")
+	}
+	if _, ok := job["needs"]; ok {
+		return fmt.Errorf("jobs.shell-workflow must not define needs")
+	}
+	if value, ok := job["continue-on-error"]; ok && value != false {
+		return fmt.Errorf("jobs.shell-workflow continue-on-error must be absent or false")
+	}
+	if hasDefaultRunShell(job) {
+		return fmt.Errorf("jobs.shell-workflow defaults.run.shell must not be defined")
+	}
+	steps, _ := job["steps"].([]any)
+	const pinned = `PATH="$PWD/.tmp/engineering/bin:$PATH" make `
+	commands := []struct {
+		command string
+		label   string
+	}{
+		{"make tools-bootstrap tools-install", "tools-install"},
+		{pinned + "shellcheck", "shellcheck"},
+		{pinned + "shfmt-check", "shfmt"},
+		{pinned + "workflow-lint", "workflow-lint"},
+		{pinned + "workflow-security", "workflow-security"},
+	}
+	for _, command := range commands {
+		if err := requireExactRootCommand(steps, "jobs.shell-workflow", command.command, command.label); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func requireExactRootCommand(steps []any, jobID, command, label string) error {
 	found := false
 	for _, rawStep := range steps {
 		step, _ := stringMap(rawStep)
 		run, _ := step["run"].(string)
-		if strings.TrimSpace(run) != "make memory-scan" {
+		if strings.TrimSpace(run) != command {
 			continue
 		}
 		if _, ok := step["working-directory"]; ok {
@@ -507,17 +556,17 @@ func validateCIMemoryScanJob(config map[string]any) error {
 		}
 		found = true
 		if _, ok := step["if"]; ok {
-			return fmt.Errorf("jobs.security memory-scan step must not define if")
+			return fmt.Errorf("%s %s step must not define if", jobID, label)
 		}
 		if value, ok := step["continue-on-error"]; ok && value != false {
-			return fmt.Errorf("jobs.security memory-scan step continue-on-error must be absent or false")
+			return fmt.Errorf("%s %s step continue-on-error must be absent or false", jobID, label)
 		}
 		if _, ok := step["shell"]; ok {
-			return fmt.Errorf("jobs.security memory-scan step must use the default shell")
+			return fmt.Errorf("%s %s step must use the default shell", jobID, label)
 		}
 	}
 	if !found {
-		return fmt.Errorf("jobs.security must have an exact make memory-scan step")
+		return fmt.Errorf("%s must have an exact %s step", jobID, command)
 	}
 	return nil
 }
