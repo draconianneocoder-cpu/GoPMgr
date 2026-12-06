@@ -157,8 +157,10 @@ ShellCheck findings and one unformatted script, across 91 scripts, all added
 on 2026-11-19. Those baselines are restored. The three SC2016 findings are
 statement-scoped literal exceptions, and `scripts/release-update-ldflags_test.sh`
 is formatted. `make shellcheck` and `make shfmt-check` report zero again. CI
-still does not run them. That is step B2 of the
-[audit response](review/pre-plugin-audit-response-plan-2026-12-05.md).
+runs those checks with `workflow-lint` and `workflow-security` in the
+`shell-workflow` job, and the job fails when a check fails. Requiring that
+job on `main` has not started. Branch protection remains a repository
+setting ([audit response](review/pre-plugin-audit-response-plan-2026-12-05.md)).
 
 ## DuckDB retirement (2026-11-02)
 

@@ -9,7 +9,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 P1 provides opt-in provisioning on macOS arm64 and glibc Linux x64. It does not
 install Go, Node, npm, Wails, Rust, OS packages or production dependencies.
-Make remains canonical. No new lint gate or hosted CI job is enabled.
+Make remains canonical. P1 itself enables no lint gate. On 2026-12-05 the CI
+job `shell-workflow` runs `make tools-bootstrap tools-install` and then the
+four checks; requiring that job on `main` is a branch-protection setting.
 Python **3.11 or newer** is required for these targets (`tomllib` is stdlib).
 The existing application build requirements are unchanged.
 

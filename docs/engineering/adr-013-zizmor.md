@@ -6,10 +6,13 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # ADR-013 P5: local workflow security policy
 
 The maintainer approved the [P5 policy and mitigations](adr-013-zizmor-plan.md)
-on 2026-11-05 after independent plan review. The check is opt-in and local;
-its invocation fails on every reported regular-persona finding, without
-severity/confidence thresholds, suppressions or automatic fixes. No new required
-Make dependency, protected job or hosted run is introduced.
+on 2026-11-05 after independent plan review. The check is opt-in relative to
+`make verify`. Its invocation fails on every reported regular-persona finding,
+without severity/confidence thresholds, suppressions or automatic fixes. No new
+required Make dependency or protected job is introduced. On 2026-12-05 the CI
+job `shell-workflow` runs it after `make tools-bootstrap tools-install` and
+fails when it fails. Requiring that job on `main` remains a branch-protection
+setting.
 
 ```sh
 PATH="$PWD/.tmp/engineering/bin:$PATH" make workflow-security
