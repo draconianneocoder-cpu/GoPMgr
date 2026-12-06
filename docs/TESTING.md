@@ -198,6 +198,15 @@ condition, dependency or shell that skips a check. Branch protection must
 require the job if that failure should block merges. Adding the job does not
 set that requirement.
 
+The verify job also runs `make tools-bootstrap tools-install` and then
+`make secret-scan`. That target hash-checks gitleaks 8.30.1 and scans the
+full git history from the repository root. A finding fails the scan and
+therefore the job. `make config-check` rejects `continue-on-error` on the
+job or the scan step, a command that discards its exit or runs outside the
+repository root, a condition, dependency or shell that skips the scan, and
+a checkout `fetch-depth` other than 0. The verify job is already a required
+check. This does not change the branch-protection ruleset.
+
 `make installer-tool-pins` first mutates isolated release-workflow fixtures to
 prove that mutable nFPM installs, unversioned NSIS installs, unused
 `create-dmg`, missing version loading, invalid version records, and stale local

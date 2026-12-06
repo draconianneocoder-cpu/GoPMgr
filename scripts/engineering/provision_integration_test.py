@@ -61,7 +61,7 @@ class LockedInstallTests(unittest.TestCase):
                 after = snapshot(root, state)
                 self.assertEqual(after, before)
                 self.assertEqual({p.name for p in (state / 'bin').iterdir()},
-                                 {'shellcheck', 'shfmt', 'actionlint', 'zizmor'})
+                                 {'shellcheck', 'shfmt', 'actionlint', 'zizmor', 'gitleaks'})
                 self.assertFalse((state / 'data/mise/installs/go').exists())
                 if not safe:
                     cached = state / 'data/mise/installs/github-koalaman-shellcheck/0.11.0/shellcheck'

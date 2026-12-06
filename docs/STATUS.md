@@ -243,12 +243,12 @@ Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.
 
 Decided 2026-12-05 ([record](review/owner-decisions-2026-12-05.md)), on the
-[2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md);
-recorded only, implementation not started:
+[2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md).
+The table says which slices are implemented:
 
 | Decision | Chosen | Authorizes |
 | --- | --- | --- |
-| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The shell and workflow job runs `make tools-bootstrap tools-install` and then ShellCheck, shfmt, actionlint and zizmor (step B2). `make config-check` rejects skipping that job, a discarded or relocated check, and a condition, dependency or shell that skips a check. Neither job is a required branch-protection check. Still one pull request each, not started: pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays a repository setting |
+| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The shell and workflow job runs `make tools-bootstrap tools-install` and then ShellCheck, shfmt, actionlint and zizmor (step B2). `make config-check` rejects skipping that job, a discarded or relocated check, and a condition, dependency or shell that skips a check. Neither of those jobs is a required branch-protection check. The verify job runs `make tools-bootstrap tools-install` and then a pinned, hash-checked gitleaks 8.30.1 scan of full history (step B3). `make config-check` rejects skipping that scan, a discarded or relocated command, a shallow checkout, and a condition, dependency or shell that skips it. The verify job is already a required check, so a failed scan fails that check; this change does not edit the branch-protection ruleset. Still one pull request each, not started: production npm audit, Dependabot for `/website`. Branch protection changes beyond the existing required checks stay a repository setting |
 | DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. Not started |
 | DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5); hosted macOS 26 Go tests and a Windows compile-and-test job before G1-4. Not started |
 | DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |

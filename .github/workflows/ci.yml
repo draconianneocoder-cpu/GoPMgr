@@ -5,8 +5,9 @@
 # Validation is local-only; editing this file does not authorize hosted runs.
 #
 # Successor to the retired GitLab pipeline:
-#   verify   -> `make verify` (config + docs ledger + Wails pin + code-map + Go tests + frontend checks)
-#               and `make docs-ledger-history` against the merge base: pre-merge gate.
+#   verify   -> `make verify` (config + docs ledger + Wails pin + code-map + Go tests + frontend checks),
+#               `make secret-scan` over full history, and `make docs-ledger-history` against the merge base.
+#               A failed secret scan fails this job.
 #   build    -> `GOOS=linux GOARCH=amd64 bash scripts/wails-build.sh` smoke build + artifact (GitLab "build" stage).
 #   lint     -> golangci-lint + `npm run lint`, blocking.
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
@@ -89,6 +90,12 @@ jobs:
           # Full history: `make docs-ledger-history` compares the documentation
           # ledger with the one at the merge base (owner decision D8).
           fetch-depth: 0
+
+      - name: Install pinned gitleaks
+        run: make tools-bootstrap tools-install
+
+      - name: Secret scan
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
 
       - name: Pull request text
         if: github.event_name == 'pull_request'

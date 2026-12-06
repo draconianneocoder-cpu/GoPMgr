@@ -35,7 +35,8 @@ export CC
         module-notices module-notices-check sbom-check engine-advisories engine-advisories-check module-notices-tests package-tarball-tests \
         frontend-notices frontend-notices-check frontend-notices-tests wails-build-tests native-go-env-tests release-native-env-tests \
         tools-bootstrap tools-install tools-check tools-tests tools-qualify \
-        shellcheck shellcheck-inventory shellcheck-tests shfmt-check shfmt-tests workflow-lint workflow-lint-tests workflow-security workflow-security-tests
+        shellcheck shellcheck-inventory shellcheck-tests shfmt-check shfmt-tests workflow-lint workflow-lint-tests workflow-security workflow-security-tests \
+        secret-scan secret-scan-tests
 
 help: ## Show this help.
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -44,7 +45,7 @@ help: ## Show this help.
 tools-bootstrap: ## Explicitly download and verify task-local mise (network access).
 	@python3 -B scripts/engineering/provision.py bootstrap
 
-tools-install: ## Explicitly install the four locked auxiliary tools (network access).
+tools-install: ## Explicitly install the five locked auxiliary tools (network access).
 	@python3 -B scripts/engineering/provision.py install
 
 tools-check: ## Read-only offline auxiliary binary, policy and host dependency checks.
@@ -83,6 +84,12 @@ workflow-security: ## Opt-in, read-only offline zizmor security check; any findi
 
 workflow-security-tests: ## Verify workflow security risks, tool/output failures and recovery.
 	@python3 -B scripts/engineering/workflow_security_test.py
+
+secret-scan: ## Scan full git history with pinned gitleaks; findings fail.
+	@python3 -B scripts/engineering/secret_scan.py
+
+secret-scan-tests: ## Verify a removed secret is still found and is not printed.
+	@python3 -B scripts/engineering/secret_scan_test.py
 
 build: ## Build the production app with pinned Wails v3 tasks and native CGO.
 	@bash scripts/wails-build.sh $(WAILS_BUILD_FLAGS)
