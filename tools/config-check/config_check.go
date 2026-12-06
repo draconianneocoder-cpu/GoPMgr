@@ -472,7 +472,7 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCIShellWorkflowJob(config); err != nil {
 		return err
 	}
-	if err := validateCIVerifySecretScan(config); err != nil {
+	if err := validateCIVerifyJob(config); err != nil {
 		return err
 	}
 	return validateCIWebsiteWorkflow(config)
@@ -546,12 +546,13 @@ func validateCIShellWorkflowJob(config map[string]any) error {
 	return nil
 }
 
-// The verify job fails when the pinned gitleaks scan fails. The checkout is
-// already full history for the documentation ledger; a shallow checkout would
-// hide a secret that is not on HEAD. A tolerated error, a skipped step, a
-// command that discards its exit, or a shell that can discard it, leaves a
-// finding green inside a job that is already required.
-func validateCIVerifySecretScan(config map[string]any) error {
+// The verify job fails when the pinned gitleaks scan fails, and when a
+// production npm advisory is high or critical. The checkout is already full
+// history for the documentation ledger; a shallow checkout would hide a
+// secret that is not on HEAD. A tolerated error, a skipped step, a command
+// that discards its exit, or a shell that can discard it, leaves a finding
+// green inside a job that is already required.
+func validateCIVerifyJob(config map[string]any) error {
 	jobs, _ := stringMap(config["jobs"])
 	raw, ok := jobs["verify"]
 	if !ok {
@@ -577,7 +578,10 @@ func validateCIVerifySecretScan(config map[string]any) error {
 	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-bootstrap tools-install", "tools-install"); err != nil {
 		return err
 	}
-	return requireExactRootCommand(steps, "jobs.verify", `PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan`, "secret-scan")
+	if err := requireExactRootCommand(steps, "jobs.verify", `PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan`, "secret-scan"); err != nil {
+		return err
+	}
+	return requireExactRootCommand(steps, "jobs.verify", "make frontend-audit", "frontend-audit")
 }
 
 func requireFullHistoryCheckout(steps []any) error {

@@ -383,6 +383,14 @@ The earlier deepmerge advisory
 [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4)
 was withdrawn by GitHub on 2026-11-16.
 
+### Advisory review, 2026-12-05
+
+In `frontend/`, `npm audit` and `npm audit --omit=dev --audit-level=high`
+both reported zero vulnerabilities. The second command is `make frontend-audit`,
+and the verify job runs it. A development-only advisory stays outside that
+gate. Recorded on Ubuntu 24.04.5 with npm 10.9.9, against the lockfile at
+`d966c760`. The lockfile did not change in the change that added the gate.
+
 ## External Tools
 
 Some gates use optional or required tools outside Go/npm:

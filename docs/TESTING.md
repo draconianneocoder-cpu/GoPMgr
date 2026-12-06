@@ -207,6 +207,14 @@ repository root, a condition, dependency or shell that skips the scan, and
 a checkout `fetch-depth` other than 0. The verify job is already a required
 check. This does not change the branch-protection ruleset.
 
+The same job runs `make frontend-audit` from the repository root after
+`npm ci`. That target runs `npm audit --omit=dev --audit-level=high` in
+`frontend/`. A high or critical production advisory fails the audit and
+therefore the job. A development-only advisory does not. `make config-check`
+rejects `continue-on-error` on that step, a command that discards its exit
+or runs outside the repository root, and a condition or shell that skips
+the audit.
+
 `make installer-tool-pins` first mutates isolated release-workflow fixtures to
 prove that mutable nFPM installs, unversioned NSIS installs, unused
 `create-dmg`, missing version loading, invalid version records, and stale local

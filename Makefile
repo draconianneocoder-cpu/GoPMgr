@@ -36,7 +36,7 @@ export CC
         frontend-notices frontend-notices-check frontend-notices-tests wails-build-tests native-go-env-tests release-native-env-tests \
         tools-bootstrap tools-install tools-check tools-tests tools-qualify \
         shellcheck shellcheck-inventory shellcheck-tests shfmt-check shfmt-tests workflow-lint workflow-lint-tests workflow-security workflow-security-tests \
-        secret-scan secret-scan-tests
+        secret-scan secret-scan-tests frontend-audit frontend-audit-tests
 
 help: ## Show this help.
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -90,6 +90,12 @@ secret-scan: ## Scan full git history with pinned gitleaks; findings fail.
 
 secret-scan-tests: ## Verify a removed secret is still found and is not printed.
 	@python3 -B scripts/engineering/secret_scan_test.py
+
+frontend-audit: ## Fail on a high or critical production npm advisory.
+	@python3 -B scripts/engineering/frontend_audit.py
+
+frontend-audit-tests: ## Verify a high production advisory fails and a dev-only one does not.
+	@python3 -B scripts/engineering/frontend_audit_test.py
 
 build: ## Build the production app with pinned Wails v3 tasks and native CGO.
 	@bash scripts/wails-build.sh $(WAILS_BUILD_FLAGS)
