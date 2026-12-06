@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review b88ca33f2ec7"
+applies_to = "Application snapshot 6090c342c049; planning review 13544367de52"
 last_reviewed = "2026-12-05"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/b88ca33f2ec7f97e04458e7da6d7168b29b853c4/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/13544367de52143a7af4564ff49694f63a221531/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -132,7 +132,9 @@ automated checks mandatory, so fewer problems reach the main branch unnoticed.
 The shell checks are clean again. CI runs them with the workflow checks, and
 that job fails when a check fails. Requiring it on the main branch has not
 started. The memory-scan job fails when the scan fails. Requiring that check
-on the main branch has not started.
+on the main branch has not started. The verify job, which already has to pass
+before a change reaches the main branch, scans the full history for secrets
+with a pinned tool and fails when that scan fails.
 
 ## Commitments
 
@@ -152,4 +154,4 @@ on the main branch has not started.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b88ca33f2ec7f97e04458e7da6d7168b29b853c4/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/13544367de52143a7af4564ff49694f63a221531/docs/ROADMAP.md).
