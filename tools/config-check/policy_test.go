@@ -81,6 +81,19 @@ func TestValidateRepositoryConfigsEnforcesEachPolicyRule(t *testing.T) {
 		{"rejects an assurance job without Go", replaceIn(ci, "actions/setup-go@v7", "example/setup-go@v7"), ci + ": jobs.assurance must set up Go"},
 		{"rejects an assurance job without Node", replaceIn(ci, "actions/setup-node@v7", "example/setup-node@v7"), ci + ": jobs.assurance must set up Node"},
 
+		// The CI memory-scan job fails when the scan fails.
+		{"rejects CI without a security job", replaceIn(ci, "  security:\n", "  secured:\n"), ci + ": jobs.security is required"},
+		{"rejects a conditional security job", replaceIn(ci, "    name: Security scan\n", "    name: Security scan\n    if: false\n"), ci + ": jobs.security must not define if"},
+		{"rejects a security job dependency that can propagate a skip", replaceIn(ci, "    name: Security scan\n", "    name: Security scan\n    needs: verify\n"), ci + ": jobs.security must not define needs"},
+		{"rejects a non-blocking security job", replaceIn(ci, "    name: Security scan\n", "    name: Security scan\n    continue-on-error: true\n"), ci + ": jobs.security continue-on-error must be absent or false"},
+		{"accepts an explicit security continue-on-error false", replaceIn(ci, "    name: Security scan\n", "    name: Security scan\n    continue-on-error: false\n"), ""},
+		{"rejects a security job shell that can discard the scan", replaceIn(ci, "    name: Security scan\n", "    name: Security scan\n    defaults:\n      run:\n        shell: bash\n"), ci + ": jobs.security defaults.run.shell must not be defined"},
+		{"rejects a non-blocking memory-scan step", replaceIn(ci, "        run: make memory-scan\n", "        run: make memory-scan\n        continue-on-error: true\n"), ci + ": jobs.security memory-scan step continue-on-error must be absent or false"},
+		{"rejects a memory-scan command that discards its exit", replaceIn(ci, "        run: make memory-scan\n", "        run: make memory-scan || true\n"), ci + ": jobs.security must have an exact make memory-scan step"},
+		{"rejects a memory-scan step outside the repository root", replaceIn(ci, "        run: make memory-scan\n", "        working-directory: frontend\n        run: make memory-scan\n"), ci + ": jobs.security must have an exact make memory-scan step"},
+		{"rejects a skipped memory-scan step", replaceIn(ci, "        run: make memory-scan\n", "        if: false\n        run: make memory-scan\n"), ci + ": jobs.security memory-scan step must not define if"},
+		{"rejects a memory-scan step with a custom shell", replaceIn(ci, "        run: make memory-scan\n", "        run: make memory-scan\n        shell: bash\n"), ci + ": jobs.security memory-scan step must use the default shell"},
+
 		// golangci-lint.
 		{"rejects non-mapping golangci linters", setFile(".golangci.yml", "version: \"2\"\nlinters: []\nformatters: {}\n"), ".golangci.yml: linters must be a mapping"},
 		{"rejects golangci without formatters", setFile(".golangci.yml", "version: \"2\"\nlinters: {}\n"), ".golangci.yml: formatters must be a mapping"},

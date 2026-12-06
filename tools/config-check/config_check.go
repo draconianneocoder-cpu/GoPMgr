@@ -466,7 +466,60 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if !hasUsesPrefix(stepsWithRuns, "actions/setup-node@") {
 		return fmt.Errorf("jobs.assurance must set up Node")
 	}
+	if err := validateCIMemoryScanJob(config); err != nil {
+		return err
+	}
 	return validateCIWebsiteWorkflow(config)
+}
+
+// The security job fails when make memory-scan fails. A tolerated error, a
+// skipped job or step, a command that discards its exit, or a shell that can
+// discard it, all let a failed scan leave the job green.
+func validateCIMemoryScanJob(config map[string]any) error {
+	jobs, _ := stringMap(config["jobs"])
+	raw, ok := jobs["security"]
+	if !ok {
+		return fmt.Errorf("jobs.security is required")
+	}
+	job, _ := stringMap(raw)
+	if _, ok := job["if"]; ok {
+		return fmt.Errorf("jobs.security must not define if")
+	}
+	if _, ok := job["needs"]; ok {
+		return fmt.Errorf("jobs.security must not define needs")
+	}
+	if value, ok := job["continue-on-error"]; ok && value != false {
+		return fmt.Errorf("jobs.security continue-on-error must be absent or false")
+	}
+	if hasDefaultRunShell(job) {
+		return fmt.Errorf("jobs.security defaults.run.shell must not be defined")
+	}
+	steps, _ := job["steps"].([]any)
+	found := false
+	for _, rawStep := range steps {
+		step, _ := stringMap(rawStep)
+		run, _ := step["run"].(string)
+		if strings.TrimSpace(run) != "make memory-scan" {
+			continue
+		}
+		if _, ok := step["working-directory"]; ok {
+			continue
+		}
+		found = true
+		if _, ok := step["if"]; ok {
+			return fmt.Errorf("jobs.security memory-scan step must not define if")
+		}
+		if value, ok := step["continue-on-error"]; ok && value != false {
+			return fmt.Errorf("jobs.security memory-scan step continue-on-error must be absent or false")
+		}
+		if _, ok := step["shell"]; ok {
+			return fmt.Errorf("jobs.security memory-scan step must use the default shell")
+		}
+	}
+	if !found {
+		return fmt.Errorf("jobs.security must have an exact make memory-scan step")
+	}
+	return nil
 }
 
 // Preserve the reviewed four-step pipeline, not arbitrary workflow semantics.

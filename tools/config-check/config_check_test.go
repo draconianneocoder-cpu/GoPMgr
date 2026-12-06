@@ -383,6 +383,12 @@ jobs:
         run: make license-check
       - name: Coverage ledger drift
         run: make coverage-ledger-drift
+  security:
+    name: Security scan
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Memory-safety / vet scan
+        run: make memory-scan
   website:
     name: Website checks (source pins + output rules)
     runs-on: ubuntu-26.04
