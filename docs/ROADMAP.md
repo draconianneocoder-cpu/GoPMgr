@@ -42,8 +42,10 @@ with stricter Go linters, hosted macOS and Windows test jobs and release
 provenance from alpha.3. The shell baselines are restored. The memory-scan
 job fails when the scan fails, and it is not yet a required branch-protection
 check. The verify job, which is already required, runs a pinned gitleaks scan
-of the full history and fails when that scan fails. A production npm audit and
-Dependabot for the website are not started.
+of the full history and fails when that scan fails. It also runs
+`make frontend-audit` (`npm audit --omit=dev --audit-level=high`) and fails
+when a production advisory is high or critical. Dependabot for the website
+is not started.
 
 Resource resilience is part of dependable save/recovery work, not a late optional
 optimization. Apply the [required resource contract](design/resource-resilience.md)
