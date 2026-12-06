@@ -262,6 +262,7 @@ done
 # The build step must use the ldflags script, and the workflow must not
 # name the manifest URL or public key itself.
 ldflags_message="release build must take update ldflags from release-update-ldflags.sh"
+# shellcheck disable=SC2016 # Literal workflow fixture; expansion would change the guard.
 ldflags_line='          echo "GOPMGR_RELEASE_LDFLAGS=$(bash scripts/release-update-ldflags.sh "$GITHUB_REF_NAME" "${{ matrix.platform }}" "$GOPMGR_UPDATE_PUBLIC_KEY" "$GITHUB_REPOSITORY")" >> "$GITHUB_ENV"'
 ldflags_dropped="$(new_fixture ldflags-dropped)"
 python3 -B - "$ldflags_dropped/.github/workflows/release.yml" "$ldflags_line" <<'PY'

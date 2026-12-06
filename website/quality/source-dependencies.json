@@ -46,8 +46,8 @@
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "1acbec94bc7d0b9a28b4c5ad31853f6ffb1d444e1705e7bdf2cdd7eda002e362",
-          "reviewed_commit": "3f4536dc7993a909fc8f17510c8edfc1f5cdab10"
+          "sha256": "5a9fbc20774412ed62a28a143e961c2c371eadc3231e54faf8090f5864bea7cd",
+          "reviewed_commit": "e46c39bc603a13741191d8c851d7248a00133fd9"
         },
         {
           "path": "docs/user-guide.md",
@@ -161,8 +161,8 @@
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "1acbec94bc7d0b9a28b4c5ad31853f6ffb1d444e1705e7bdf2cdd7eda002e362",
-          "reviewed_commit": "3f4536dc7993a909fc8f17510c8edfc1f5cdab10"
+          "sha256": "5a9fbc20774412ed62a28a143e961c2c371eadc3231e54faf8090f5864bea7cd",
+          "reviewed_commit": "e46c39bc603a13741191d8c851d7248a00133fd9"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",

@@ -151,10 +151,12 @@ PDF/A/PAdES generators. Direct analysis helpers and standalone coverage remain
 outside these slices. The owner adopted the
 [macOS 26 Tahoe minimum](engineering/macos26-support-policy.md) for current
 builds and package metadata; compiler selection is unchanged. No new mandatory
-scanner target or hosted run was added. Because the shell checks stayed opt-in,
-they regressed: on 2026-12-05 `make shellcheck` reported three findings and
-`make shfmt-check` one unformatted script across 91 scripts, all added on
-2026-11-19. Restoring them and proposing CI adoption are steps A6 and B2 of the
+scanner target or hosted run was added. The shell checks stayed opt-in, so on 2026-12-05 they were behind: three
+ShellCheck findings and one unformatted script, across 91 scripts, all added
+on 2026-11-19. Those baselines are restored. The three SC2016 findings are
+statement-scoped literal exceptions, and `scripts/release-update-ldflags_test.sh`
+is formatted. `make shellcheck` and `make shfmt-check` report zero again. CI
+still does not run them. That is step B2 of the
 [audit response](review/pre-plugin-audit-response-plan-2026-12-05.md).
 
 ## DuckDB retirement (2026-11-02)

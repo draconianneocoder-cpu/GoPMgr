@@ -27,7 +27,7 @@ expect_off() {
 		fail "$label embedded update settings: $actual"
 	fi
 	case "$actual" in
-	*ManifestURL*|*UpdateChannelPublicKey*) fail "$label named an update setting" ;;
+	*ManifestURL* | *UpdateChannelPublicKey*) fail "$label named an update setting" ;;
 	esac
 }
 
