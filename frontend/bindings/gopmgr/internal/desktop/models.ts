@@ -529,6 +529,8 @@ export interface PortfolioSummaryWire {
     "remaining": string;
     "schedule_performance_index": number;
     "cost_performance_index": number;
+    "schedule_performance_index_defined": boolean;
+    "cost_performance_index_defined": boolean;
 }
 
 /**

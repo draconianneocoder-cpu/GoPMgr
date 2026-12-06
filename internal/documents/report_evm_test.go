@@ -46,6 +46,48 @@ func TestEVMSummaryLinesForDocumentReport(t *testing.T) {
 
 // The summary names the status date its figures run through, as the first
 // line, and omits the line when no date is known.
+func TestEVMSummaryLinesDistinguishAZeroIndexFromAnUndefinedOne(t *testing.T) {
+	zeroEarned := map[string]*kernel.Task{
+		"A": {ID: "A", Duration: 2, BudgetedCost: 100, PercentComplete: 0, ActualCost: 40},
+	}
+	if !kernel.CalculateCPM(zeroEarned) {
+		t.Fatal("cycle")
+	}
+	earned, err := kernel.ComputeEVM(zeroEarned, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(EVMSummaryLines(&earned, "USD"), "\n")
+	for _, want := range []string{
+		"Schedule performance index (SPI): 0.00",
+		"Cost performance index (CPI): 0.00",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+
+	unplanned := map[string]*kernel.Task{
+		"A": {ID: "A", Duration: 2, BudgetedCost: 100},
+	}
+	if !kernel.CalculateCPM(unplanned) {
+		t.Fatal("cycle")
+	}
+	none, err := kernel.ComputeEVM(unplanned, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined = strings.Join(EVMSummaryLines(&none, "USD"), "\n")
+	for _, want := range []string{
+		"Schedule performance index (SPI): n/a",
+		"Cost performance index (CPI): n/a",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+}
+
 func TestEVMSummaryLinesNameTheStatusDate(t *testing.T) {
 	m := reportEVMFixture(t)
 	m.StatusDate = "2026-06-05"

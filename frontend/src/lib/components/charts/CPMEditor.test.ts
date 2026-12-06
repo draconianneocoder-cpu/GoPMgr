@@ -391,3 +391,32 @@ describe('CPMEditor levelling during a save', () => {
     expect(app.LevelChartResources).not.toHaveBeenCalled();
   });
 });
+
+describe('CPMEditor earned value indexes', () => {
+  it('shows a zero SPI as 0.00 and an undefined CPI as n/a', async () => {
+    const app = installApp({
+      ComputeScheduleEVM: vi.fn(async () => ({
+        spi: 0,
+        spi_defined: true,
+        cpi: 0,
+        cpi_defined: false,
+        bac: 100,
+        pv: 100,
+        ev: 0,
+        ac: 0,
+        sv: -100,
+        cv: 0,
+        eac: 100,
+        etc: 100,
+        vac: 0,
+        tasks: [],
+      })),
+    });
+    const { getByRole, getByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Compute' }));
+    await waitFor(() => expect(app.ComputeScheduleEVM).toHaveBeenCalled());
+    expect(getByText('0.00')).toBeTruthy();
+    expect(getByText('n/a')).toBeTruthy();
+  });
+});

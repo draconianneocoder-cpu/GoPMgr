@@ -38,25 +38,28 @@ type ProjectMetrics struct {
 }
 
 // PortfolioSummary is the aggregated result of a portfolio rollup across
-// many projects. EVMProjectCount makes partial coverage visible; index fields
-// use 0 to mean "n/a" (undefined), matching the kernel's EVM convention.
+// many projects. EVMProjectCount makes partial coverage visible. An index is
+// the summed ratio when its defined flag is true, and 0 when the denominator
+// total is zero.
 type PortfolioSummary struct {
-	ProjectCount                 int     `json:"project_count"`
-	EVMProjectCount              int     `json:"evm_project_count"`
-	EVMUnavailableProjectCount   int     `json:"evm_unavailable_project_count"`
-	AsOfDate                     string  `json:"as_of_date"`
-	TotalBudgetedCost            float64 `json:"total_budgeted_cost"`
-	TotalCommittedCost           float64 `json:"total_committed_cost"`
-	TotalActualCost              float64 `json:"total_actual_cost"`
-	TotalEarnedValue             float64 `json:"total_earned_value"`
-	TotalPlannedValue            float64 `json:"total_planned_value"`
-	TotalBudgetedCostMinorUnits  int64   `json:"total_budgeted_cost_minor_units"`
-	TotalCommittedCostMinorUnits int64   `json:"total_committed_cost_minor_units"`
-	TotalActualCostMinorUnits    int64   `json:"total_actual_cost_minor_units"`
-	TotalEarnedValueMinorUnits   int64   `json:"total_earned_value_minor_units"`
-	TotalPlannedValueMinorUnits  int64   `json:"total_planned_value_minor_units"`
-	SchedulePerformanceIndex     float64 `json:"schedule_performance_index"` // SPI = ΣEV/ΣPV (0 = n/a)
-	CostPerformanceIndex         float64 `json:"cost_performance_index"`     // CPI = ΣEV/ΣAC (0 = n/a)
+	ProjectCount                    int     `json:"project_count"`
+	EVMProjectCount                 int     `json:"evm_project_count"`
+	EVMUnavailableProjectCount      int     `json:"evm_unavailable_project_count"`
+	AsOfDate                        string  `json:"as_of_date"`
+	TotalBudgetedCost               float64 `json:"total_budgeted_cost"`
+	TotalCommittedCost              float64 `json:"total_committed_cost"`
+	TotalActualCost                 float64 `json:"total_actual_cost"`
+	TotalEarnedValue                float64 `json:"total_earned_value"`
+	TotalPlannedValue               float64 `json:"total_planned_value"`
+	TotalBudgetedCostMinorUnits     int64   `json:"total_budgeted_cost_minor_units"`
+	TotalCommittedCostMinorUnits    int64   `json:"total_committed_cost_minor_units"`
+	TotalActualCostMinorUnits       int64   `json:"total_actual_cost_minor_units"`
+	TotalEarnedValueMinorUnits      int64   `json:"total_earned_value_minor_units"`
+	TotalPlannedValueMinorUnits     int64   `json:"total_planned_value_minor_units"`
+	SchedulePerformanceIndex        float64 `json:"schedule_performance_index"` // SPI = ΣEV/ΣPV when defined
+	CostPerformanceIndex            float64 `json:"cost_performance_index"`     // CPI = ΣEV/ΣAC when defined
+	SchedulePerformanceIndexDefined bool    `json:"schedule_performance_index_defined"`
+	CostPerformanceIndexDefined     bool    `json:"cost_performance_index_defined"`
 }
 
 // Dataset is a tabular result from ImportTabular. Rows are row-major. A

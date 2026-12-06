@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import BaselineList from './BaselineList.svelte';
   import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
   import { levelResourcesMessages, splitPreviewMessage } from './leveling_messages';
+  import { formatPerformanceIndex } from '../../evm-index';
   import { formatNumber, t } from '../../i18n/i18n.svelte';
 
   // ----- Scheduling constraints -----
@@ -136,10 +137,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function money(n: number): string {
     return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-  }
-
-  function idx(n: number): string {
-    return n > 0 ? n.toFixed(2) : 'n/a';
   }
 
   // ----- Monte Carlo schedule risk -----
@@ -999,11 +996,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </div>
           <div class="flex justify-between">
             <span class="text-slate-500">{t('cpm.evm.spi')}</span>
-            <span class="font-mono" class:text-red-400={evm.spi > 0 && evm.spi < 1} class:text-emerald-400={evm.spi >= 1} class:text-slate-300={evm.spi === 0}>{idx(evm.spi)}</span>
+            <span class="font-mono" class:text-red-400={evm.spi > 0 && evm.spi < 1} class:text-emerald-400={evm.spi >= 1} class:text-slate-300={evm.spi === 0}>{formatPerformanceIndex(evm.spi, evm.spi_defined)}</span>
           </div>
           <div class="flex justify-between">
             <span class="text-slate-500">{t('cpm.evm.cpi')}</span>
-            <span class="font-mono" class:text-red-400={evm.cpi > 0 && evm.cpi < 1} class:text-emerald-400={evm.cpi >= 1} class:text-slate-300={evm.cpi === 0}>{idx(evm.cpi)}</span>
+            <span class="font-mono" class:text-red-400={evm.cpi > 0 && evm.cpi < 1} class:text-emerald-400={evm.cpi >= 1} class:text-slate-300={evm.cpi === 0}>{formatPerformanceIndex(evm.cpi, evm.cpi_defined)}</span>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-1 border-t border-slate-800 pt-1 mt-1">

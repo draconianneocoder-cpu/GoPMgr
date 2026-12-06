@@ -29,10 +29,10 @@ type TaskEV struct {
 // date, with the standard derived indicators.
 //
 // Conventions: SV/CV positive is good (ahead of plan / under cost).
-// SPI/CPI are 0 when their denominator is 0 (no work planned yet /
-// no cost incurred) — display layers should treat 0 as "n/a".
-// EAC uses the classic BAC/CPI formula, falling back to BAC when CPI
-// is unavailable.
+// SPI is EV/PV when SPIDefined is true, and 0 when planned value is zero.
+// CPI is EV/AC when CPIDefined is true, and 0 when actual cost is zero.
+// A defined index of zero is a real result. EAC uses BAC/CPI when both
+// earned value and actual cost are positive, and BAC otherwise.
 type EVMetrics struct {
 	// AsOfDay is the status day: working days completed through the end of
 	// StatusDate.
@@ -50,10 +50,12 @@ type EVMetrics struct {
 	EVMinorUnits  int64   `json:"ev_minor_units"`
 	ACMinorUnits  int64   `json:"ac_minor_units"`
 
-	SV  float64 `json:"sv"`  // schedule variance: EV − PV
-	CV  float64 `json:"cv"`  // cost variance:     EV − AC
-	SPI float64 `json:"spi"` // schedule performance index: EV / PV
-	CPI float64 `json:"cpi"` // cost performance index:     EV / AC
+	SV         float64 `json:"sv"`  // schedule variance: EV − PV
+	CV         float64 `json:"cv"`  // cost variance:     EV − AC
+	SPI        float64 `json:"spi"` // schedule performance index: EV / PV when SPIDefined
+	SPIDefined bool    `json:"spi_defined"`
+	CPI        float64 `json:"cpi"` // cost performance index: EV / AC when CPIDefined
+	CPIDefined bool    `json:"cpi_defined"`
 
 	EAC           float64 `json:"eac"` // estimate at completion: BAC / CPI
 	ETC           float64 `json:"etc"` // estimate to complete:   EAC − AC
@@ -132,9 +134,11 @@ func ComputeEVM(tasks map[string]*Task, asOfDay float64) (EVMetrics, error) {
 	}
 	if m.PVMinorUnits > 0 {
 		m.SPI = float64(m.EVMinorUnits) / float64(m.PVMinorUnits)
+		m.SPIDefined = true
 	}
 	if m.ACMinorUnits > 0 {
 		m.CPI = float64(m.EVMinorUnits) / float64(m.ACMinorUnits)
+		m.CPIDefined = true
 	}
 
 	if m.EVMinorUnits > 0 && m.ACMinorUnits > 0 {

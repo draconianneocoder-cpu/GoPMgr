@@ -4,8 +4,10 @@
 package kernel
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"gopmgr/internal/money"
@@ -119,9 +121,48 @@ func TestComputeEVM_ZeroDenominators(t *testing.T) {
 
 	// Nothing planned, earned, or spent yet.
 	approx(t, "PV", m.PV, 0)
-	approx(t, "SPI", m.SPI, 0) // n/a convention
+	approx(t, "SPI", m.SPI, 0)
 	approx(t, "CPI", m.CPI, 0)
+	if m.SPIDefined || m.CPIDefined {
+		t.Fatalf("SPI defined=%v CPI defined=%v, want both undefined when the denominators are zero", m.SPIDefined, m.CPIDefined)
+	}
+	undefined, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(undefined), `"spi_defined":false`) || !strings.Contains(string(undefined), `"cpi_defined":false`) {
+		t.Fatalf("undefined indexes encoded as %s", undefined)
+	}
 	approx(t, "EAC", m.EAC, 100) // falls back to BAC
+}
+
+// EV=0 with a positive plan and a positive actual cost is a real index of
+// zero. A zero denominator is the undefined case, covered above.
+func TestComputeEVM_ZeroEarnedValueIsARealIndex(t *testing.T) {
+	tasks := map[string]*Task{
+		"A": {ID: "A", Duration: 2, BudgetedCost: 100, PercentComplete: 0, ActualCost: 40},
+	}
+	mustCPM(t, tasks)
+	m := mustComputeEVM(t, tasks, 2)
+	if m.PVMinorUnits <= 0 || m.EVMinorUnits != 0 || m.ACMinorUnits <= 0 {
+		t.Fatalf("PV %d EV %d AC %d, want a positive plan, zero earned value, and a positive cost", m.PVMinorUnits, m.EVMinorUnits, m.ACMinorUnits)
+	}
+	if m.SPI != 0 || !m.SPIDefined {
+		t.Fatalf("SPI = %v defined=%v, want 0 and defined", m.SPI, m.SPIDefined)
+	}
+	if m.CPI != 0 || !m.CPIDefined {
+		t.Fatalf("CPI = %v defined=%v, want 0 and defined", m.CPI, m.CPIDefined)
+	}
+	if m.EACMinorUnits != m.BACMinorUnits {
+		t.Fatalf("EAC minor = %d, want BAC %d", m.EACMinorUnits, m.BACMinorUnits)
+	}
+	encoded, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"spi":0`) || !strings.Contains(string(encoded), `"spi_defined":true`) || !strings.Contains(string(encoded), `"cpi_defined":true`) {
+		t.Fatalf("zero indexes encoded as %s", encoded)
+	}
 }
 
 func TestComputeEVM_MilestonePV(t *testing.T) {

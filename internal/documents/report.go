@@ -284,8 +284,8 @@ func EVMSummaryLines(m *kernel.EVMetrics, currency string) []string {
 	if m == nil || m.BAC <= 0 {
 		return nil
 	}
-	idx := func(v float64) string {
-		if v <= 0 {
+	idx := func(v float64, defined bool) string {
+		if !defined {
 			return "n/a"
 		}
 		return fmt.Sprintf("%.2f", v)
@@ -301,8 +301,8 @@ func EVMSummaryLines(m *kernel.EVMetrics, currency string) []string {
 		"Actual cost (AC): "+formatMoneyIn(m.AC, currency),
 		"Schedule variance (SV): "+formatMoneyIn(m.SV, currency),
 		"Cost variance (CV): "+formatMoneyIn(m.CV, currency),
-		"Schedule performance index (SPI): "+idx(m.SPI),
-		"Cost performance index (CPI): "+idx(m.CPI),
+		"Schedule performance index (SPI): "+idx(m.SPI, m.SPIDefined),
+		"Cost performance index (CPI): "+idx(m.CPI, m.CPIDefined),
 		"Estimate at completion (EAC): "+formatMoneyIn(m.EAC, currency),
 		"Estimate to complete (ETC): "+formatMoneyIn(m.ETC, currency),
 		"Variance at completion (VAC): "+formatMoneyIn(m.VAC, currency),

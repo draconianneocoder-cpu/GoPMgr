@@ -44,8 +44,8 @@ func minorUnits(minor int64, major float64) int64 {
 
 // PortfolioRollup totals per-project figures. Budgeted and committed cost
 // count for every project; actual cost, earned value and planned value
-// count only for projects whose schedule supports EVM. Index fields are 0
-// when undefined (zero denominator), matching the kernel's convention.
+// count only for projects whose schedule supports EVM. An index is defined
+// when its denominator total is not zero.
 func PortfolioRollup(projects []ProjectMetrics) (PortfolioSummary, error) {
 	var s PortfolioSummary
 	var accs [5]acc128
@@ -86,9 +86,11 @@ func PortfolioRollup(projects []ProjectMetrics) (PortfolioSummary, error) {
 	s.TotalPlannedValue = money.Amount{MinorUnits: totals[4]}.MajorFloat()
 	if s.TotalPlannedValue != 0 {
 		s.SchedulePerformanceIndex = s.TotalEarnedValue / s.TotalPlannedValue
+		s.SchedulePerformanceIndexDefined = true
 	}
 	if s.TotalActualCost != 0 {
 		s.CostPerformanceIndex = s.TotalEarnedValue / s.TotalActualCost
+		s.CostPerformanceIndexDefined = true
 	}
 	return s, nil
 }
