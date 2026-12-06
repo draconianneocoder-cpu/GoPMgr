@@ -39,8 +39,9 @@ makes existing assurance checks block pull requests: the memory scan, the
 ADR-013 shell and workflow checks, a secret scan and a production npm audit.
 The owner approved this on 2026-12-05 ([decisions](review/owner-decisions-2026-12-05.md)),
 with stricter Go linters, hosted macOS and Windows test jobs and release
-provenance from alpha.3. Implementation has not started; it begins by fixing
-the two opt-in shell checks that already fail on `main`.
+provenance from alpha.3. The shell baselines are restored. The memory-scan
+job fails when the scan fails, and it is not yet a required branch-protection
+check. The other checks in that decision are not started.
 
 Resource resilience is part of dependable save/recovery work, not a late optional
 optimization. Apply the [required resource contract](design/resource-resilience.md)

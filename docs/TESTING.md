@@ -182,6 +182,13 @@ protection must require the assurance status if it should block merges; hosted
 execution and that repository setting remain release-validation evidence, not
 local evidence.
 
+The security job in the same workflow runs `make memory-scan` and fails when
+that scan fails. `make config-check` rejects `continue-on-error` on the job or
+the scan step, a scan command that discards its exit or runs outside the
+repository root, and a condition, dependency or shell that skips the scan.
+Branch protection must require the security status if that failure should
+block merges. Removing `continue-on-error` does not set that requirement.
+
 `make installer-tool-pins` first mutates isolated release-workflow fixtures to
 prove that mutable nFPM installs, unversioned NSIS installs, unused
 `create-dmg`, missing version loading, invalid version records, and stale local

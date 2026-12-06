@@ -30,16 +30,24 @@ and golangci-lint-action. Actions are not downloaded or executed by this check.
 
 | Workflow | Trigger and jobs | Dependencies, permissions and matrices |
 |---|---|---|
-| [CI](../../.github/workflows/ci.yml) | Push/PR to main or master; `verify`, `assurance`, `pades-harnesses`, `build`, `lint`, `security`, `vuln` | No job `needs`; CI token permissions remain inherited. Ubuntu 26.04 except assurance on macOS 15. Existing security `continue-on-error` remains visible and unchanged. |
+| [CI](../../.github/workflows/ci.yml) | Push/PR to main or master; `verify`, `assurance`, `pades-harnesses`, `build`, `lint`, `security`, `vuln` | No job `needs`; CI token permissions remain inherited. Ubuntu 26.04 except assurance on macOS 15. At this baseline the security job's `continue-on-error` was left in place. |
 | [Release](../../.github/workflows/release.yml) | Push tags `v*`; `preflight`, `build`, `publish` | `preflight` then `build` then `publish`; contents read by default and write only for publishing. Package matrix remains Ubuntu 24.04, macos-latest and windows-latest; preflight remains Ubuntu 26.04. |
 | [G0 spike](../../.github/workflows/adr010-g0-spike.yml) | PR path filter for isolated spike and its workflow; `evidence` | contents read; matrix now six rows: Ubuntu 26.04/x64, Ubuntu 24.04/arm64, macOS 15/arm64, Windows 2025/x64, Windows 2022/x64 and Windows 11/arm64. This remains evidence, not a production gate. |
 
-All current job names, triggers, conditions, dependencies, permissions, action
-references and canonical Make calls are preserved. GitHub branch-protection
-settings were not inspected; source-level preservation is not remote required-
-check qualification. The only workflow edit is the owner-approved removal of
-G0's retired `macos-14` row and its obsolete comment. macOS 13/Ubuntu 24.04
-minimum-version release execution remains mandatory on separate hosts.
+On 2026-12-05 the security job's `continue-on-error` was removed (DEC-CI-GATES
+step B1). The job fails when `make memory-scan` fails. `make config-check`
+rejects putting that flag back on the job or the scan step, a command that
+discards the scan's exit or runs it outside the repository root, and a
+condition, dependency or shell that skips the scan. Requiring the job on
+`main` remains a branch-protection setting.
+
+At this baseline, job names, triggers, conditions, dependencies, permissions,
+action references and canonical Make calls were preserved. GitHub
+branch-protection settings were not inspected; source-level preservation is
+not remote required-check qualification. The only workflow edit in that change
+was the owner-approved removal of G0's retired `macos-14` row and its obsolete
+comment. macOS 13/Ubuntu 24.04 minimum-version release execution remains
+mandatory on separate hosts.
 
 ## Finding adjudication and configuration
 
