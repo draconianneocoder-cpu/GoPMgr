@@ -14,6 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import RecoveryReminder from '../auth/RecoveryReminder.svelte';
   import AccessNotice from '../auth/AccessNotice.svelte';
   import Spinner from '../Spinner.svelte';
+  import { formatPerformanceIndex } from '../../evm-index';
   import { t } from '../../i18n/i18n.svelte';
 
   let projects = $state<ProjectSummary[]>([]);
@@ -110,9 +111,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const [whole, fraction] = (negative ? value.slice(1) : value).split('.');
     return `${negative ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
   }
-  // A zero index is only "n/a" when its denominator is zero. Zero earned
-  // value against a non-zero plan/cost is a real 0.00 performance result.
-  const fmtIndex = (index: number, denominator: string) => denominator === '0.00' ? 'n/a' : index.toFixed(2);
 
   // ----- Local data-file import -----
   let dataset = $state<Dataset | null>(null);
@@ -253,13 +251,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wider text-slate-500">SPI</dt>
                 <dd class="text-slate-100 font-bold tabular-nums">
-                  {fmtIndex(rollup.schedule_performance_index, rollup.total_planned_value)}
+                  {formatPerformanceIndex(rollup.schedule_performance_index, rollup.schedule_performance_index_defined)}
                 </dd>
               </div>
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wider text-slate-500">CPI</dt>
                 <dd class="text-slate-100 font-bold tabular-nums">
-                  {fmtIndex(rollup.cost_performance_index, rollup.total_actual_cost)}
+                  {formatPerformanceIndex(rollup.cost_performance_index, rollup.cost_performance_index_defined)}
                 </dd>
               </div>
               <div class="min-w-0">

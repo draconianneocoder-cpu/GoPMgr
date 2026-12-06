@@ -75,6 +75,8 @@ describe('Portfolio', () => {
         remaining: '-0.01',
         schedule_performance_index: 1,
         cost_performance_index: -0.5,
+        schedule_performance_index_defined: true,
+        cost_performance_index_defined: true,
       })),
     });
     const { getByRole, getByText } = render(Portfolio);
@@ -90,6 +92,35 @@ describe('Portfolio', () => {
     // The status date counts through the end of that day.
     expect(getByText(/Through the end of 2026-08-21 \(UTC\)/)).toBeTruthy();
   });
+
+	it('uses the index flag, so a zero SPI with a positive plan is 0.00 and an undefined CPI is n/a', async () => {
+		session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };
+		const app = setApp({
+			RunPortfolioAnalytics: vi.fn(async () => ({
+				project_count: 1,
+				evm_project_count: 1,
+				evm_unavailable_project_count: 0,
+				as_of_date: '2026-08-21',
+				currency_code: 'USD',
+				total_budgeted_cost: '100.00',
+				total_committed_cost: '0.00',
+				total_actual_cost: '40.00',
+				total_earned_value: '0.00',
+				total_planned_value: '100.00',
+				remaining: '100.00',
+				schedule_performance_index: 0,
+				cost_performance_index: 0,
+				schedule_performance_index_defined: true,
+				cost_performance_index_defined: false,
+			})),
+		});
+		const { getByRole, getByText } = render(Portfolio);
+		await waitFor(() => expect(app.ProjectsOverview).toHaveBeenCalled());
+		await fireEvent.click(getByRole('button', { name: 'Run rollup' }));
+		await waitFor(() => expect(app.RunPortfolioAnalytics).toHaveBeenCalledOnce());
+		expect(getByText('SPI').parentElement?.textContent).toContain('0.00');
+		expect(getByText('CPI').parentElement?.textContent).toContain('n/a');
+	});
 
 	it('shows a mixed-currency refusal without retaining a prior rollup', async () => {
 		session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };

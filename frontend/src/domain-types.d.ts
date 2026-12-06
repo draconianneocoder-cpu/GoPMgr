@@ -352,6 +352,8 @@ declare global {
     remaining: string;
     schedule_performance_index: number;
     cost_performance_index: number;
+    schedule_performance_index_defined: boolean;
+    cost_performance_index_defined: boolean;
   }
 
   interface Dataset {
@@ -804,7 +806,11 @@ interface CostSummary {
     sv: number;
     cv: number;
     spi: number;
+    /** False when planned value is zero. A defined SPI of zero is a real result. */
+    spi_defined: boolean;
     cpi: number;
+    /** False when actual cost is zero. A defined CPI of zero is a real result. */
+    cpi_defined: boolean;
     eac: number;
     etc: number;
     vac: number;

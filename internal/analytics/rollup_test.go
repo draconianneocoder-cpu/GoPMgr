@@ -76,6 +76,9 @@ func TestPortfolioRollupAggregates(t *testing.T) {
 	if math.Abs(got.CostPerformanceIndex-(210.0/230.0)) > 1e-9 {
 		t.Errorf("CPI = %v, want ~0.913", got.CostPerformanceIndex)
 	}
+	if !got.SchedulePerformanceIndexDefined || !got.CostPerformanceIndexDefined {
+		t.Errorf("indexes defined = %v / %v, want both defined", got.SchedulePerformanceIndexDefined, got.CostPerformanceIndexDefined)
+	}
 }
 
 func TestPortfolioRollupPrefersMinorUnits(t *testing.T) {
@@ -119,9 +122,28 @@ func TestPortfolioRollupEmptyIsNeutral(t *testing.T) {
 	if got.ProjectCount != 0 {
 		t.Errorf("ProjectCount = %d, want 0", got.ProjectCount)
 	}
-	// Indices must be 0 ("n/a"), never NaN/Inf from divide-by-zero.
-	if got.SchedulePerformanceIndex != 0 || got.CostPerformanceIndex != 0 {
-		t.Errorf("empty indices = (%v, %v), want (0, 0)", got.SchedulePerformanceIndex, got.CostPerformanceIndex)
+	// A zero denominator leaves the index at 0 and undefined. It must not be NaN.
+	if got.SchedulePerformanceIndex != 0 || got.CostPerformanceIndex != 0 || got.SchedulePerformanceIndexDefined || got.CostPerformanceIndexDefined {
+		t.Errorf("empty indices = (%v defined %v, %v defined %v), want zeros and undefined", got.SchedulePerformanceIndex, got.SchedulePerformanceIndexDefined, got.CostPerformanceIndex, got.CostPerformanceIndexDefined)
+	}
+}
+
+func TestPortfolioRollupZeroEarnedValueIsARealIndex(t *testing.T) {
+	got, err := PortfolioRollup([]ProjectMetrics{{
+		ProjectID:    "a",
+		EVMAvailable: true,
+		PlannedValue: 100,
+		EarnedValue:  0,
+		ActualCost:   40,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SchedulePerformanceIndex != 0 || !got.SchedulePerformanceIndexDefined {
+		t.Fatalf("SPI = %v defined=%v, want 0 and defined", got.SchedulePerformanceIndex, got.SchedulePerformanceIndexDefined)
+	}
+	if got.CostPerformanceIndex != 0 || !got.CostPerformanceIndexDefined {
+		t.Fatalf("CPI = %v defined=%v, want 0 and defined", got.CostPerformanceIndex, got.CostPerformanceIndexDefined)
 	}
 }
 
