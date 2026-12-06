@@ -189,6 +189,15 @@ repository root, and a condition, dependency or shell that skips the scan.
 Branch protection must require the security status if that failure should
 block merges. Removing `continue-on-error` does not set that requirement.
 
+The `shell-workflow` job runs `make tools-bootstrap tools-install` and then
+ShellCheck, shfmt, actionlint and zizmor from the repository root, each on
+the pinned binary directory. The job fails when any check fails. `make
+config-check` rejects `continue-on-error` on the job or a check step, a
+command that discards its exit or runs outside the repository root, and a
+condition, dependency or shell that skips a check. Branch protection must
+require the job if that failure should block merges. Adding the job does not
+set that requirement.
+
 `make installer-tool-pins` first mutates isolated release-workflow fixtures to
 prove that mutable nFPM installs, unversioned NSIS installs, unused
 `create-dmg`, missing version loading, invalid version records, and stale local

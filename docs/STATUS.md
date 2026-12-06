@@ -172,7 +172,7 @@ This is documentary reconciliation; no new product behavior was implemented.
 | Phase | Status |
 | --- | --- |
 | P0 to P5 | Implemented; see [ROADMAP.md](ROADMAP.md) |
-| P2, P3 baselines | Restored 2026-12-05. `make shellcheck` reports 91 scripts and zero findings: the three SC2016 hits added 2026-11-19 are statement-scoped literal exceptions. `make shfmt-check` reports zero: `scripts/release-update-ldflags_test.sh` is formatted. Neither check runs in CI; that remains step B2 of the [2026-12-04 audit response](review/pre-plugin-audit-response-plan-2026-12-05.md) |
+| P2, P3 baselines | Restored 2026-12-05. `make shellcheck` reports 91 scripts and zero findings: the three SC2016 hits added 2026-11-19 are statement-scoped literal exceptions. `make shfmt-check` reports zero: `scripts/release-update-ldflags_test.sh` is formatted. The CI job `shell-workflow` runs those checks with `workflow-lint` and `workflow-security` (step B2). The job is not a required branch-protection check |
 | P6 | Partly implemented: checkout guard, licensing, pinned govulncheck, native Make environments |
 | P7 to P9 | Proposed |
 
@@ -248,7 +248,7 @@ recorded only, implementation not started:
 
 | Decision | Chosen | Authorizes |
 | --- | --- | --- |
-| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The job is not a required branch-protection check. Still one pull request each, not started: ADR-013 shell and workflow checks in CI, pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays a repository setting |
+| DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The shell and workflow job runs `make tools-bootstrap tools-install` and then ShellCheck, shfmt, actionlint and zizmor (step B2). `make config-check` rejects skipping that job, a discarded or relocated check, and a condition, dependency or shell that skips a check. Neither job is a required branch-protection check. Still one pull request each, not started: pinned gitleaks secret scan, production npm audit, Dependabot for `/website`. Branch protection stays a repository setting |
 | DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. Not started |
 | DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5); hosted macOS 26 Go tests and a Windows compile-and-test job before G1-4. Not started |
 | DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |

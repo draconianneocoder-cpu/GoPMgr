@@ -389,6 +389,20 @@ jobs:
     steps:
       - name: Memory-safety / vet scan
         run: make memory-scan
+  shell-workflow:
+    name: Shell and workflow checks
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Install pinned ShellCheck, shfmt, actionlint and zizmor
+        run: make tools-bootstrap tools-install
+      - name: ShellCheck
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make shellcheck
+      - name: shfmt
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make shfmt-check
+      - name: actionlint
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make workflow-lint
+      - name: zizmor
+        run: PATH="$PWD/.tmp/engineering/bin:$PATH" make workflow-security
   website:
     name: Website checks (source pins + output rules)
     runs-on: ubuntu-26.04

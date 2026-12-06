@@ -82,7 +82,10 @@ baseline. They are single-quoted copies of workflow source in
 `scripts/release-gate-scope-check_test.sh`. Expansion would change the text
 those guards match. Each statement has its own exception, with the same
 explanation as the earlier literal patterns. On 2026-12-05 the runner reported
-91 tracked scripts and zero findings. The checks remain opt-in.
+91 tracked scripts and zero findings. The same day the CI job `shell-workflow`
+runs this check after `make tools-bootstrap tools-install`. The job fails when
+the check fails. It is not part of `make verify`, and requiring it on `main`
+is a branch-protection setting.
 
 One older SC2086 directive in `coverage-go.sh` is retained unchanged. It covers
 trusted `go list` splitting and the documented Bash 3.2 empty-array/tag workaround;

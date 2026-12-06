@@ -7,7 +7,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 The maintainer approved tabs and shfmt v3.14.1's other printer defaults on
 2026-11-05. See the [approved contract](adr-013-shfmt-plan.md). The checker is
-opt-in; mandatory-gate adoption and hosted wiring remain separate decisions.
+opt-in relative to `make verify`. On 2026-12-05 the CI job `shell-workflow`
+runs it after `make tools-bootstrap tools-install` and fails when it fails.
+Requiring that job on `main` remains a branch-protection setting.
 
 ```sh
 PATH="$PWD/.tmp/engineering/bin:$PATH" make shfmt-check
@@ -107,7 +109,8 @@ Linux's full application build, native GUI and real packaging were not rerun for
 this formatting change. Windows scripts were statically checked and their shell
 fixtures ran on macOS, which is not native Windows execution evidence.
 
-All checks are local. No required Make dependency or hosted job was added.
+All checks in this slice are local. No required Make dependency was added.
+The later CI job is recorded above.
 Native release/signing and unavailable minimum-OS checks remain separate gates.
 [P4 actionlint inventory and adjudication](adr-013-actionlint.md) is implemented.
 [P5's local zizmor policy](adr-013-zizmor.md) is implemented. Next: P6 contract

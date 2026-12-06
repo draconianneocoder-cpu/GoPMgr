@@ -8,7 +8,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 P4 adds opt-in, read-only `make workflow-lint` using the existing P1 pin,
 actionlint 1.7.12. Findings and operational failures return failure; advisory
 means invocation is optional, not that errors are hidden. It is not a dependency
-of `make verify` or a hosted workflow. Mandatory adoption remains a separate gate.
+of `make verify`. On 2026-12-05 the CI job `shell-workflow` runs it; requiring
+that job on `main` remains a separate branch-protection setting.
 
 ```sh
 PATH="$PWD/.tmp/engineering/bin:$PATH" make workflow-lint
@@ -40,6 +41,13 @@ rejects putting that flag back on the job or the scan step, a command that
 discards the scan's exit or runs it outside the repository root, and a
 condition, dependency or shell that skips the scan. Requiring the job on
 `main` remains a branch-protection setting.
+
+The same day the CI job `shell-workflow` runs `make workflow-lint` after
+`make tools-bootstrap tools-install` (DEC-CI-GATES step B2), with ShellCheck,
+shfmt and zizmor. The job fails when the check fails. `make config-check`
+rejects skipping the job, a discarded or relocated check, and a condition,
+dependency or shell that skips a check. Requiring the job on `main` remains
+a branch-protection setting.
 
 At this baseline, job names, triggers, conditions, dependencies, permissions,
 action references and canonical Make calls were preserved. GitHub
