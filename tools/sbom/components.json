@@ -195,10 +195,11 @@
     {
       "parent_module": "github.com/mutecomm/go-sqlcipher/v4",
       "name": "LibTomCrypt",
-      "version": "",
+      "version": "1.18.2-develop",
       "producer": "",
       "license": "Unlicense",
-      "note": "Crypto provider compiled from third_party/go-sqlcipher; the copy carries no release version, and its notice names contributors, not a producer"
+      "cpe": "cpe:2.3:a:libtom:libtomcrypt:1.18.2:*:*:*:*:*:*:*",
+      "note": "Crypto provider compiled from third_party/go-sqlcipher: upstream develop at cfbd7f8d (2020-08-29), after the 1.18.2 release, which its tomcrypt.h names 1.18.2-develop; the CPE names 1.18.2, the release NVD's ranges compare. tools/engine-advisories/reviewed.json records why CVE-2019-17362 does not apply. Its notice names contributors, not a producer"
     }
   ],
   "embedded": [

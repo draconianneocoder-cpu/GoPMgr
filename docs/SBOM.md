@@ -135,6 +135,12 @@ In the macOS SBOM of 2026-11-02 the unknowns are:
   and WebKit.
 - **License:** WebKit, which GoPMgr does not ship.
 
+Since 2026-12-07 LibTomCrypt's version is known: `1.18.2-develop`, the text
+its `tomcrypt.h` defines, with a CPE for 1.18.2, the release that copy
+follows. `make engine-advisories-check` keeps both in step with
+`tools/engine-advisories/reviewed.json`
+([why](engineering/engine-advisories.md#libtomcrypts-version)).
+
 The Windows SBOMs also list the Microsoft Edge WebView2 Runtime Evergreen
 Bootstrapper. Its hash is known, but its version is not recorded. Microsoft's
 terms for it have no SPDX identifier, so its license is unknown, with a

@@ -264,6 +264,25 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 				return strings.Replace(s, `"name": "SQLCipher"`, `"name": "SQLCipher engine"`, 1)
 			})
 		}, "no native entry named SQLCipher"},
+		{"LibTomCrypt source changed", func(t *testing.T, root string) {
+			editFile(t, root, "third_party/go-sqlcipher/aes.c", func(s string) string { return s + "\n/* local patch */\n" })
+		}, "aes.c changed since the review"},
+		{"unreviewed C source added", func(t *testing.T, root string) {
+			writeFile(t, root, "third_party/go-sqlcipher/der_decode_utf8_string.c", []byte("int der_decode_utf8_string(void);\n"))
+		}, "der_decode_utf8_string.c is compiled or included by cgo but not covered by the review"},
+		{"unreviewed assembly source added", func(t *testing.T, root string) {
+			writeFile(t, root, "third_party/go-sqlcipher/aes_arm64.S", []byte("// assembly\n"))
+		}, "aes_arm64.S is compiled or included by cgo but not covered by the review"},
+		{"LibTomCrypt header names another version", func(t *testing.T, root string) {
+			editFile(t, root, "third_party/go-sqlcipher/tomcrypt.h", func(s string) string {
+				return strings.Replace(s, `"1.18.2-develop"`, `"1.18.3-develop"`, 1)
+			})
+		}, "defines SCRYPT as 1.18.3-develop, but the review is of LibTomCrypt 1.18.2-develop"},
+		{"SBOM states the scanned release instead of the copy's version", func(t *testing.T, root string) {
+			editFile(t, root, sbomPath, func(s string) string {
+				return strings.Replace(s, `"version": "1.18.2-develop"`, `"version": "1.18.2"`, 1)
+			})
+		}, "lists LibTomCrypt 1.18.2"},
 		{"pinned file missing", func(t *testing.T, root string) {
 			if err := os.Remove(filepath.Join(root, "third_party/go-sqlcipher/gopmgr_rng.c")); err != nil {
 				t.Fatal(err)
@@ -299,9 +318,11 @@ func TestRecordValidation(t *testing.T) {
 		{"hash", func(r *record) { r.EngineFiles["third_party/go-sqlcipher/sqlite3.h"] = "ABC" }, "lowercase SHA-256"},
 		{"version source not pinned", func(r *record) { r.Components[1].VersionSources[0].File = "other.c" }, "does not pin"},
 		{"engine file dropped", func(r *record) { delete(r.EngineFiles, "third_party/go-sqlcipher/gopmgr_rng.c") }, "does not pin third_party/go-sqlcipher/gopmgr_rng.c"},
-		{"extra engine file", func(r *record) { r.EngineFiles["third_party/go-sqlcipher/sqlite3.go"] = strings.Repeat("a", 64) }, "pins 5 files"},
+		{"extra engine file", func(r *record) { r.EngineFiles["third_party/go-sqlcipher/sqlite3.go"] = strings.Repeat("a", 64) }, "pins third_party/go-sqlcipher/sqlite3.go, which is not an engine file"},
 		{"bad version", func(r *record) { r.Components[0].Version = "3.54.1-1" }, "not dotted"},
 		{"duplicate component", func(r *record) { r.Components = append(r.Components, r.Components[0]) }, "listed twice"},
+		{"label of another release", func(r *record) { r.Components[2].VersionLabel = "1.19.0-develop" }, "must be its version 1.18.2 followed by"},
+		{"label without a suffix", func(r *record) { r.Components[2].VersionLabel = "1.18.2-" }, "must be its version 1.18.2 followed by"},
 		{"status affected", func(r *record) { r.Dispositions[0].Status = "affected" }, "only disposition"},
 		{"no reason", func(r *record) { r.Dispositions[0].Reason = " " }, "no reason"},
 		{"no evidence", func(r *record) { r.Dispositions[0].Evidence = nil }, "no evidence"},
@@ -403,7 +424,16 @@ func named(id, lastModified string, c nvdCVE) nvdCVE {
 const (
 	sqliteCPE    = "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*"
 	sqlcipherCPE = "cpe:2.3:a:zetetic:sqlcipher:4.20.0:*:*:*:*:*:*:*"
+	// NVD is asked about the 1.18.2 release, not the copy's label
+	// 1.18.2-develop: a fake keyed on this name serves nothing to a scan
+	// that asks about the label.
+	libtomcryptCPE = "cpe:2.3:a:libtom:libtomcrypt:1.18.2:*:*:*:*:*:*:*"
+	anyLibTomCrypt = "cpe:2.3:a:libtom:libtomcrypt:*:*:*:*:*:*:*:*"
 )
+
+// derBug has CVE-2019-17362's shape in NVD: every LibTomCrypt version
+// through 1.18.2.
+var derBug = named("CVE-2019-17362", "2026-11-01T00:00:00.000", cveWith(match(true, anyLibTomCrypt, "ei", "1.18.2")))
 
 var shellBug = named("CVE-2026-119586", "2026-11-01T00:00:00.000", cveWith(match(true, anySQLite, "ei", "3.54.1")))
 
@@ -440,19 +470,19 @@ func reviewDay(t *testing.T, root string) time.Time {
 
 func TestScanPassesWhenEveryApplicableAdvisoryHasADisposition(t *testing.T) {
 	var waits []time.Duration
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}}}
+	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}, libtomcryptCPE: {page(0, 1, derBug)}}}
 	out, err := scanWith(t, f, &waits)
 	if err != nil {
 		t.Fatalf("scan: %v\n%s", err, out)
 	}
 	reviewed := reviewDay(t, repoRoot).Format(time.DateOnly)
-	for _, want := range []string{"Review of " + reviewed + ", 18 days ago (UTC dates); the scan allows 90.", "CVE-2026-119586 (Analyzed): applies", "No advisory applies without a disposition."} {
+	for _, want := range []string{"Review of " + reviewed + ", 18 days ago (UTC dates); the scan allows 90.", "CVE-2026-119586 (Analyzed): applies", "CVE-2019-17362 (Analyzed): applies", "No advisory applies without a disposition."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	if len(f.requests) != 4 || fmt.Sprint(waits) != fmt.Sprint([]time.Duration{7 * time.Second, 7 * time.Second, 7 * time.Second}) {
-		t.Errorf("requests %d, waits %v; want 4 requests (a control and a version query per component) spaced by 7s", len(f.requests), waits)
+	if len(f.requests) != 6 || fmt.Sprint(waits) != fmt.Sprint([]time.Duration{7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second}) {
+		t.Errorf("requests %d, waits %v; want 6 requests (a control and a version query for each of the three components) spaced by 7s", len(f.requests), waits)
 	}
 }
 
@@ -465,6 +495,15 @@ func TestScanFailsOnAnApplicableAdvisoryWithoutADisposition(t *testing.T) {
 	}
 	if errors.Is(err, errNoVerdict) {
 		t.Fatalf("a found advisory was reported as no verdict: %v", err)
+	}
+}
+
+func TestScanFailsOnALibTomCryptAdvisoryWithoutADisposition(t *testing.T) {
+	other := named("CVE-2026-0043", "2026-11-01T00:00:00.000", cveWith(match(true, anyLibTomCrypt, "ee", "1.18.3")))
+	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}, libtomcryptCPE: {page(0, 2, derBug, other)}}}
+	out, err := scanWith(t, f, nil)
+	if err == nil || !strings.Contains(err.Error(), "LibTomCrypt CVE-2026-0043") {
+		t.Fatalf("scan = %v, want a failure naming CVE-2026-0043\n%s", err, out)
 	}
 }
 
@@ -504,11 +543,13 @@ func TestScanReadsEveryPage(t *testing.T) {
 }
 
 func TestScanWarnsWithoutFailing(t *testing.T) {
+	// A week after the record's review, whatever its date.
+	week := reviewDay(t, repoRoot).AddDate(0, 0, 7)
 	changed := shellBug
-	changed.LastModified = "2026-11-20T08:00:00.000"
+	changed.LastModified = week.Format("2006-01-02") + "T08:00:00.000"
 	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, changed)}, sqlcipherCPE: {page(0, 0)}}}
 	out, err := scanWith(t, f, nil)
-	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 changed at NVD on 2026-11-20") {
+	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 changed at NVD on "+week.Format("2006-01-02")) {
 		t.Fatalf("scan = %v\n%s", err, out)
 	}
 	f = &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 0)}, sqlcipherCPE: {page(0, 0)}}}
@@ -524,7 +565,8 @@ func TestScanRetriesAServerErrorThenSucceeds(t *testing.T) {
 	if out, err := scanWith(t, f, &waits); err != nil {
 		t.Fatalf("scan: %v\n%s", err, out)
 	}
-	want := []time.Duration{10 * time.Second, 20 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second}
+	// Two retries, then the 7 s spacing before each of the other five requests.
+	want := []time.Duration{10 * time.Second, 20 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second}
 	if fmt.Sprint(waits) != fmt.Sprint(want) {
 		t.Fatalf("waits = %v, want %v", waits, want)
 	}
@@ -591,8 +633,10 @@ func TestScanWarnsOnADispositionThatNoLongerApplies(t *testing.T) {
 }
 
 func TestScanWarnsOnAChangeOnTheReviewDayOrAnUnreadableDate(t *testing.T) {
+	// Late on the record's review day, whatever its date.
+	sameDay := reviewDay(t, repoRoot).Format("2006-01-02") + "T18:00:00.000"
 	for _, tc := range []struct{ modified, want string }{
-		{"2026-11-13T18:00:00.000", "changed at NVD on 2026-11-13T18:00:00.000, on or after the review"},
+		{sameDay, "changed at NVD on " + sameDay + ", on or after the review"},
 		{"13/11/2026", `unreadable lastModified "13/11/2026"`},
 	} {
 		c := shellBug

@@ -25,15 +25,66 @@ const recordPath = "tools/engine-advisories/reviewed.json"
 // name the same components, versions and CPEs as the record.
 const sbomPath = "tools/sbom/components.json"
 
+// engineDir holds the vendored engine.
+const engineDir = "third_party/go-sqlcipher"
+
 // engineFiles are the vendored files that make up the compiled engine: the
-// amalgamation, its header, the build flags and GoPMgr's random source
-// (internal/sqlitedriver/provenance_test.go pins their provenance). The
-// review must cover each of them.
+// SQLite/SQLCipher amalgamation and its header, the build flags, GoPMgr's
+// random source (internal/sqlitedriver/provenance_test.go pins their
+// provenance), every LibTomCrypt source and header SQLCipher uses for its
+// crypto, and the bindings' one C file. The review must cover each of them,
+// and checkAgainstTree fails on any other file in engineDir that cgo would
+// compile or include (see cgoSource).
 var engineFiles = []string{
 	"third_party/go-sqlcipher/flags.go",
+	"third_party/go-sqlcipher/aes.c",
+	"third_party/go-sqlcipher/aes_tab.h",
+	"third_party/go-sqlcipher/burn_stack.c",
+	"third_party/go-sqlcipher/cbc_decrypt.c",
+	"third_party/go-sqlcipher/cbc_done.c",
+	"third_party/go-sqlcipher/cbc_encrypt.c",
+	"third_party/go-sqlcipher/cbc_start.c",
+	"third_party/go-sqlcipher/compare_testvector.c",
+	"third_party/go-sqlcipher/crypt_argchk.c",
+	"third_party/go-sqlcipher/crypt_cipher_descriptor.c",
+	"third_party/go-sqlcipher/crypt_cipher_is_valid.c",
+	"third_party/go-sqlcipher/crypt_find_cipher.c",
+	"third_party/go-sqlcipher/crypt_find_hash.c",
+	"third_party/go-sqlcipher/crypt_hash_descriptor.c",
+	"third_party/go-sqlcipher/crypt_hash_is_valid.c",
+	"third_party/go-sqlcipher/crypt_prng_descriptor.c",
+	"third_party/go-sqlcipher/crypt_register_cipher.c",
+	"third_party/go-sqlcipher/crypt_register_hash.c",
+	"third_party/go-sqlcipher/crypt_register_prng.c",
+	"third_party/go-sqlcipher/fortuna.c",
 	"third_party/go-sqlcipher/gopmgr_rng.c",
+	"third_party/go-sqlcipher/hash_memory.c",
+	"third_party/go-sqlcipher/hmac_done.c",
+	"third_party/go-sqlcipher/hmac_init.c",
+	"third_party/go-sqlcipher/hmac_memory.c",
+	"third_party/go-sqlcipher/hmac_process.c",
+	"third_party/go-sqlcipher/pkcs_5_2.c",
+	"third_party/go-sqlcipher/sha1.c",
+	"third_party/go-sqlcipher/sha256.c",
+	"third_party/go-sqlcipher/sha512.c",
 	"third_party/go-sqlcipher/sqlite3.c",
 	"third_party/go-sqlcipher/sqlite3.h",
+	"third_party/go-sqlcipher/sqlite3_opt_unlock_notify.c",
+	"third_party/go-sqlcipher/tomcrypt.h",
+	"third_party/go-sqlcipher/tomcrypt_argchk.h",
+	"third_party/go-sqlcipher/tomcrypt_cfg.h",
+	"third_party/go-sqlcipher/tomcrypt_cipher.h",
+	"third_party/go-sqlcipher/tomcrypt_custom.h",
+	"third_party/go-sqlcipher/tomcrypt_hash.h",
+	"third_party/go-sqlcipher/tomcrypt_mac.h",
+	"third_party/go-sqlcipher/tomcrypt_macros.h",
+	"third_party/go-sqlcipher/tomcrypt_math.h",
+	"third_party/go-sqlcipher/tomcrypt_misc.h",
+	"third_party/go-sqlcipher/tomcrypt_pk.h",
+	"third_party/go-sqlcipher/tomcrypt_pkcs.h",
+	"third_party/go-sqlcipher/tomcrypt_private.h",
+	"third_party/go-sqlcipher/tomcrypt_prng.h",
+	"third_party/go-sqlcipher/zeromem.c",
 }
 
 // statusNotAffected is the only disposition. An advisory that affects the
@@ -49,11 +100,26 @@ type record struct {
 }
 
 type component struct {
-	Name           string          `json:"name"`
-	CPEVendor      string          `json:"cpe_vendor"`
-	CPEProduct     string          `json:"cpe_product"`
-	Version        string          `json:"version"`
+	Name       string `json:"name"`
+	CPEVendor  string `json:"cpe_vendor"`
+	CPEProduct string `json:"cpe_product"`
+	// Version is the dotted release version NVD is asked about.
+	Version string `json:"version"`
+	// VersionLabel, when set, is the exact version text the source
+	// defines and the SBOM states, for a copy taken after the release
+	// Version names (LibTomCrypt's "1.18.2-develop"). It must be Version
+	// followed by "-". NVD is still asked about Version: its ranges compare
+	// release numbers, so a range through Version covers the copy.
+	VersionLabel   string          `json:"version_label,omitempty"`
 	VersionSources []versionSource `json:"version_sources"`
+}
+
+// statedVersion is the version text the source defines and the SBOM states.
+func (c component) statedVersion() string {
+	if c.VersionLabel != "" {
+		return c.VersionLabel
+	}
+	return c.Version
 }
 
 type versionSource struct {
@@ -115,8 +181,14 @@ func (r record) validate() error {
 			add("engine_files does not pin %s", file)
 		}
 	}
-	if len(r.EngineFiles) != len(engineFiles) {
-		add("engine_files pins %d files; the engine is exactly %v", len(r.EngineFiles), engineFiles)
+	known := map[string]bool{}
+	for _, file := range engineFiles {
+		known[file] = true
+	}
+	for file := range r.EngineFiles {
+		if !known[file] {
+			add("engine_files pins %s, which is not an engine file", file)
+		}
 	}
 	for file, sum := range r.EngineFiles {
 		if len(sum) != 64 || strings.Trim(sum, "0123456789abcdef") != "" {
@@ -137,6 +209,9 @@ func (r record) validate() error {
 		names[c.Name] = true
 		if _, err := parseVersion(c.Version); err != nil {
 			add("component %q: %v", c.Name, err)
+		}
+		if c.VersionLabel != "" && (!strings.HasPrefix(c.VersionLabel, c.Version+"-") || len(c.VersionLabel) == len(c.Version)+1) {
+			add("component %q: version_label %q must be its version %s followed by \"-\" and a suffix", c.Name, c.VersionLabel, c.Version)
 		}
 		if len(c.VersionSources) == 0 {
 			add("component %q has no version_sources", c.Name)
@@ -215,15 +290,56 @@ func (r record) checkAgainstTree(root string) error {
 				add("%s: %v", s.File, err)
 				continue
 			}
-			if got != c.Version {
-				add("%s defines %s as %s, but the review is of %s %s", s.File, s.Macro, got, c.Name, c.Version)
+			if got != c.statedVersion() {
+				add("%s defines %s as %s, but the review is of %s %s", s.File, s.Macro, got, c.Name, c.statedVersion())
 			}
 		}
+	}
+	unpinned, err := unpinnedSources(root, r.EngineFiles)
+	if err != nil {
+		add("%v", err)
+	}
+	for _, file := range unpinned {
+		add("%s is compiled or included by cgo but not covered by the review: pin it and review the engine's advisories again", file)
 	}
 	if err := r.checkSBOM(root); err != nil {
 		add("%v", err)
 	}
 	return joinProblems("the vendored engine is not the reviewed one", problems)
+}
+
+// cgoSource reports whether cgo compiles or includes a file with this name
+// when it sits in a Go package directory: C, assembly, C++ and Fortran
+// sources, and C and C++ headers (go doc cmd/cgo). A not_affected
+// disposition that says code is absent relies on this: a vendored source
+// that arrives later fails the check until it is reviewed.
+func cgoSource(name string) bool {
+	switch filepath.Ext(name) {
+	case ".c", ".s", ".S", ".sx", ".cc", ".cpp", ".cxx", ".f", ".F", ".for", ".f90", ".h", ".hh", ".hpp", ".hxx":
+		return true
+	}
+	return false
+}
+
+// unpinnedSources lists the cgo sources in engineDir that pinned does not
+// cover. Only files present are judged, so a missing pinned file is left to
+// the hash check.
+func unpinnedSources(root string, pinned map[string]string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, engineDir))
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %w", engineDir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() || !cgoSource(e.Name()) {
+			continue
+		}
+		file := engineDir + "/" + e.Name()
+		if _, ok := pinned[file]; !ok {
+			out = append(out, file)
+		}
+	}
+	return out, nil
 }
 
 type sbomNative struct {
@@ -251,8 +367,8 @@ func (r record) checkSBOM(root string) error {
 				continue
 			}
 			found = true
-			if n.Version != c.Version || n.CPE != c.cpe() {
-				problems = append(problems, fmt.Sprintf("%s lists %s %s (%s); the review is of %s", sbomPath, n.Name, n.Version, n.CPE, c.cpe()))
+			if n.Version != c.statedVersion() || n.CPE != c.cpe() {
+				problems = append(problems, fmt.Sprintf("%s lists %s %s (%s); the review is of %s (%s)", sbomPath, n.Name, n.Version, n.CPE, c.statedVersion(), c.cpe()))
 			}
 		}
 		if !found {
@@ -262,18 +378,20 @@ func (r record) checkSBOM(root string) error {
 	return joinProblems("SBOM", problems)
 }
 
-// macroVersion returns the value of `#define <macro> <value>` (quoted or
-// not). Every definition in the file must agree.
+// macroVersion returns the value of `#define <macro> <value>`: dotted
+// numbers, bare or quoted, or quoted with a "-" suffix ("1.18.2-develop").
+// Every definition in the file must agree.
 func macroVersion(source []byte, macro string) (string, error) {
-	pattern := regexp.MustCompile(`(?m)^#define[ \t]+` + regexp.QuoteMeta(macro) + `[ \t]+"?([0-9][0-9.]*)"?[ \t]*$`)
+	pattern := regexp.MustCompile(`(?m)^#define[ \t]+` + regexp.QuoteMeta(macro) + `[ \t]+(?:([0-9][0-9.]*)|"([0-9][0-9.]*(?:-[0-9A-Za-z.]+)?)")[ \t]*$`)
 	matches := pattern.FindAllSubmatch(source, -1)
 	if len(matches) == 0 {
 		return "", fmt.Errorf("no #define %s with a version", macro)
 	}
-	value := string(matches[0][1])
+	text := func(m [][]byte) string { return string(m[1]) + string(m[2]) }
+	value := text(matches[0])
 	for _, m := range matches[1:] {
-		if string(m[1]) != value {
-			return "", fmt.Errorf("#define %s has two values, %s and %s", macro, value, m[1])
+		if text(m) != value {
+			return "", fmt.Errorf("#define %s has two values, %s and %s", macro, value, text(m))
 		}
 	}
 	return value, nil

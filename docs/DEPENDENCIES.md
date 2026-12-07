@@ -95,7 +95,8 @@ third-party library per platform from the build.
   2026-11-10) and failed driver-transaction cleanup. The encrypted file format
   is unchanged; provenance, hashes, the rebuild steps and the refresh procedure
   are recorded in `third_party/go-sqlcipher/GOPMGR.md`. govulncheck cannot
-  see this C code; its advisories are reviewed with `tools/engine-advisories`
+  see this C code; its advisories, LibTomCrypt's included since 2026-12-07,
+  are reviewed with `tools/engine-advisories`
   ([procedure](engineering/engine-advisories.md)).
 - `golang.org/x/crypto` v0.59.0: Argon2id and PKCS#12 support. From
   2026-11-05 GoPMgr used the owner-approved upstream commit
