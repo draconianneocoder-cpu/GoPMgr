@@ -1064,8 +1064,10 @@ func (a *App) appSettingsPath() (string, error) {
 
 // loadGlobalAppSettings reads the per-user app settings. A missing,
 // unreadable or undecodable file gives the defaults, never a zero struct:
-// a zero AutoSaveSeconds would silently turn auto-save off. A valid file is
-// decoded as written, so an explicit 0 (auto-save off) is kept.
+// a zero AutoSaveSeconds would silently turn auto-save off. Only a missing
+// file is silent; the other two are logged, because the next save replaces
+// the file. A valid file is decoded as written, so an explicit 0 (auto-save
+// off) is kept, and so is the 0 of a file written before the field existed.
 func (a *App) loadGlobalAppSettings() AppSettings {
 	path, err := a.appSettingsPath()
 	if err != nil {
@@ -1074,6 +1076,9 @@ func (a *App) loadGlobalAppSettings() AppSettings {
 	data, err := os.ReadFile(path) // #nosec G304 -- path is under the user's own data folder.
 	if err != nil {
 		// No settings yet: hand back the defaults (auto-save on at 60s).
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("app settings: cannot read %s, using defaults: %v", filepath.Base(path), err)
+		}
 		return defaultAppSettings()
 	}
 	var s AppSettings

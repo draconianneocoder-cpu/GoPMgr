@@ -15,8 +15,10 @@ Use Python 3.11 or later, Go, and the exact Hugo executable recorded in
 `quality/dependencies.json`. Set `HUGO` to that executable's absolute path. Binary provenance is recorded for macOS ARM64 and Linux AMD64. Other
 platforms need reviewed archive and executable hashes before building.
 
-The owner approved Hugo 0.170.0 for publication acceptance on 2026-11-15,
-the 0.170.1 patch release on 2026-11-30, and 0.171.2 on 2026-12-07.
+The owner approved Hugo 0.170.0 for publication acceptance on 2026-11-15
+and the 0.170.1 patch release on 2026-11-30. The pin moved to 0.171.2 on
+2026-12-07, when the owner asked for every dependency to move to its newest
+stable release; no separate publication-acceptance decision is recorded.
 This release unifies the former standard/Extended editions and removes LibSass;
 the pinned Hextra site uses CSS and needs no Sass tool. The retired
 `hugoVersion.extended` setting is rejected rather than retained as an ineffective

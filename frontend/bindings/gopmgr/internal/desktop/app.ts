@@ -1563,7 +1563,9 @@ export function RunPortfolioAnalytics(): $CancellablePromise<$models.PortfolioSu
 }
 
 /**
- * SaveAppSettings persists the per-user, app-level preferences as JSON.
+ * SaveAppSettings persists the per-user, app-level preferences as JSON. It
+ * replaces the file by rename, so an interrupted or failed save leaves the
+ * previous preferences rather than an empty or truncated file.
  */
 export function SaveAppSettings(s: $models.AppSettings): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.SaveAppSettings", s);

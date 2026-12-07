@@ -176,10 +176,10 @@ func enrollTx(ctx context.Context, q accountWriter, username string, dek []byte,
 }
 
 // enrollInSavepoint runs enrollTx inside a savepoint of the caller's
-// transaction. If enrolling fails, only the enrollment is rolled back, so
-// the account's own change (a new DEK, a new account) still commits and a
-// later sign-in retries enrollment; enrollErr is that failure, for the
-// caller to report. It grants nothing (ADR-005).
+// transaction (account creation). If enrolling fails, only the enrollment
+// is rolled back, so the new account still commits and a later sign-in
+// retries enrollment; enrollErr is that failure, for the caller to report.
+// It grants nothing (ADR-005).
 //
 // err is a failure of the savepoint itself. The enrollment may then be
 // partly written, so the caller must return err and commit nothing.
