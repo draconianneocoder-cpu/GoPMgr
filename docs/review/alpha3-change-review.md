@@ -54,7 +54,7 @@ repeating them:
 | No tracked private material, credentials, user databases, exports, certificates or local-only archives | Verified | `git ls-files` at `d9209395` was searched for handoff notes (`session-notes`, `.agent_memory`), databases (`*.db`, `*.gopmgr`, `system.db`, `*.sqlite`), keys and certificates (`*.p12`, `*.pfx`, `*.pem`, `*.key`), `.env` files, archives and packages (`*.zip`, `*.tar*`, `*.tgz`, `*.7z`, `*.dmg`, `*.pkg`, `*.deb`, `*.rpm`, `*.exe`, `*.pmba`) and exports (`*.pdf`, `*.xlsx`). It finds only test fixtures: three `testonly-*.p12` certificates, two synthetic SQLCipher databases in `internal/sqlitedriver/testdata`, and `scripts/release-tool-versions.env`, which holds tool versions |
 | Candidate ships with the update channel unconfigured | Partial | `release.yml` reads `vars.GOPMGR_UPDATE_PUBLIC_KEY` and uses no environment. On 2026-12-07 the repository had no Actions variables, so the key is empty and `scripts/release-update-ldflags.sh` leaves `ManifestURL` and `UpdateChannelPublicKey` unset. No release binary has been built and inspected. Repeat the variable check at the candidate |
 | PAdES remains the final PDF change, after PDF/A | Verified (source) | All three signing paths sign the bytes after PDF/A tagging and change nothing afterwards: `export.renderPDFWithSignerLoader`, `App.exportDocumentPDFSignedWithRuntime`, and the combined report's `Finalize` step, which runs after `documents.BuildCombinedReport` tags it and before `reporting.Service.Export` writes the file. `pdfmeta.TagPDFA` returns its input unchanged on every error |
-| Release-note behaviour changes match the code | Not run | The six statements in the release plan were not checked against the code |
+| Release-note behaviour changes match the code | Verified (source and tests), for the plan's statements | Each of the six statements in the release plan matches the code at `6e246f2c`, and its owner tests pass there (see "Release-note statements" below). No release-note draft exists yet; the notes written for the candidate need the same check |
 | Adversarial review of the complete candidate diff | Partial | This document, at `d9209395` |
 
 ### Migrations an alpha.2 installation goes through
@@ -76,6 +76,24 @@ otherwise. Apart from the account identities and one rebuild, all are additive.
 
 Not tested: whether alpha.2 still opens a project file after alpha.3 has added
 `charts.version`. The release notes cover going back only for account data.
+
+## Release-note statements
+
+Checked on 2026-12-07 against the code at `6e246f2c`, which is `main` at
+`d9209395` plus this review's changes; none of those changes touches the code
+below. Tests run on macOS: `go test ./internal/kernel/ ./internal/export/
+./internal/reporting/`, the matching `internal/desktop` tests (Monte Carlo,
+levelling, part-day, MSPDI, combined and signed reports), and the chart editor
+and Dashboard Vitest files (251 tests). All pass.
+
+| Statement in the release plan | Where the code does it | Owner tests |
+| --- | --- | --- |
+| MSO, SNLT and FNET are scheduled | `kernel.CalculateCPM`: forward pass SNET, FNET, MSO, MFO; backward pass MSO, MFO, SNLT, FNLT | `constraints_test.go`: `TestMSOPinsStartAndLateStart`, `TestSNLTCapsLateStart`, `TestFNETDelaysFinish` and the violation cases |
+| A "no later than" date on a non-working day means the previous working day; one before the start cannot be met; MSO or MFO on such a date is violated; part-day tasks show on their start day; levelling keeps levelled starts and writes no SNET; the editor says when a constraint is not applied | `latestWorkdayOffset`, `ConstraintLateShift`, `kernel.LevelStartsToKeep` (no code outside the editor's own option list writes `SNET`), the `cpm.constraint.unapplied.*` messages in the CPM editor and `gantt.bar.constraintUnapplied` on Gantt bars | `TestSNLTOnASaturdayMeansFriday`, `TestFNLTBeforeTheProjectStartIsViolated`, `TestMustDatesThatAreNotWorkingDaysCannotBeMet`, `TestAnchorScheduleShowsAPartDayStartOnItsDay`, `TestApplyConstraintDatesSaysWhyAConstraintIsNotApplied` |
+| Resource demand counts part days; levelling works in part days; whole-day schedules unchanged | `internal/kernel/resources.go` | `TestPartDayDemandMatchesAnEighthDayGrid`, `TestLevelResourcesInPartDays`, `TestLevelChartResourcesLeavesAFittingPartDayChain`, the overallocation contract and differential tests |
+| Monte Carlo applies date constraints and levelled starts, and refuses a schedule beyond the length limit; the CPM and Gantt editors warn when the schedule changed since levelling | `App.RunChartMonteCarlo` arms constraints from the project start and checks a copy against the scheduling limit; `leveling.stale` in `_layered_editor_shell.svelte` and `GanttEditor.svelte` | `internal/desktop` Monte Carlo tests, chart editor Vitest files |
+| MSPDI import (Constraints option, on by default) and export carry constraints | `export.MSPDIImportOptions.IncludeConstraints`; the Dashboard import option starts checked; `ConstraintType` and `ConstraintDate` in `internal/export/mspdi.go` | `internal/export` MSPDI tests |
+| PAdES and GnuPG signed reports can include a schedule audit; PAdES signed reports run preflight and write the provenance manifest | Both `ExportCombinedReportSigned` and `ExportCombinedReportGnuPG` build the report through `reporting.Service.Export`, which resolves audit sections, runs preflight and writes the manifest | `internal/reporting` tests, `internal/desktop` combined and signed report tests |
 
 ## Findings
 
