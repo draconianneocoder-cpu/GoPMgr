@@ -18,7 +18,7 @@ was added on 2026-12-07 as step A3 of the
 
 | Command | Network | Fails when | Runs in |
 | --- | --- | --- | --- |
-| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a file cgo would compile or include that the record does not pin; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
+| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a source, header, SWIG interface or `.syso` object the go command would compile, include or link that the record does not pin, or holds a subdirectory; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
 | `make engine-advisories` | `services.nvd.nist.gov` | The offline check fails; NVD lists a CVE that applies to a reviewed version without a `not_affected` disposition; NVD gives no answer ("no verdict"); or `reviewed_on` is more than 90 days old, or after today | `make check-release`, so every tag's preflight; and whenever someone runs it |
 
 The owner decided on 2026-11-14 ([record](../review/owner-decisions-2026-11-14.md),
@@ -112,9 +112,14 @@ completeness rule below limits that to the files GoPMgr compiles.
 Only the files SQLCipher's LibTomCrypt provider uses are vendored: AES and
 CBC, SHA-1, SHA-256 and SHA-512, HMAC, PBKDF2 (`pkcs_5_2.c`), Fortuna and the
 descriptor registry. A `not_affected` reason that rests on code being absent
-is enforced by the offline check, which fails when a C, C++, assembly or
-Fortran source or a header is added to `third_party/go-sqlcipher` without a
-pin.
+is enforced by the offline check, which fails when a C, C++, Objective-C,
+assembly or Fortran source, a header, a SWIG interface or a prebuilt `.syso`
+object is added to `third_party/go-sqlcipher` without a pin, or when that
+folder gains a subdirectory. C written in the cgo preamble of a `.go` file
+is not covered: only `flags.go` is pinned among the 31 `.go` files with
+one. A reason that code is absent must also hold for those preambles; on
+2026-12-07 none of them named DER or shell code (checked by hand, not by the
+gate).
 
 **SBOM readers.** Since this change the SBOM gives LibTomCrypt a CPE, so a
 scanner that reads it will report CVE-2019-17362 against GoPMgr. Why it does
@@ -133,10 +138,26 @@ document.
 4. Also read SQLite's CVE page for CVEs published since the last review: NVD
    cannot match a CVE it has not analysed yet (see Limits).
 
-## Evidence, 2026-12-07
+## Evidence, 2026-12-07, merged record
+
+The two 2026-12-07 branches below were each scanned before they were merged,
+so neither run covered SQLCipher 4.21.0 together with LibTomCrypt. Run on
+macOS 27.2.1 arm64, Go 1.27.4, at `5093cb0` (the merge); this change does not
+alter `reviewed.json` or any pinned file.
+
+| Query | NVD returned | Result |
+| --- | --- | --- |
+| SQLite 3.54.1 | CVE-2022-31631, CVE-2026-119586 | As on 2026-11-13 |
+| SQLCipher 4.21.0 | none | Pass |
+| LibTomCrypt 1.18.2 | CVE-2019-17362 | Applies by its range; `not_affected` as below |
+
+`make engine-advisories` passed: no advisory applies without a disposition.
+
+## Evidence, 2026-12-07, SQLCipher 4.21.0 branch
 
 SQLCipher 4.21.0 (SQLite unchanged at 3.54.1). Run on macOS 27.2.1, Go
-1.27.4, from the branch carrying the refresh.
+1.27.4, from the branch carrying the refresh, before LibTomCrypt was added
+to the record.
 
 | Query | NVD returned | Result |
 | --- | --- | --- |
@@ -161,9 +182,10 @@ Run from an Ubuntu container, Go 1.27.4, `main` at `d764e50` plus this change.
 now built into the scan; the version-filter comparison above can be repeated
 by hand to re-confirm the API behaviour after any NVD change.
 
-## Evidence, 2026-12-07
+## Evidence, 2026-12-07, LibTomCrypt branch
 
-Run on macOS 27.2.1 arm64, Go 1.27.4, `main` at `57cb5a4` plus this change.
+Run on macOS 27.2.1 arm64, Go 1.27.4, `main` at `57cb5a4` plus this change,
+so against SQLCipher 4.20.0, before the 4.21.0 refresh was merged.
 
 | Query | NVD returned | Result |
 | --- | --- | --- |

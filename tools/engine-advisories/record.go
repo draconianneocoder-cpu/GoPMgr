@@ -295,12 +295,15 @@ func (r record) checkAgainstTree(root string) error {
 			}
 		}
 	}
-	unpinned, err := unpinnedSources(root, r.EngineFiles)
+	unpinned, dirs, err := unpinnedSources(root, r.EngineFiles)
 	if err != nil {
 		add("%v", err)
 	}
 	for _, file := range unpinned {
 		add("%s is compiled or included by cgo but not covered by the review: pin it and review the engine's advisories again", file)
+	}
+	for _, dir := range dirs {
+		add("%s is a directory the review does not cover: the engine's sources must sit directly in %s", dir, engineDir)
 	}
 	if err := r.checkSBOM(root); err != nil {
 		add("%v", err)
@@ -308,38 +311,47 @@ func (r record) checkAgainstTree(root string) error {
 	return joinProblems("the vendored engine is not the reviewed one", problems)
 }
 
-// cgoSource reports whether cgo compiles or includes a file with this name
-// when it sits in a Go package directory: C, assembly, C++ and Fortran
-// sources, and C and C++ headers (go doc cmd/cgo). A not_affected
-// disposition that says code is absent relies on this: a vendored source
-// that arrives later fails the check until it is reviewed.
+// cgoSource reports whether the go command compiles, includes or links a
+// file with this name when it sits in a Go package directory: C, C++,
+// Objective-C, assembly and Fortran sources, C and C++ headers, SWIG
+// interfaces and prebuilt .syso objects (go doc cmd/cgo, go help c,
+// go/build.Package). C written in a .go file's cgo preamble is not
+// covered; only flags.go among the .go files is pinned. A not_affected
+// disposition that says code is absent relies on this: a vendored file of
+// these kinds that arrives later fails the check until it is reviewed.
 func cgoSource(name string) bool {
 	switch filepath.Ext(name) {
-	case ".c", ".s", ".S", ".sx", ".cc", ".cpp", ".cxx", ".f", ".F", ".for", ".f90", ".h", ".hh", ".hpp", ".hxx":
+	case ".c", ".s", ".S", ".sx", ".cc", ".cpp", ".cxx", ".m", ".f", ".F", ".for", ".f90",
+		".h", ".hh", ".hpp", ".hxx", ".swig", ".swigcxx", ".syso":
 		return true
 	}
 	return false
 }
 
 // unpinnedSources lists the cgo sources in engineDir that pinned does not
-// cover. Only files present are judged, so a missing pinned file is left to
-// the hash check.
-func unpinnedSources(root string, pinned map[string]string) ([]string, error) {
+// cover, and the subdirectories of engineDir. None is reviewed: a
+// subdirectory may hold headers reached through an include path, or a
+// package of its own. Only files present are judged, so a missing pinned
+// file is left to the hash check.
+func unpinnedSources(root string, pinned map[string]string) (files, dirs []string, err error) {
 	entries, err := os.ReadDir(filepath.Join(root, engineDir))
 	if err != nil {
-		return nil, fmt.Errorf("list %s: %w", engineDir, err)
+		return nil, nil, fmt.Errorf("list %s: %w", engineDir, err)
 	}
-	var out []string
 	for _, e := range entries {
-		if e.IsDir() || !cgoSource(e.Name()) {
+		name := engineDir + "/" + e.Name()
+		if e.IsDir() {
+			dirs = append(dirs, name)
 			continue
 		}
-		file := engineDir + "/" + e.Name()
-		if _, ok := pinned[file]; !ok {
-			out = append(out, file)
+		if !cgoSource(e.Name()) {
+			continue
+		}
+		if _, ok := pinned[name]; !ok {
+			files = append(files, name)
 		}
 	}
-	return out, nil
+	return files, dirs, nil
 }
 
 type sbomNative struct {

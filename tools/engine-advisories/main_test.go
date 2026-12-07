@@ -273,6 +273,15 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 		{"unreviewed assembly source added", func(t *testing.T, root string) {
 			writeFile(t, root, "third_party/go-sqlcipher/aes_arm64.S", []byte("// assembly\n"))
 		}, "aes_arm64.S is compiled or included by cgo but not covered by the review"},
+		{"unreviewed header added", func(t *testing.T, root string) {
+			writeFile(t, root, "third_party/go-sqlcipher/tomcrypt_der.h", []byte("int der_decode_utf8_string(void);\n"))
+		}, "tomcrypt_der.h is compiled or included by cgo but not covered by the review"},
+		{"prebuilt object added", func(t *testing.T, root string) {
+			writeFile(t, root, "third_party/go-sqlcipher/der_amd64.syso", []byte("object\n"))
+		}, "der_amd64.syso is compiled or included by cgo but not covered by the review"},
+		{"subdirectory added", func(t *testing.T, root string) {
+			writeFile(t, root, "third_party/go-sqlcipher/libtomcrypt/der.c", []byte("int der_decode_utf8_string(void);\n"))
+		}, "third_party/go-sqlcipher/libtomcrypt is a directory the review does not cover"},
 		{"LibTomCrypt header names another version", func(t *testing.T, root string) {
 			editFile(t, root, "third_party/go-sqlcipher/tomcrypt.h", func(s string) string {
 				return strings.Replace(s, `"1.18.2-develop"`, `"1.18.3-develop"`, 1)
