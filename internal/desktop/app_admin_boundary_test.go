@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"gopmgr/internal/users"
 )
 
 // adminCalls calls each administrator method as the signed-in user, with
@@ -200,7 +203,11 @@ func accountState(t *testing.T, app *App) string {
 	return b.String()
 }
 
-func TestEveryAdministratorMethodRefusesAStandardUser(t *testing.T) {
+// requiredAdminMethods collects every bound App method in the administrator
+// surface: every Admin-prefixed method, every method called by the Admin
+// panel, and BecomeAdmin.
+func requiredAdminMethods(t *testing.T) map[string]bool {
+	t.Helper()
 	required := map[string]bool{"BecomeAdmin": true}
 	appType := reflect.TypeOf(&App{})
 	for i := range appType.NumMethod() {
@@ -211,6 +218,12 @@ func TestEveryAdministratorMethodRefusesAStandardUser(t *testing.T) {
 	for _, name := range adminPanelMethods(t) {
 		required[name] = true
 	}
+	return required
+}
+
+func TestEveryAdministratorMethodRefusesAStandardUser(t *testing.T) {
+	required := requiredAdminMethods(t)
+	appType := reflect.TypeOf(&App{})
 	for name := range required {
 		if _, ok := adminCalls[name]; !ok {
 			t.Errorf("%s is an administrator method (Admin prefix or called by the Admin panel) but not in adminCalls; add it so a standard user's refusal is tested", name)
@@ -251,6 +264,457 @@ func TestEveryAdministratorMethodRefusesAStandardUser(t *testing.T) {
 			if after := accountState(t, app); after != before {
 				t.Errorf("%s as a standard user changed the account file:\nbefore:\n%s\nafter:\n%s", name, before, after)
 			}
+		})
+	}
+}
+
+// subordinateAdminFixture holds a closed, read-only store root with:
+//   - alice: super administrator holding the active escrow key and a live,
+//     unconfirmed escrow recovery code (validCode)
+//   - bob: subordinate administrator named as standby successor (30 days),
+//     holding a valid escrow key grant while alice is active
+//   - dave: ordinary subordinate administrator with no escrow key grant
+//   - frank: disabled subordinate administrator
+//   - carol: enrolled standard account with an encrypted project (carolRel)
+type subordinateAdminFixture struct {
+	tmpl      *accountTemplate
+	carolRel  string
+	validCode string
+}
+
+func buildSubordinateAdminFixture(t *testing.T) subordinateAdminFixture {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "template")
+	if err := copyAccountTemplate(accountTemplates.withCodes, root); err != nil {
+		t.Fatalf("copy base account template: %v", err)
+	}
+	store, err := users.Open(root)
+	if err != nil {
+		t.Fatalf("users.Open: %v", err)
+	}
+	app := &App{store: store}
+	var carolPath, code string
+	func() {
+		defer app.shutdown(context.Background())
+		if _, err := app.Login("alice", accountTemplates.withCodes.password); err != nil {
+			t.Fatalf("Login(alice): %v", err)
+		}
+		const tempPassword = "initial-temp-password"
+		for _, name := range []string{"bob", "dave", "frank", "carol"} {
+			if _, err := app.CreateAccount(name, name, tempPassword, false); err != nil {
+				t.Fatalf("CreateAccount(%s): %v", name, err)
+			}
+		}
+		if err := app.Logout(); err != nil {
+			t.Fatalf("Logout(alice): %v", err)
+		}
+		for _, name := range []string{"bob", "dave", "frank", "carol"} {
+			if _, err := app.CompleteFirstSignIn(name, tempPassword, escrowTestPassword); err != nil {
+				t.Fatalf("CompleteFirstSignIn(%s): %v", name, err)
+			}
+			if name == "carol" {
+				if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
+					t.Fatalf("AcceptEncryptionWithoutRecoveryCodes(carol): %v", err)
+				}
+				proj, err := app.CreateProject("Carol's plan", "")
+				if err != nil {
+					t.Fatalf("CreateProject(carol): %v", err)
+				}
+				carolPath = proj.Path
+				if err := app.CloseProject(); err != nil {
+					t.Fatalf("CloseProject(carol): %v", err)
+				}
+			}
+			if err := app.Logout(); err != nil {
+				t.Fatalf("Logout(%s): %v", name, err)
+			}
+		}
+
+		if _, err := app.Login("alice", accountTemplates.withCodes.password); err != nil {
+			t.Fatalf("re-Login(alice): %v", err)
+		}
+		for _, admin := range []string{"bob", "dave", "frank"} {
+			if err := app.AdminSetUserRole(admin, true); err != nil {
+				t.Fatalf("AdminSetUserRole(%s, true): %v", admin, err)
+			}
+		}
+		if err := app.AdminSetUserDisabled("frank", true); err != nil {
+			t.Fatalf("AdminSetUserDisabled(frank, true): %v", err)
+		}
+		standbyRes, err := app.AdminSetStandby("bob", 30)
+		if err != nil || !standbyRes.KeyPassed {
+			t.Fatalf("AdminSetStandby(bob) = %+v, %v; want key passed", standbyRes, err)
+		}
+		code, err = app.AdminCreateEscrowRecoveryCode()
+		if err != nil || code == "" {
+			t.Fatalf("AdminCreateEscrowRecoveryCode = %q, %v", code, err)
+		}
+		roles, err := app.AdminRoles()
+		if err != nil || roles.Super != "alice" || roles.Standby != "bob" || !roles.StandbyHoldsKey || roles.CanTakeOver || !roles.RecoveryCodeExists || roles.RecoveryConfirmed {
+			t.Fatalf("AdminRoles = %+v, %v; fixture preconditions not met", roles, err)
+		}
+		if err := app.Logout(); err != nil {
+			t.Fatalf("Logout: %v", err)
+		}
+	}()
+	if err := checkTemplatePathsOnlyInDataDir(root); err != nil {
+		t.Fatalf("checkTemplatePathsOnlyInDataDir: %v", err)
+	}
+	rel, err := filepath.Rel(root, carolPath)
+	if err != nil {
+		t.Fatalf("filepath.Rel: %v", err)
+	}
+	return subordinateAdminFixture{
+		tmpl:      &accountTemplate{root: root},
+		carolRel:  rel,
+		validCode: code,
+	}
+}
+
+func (f subordinateAdminFixture) openAs(t *testing.T, username string) (*App, string) {
+	t.Helper()
+	dst := filepath.Join(t.TempDir(), "root")
+	if err := copyAccountTemplate(f.tmpl, dst); err != nil {
+		t.Fatalf("copy subordinate fixture: %v", err)
+	}
+	store, err := users.Open(dst)
+	if err != nil {
+		t.Fatalf("users.Open copy: %v", err)
+	}
+	app := &App{store: store}
+	t.Cleanup(func() { app.shutdown(context.Background()) })
+	if _, err := app.Login(username, escrowTestPassword); err != nil {
+		t.Fatalf("Login(%s): %v", username, err)
+	}
+	return app, filepath.Join(dst, f.carolRel)
+}
+
+type subordinateAllowance struct {
+	reason             string
+	hasSuperOnlyBranch bool
+}
+
+// subordinateAllowedMethods lists the administrator methods an ordinary or
+// standby subordinate administrator may use, and under what ADR-005 rule.
+// Dual-mode methods (hasSuperOnlyBranch: true) allow standard-account
+// operations and must also list their administrator-affecting call shapes in
+// subordinateRefusedCalls below.
+var subordinateAllowedMethods = map[string]subordinateAllowance{
+	"AdminListUsers":         {reason: "subordinates read the account list to manage standard accounts (ADR-005)"},
+	"AdminListAccountEvents": {reason: "every administrator may read the account history (ADR-005, user-guide.md)"},
+	"AdminRoles":             {reason: "administrators read succession state and whether takeover is due (ADR-005)"},
+	"AdminStopUserData":      {reason: "idempotent cleanup of open access; a subordinate has none open"},
+	"CreateAccount":          {reason: "subordinates may create standard accounts (isAdmin=false); isAdmin=true is refused below", hasSuperOnlyBranch: true},
+	"AdminSetUserDisabled":   {reason: "subordinates may disable/enable standard accounts; administrator targets are refused below", hasSuperOnlyBranch: true},
+	"AdminPurgeUser":         {reason: "subordinates may delete standard accounts; administrator targets are refused below", hasSuperOnlyBranch: true},
+}
+
+type subordinateRefusalCase struct {
+	method string
+	call   func(app *App, peerAdmin, carolPath, validCode string) error
+	// want is the exact refusal message expected for both subordinate roles,
+	// or wantByCaller overrides it when the standby successor and an ordinary
+	// subordinate are refused for distinct reasons (AdminTakeOverSuper).
+	want         string
+	wantByCaller map[string]string
+}
+
+const wantSuperAdminChangesOnly = "only the super administrator can change administrators or open users' data"
+
+var subordinateRefusedCalls = map[string]subordinateRefusalCase{
+	"AdminConfirmEscrowRecoveryCode": {
+		method: "AdminConfirmEscrowRecoveryCode",
+		call:   func(a *App, _, _, code string) error { return a.AdminConfirmEscrowRecoveryCode(code) },
+		want:   "only the super administrator can confirm the recovery code",
+	},
+	"AdminCreateEscrowRecoveryCode": {
+		method: "AdminCreateEscrowRecoveryCode",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminCreateEscrowRecoveryCode(); return err },
+		want:   "only the super administrator can make a recovery code",
+	},
+	"AdminCreateNewEscrowKey": {
+		method: "AdminCreateNewEscrowKey",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminCreateNewEscrowKey("lost"); return err },
+		want:   "only the super administrator can make a new administrator key",
+	},
+	"AdminHandOverSuper": {
+		method: "AdminHandOverSuper",
+		call:   func(a *App, peer, _, _ string) error { _, err := a.AdminHandOverSuper(peer); return err },
+		want:   "only the super administrator can hand over the role",
+	},
+	"AdminListUserProjects": {
+		method: "AdminListUserProjects",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminListUserProjects(); return err },
+		want:   "administrator privileges required",
+	},
+	"AdminOpenUserData": {
+		method: "AdminOpenUserData",
+		call:   func(a *App, _, _, _ string) error { return a.AdminOpenUserData("carol", "audit question") },
+		want:   "only the super administrator can open users' data",
+	},
+	"AdminPrintEscrowRecoveryCode": {
+		method: "AdminPrintEscrowRecoveryCode",
+		call: func(a *App, _, _, code string) error {
+			return a.AdminPrintEscrowRecoveryCode(code, "Invalid-Test-Printer")
+		},
+		want: "only the super administrator can print the recovery code",
+	},
+	"AdminPrinters": {
+		method: "AdminPrinters",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminPrinters(); return err },
+		want:   "only the super administrator can print the recovery code",
+	},
+	"AdminPurgeUser/peer_admin": {
+		method: "AdminPurgeUser",
+		call:   func(a *App, peer, _, _ string) error { return a.AdminPurgeUser(peer, peer) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminPurgeUser/disabled_admin": {
+		method: "AdminPurgeUser",
+		call:   func(a *App, _, _, _ string) error { return a.AdminPurgeUser("frank", "frank") },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminPurgeUser/super_admin": {
+		method: "AdminPurgeUser",
+		call:   func(a *App, _, _, _ string) error { return a.AdminPurgeUser("alice", "alice") },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminRecoverEscrowKey": {
+		method: "AdminRecoverEscrowKey",
+		call:   func(a *App, _, _, code string) error { return a.AdminRecoverEscrowKey(code) },
+		want:   "only the super administrator can restore the administrator key",
+	},
+	"AdminReplaceEscrowKey/no_standby": {
+		method: "AdminReplaceEscrowKey",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminReplaceEscrowKey(""); return err },
+		want:   "only the super administrator can replace the administrator key",
+	},
+	"AdminReplaceEscrowKey/keep_standby": {
+		method: "AdminReplaceEscrowKey",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminReplaceEscrowKey("bob"); return err },
+		want:   "only the super administrator can replace the administrator key",
+	},
+	"AdminSetStandby/assign": {
+		method: "AdminSetStandby",
+		call:   func(a *App, peer, _, _ string) error { _, err := a.AdminSetStandby(peer, 30); return err },
+		want:   "only the super administrator can name a standby",
+	},
+	"AdminSetStandby/clear": {
+		method: "AdminSetStandby",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminSetStandby("", 30); return err },
+		want:   "only the super administrator can name a standby",
+	},
+	"AdminSetUserDisabled/disable_peer_admin": {
+		method: "AdminSetUserDisabled",
+		call:   func(a *App, peer, _, _ string) error { return a.AdminSetUserDisabled(peer, true) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserDisabled/noop_enable_peer_admin": {
+		method: "AdminSetUserDisabled",
+		call:   func(a *App, peer, _, _ string) error { return a.AdminSetUserDisabled(peer, false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserDisabled/enable_disabled_admin": {
+		method: "AdminSetUserDisabled",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserDisabled("frank", false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserDisabled/disable_super": {
+		method: "AdminSetUserDisabled",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserDisabled("alice", true) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/promote_standard": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserRole("carol", true) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/noop_demote_standard": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserRole("carol", false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/unknown_demote": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserRole("nobody", false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/demote_peer_admin": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, peer, _, _ string) error { return a.AdminSetUserRole(peer, false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/demote_disabled_admin": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserRole("frank", false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/noop_promote_peer_admin": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, peer, _, _ string) error { return a.AdminSetUserRole(peer, true) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminSetUserRole/demote_super": {
+		method: "AdminSetUserRole",
+		call:   func(a *App, _, _, _ string) error { return a.AdminSetUserRole("alice", false) },
+		want:   wantSuperAdminChangesOnly,
+	},
+	"AdminTakeOverSuper": {
+		method: "AdminTakeOverSuper",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminTakeOverSuper("vacation", ""); return err },
+		wantByCaller: map[string]string{
+			"dave": "only the standby successor can take over",
+			"bob":  "the super administrator has signed in within the takeover period, so the role can't be taken over",
+		},
+	},
+	"AdminViewCosts": {
+		method: "AdminViewCosts",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminViewCosts(); return err },
+		want:   "administrator privileges required",
+	},
+	"AdminViewDocuments": {
+		method: "AdminViewDocuments",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminViewDocuments(); return err },
+		want:   "administrator privileges required",
+	},
+	"AdminViewSchedule": {
+		method: "AdminViewSchedule",
+		call:   func(a *App, _, _, _ string) error { _, err := a.AdminViewSchedule(); return err },
+		want:   "administrator privileges required",
+	},
+	"AdminViewUserProject": {
+		method: "AdminViewUserProject",
+		call:   func(a *App, _, p, _ string) error { _, err := a.AdminViewUserProject(p); return err },
+		want:   "administrator privileges required",
+	},
+	"BecomeAdmin": {
+		method: "BecomeAdmin",
+		call:   func(a *App, _, _, _ string) error { return a.BecomeAdmin() },
+		want:   "an administrator already exists; ask them to grant you admin rights",
+	},
+	"CreateAccount/admin": {
+		method: "CreateAccount",
+		call: func(a *App, _, _, _ string) error {
+			_, err := a.CreateAccount("zed", "Zed", escrowTestPassword, true)
+			return err
+		},
+		want: "only the super administrator can create administrator accounts",
+	},
+}
+
+func TestEverySuperAdministratorActionRefusesASubordinateAdministrator(t *testing.T) {
+	required := requiredAdminMethods(t)
+	appType := reflect.TypeOf(&App{})
+
+	refusedMethods := map[string]bool{}
+	for caseName, tc := range subordinateRefusedCalls {
+		if _, ok := appType.MethodByName(tc.method); !ok {
+			t.Errorf("subordinateRefusedCalls[%q] names %s, which the App no longer has", caseName, tc.method)
+		}
+		refusedMethods[tc.method] = true
+	}
+	for name, rule := range subordinateAllowedMethods {
+		if _, ok := appType.MethodByName(name); !ok {
+			t.Errorf("subordinateAllowedMethods names %s, which the App no longer has", name)
+		}
+		if strings.TrimSpace(rule.reason) == "" {
+			t.Errorf("subordinateAllowedMethods[%q] must state a reason", name)
+		}
+		if rule.hasSuperOnlyBranch && !refusedMethods[name] {
+			t.Errorf("%s has a super-administrator-only branch that is missing from subordinateRefusedCalls", name)
+		}
+		if !rule.hasSuperOnlyBranch && refusedMethods[name] {
+			t.Errorf("%s is marked purely allowed in subordinateAllowedMethods and also appears in subordinateRefusedCalls", name)
+		}
+	}
+	for name := range required {
+		if _, allowed := subordinateAllowedMethods[name]; !allowed && !refusedMethods[name] {
+			t.Errorf("%s is an administrator method (Admin prefix or called by the Admin panel) but is unclassified for subordinate administrators; classify it in subordinateAllowedMethods or subordinateRefusedCalls", name)
+		}
+	}
+
+	fixture := buildSubordinateAdminFixture(t)
+
+	callers := []struct {
+		label string
+		user  string
+		peer  string
+	}{
+		{label: "ordinary_subordinate", user: "dave", peer: "bob"},
+		{label: "standby_with_key", user: "bob", peer: "dave"},
+	}
+
+	for _, caller := range callers {
+		t.Run(caller.label, func(t *testing.T) {
+			for caseName, tc := range subordinateRefusedCalls {
+				t.Run(caseName, func(t *testing.T) {
+					t.Parallel()
+					app, carolPath := fixture.openAs(t, caller.user)
+					before := accountState(t, app)
+
+					err := tc.call(app, caller.peer, carolPath, fixture.validCode)
+					want := tc.want
+					if byCaller, ok := tc.wantByCaller[caller.user]; ok {
+						want = byCaller
+					}
+					if err == nil || err.Error() != want {
+						t.Errorf("%s as %s (%s): err = %v; want %q", caseName, caller.user, caller.label, err, want)
+					}
+
+					if user := app.requireUser(); user == nil || user.Username != caller.user || !user.IsAdmin {
+						t.Errorf("%s as %s left session = %+v; want %s (enabled administrator)", caseName, caller.user, user, caller.user)
+					}
+					app.mu.RLock()
+					accessOpen := app.access != nil
+					app.mu.RUnlock()
+					if accessOpen {
+						t.Errorf("%s as %s opened administrator access", caseName, caller.user)
+					}
+					if after := accountState(t, app); after != before {
+						t.Errorf("%s as %s changed the account file:\nbefore:\n%s\nafter:\n%s", caseName, caller.user, before, after)
+					}
+					root := app.store.RootDir()
+					for _, keep := range []string{"alice", "bob", "carol", "dave", "frank"} {
+						if _, statErr := os.Stat(filepath.Join(root, keep)); statErr != nil {
+							t.Errorf("%s as %s removed %s's folder: %v", caseName, caller.user, keep, statErr)
+						}
+					}
+					if _, statErr := os.Stat(filepath.Join(root, "zed")); !os.IsNotExist(statErr) {
+						t.Errorf("%s as %s created zed's folder (stat err = %v)", caseName, caller.user, statErr)
+					}
+				})
+			}
+
+			t.Run("allowed_standard_account_actions", func(t *testing.T) {
+				t.Parallel()
+				app, _ := fixture.openAs(t, caller.user)
+				if list, err := app.AdminListUsers(); err != nil || len(list) != 5 {
+					t.Fatalf("AdminListUsers as %s = %d accounts, %v; want 5", caller.user, len(list), err)
+				}
+				if events, err := app.AdminListAccountEvents(); err != nil || len(events) == 0 {
+					t.Fatalf("AdminListAccountEvents as %s = %d events, %v; want non-empty", caller.user, len(events), err)
+				}
+				roles, err := app.AdminRoles()
+				if err != nil || roles.Super != "alice" || roles.Standby != "bob" || !roles.StandbyHoldsKey || roles.CanTakeOver {
+					t.Fatalf("AdminRoles as %s = %+v, %v", caller.user, roles, err)
+				}
+				if err := app.AdminStopUserData(); err != nil {
+					t.Fatalf("AdminStopUserData as %s: %v", caller.user, err)
+				}
+				acc, err := app.CreateAccount("erin", "Erin", escrowTestPassword, false)
+				if err != nil || acc.IsAdmin {
+					t.Fatalf("CreateAccount(erin, standard) as %s = %+v, %v; want standard account", caller.user, acc, err)
+				}
+				if err := app.AdminSetUserDisabled("carol", true); err != nil {
+					t.Fatalf("AdminSetUserDisabled(carol, true) as %s: %v", caller.user, err)
+				}
+				if err := app.AdminSetUserDisabled("carol", false); err != nil {
+					t.Fatalf("AdminSetUserDisabled(carol, false) as %s: %v", caller.user, err)
+				}
+				if err := app.AdminPurgeUser("erin", "erin"); err != nil {
+					t.Fatalf("AdminPurgeUser(erin) as %s: %v", caller.user, err)
+				}
+			})
 		})
 	}
 }

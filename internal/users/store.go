@@ -341,13 +341,17 @@ func (s *Store) HasAnyAccount() (bool, error) {
 
 // SetAdmin promotes or demotes username on behalf of actor, who must be an
 // enabled administrator (ErrNotAdmin otherwise; read inside the
-// transaction, not from a session). It returns ErrLastAdmin if demoting
-// username would leave no administrator who can sign in, and ErrNoSuchUser
-// if there is no such account. A change is recorded as "promoted" or
-// "demoted"; a call that changes nothing records nothing.
+// transaction, not from a session) and the super administrator (ErrNotSuper
+// otherwise; ADR-005). It returns ErrTargetIsSuper when demoting the super
+// administrator, ErrLastAdmin if demoting username would leave no
+// administrator who can sign in, and ErrNoSuchUser if there is no such
+// account. A change is recorded as "promoted" or "demoted"; a call by the
+// super administrator that changes nothing records nothing.
 func (s *Store) SetAdmin(actor, username string, isAdmin bool) error {
 	return s.inWriteTx("role change", func(ctx context.Context, q accountWriter) error {
-		if err := requireEnabledAdmin(ctx, q, actor); err != nil {
+		// Changing anyone's administrator role is the super
+		// administrator's alone (ADR-005).
+		if err := requireSuperTx(ctx, q, actor); err != nil {
 			return err
 		}
 		targetIsAdmin, targetDisabled, err := accountRole(ctx, q, username)
@@ -357,10 +361,8 @@ func (s *Store) SetAdmin(actor, username string, isAdmin bool) error {
 		if targetIsAdmin == isAdmin {
 			return nil
 		}
-		// Changing anyone's administrator role is the super
-		// administrator's alone (ADR-005).
-		if err := requireAccountActionTx(ctx, q, actor, username, true); err != nil {
-			return err
+		if username == actor {
+			return ErrTargetIsSuper
 		}
 		if !isAdmin {
 			if err := requireUnprotectedTx(ctx, q, username); err != nil {
