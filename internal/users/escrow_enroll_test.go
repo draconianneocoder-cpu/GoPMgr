@@ -5,10 +5,13 @@ package users
 
 import (
 	"bytes"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -638,5 +641,221 @@ func TestSuperWhosePersonalKeyDoesNotOpenLosesTheGrant(t *testing.T) {
 	requireEvent(t, store, "alice escrow_key_mismatch alice")
 	if n := countRows(t, store, "escrow_grants", "admin_username = 'alice'"); n != 0 {
 		t.Fatal("a grant sealed to a personal key that does not open was kept")
+	}
+}
+
+// enrollmentRolledBack is the outcome of a failure inside a new account's
+// enrollment savepoint, which the account's creation reports and does not
+// return: the account, erin, is created with no enrollment, to be enrolled
+// at its sign-in, and nothing else changes.
+func enrollmentRolledBack(t *testing.T, store *Store, err error, before, after map[string][][]driver.Value) {
+	t.Helper()
+	if err != nil {
+		t.Errorf("a failed enrollment in a savepoint returned %v, want it absorbed", err)
+	}
+	if len(after["users"]) != len(before["users"])+1 {
+		t.Error("the account was not created")
+	}
+	for _, name := range []string{"keys", "grants", "recovery", "sealed DEKs", "pins", "personal keys"} {
+		if !reflect.DeepEqual(after[name], before[name]) {
+			t.Errorf("a failed enrollment changed %s", name)
+		}
+	}
+}
+
+// A database failure at any statement of an enrollment, an administrator's
+// sign-in work, or opening a grant comes back to the caller with every row
+// as it was, except a new account's enrollment, which is rolled back alone
+// unless its savepoint fails.
+func TestEnrollmentReturnsEveryDatabaseFailure(t *testing.T) {
+	t.Parallel()
+	// alice holds the key; bob is enrolled and attested.
+	enrolled := func(t *testing.T) (store *Store, aliceDEK, bobDEK []byte) {
+		store, aliceDEK = escrowStore(t)
+		bobDEK = addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+		return store, aliceDEK, bobDEK
+	}
+	bobSignsIn := func(change ...string) func(t *testing.T) (*Store, func(*Store) error) {
+		return func(t *testing.T) (*Store, func(*Store) error) {
+			store, _, bobDEK := enrolled(t)
+			for _, query := range change {
+				mustExec(t, store, query)
+			}
+			return store, func(store *Store) error { return store.EnrollSession("bob", bobDEK) }
+		}
+	}
+	_, swapped := attackerKeyPair(t)
+	for _, tc := range []escrowFaultCase{
+		{
+			name: "first enrollment",
+			arrange: bobSignsIn(
+				`DELETE FROM personal_keys WHERE username = 'bob'`,
+				`DELETE FROM escrow_pins WHERE username = 'bob'`,
+				`DELETE FROM sealed_deks WHERE username = 'bob'`),
+		},
+		{
+			name: "swapped personal public key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _, bobDEK := enrolled(t)
+				mustExec(t, store, `UPDATE personal_keys SET public_key = ? WHERE username = 'bob'`, swapped)
+				return store, func(store *Store) error { return store.EnrollSession("bob", bobDEK) }
+			},
+		},
+		{
+			name:    "personal key that does not open",
+			arrange: bobSignsIn(`UPDATE personal_keys SET wrapped_private_key = x'00' WHERE username = 'bob'`),
+		},
+		{
+			name:    "pin without a personal key",
+			arrange: bobSignsIn(`DELETE FROM personal_keys WHERE username = 'bob'`),
+		},
+		{
+			name:    "pin that does not match",
+			arrange: bobSignsIn(`UPDATE escrow_pins SET pin = x'00' WHERE username = 'bob'`),
+		},
+		{
+			name: "grant that does not open",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				mustExec(t, store, `UPDATE escrow_grants SET sealed = x'00' WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error {
+					session, err := store.OpenEscrow("alice", aliceDEK)
+					session.Close()
+					return err
+				}
+			},
+			want: ErrEscrowMismatch,
+		},
+		{
+			name: "first administrator sign-in makes the key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := storeFromTemplate(t, templates.password)
+				return store, func(store *Store) error { return store.EnrollAdminSession("alice", aliceDEK) }
+			},
+		},
+		{
+			name: "super administrator's checks find a bad attestation and sealed key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				addUser(t, store, "carol", openEscrow(t, store, "alice", aliceDEK))
+				mustExec(t, store, `UPDATE personal_keys SET attestation = x'00' WHERE username = 'bob'`)
+				mustExec(t, store, `UPDATE sealed_deks SET sealed = x'00' WHERE username = 'carol'`)
+				return store, func(store *Store) error { return store.EnrollAdminSession("alice", aliceDEK) }
+			},
+		},
+		{
+			name: "no active key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				mustExec(t, store, `UPDATE escrow_keys SET retired_at = '2026-10-01T00:00:00Z'`)
+				return store, func(store *Store) error { return store.EnrollAdminSession("alice", aliceDEK) }
+			},
+		},
+		{
+			name: "subordinate administrator holding a grant",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _, bobDEK := superStore(t)
+				mustExec(t, store, `INSERT INTO escrow_grants (admin_username, escrow_key_id, sealed, granted_at)
+					SELECT 'bob', escrow_key_id, sealed, granted_at FROM escrow_grants WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error { return store.EnrollAdminSession("bob", bobDEK) }
+			},
+		},
+		{
+			name: "standby's sign-in",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, daveDEK := standbyStore(t)
+				mustSetStandby(t, store, "alice", aliceDEK, "dave", 30)
+				return store, func(store *Store) error { return store.EnrollAdminSession("dave", daveDEK) }
+			},
+		},
+		{
+			name: "standard account's sign-in",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _, bobDEK := enrolled(t)
+				mustExec(t, store, `DELETE FROM sealed_deks WHERE username = 'bob'`)
+				return store, func(store *Store) error { return store.EnrollAdminSession("bob", bobDEK) }
+			},
+		},
+		{
+			name: "promotion",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				return store, func(store *Store) error { return store.PromoteAdmin("alice", aliceDEK, "bob") }
+			},
+		},
+		{
+			name: "new account enrolled by an administrator",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				session := openEscrow(t, store, "alice", aliceDEK)
+				return store, func(store *Store) error {
+					_, dek, err := store.CreateAccountWithKey("alice", "erin", "Erin", statusPassword, false, session)
+					clear(dek)
+					return err
+				}
+			},
+			absorbs:  "escrow_enroll",
+			absorbed: enrollmentRolledBack,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runEscrowFaultSweep(t, tc)
+		})
+	}
+}
+
+// A stored public key that is not a key makes sealing fail, and that
+// failure comes back with every row as it was: nothing is sealed to it,
+// granted, pinned, or recorded. Ignoring it would instead store an empty
+// seal, which the schema refuses with a different error.
+func TestEnrollmentReturnsSealFailuresFromStoredKeys(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		arrange func(t *testing.T) (*Store, func(*Store) error)
+	}{
+		{
+			// SealDEK at bob's first enrollment, against the escrow key on disk.
+			name: "escrow public key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK := escrowStore(t)
+				bobDEK := addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+				for _, table := range []string{"personal_keys", "escrow_pins", "sealed_deks"} {
+					mustExec(t, store, `DELETE FROM `+table+` WHERE username = 'bob'`)
+				}
+				mustExec(t, store, `UPDATE escrow_keys SET public_key = x'00' WHERE retired_at = ''`)
+				return store, func(store *Store) error { return store.EnrollSession("bob", bobDEK) }
+			},
+		},
+		{
+			// SealGrant when a replacement trusts the standby's key on first use.
+			name: "personal public key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := standbyStore(t)
+				mustSetStandby(t, store, "alice", aliceDEK, "dave", 30)
+				mustExec(t, store, `UPDATE personal_keys SET public_key = x'00', attested_escrow_key_id = '' WHERE username = 'dave'`)
+				return store, func(store *Store) error {
+					_, err := store.ReplaceEscrowKey("alice", aliceDEK, "dave")
+					return err
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store, op := tc.arrange(t)
+			before := escrowFaultState(t, store)
+			err := op(store)
+			if err == nil || !strings.Contains(err.Error(), "crypto: escrow public key: ") {
+				t.Fatalf("sealing to a malformed key returned %v, want the crypto error", err)
+			}
+			after := escrowFaultState(t, store)
+			for name, want := range before {
+				if !reflect.DeepEqual(after[name], want) {
+					t.Errorf("a failed seal changed persisted %s", name)
+				}
+			}
+		})
 	}
 }

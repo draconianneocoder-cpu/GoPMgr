@@ -5,7 +5,9 @@ package users
 
 import (
 	"bytes"
+	"database/sql/driver"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -415,4 +417,130 @@ func TestReplacingTheKeyKeepsRefusingASwappedPersonalKey(t *testing.T) {
 		t.Fatalf("bob's repaired key was trusted on first use %d times, want 2", n)
 	}
 	openEscrow(t, store, "bob", bobDEK)
+}
+
+// rotationStaysPending is the outcome of a failure inside a rotation that
+// runs in a savepoint: the triggering action succeeds, no key is made or
+// retired, and the rotation is still pending.
+func rotationStaysPending(t *testing.T, _ *Store, err error, before, after map[string][][]driver.Value) {
+	t.Helper()
+	if err != nil {
+		t.Errorf("a failed rotation in a savepoint returned %v, want it absorbed", err)
+	}
+	if !reflect.DeepEqual(after["keys"], before["keys"]) {
+		t.Error("a failed rotation changed the administrator keys")
+	}
+	if len(after["pending"]) != 1 {
+		t.Error("a failed rotation is no longer pending")
+	}
+}
+
+// A database failure at any statement of a key replacement comes back to
+// the caller with every row as it was, except where the replacement runs in
+// a savepoint: there it is rolled back alone and stays pending.
+func TestKeyReplacementReturnsEveryDatabaseFailure(t *testing.T) {
+	t.Parallel()
+	const pending = `INSERT INTO escrow_rotation_pending (id, reason, marked_at) VALUES (1, 'fixture', '2026-10-10T00:00:00Z')`
+	// alice is the super administrator and dave the standby, both holding
+	// the key; bob and carol are attested, alice has a recovery code.
+	held := func(t *testing.T) (store *Store, aliceDEK, bobDEK, daveDEK []byte) {
+		store, aliceDEK, bobDEK, daveDEK = standbyStore(t)
+		mustSetStandby(t, store, "alice", aliceDEK, "dave", 30)
+		addUser(t, store, "erin", openEscrow(t, store, "alice", aliceDEK))
+		mustCreateRecoveryCode(t, store, "alice", aliceDEK)
+		return store, aliceDEK, bobDEK, daveDEK
+	}
+	for _, tc := range []escrowFaultCase{
+		{
+			name: "replace keeping the standby",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				// erin's sealed DEK does not open, and dave's attestation
+				// does not verify: both are recorded, not re-sealed or kept.
+				mustExec(t, store, `UPDATE sealed_deks SET sealed = x'00' WHERE username = 'erin'`)
+				mustExec(t, store, `UPDATE personal_keys SET attestation = x'00' WHERE username = 'dave'`)
+				return store, func(store *Store) error {
+					_, err := store.ReplaceEscrowKey("alice", aliceDEK, "dave")
+					return err
+				}
+			},
+		},
+		{
+			name: "replace keeping an unattested standby",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				mustExec(t, store, `UPDATE personal_keys SET attested_escrow_key_id = '' WHERE username = 'dave'`)
+				return store, func(store *Store) error {
+					_, err := store.ReplaceEscrowKey("alice", aliceDEK, "dave")
+					return err
+				}
+			},
+		},
+		{
+			name: "replace naming a former standby",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				return store, func(store *Store) error {
+					_, err := store.ReplaceEscrowKey("alice", aliceDEK, "bob")
+					return err
+				}
+			},
+			want: ErrStandbyChanged,
+		},
+		{
+			name: "pending replacement by the super administrator",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				mustExec(t, store, pending)
+				return store, func(store *Store) error { return store.RunPendingRotation("alice", aliceDEK) }
+			},
+			absorbs:  "escrow_rotate",
+			absorbed: rotationStaysPending,
+		},
+		{
+			name: "pending replacement by the standby",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _, _, daveDEK := held(t)
+				mustExec(t, store, pending)
+				mustExec(t, store, `DELETE FROM escrow_grants WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error { return store.RunPendingRotation("dave", daveDEK) }
+			},
+			absorbs:  "escrow_rotate",
+			absorbed: rotationStaysPending,
+		},
+		{
+			name: "pending replacement at the super administrator's sign-in",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				mustExec(t, store, pending)
+				return store, func(store *Store) error { return store.EnrollAdminSession("alice", aliceDEK) }
+			},
+			absorbs:  "escrow_rotate",
+			absorbed: rotationStaysPending,
+		},
+		{
+			name: "standby holding the key replaced",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := held(t)
+				return store, func(store *Store) error {
+					_, err := store.SetStandby("alice", aliceDEK, "bob", 30)
+					return err
+				}
+			},
+			absorbs:  "escrow_rotate",
+			absorbed: rotationStaysPending,
+		},
+		{
+			name: "standby holding the key disabled",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _, _, _ := held(t)
+				return store, func(store *Store) error { return store.SetDisabled("alice", "dave", true) }
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runEscrowFaultSweep(t, tc)
+		})
+	}
 }
