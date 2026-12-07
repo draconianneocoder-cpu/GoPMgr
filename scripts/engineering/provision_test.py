@@ -53,7 +53,7 @@ class RejectedPolicyTests(unittest.TestCase):
                             'only tools and tool_config')
 
     def test_rejects_version_drift(self):
-        self.reject('mise.toml', lambda s: s.replace('3.14.1', '3.14.2'), 'declaration differs')
+        self.reject('mise.toml', lambda s: s.replace('3.15.0', '3.15.1'), 'declaration differs')
 
     def test_rejects_lock_checksum_substitution(self):
         self.reject('mise.lock', lambda s: s.replace('sha256:8c3be12b', 'sha256:00000000'),

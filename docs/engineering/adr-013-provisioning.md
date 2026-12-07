@@ -20,9 +20,9 @@ The existing application build requirements are unchanged.
 |---|---|---|
 | mise | 2026.11.0 | Verified upstream archive bootstrap |
 | ShellCheck | 0.11.0 | `github:koalaman/shellcheck` |
-| shfmt | 3.14.1 | `github:mvdan/sh` |
+| shfmt | 3.15.0 | `github:mvdan/sh` |
 | actionlint | 1.7.12 | `github:rhysd/actionlint` |
-| zizmor | 1.32.0 | `github:zizmorcore/zizmor` |
+| zizmor | 1.33.1 | `github:zizmorcore/zizmor` |
 | gitleaks | 8.30.1 | `github:gitleaks/gitleaks` |
 
 From the repository root, explicitly opt in:
@@ -97,6 +97,23 @@ hashes only from verified downloads. Commit declaration, generated lock and
 artifact inventory together, and rerun both test targets on both qualified
 hosts. Updating mise itself also requires fresh trust/default-behavior review.
 Do not use an unattended upgrade command or relax locks to resolve drift.
+
+### Update, 2026-12-07
+
+shfmt 3.14.1 → 3.15.0 and zizmor 1.32.0 → 1.33.1 (both stable releases;
+each asset matched GitHub's published digest). The lock entries are the
+pinned mise 2026.11.0's `lock --platform macos-arm64,linux-x64` output from a
+staging directory, which recorded GitHub-attestation provenance for all four
+assets; the unrelated gitleaks entries were left as committed. Executable
+hashes come from the verified downloads. `make tools-tests`, `tools-install`,
+`tools-check` and the four checks with their test suites passed on macOS 27.2.1
+and Ubuntu 26.04.1.
+
+ShellCheck stays at 0.11.0: 0.12.0 adds SC2337 (`grep -q`/`-m`/`-L` in a
+pipeline under `pipefail` can fail on SIGPIPE) and reports 7 findings in 5
+tracked scripts. Those need reviewed repair or adjudication
+([ShellCheck adoption](adr-013-shellcheck.md)) before the pin moves.
+actionlint 1.7.12 and gitleaks 8.30.1 are the newest releases.
 
 ### Safe-mode limitation
 
