@@ -5,16 +5,20 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # Vendored engine advisories (SEC-06)
 
-GoPMgr compiles SQLite and SQLCipher from `third_party/go-sqlcipher` through
-cgo. `govulncheck` cannot see that C code. `tools/engine-advisories` checks it
-against a reviewed record, `tools/engine-advisories/reviewed.json`. This is
-step A4 of the [response plan](../review/evaluation-2026-11-10-response-plan.md).
+GoPMgr compiles SQLite, SQLCipher and the LibTomCrypt code SQLCipher uses for
+its cryptography from `third_party/go-sqlcipher` through cgo. `govulncheck`
+cannot see that C code. `tools/engine-advisories` checks it against a reviewed
+record, `tools/engine-advisories/reviewed.json`. This is step A4 of the
+[response plan](../review/evaluation-2026-11-10-response-plan.md); LibTomCrypt
+was added on 2026-12-07 as step A3 of the
+[2026-12-05 plan](../review/pre-plugin-audit-response-plan-2026-12-05.md)
+(finding N-1).
 
 ## Two checks
 
 | Command | Network | Fails when | Runs in |
 | --- | --- | --- | --- |
-| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`) differs from the reviewed hash, even at the same version; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
+| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a file cgo would compile or include that the record does not pin; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
 | `make engine-advisories` | `services.nvd.nist.gov` | The offline check fails; NVD lists a CVE that applies to a reviewed version without a `not_affected` disposition; NVD gives no answer ("no verdict"); or `reviewed_on` is more than 90 days old, or after today | `make check-release`, so every tag's preflight; and whenever someone runs it |
 
 The owner decided on 2026-11-14 ([record](../review/owner-decisions-2026-11-14.md),
@@ -56,16 +60,17 @@ with any other failure listed alongside.
 **Duration.** A normal run takes about 30 s; one has taken 1 min 45 s. Each
 attempt may take up to 90 s and a request makes up to four attempts with
 waits of 10, 20 and 40 s, so one slow request can take about 7.5 minutes and a
-run whose four requests all need their last attempt about 30 minutes before it
-reports.
+run whose six requests all need their last attempt about 45 minutes before it
+reports. In the run of 2026-12-07, with three components, NVD's timestamps
+for its three version answers span 29 s.
 
 ## What the scan decides
 
 For each component it first asks NVD how many CVEs it lists for the product
 at any version; none means the CPE name is probably wrong, and the scan stops
 with "no verdict" rather than pass for want of a match. It then asks for CVEs
-matching the version's CPE (`virtualMatchString`) and reads every page: four
-requests for the two components when each fits one page, 7 s apart. It
+matching the version's CPE (`virtualMatchString`) and reads every page: six
+requests for the three components when each fits one page, 7 s apart. It
 retries a 5xx response or a failed connection up to three times (after 10, 20
 and 40 s); a 403, which NVD gives a rate-limited client, is not retried. Any
 failure ends with "no verdict": nothing was decided, and only the components
@@ -88,10 +93,38 @@ Warnings, which do not fail the scan: a disposition NVD no longer returns or
 that no longer applies, and a dispositioned CVE NVD changed on or after the
 review day (or whose change date does not parse).
 
+## LibTomCrypt's version
+
+The vendored copy is upstream's develop branch at `cfbd7f8d` (2020-08-29,
+[MAINTENANCE](../../third_party/go-sqlcipher/MAINTENANCE)). Its `tomcrypt.h`
+defines `SCRYPT` as `"1.18.2-develop"`. GitHub's comparison of `v1.18.2` with
+that commit reported it 595 commits ahead and none behind, so it contains all
+of the 1.18.2 release.
+
+The record therefore holds two values. `version` is `1.18.2`, the release NVD
+is asked about: NVD's ranges compare release numbers, so a CVE listed through
+1.18.2 is found. `version_label` is `1.18.2-develop`, the exact text the
+header must define and the version the SBOM states; it must be `version`
+followed by `-`. The SBOM's CPE names 1.18.2. A CVE introduced on the develop
+branch after 1.18.2 and never in a release has no NVD range to match; the
+completeness rule below limits that to the files GoPMgr compiles.
+
+Only the files SQLCipher's LibTomCrypt provider uses are vendored: AES and
+CBC, SHA-1, SHA-256 and SHA-512, HMAC, PBKDF2 (`pkcs_5_2.c`), Fortuna and the
+descriptor registry. A `not_affected` reason that rests on code being absent
+is enforced by the offline check, which fails when a C, C++, assembly or
+Fortran source or a header is added to `third_party/go-sqlcipher` without a
+pin.
+
+**SBOM readers.** Since this change the SBOM gives LibTomCrypt a CPE, so a
+scanner that reads it will report CVE-2019-17362 against GoPMgr. Why it does
+not apply is recorded only in `reviewed.json`; GoPMgr publishes no VEX
+document.
+
 ## When an advisory appears
 
 1. Read it, NVD's configurations and [SQLite's CVE page](https://www.sqlite.org/cves.html)
-   (or SQLCipher's release notes).
+   (or SQLCipher's release notes, or LibTomCrypt's repository).
 2. If the vendored engine is affected, upgrade it
    ([GOPMGR.md](../../third_party/go-sqlcipher/GOPMGR.md), Maintenance). There
    is no "accepted" disposition.
@@ -127,6 +160,21 @@ Run from an Ubuntu container, Go 1.27.4, `main` at `d764e50` plus this change.
 `make engine-advisories` passed on the real tree. The SQLCipher control is
 now built into the scan; the version-filter comparison above can be repeated
 by hand to re-confirm the API behaviour after any NVD change.
+
+## Evidence, 2026-12-07
+
+Run on macOS 27.2.1 arm64, Go 1.27.4, `main` at `57cb5a4` plus this change.
+
+| Query | NVD returned | Result |
+| --- | --- | --- |
+| LibTomCrypt, any version (control) | CVE-2016-6129, CVE-2018-12437, CVE-2019-17362 | RSA (through 1.17), ECDSA (through 1.18.1) and the DER decoder (through 1.18.2) |
+| LibTomCrypt 1.18.2 | CVE-2019-17362 | Applies by its range; dispositioned `not_affected`: no vendored source defines `der_decode_utf8_string` or any DER code |
+| SQLite 3.54.1 | CVE-2022-31631, CVE-2026-119586 | As on 2026-11-13 |
+| SQLCipher 4.20.0 | none | Pass |
+| The same run with the CVE-2019-17362 disposition removed | as above | Fails: `LibTomCrypt CVE-2019-17362` has no disposition |
+
+`make engine-advisories` passed on the real tree, so `reviewed_on` moved to
+2026-12-07 for all three components.
 
 ## Limits
 
