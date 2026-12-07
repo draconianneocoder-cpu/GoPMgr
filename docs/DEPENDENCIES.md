@@ -394,6 +394,15 @@ and the verify job runs it. A development-only advisory stays outside that
 gate. Recorded on Ubuntu 24.04.5 with npm 10.9.9, against the lockfile at
 `d966c760`. The lockfile did not change in the change that added the gate.
 
+### Updates and advisory review, 2026-12-07
+
+Every frontend package is at its newest release except TypeScript, held at
+6.0.3: TypeScript 7.0.2 is outside the supported peer range of svelte-check
+4.7.9 (`^5 || ^6`) and typescript-eslint 8.75.0 (`<6.1.0`). Move to it when
+both accept it. `@typescript-eslint/parser`'s floor now matches the plugin's.
+After the update, `npm audit` and `make frontend-audit` reported zero
+vulnerabilities (macOS 27.2.1, npm 12.0.2).
+
 ## External Tools
 
 Some gates use optional or required tools outside Go/npm:
