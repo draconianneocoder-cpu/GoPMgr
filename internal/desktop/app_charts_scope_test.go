@@ -223,7 +223,7 @@ func TestChartUpdateResultDoesNotBlameAnotherWindow(t *testing.T) {
 		t.Fatalf("overtaken update = %v, want the try-again message", err)
 	}
 	other := errors.New("disk full")
-	if _, err := chartUpdateResult(db.Chart{}, other); err != other {
+	if _, err := chartUpdateResult(db.Chart{}, other); err != other { //nolint:errorlint // asserts the error is passed through as the same value
 		t.Fatalf("other error = %v, want it unchanged", err)
 	}
 }

@@ -266,7 +266,7 @@ func (s *WBSStore) Save(ctx context.Context, r WBSWrite) (WBSReceipt, error) {
 		receipt.Replayed = true
 		return receipt, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return WBSReceipt{}, err
 	}
 	if len(a.ActivityLinks) != 0 || len(a.CostLinks) != 0 {

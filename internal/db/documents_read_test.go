@@ -4,6 +4,7 @@
 package db
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -35,7 +36,7 @@ func TestGetDocument_FetchesByID(t *testing.T) {
 
 func TestGetDocument_ReturnsErrNoDocumentForMissingID(t *testing.T) {
 	d := newBackupTestDB(t)
-	if _, err := d.GetDocument("does-not-exist"); err != ErrNoDocument {
+	if _, err := d.GetDocument("does-not-exist"); !errors.Is(err, ErrNoDocument) {
 		t.Errorf("GetDocument(missing) error = %v, want ErrNoDocument", err)
 	}
 }
@@ -295,7 +296,7 @@ func TestDeleteDocument_ActuallyRemovesTheRow(t *testing.T) {
 		t.Fatalf("DeleteDocument: %v", err)
 	}
 
-	if _, err := d.GetDocument(doc.ID); err != ErrNoDocument {
+	if _, err := d.GetDocument(doc.ID); !errors.Is(err, ErrNoDocument) {
 		t.Errorf("GetDocument after delete: err = %v, want ErrNoDocument", err)
 	}
 	all, err := d.ListDocuments(project.ID, "")

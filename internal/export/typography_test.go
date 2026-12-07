@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
 	"regexp"
 	"strings"
@@ -46,7 +47,7 @@ func zipPart(t *testing.T, file []byte, name string) string {
 		}
 		dec := xml.NewDecoder(bytes.NewReader(b))
 		for {
-			if _, err := dec.Token(); err == io.EOF {
+			if _, err := dec.Token(); errors.Is(err, io.EOF) {
 				break
 			} else if err != nil {
 				t.Fatalf("%s is not well-formed XML: %v", name, err)
@@ -288,7 +289,7 @@ func TestApplyDOCXFont_EscapesNamesAndListsEachFontOnce(t *testing.T) {
 		body, _ := raw.([]byte)
 		dec := xml.NewDecoder(bytes.NewReader(body))
 		for {
-			if _, err := dec.Token(); err == io.EOF {
+			if _, err := dec.Token(); errors.Is(err, io.EOF) {
 				break
 			} else if err != nil {
 				t.Fatalf("%s is not well-formed XML after applying %q: %v", part, name, err)

@@ -159,7 +159,7 @@ func TestCapture_ExtractsAndStoresReport(t *testing.T) {
 	err := Wrap(errors.New("disk full"), "CAPTURE_TEST").ToError()
 
 	got := Capture(err)
-	if got != err {
+	if got != err { //nolint:errorlint // asserts Capture returns the same error value
 		t.Errorf("Capture must return err unchanged: got %v, want %v", got, err)
 	}
 
@@ -177,7 +177,7 @@ func TestCapture_UnrelatedError_NotStored(t *testing.T) {
 	err := errors.New("plain error, never wrapped")
 
 	got := Capture(err)
-	if got != err {
+	if got != err { //nolint:errorlint // asserts Capture returns the same error value
 		t.Errorf("Capture must return err unchanged: got %v, want %v", got, err)
 	}
 	if reports := RecentReports(); len(reports) != 0 {

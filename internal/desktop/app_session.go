@@ -240,7 +240,7 @@ func (a *App) AdminPurgeUser(username, confirmation string) error {
 	case errors.Is(err, users.ErrReservedUsername):
 		return fmt.Errorf("%q's folder is GoPMgr's own log folder, so it cannot be deleted; disable the account instead", username)
 	case errors.Is(err, users.ErrPurgeIncomplete):
-		return fmt.Errorf("the account was deleted, but part of its folder could not be removed; remove it by hand (%v)", err)
+		return fmt.Errorf("the account was deleted, but part of its folder could not be removed; remove it by hand (%w)", err)
 	}
 	return err
 }

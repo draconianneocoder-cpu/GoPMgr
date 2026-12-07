@@ -81,7 +81,7 @@ func (s *Store) PrepareRecoveryCodes(username, currentPassword string) (*Pending
 	}
 	dek, err := crypto.UnwrapKey(wrapped, currentPassword)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrPasswordWrapCorrupt, err)
+		return nil, fmt.Errorf("%w: %w", ErrPasswordWrapCorrupt, err)
 	}
 	defer zero(dek)
 

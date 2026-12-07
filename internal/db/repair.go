@@ -154,7 +154,7 @@ func (db *Database) SwapInSnapshot(livePath string) (*Database, error) {
 	if err := os.Rename(snapshotPath, livePath); err != nil {
 		if movedLive {
 			if restoreErr := os.Rename(corruptPath, livePath); restoreErr != nil {
-				return nil, fmt.Errorf("swap: rename snapshot → live: %w; rollback live: %v", err, restoreErr)
+				return nil, fmt.Errorf("swap: rename snapshot → live: %w; rollback live: %v", err, restoreErr) //nolint:errorlint // the rollback failure is reported, not wrapped: callers match the swap error
 			}
 		}
 		return nil, fmt.Errorf("swap: rename snapshot → live: %w", err)
@@ -204,7 +204,7 @@ func (db *Database) SwapInEncryptedSnapshot(livePath string, dek []byte) (*Datab
 	if err := os.Rename(snapshotPath, livePath); err != nil {
 		if movedLive {
 			if restoreErr := os.Rename(corruptPath, livePath); restoreErr != nil {
-				return nil, fmt.Errorf("swap: rename snapshot → live: %w; rollback live: %v", err, restoreErr)
+				return nil, fmt.Errorf("swap: rename snapshot → live: %w; rollback live: %v", err, restoreErr) //nolint:errorlint // the rollback failure is reported, not wrapped: callers match the swap error
 			}
 		}
 		return nil, fmt.Errorf("swap: rename snapshot → live: %w", err)

@@ -129,7 +129,7 @@ func (n *nvdClient) cvesFor(ctx context.Context, cpe string) (query, error) {
 			return q, err
 		}
 		if err := p.check(start); err != nil {
-			return q, fmt.Errorf("%w: %s: %v", errNoVerdict, u, err)
+			return q, fmt.Errorf("%w: %s: %w", errNoVerdict, u, err)
 		}
 		if q.Timestamp == "" {
 			q.Timestamp = p.Timestamp
@@ -163,7 +163,7 @@ func (n *nvdClient) known(ctx context.Context, vendor, product string) (string, 
 		return u, 0, err
 	}
 	if err := p.check(0); err != nil {
-		return u, 0, fmt.Errorf("%w: %s: %v", errNoVerdict, u, err)
+		return u, 0, fmt.Errorf("%w: %s: %w", errNoVerdict, u, err)
 	}
 	return u, *p.TotalResults, nil
 }
@@ -180,7 +180,7 @@ func (n *nvdClient) get(ctx context.Context, u string) (nvdPage, error) {
 		}
 		if n.sent {
 			if err := n.sleep(ctx, wait); err != nil {
-				return nvdPage{}, fmt.Errorf("%w: %v", errNoVerdict, err)
+				return nvdPage{}, fmt.Errorf("%w: %w", errNoVerdict, err)
 			}
 		}
 		n.sent = true
@@ -193,7 +193,7 @@ func (n *nvdClient) get(ctx context.Context, u string) (nvdPage, error) {
 			break
 		}
 	}
-	return nvdPage{}, fmt.Errorf("%w: %v", errNoVerdict, lastErr)
+	return nvdPage{}, fmt.Errorf("%w: %w", errNoVerdict, lastErr)
 }
 
 func (n *nvdClient) fetch(ctx context.Context, u string) (page nvdPage, retry bool, err error) {

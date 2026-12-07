@@ -287,7 +287,7 @@ func TestMigrateDEKColumns_AlterFailsWhenTableMissing(t *testing.T) {
 func TestSignIn_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	s := newDEKTestStore(t)
-	if _, err := unlockDEK(s, "a", "whatever"); err != ErrNoSuchUser {
+	if _, err := unlockDEK(s, "a", "whatever"); !errors.Is(err, ErrNoSuchUser) {
 		t.Fatalf("sign-in with an invalid username: error = %v, want ErrNoSuchUser", err)
 	}
 }
@@ -386,7 +386,7 @@ func TestUnlockDEK_PersistFailsOnBlockedUpdate(t *testing.T) {
 func TestHasLegacyRecoveryCodeWraps_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	s := newDEKTestStore(t)
-	if _, err := s.HasLegacyRecoveryCodeWraps("a"); err != ErrInvalidUsername {
+	if _, err := s.HasLegacyRecoveryCodeWraps("a"); !errors.Is(err, ErrInvalidUsername) {
 		t.Fatalf("HasLegacyRecoveryCodeWraps(invalid username) error = %v, want ErrInvalidUsername", err)
 	}
 }

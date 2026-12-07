@@ -353,10 +353,10 @@ func requireReadablePlaintextMigrationSource(t *testing.T, path string) {
 }
 
 func TestOpenEncryptedDBRejectsBadDEKLength(t *testing.T) {
-	if _, err := InitEncryptedDB(filepath.Join(t.TempDir(), "bad.pmforge"), []byte("short")); err != crypto.ErrBadDEK {
+	if _, err := InitEncryptedDB(filepath.Join(t.TempDir(), "bad.pmforge"), []byte("short")); !errors.Is(err, crypto.ErrBadDEK) {
 		t.Fatalf("InitEncryptedDB(short) err = %v, want ErrBadDEK", err)
 	}
-	if _, err := MigratePlaintextToEncrypted(filepath.Join(t.TempDir(), "missing.pmforge"), []byte("short")); err != crypto.ErrBadDEK {
+	if _, err := MigratePlaintextToEncrypted(filepath.Join(t.TempDir(), "missing.pmforge"), []byte("short")); !errors.Is(err, crypto.ErrBadDEK) {
 		t.Fatalf("MigratePlaintextToEncrypted(short) err = %v, want ErrBadDEK", err)
 	}
 }

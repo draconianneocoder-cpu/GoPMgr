@@ -83,7 +83,7 @@ func (s *Store) ChangePassword(username, currentPassword, newPassword string) er
 	}
 	dek, err := crypto.UnwrapKey(wrapped, currentPassword)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrPasswordWrapCorrupt, err)
+		return fmt.Errorf("%w: %w", ErrPasswordWrapCorrupt, err)
 	}
 	defer zero(dek)
 

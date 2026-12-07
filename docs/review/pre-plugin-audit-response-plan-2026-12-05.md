@@ -132,6 +132,21 @@ existing adjudication. `tagliatelle` applies only to Wails-bound structs in
 `internal/desktop`; repo-wide it would flag external formats GoPMgr does not
 own, such as the NVD fields read by `tools/engine-advisories`. Narrow the `_test.go` errcheck exclusion last.
 
+**`errorlint`, done 2026-12-07.** It reported 69 findings; none was a live
+defect, because every compared error reached its check unwrapped.
+
+- 43 of the 47 comparisons with `==` or `!=` now use `errors.Is`. That includes all 20 in production.
+- 2 type assertions in tests now use `errors.As`.
+- 9 errors formatted with `%v` are now wrapped with `%w`:
+  - the key-unwrap cause behind `ErrPasswordWrapCorrupt` (3);
+  - the NVD cause behind `errNoVerdict` (4);
+  - the account-folder message;
+  - one test helper.
+- 15 findings keep a `//nolint:errorlint` directive, and each directive gives its reason:
+  - 11 in production keep a secondary failure out of the error chain. These are a failed close, remove, rollback, swap or audit record reported next to the wrapped error. Wrapping such a failure would let a caller match it instead: `App.AdminPurgeUser`, for example, matches account errors in an ordered switch.
+  - 4 in tests assert that the error is the same value.
+- Multiple `%w` verbs stay allowed.
+
 ### Stage D: platforms ahead of G1 (DEC-CI-PLATFORMS, decided 2026-12-05)
 
 1. Windows 10 is no longer a G1 target (decided 2026-12-05); the G1 plan's

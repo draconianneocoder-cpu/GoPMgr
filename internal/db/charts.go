@@ -142,7 +142,7 @@ func (db *Database) saveChartTx(c Chart, generated bool, imported *importedChart
 
 	before, err := getChartTx(tx, c.ID)
 	isCreate := false
-	if err == ErrNoChart {
+	if errors.Is(err, ErrNoChart) {
 		isCreate = true
 	} else if err != nil {
 		return Chart{}, err
@@ -344,7 +344,7 @@ func (db *Database) DeleteChart(id string) error {
 	defer func() { _ = tx.Rollback() }()
 
 	before, err := getChartTx(tx, id)
-	if err == ErrNoChart {
+	if errors.Is(err, ErrNoChart) {
 		return tx.Commit()
 	}
 	if err != nil {
@@ -405,7 +405,7 @@ func scanChart(row interface {
 	err := row.Scan(
 		&c.ID, &c.ProjectID, &c.Kind, &c.Title, &c.Data, &c.Config, &c.TemplateID, &created, &updated, &c.Version,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Chart{}, ErrNoChart
 	}
 	if err != nil {

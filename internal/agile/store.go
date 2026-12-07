@@ -51,7 +51,7 @@ func (s *Store) EnsureDefaultBoard() (Board, error) {
 		}
 		return b, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return Board{}, err
 	}
 
@@ -485,7 +485,7 @@ func scanWorkItem(row interface {
 		&wi.State, &wi.Points, &wi.Assignee, &wi.SprintID, &prio, &wi.OrderIdx,
 		&created, &updated, &closed,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return WorkItem{}, ErrNoWorkItem
 	}
 	if err != nil {
@@ -633,7 +633,7 @@ func scanSprint(row interface {
 		&sp.ID, &sp.ProjectID, &sp.Name, &sp.Goal, &status,
 		&sp.StartDate, &sp.EndDate, &sp.Capacity, &created,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Sprint{}, ErrNoSprint
 	}
 	if err != nil {

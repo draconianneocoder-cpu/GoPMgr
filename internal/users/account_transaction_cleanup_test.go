@@ -73,7 +73,7 @@ func TestAccountTransactionCleanup(t *testing.T) {
 				func() {
 					defer func() {
 						if got := recover(); got != nil || panicMode {
-							if !panicMode || got != failure {
+							if !panicMode || got != failure { //nolint:errorlint // asserts the recovered panic value is the original error
 								t.Fatalf("panic = %v, want original sentinel", got)
 							}
 						}

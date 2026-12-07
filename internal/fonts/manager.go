@@ -565,16 +565,16 @@ func writeFileAtomic(path string, b []byte) error {
 	}
 	if _, err := f.Write(b); err != nil {
 		if closeErr := f.Close(); closeErr != nil {
-			err = fmt.Errorf("%w; close: %v", err, closeErr)
+			err = fmt.Errorf("%w; close: %v", err, closeErr) //nolint:errorlint // the close failure is reported, not wrapped: callers match the write error
 		}
 		if removeErr := os.Remove(tmp); removeErr != nil && !os.IsNotExist(removeErr) {
-			err = fmt.Errorf("%w; remove: %v", err, removeErr)
+			err = fmt.Errorf("%w; remove: %v", err, removeErr) //nolint:errorlint // the removal failure is reported, not wrapped: callers match the write error
 		}
 		return err
 	}
 	if err := f.Close(); err != nil {
 		if removeErr := os.Remove(tmp); removeErr != nil && !os.IsNotExist(removeErr) {
-			return fmt.Errorf("%w; remove: %v", err, removeErr)
+			return fmt.Errorf("%w; remove: %v", err, removeErr) //nolint:errorlint // the removal failure is reported, not wrapped: callers match the close error
 		}
 		return err
 	}

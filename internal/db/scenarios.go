@@ -88,7 +88,7 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 
 	before, err := getScenarioTx(tx, s.ID)
 	isCreate := false
-	if err == ErrNoScenario {
+	if errors.Is(err, ErrNoScenario) {
 		isCreate = true
 		err = nil
 	} else if err != nil {
@@ -238,7 +238,7 @@ func (db *Database) DeleteScenario(id string) error {
 	}()
 
 	before, err := getScenarioTx(tx, id)
-	if err == ErrNoScenario {
+	if errors.Is(err, ErrNoScenario) {
 		err = nil
 		return tx.Commit()
 	}
@@ -508,7 +508,7 @@ func scanScenario(row interface {
 		&s.ID, &s.ProjectID, &s.Name, &s.SourceBaselineID, &s.Description,
 		&active, &s.CreatedAt, &s.UpdatedAt,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Scenario{}, ErrNoScenario
 	}
 	if err != nil {
@@ -567,7 +567,7 @@ func scanScenarioChart(row interface {
 		&c.ID, &c.ScenarioID, &c.ProjectID, &c.SourceChartID, &c.SourceBaselineID,
 		&c.Kind, &c.Title, &c.Data, &c.Config, &c.BaselineData, &c.CreatedAt, &c.UpdatedAt,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ScenarioChart{}, ErrNoScenarioChart
 	}
 	if err != nil {

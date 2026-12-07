@@ -21,8 +21,17 @@ linters:
   # only Close accepted part of a result as all of it, in the administrator
   # key checks and in cost baseline approval. Tests are not excluded: a
   # truncated read there passes an assertion about rows it never saw.
+  # errorlint (2026-12-07, DEC-LINT-SET step 1): compare errors with
+  # errors.Is / errors.As, and wrap with %w, so wrapping a returned error
+  # later cannot silently stop a caller's check from matching. Multiple %w
+  # (Go 1.20) stays allowed. Each remaining //nolint:errorlint keeps a
+  # secondary error (a failed cleanup, rollback or record) out of the chain,
+  # or a test asserts that an error is the same value. Each directive
+  # gives its reason; Stage C of
+  # docs/review/pre-plugin-audit-response-plan-2026-12-05.md summarises them.
   enable:
     - rowserrcheck
+    - errorlint
   exclusions:
     paths:
       - node_modules

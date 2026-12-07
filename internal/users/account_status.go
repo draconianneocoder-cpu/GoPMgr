@@ -454,7 +454,7 @@ func (s *Store) PurgeAccount(actor, username string) error {
 			return recordAccountEvent(ctx, q, actor, username, AccountFolderNotRemoved, detail)
 		})
 		if recErr != nil {
-			return fmt.Errorf("%w: %s (recording this also failed: %v)", ErrPurgeIncomplete, detail, recErr)
+			return fmt.Errorf("%w: %s (recording this also failed: %v)", ErrPurgeIncomplete, detail, recErr) //nolint:errorlint // the recording failure is reported, not wrapped: App.AdminPurgeUser matches ErrPurgeIncomplete in an ordered switch
 		}
 		return fmt.Errorf("%w: %s", ErrPurgeIncomplete, detail)
 	}

@@ -150,7 +150,7 @@ func Open(rootDir string) (*Store, error) {
 		// failed Exec on the same connection, which has no portable,
 		// non-flaky trigger.
 		if closeErr := conn.Close(); closeErr != nil {
-			return nil, fmt.Errorf("users: migrate: %w; close: %v", err, closeErr)
+			return nil, fmt.Errorf("users: migrate: %w; close: %v", err, closeErr) //nolint:errorlint // the close failure is reported, not wrapped: callers match the migration error
 		}
 		return nil, fmt.Errorf("users: migrate: %w", err)
 	}
@@ -162,7 +162,7 @@ func Open(rootDir string) (*Store, error) {
 	// the migrate error branch above.
 	if err := ensurePrivateSQLiteFiles(dbPath); err != nil {
 		if closeErr := conn.Close(); closeErr != nil {
-			return nil, fmt.Errorf("users: private database file: %w; close: %v", err, closeErr)
+			return nil, fmt.Errorf("users: private database file: %w; close: %v", err, closeErr) //nolint:errorlint // the close failure is reported, not wrapped: callers match the file-mode error
 		}
 		return nil, fmt.Errorf("users: private database file: %w", err)
 	}

@@ -111,7 +111,7 @@ func (db *Database) GetProject() (Project, error) {
 	}
 	query := "SELECT " + strings.Join(names, ", ") + " FROM project LIMIT 1" // #nosec G201 -- allowlisted column names only.
 	err = db.Conn.QueryRow(query).Scan(dest...)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNoProject
 	}
 	if err != nil {
@@ -158,7 +158,7 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 
 	before, err := getProjectByIDTx(tx, p.ID)
 	isCreate := false
-	if err == ErrNoProject {
+	if errors.Is(err, ErrNoProject) {
 		isCreate = true
 	} else if err != nil {
 		return Project{}, err
@@ -312,7 +312,7 @@ func scanProject(row interface {
 		&p.Industry, &p.SubCategory, &p.Methodology, &p.CountryCode, &p.TimeZone,
 		&created, &updated,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNoProject
 	}
 	if err != nil {

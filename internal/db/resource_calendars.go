@@ -171,7 +171,7 @@ func scanResourceCalendar(row interface {
 		&c.ID, &c.ProjectID, &c.Resource, &c.Name, &c.DefaultCapacity,
 		&weekly, &override, &tags, &notes, &created, &updated,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ResourceCalendar{}, ErrNoResourceCalendar
 	}
 	if err != nil {
