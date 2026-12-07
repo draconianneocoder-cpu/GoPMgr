@@ -59,7 +59,7 @@ off. It is not ready to tag.
 | Account data marked so a build refuses data written by a newer one | Done |
 | Release notes say going back to alpha.2 is unsupported, and to copy your data before installing | Done; the first is enforced by the release checks |
 | Update channel confirmed off in the candidate | Partly checked; no release binary inspected yet |
-| Review of the 730 changes since alpha.2 | Partly done: the data-safety areas are reviewed, and the one defect found is fixed; most of the app is still to review |
+| Review of the 730 changes since alpha.2 | Partly done: migrations, restore, the unsaved-change guard, the update channel and signing order are reviewed. The data-loss defect found is fixed and two low findings are open; most of the app is still to review |
 | Install, upgrade and removal on macOS and Linux | Not started; the macOS 26 test machine is unavailable |
 | Windows installer | Blocked: the installer build fails on the build machine |
 | Target platforms, accepted risks and release operator | Awaiting the maintainer's decisions |
