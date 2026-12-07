@@ -253,10 +253,15 @@ settings survive.
     - Escrow rotation (ADR-004 decision 3) built 2026-10-07 as ADR-005
       part 3a. `BecomeAdmin` on a machine whose administrators were all
       disabled or removed leaves the escrow key with no holder until the
-      claimant makes a new key (part 3c, built 2026-10-09). Open: the
-      database and crypto error returns in `escrow_enroll.go`,
-      `escrow_rotation.go`, and `escrow_new_key.go` are not tested one by
-      one.
+      claimant makes a new key (part 3c, built 2026-10-09). Since
+      2026-12-07 (response-plan step A5) every database error return in
+      `escrow_enroll.go`, `escrow_rotation.go`, and `escrow_new_key.go` is
+      tested by a fault sweep, which also found and fixed a partial
+      enrollment committed after a failed savepoint rollback; the two crypto
+      returns a malformed stored key reaches are tested too. Open: the
+      other crypto error returns and `rows.Scan` errors, reachable only
+      through an entropy failure, a field over 4 GiB, or NULL rows written
+      outside GoPMgr ([ledger](TEST_COVERAGE_LEDGER.md)).
     - ADR-005 (owner decisions 2026-10-05): one super administrator;
       subordinates manage standard accounts only. Part 1 built 2026-10-05
       (role, subordinate limits, earliest-administrator migration,

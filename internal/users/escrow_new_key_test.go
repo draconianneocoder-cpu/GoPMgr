@@ -374,3 +374,58 @@ func TestANewKeyReasonIsCountedInCharacters(t *testing.T) {
 		t.Fatal("the recorded detail does not start with the reason")
 	}
 }
+
+// A database failure at any statement of a new key comes back to the caller
+// and leaves every row as it was: no half-made key, removed grant, or notice.
+func TestANewKeyReturnsEveryDatabaseFailure(t *testing.T) {
+	t.Parallel()
+	lost := func(t *testing.T) (*Store, []byte) {
+		store, aliceDEK := escrowStore(t)
+		addUser(t, store, "bob", openEscrow(t, store, "alice", aliceDEK))
+		addUser(t, store, "carol", nil)
+		mustCreateRecoveryCode(t, store, "alice", aliceDEK)
+		return store, aliceDEK
+	}
+	for _, tc := range []escrowFaultCase{
+		{
+			name: "the creator's grant is gone",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK := lost(t)
+				mustExec(t, store, `DELETE FROM escrow_grants WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error {
+					_, err := store.CreateNewEscrowKey("alice", aliceDEK, newKeyReason)
+					return err
+				}
+			},
+		},
+		{
+			name: "the creator's grant does not open",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK := lost(t)
+				mustExec(t, store, `UPDATE escrow_grants SET sealed = x'00' WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error {
+					_, err := store.CreateNewEscrowKey("alice", aliceDEK, newKeyReason)
+					return err
+				}
+			},
+		},
+		{
+			name: "the standby holds the key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _, _ := standbyStore(t)
+				mustSetStandby(t, store, "alice", aliceDEK, "dave", 30)
+				mustExec(t, store, `DELETE FROM escrow_grants WHERE admin_username = 'alice'`)
+				return store, func(store *Store) error {
+					_, err := store.CreateNewEscrowKey("alice", aliceDEK, newKeyReason)
+					return err
+				}
+			},
+			want: ErrKeyStillHeld,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runEscrowFaultSweep(t, tc)
+		})
+	}
+}
