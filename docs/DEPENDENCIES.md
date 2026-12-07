@@ -91,13 +91,13 @@ third-party library per platform from the build.
   registered through `internal/sqlitedriver`. The published module stopped at
   v4.4.2 (SQLCipher 4.4.2, SQLite 3.33.0), so it is replaced by the
   runtime-only copy in `third_party/go-sqlcipher`: the v4.4.2 Go bindings and
-  LibTomCrypt provider, the SQLCipher 4.20.0 engine (SQLite 3.54.1, upgraded
-  2026-11-10) and failed driver-transaction cleanup. The encrypted file format
+  LibTomCrypt provider, the SQLCipher 4.21.0 engine (SQLite 3.54.1; upgraded
+  2026-11-10, refreshed 2026-12-07) and failed driver-transaction cleanup. The encrypted file format
   is unchanged; provenance, hashes, the rebuild steps and the refresh procedure
   are recorded in `third_party/go-sqlcipher/GOPMGR.md`. govulncheck cannot
   see this C code; its advisories are reviewed with `tools/engine-advisories`
   ([procedure](engineering/engine-advisories.md)).
-- `golang.org/x/crypto` v0.59.0: Argon2id and PKCS#12 support. From
+- `golang.org/x/crypto` v0.60.0 (since 2026-12-07): Argon2id and PKCS#12 support. From
   2026-11-05 GoPMgr used the owner-approved upstream commit
   v0.58.1-0.20261009181718-2f1f834330b2, which separated the deprecated
   OpenPGP module and resolved GO-2026-5932, because no fixed stable tag
@@ -106,6 +106,9 @@ third-party library per platform from the build.
   (argon2, blake2b, md4, pkcs12 and its rc2, ripemd160) are byte-identical to
   the approved commit, no OpenPGP code returns, and the remaining differences
   are in packages GoPMgr does not link (mostly ssh). Checked 2026-11-16.
+  v0.60.0 changes none of the packages GoPMgr imports (`argon2`, `pkcs12`):
+  its changes are in `ssh`, `ssh/agent` and `nacl/box` (low-order public keys
+  now refused), which GoPMgr does not link.
 - `golang.org/x/sys`: Windows `MoveFileEx` with replace-existing and
   write-through flags for atomic canonical-path publication after SQLCipher
   migration.
@@ -165,9 +168,9 @@ macOS and Windows, untagged and with `duckdb`, `webkit2_41`,
 | `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | New direct |
 | `github.com/Microsoft/go-winio` | v0.6.4 | MIT | New direct |
 | `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20260817212433-ac3dfec99bb1 (raised with grpc v1.85.0) | Apache-2.0 | New indirect (`google.rpc.Status`) |
-| `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
-| `golang.org/x/text` | v0.43.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
-| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | Existing |
+| `golang.org/x/net` | v0.63.0 (raised 2026-12-07 with x/crypto v0.60.0) | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Existing |
 
 **Versions raised in the module graph.** These modules were already in
 GoPMgr's graph, declared by `arrow-go` (through DuckDB) and by Wails, but
@@ -391,13 +394,22 @@ and the verify job runs it. A development-only advisory stays outside that
 gate. Recorded on Ubuntu 24.04.5 with npm 10.9.9, against the lockfile at
 `d966c760`. The lockfile did not change in the change that added the gate.
 
+### Updates and advisory review, 2026-12-07
+
+Every frontend package is at its newest release except TypeScript, held at
+6.0.3: TypeScript 7.0.2 is outside the supported peer range of svelte-check
+4.7.9 (`^5 || ^6`) and typescript-eslint 8.75.0 (`<6.1.0`). Move to it when
+both accept it. `@typescript-eslint/parser`'s floor now matches the plugin's.
+After the update, `npm audit` and `make frontend-audit` reported zero
+vulnerabilities (macOS 27.2.1, npm 12.0.2).
+
 ## External Tools
 
 Some gates use optional or required tools outside Go/npm:
 
 - `reuse`: REUSE/SPDX license checks.
 - `veraPDF`, Docker with the veraPDF image, or Java to run the SHA-256-pinned
-  veraPDF 1.30.2 installer the gate downloads: strict PDF/A-2u validation.
+  veraPDF 1.30.4 installer the gate downloads: strict PDF/A-2u validation.
   The selected CLI or Docker command must report that exact version and return
   success for each sample. See [version checks and recovery](engineering/verapdf-provenance.md).
 - `qpdf`: PDF syntax validation in external PAdES checks.
@@ -419,6 +431,15 @@ Some gates use optional or required tools outside Go/npm:
 - `ripgrep` (`rg`): required by release-scope and packaging source contracts;
   the tag preflight installs and discovers it explicitly instead of depending
   on the current hosted-runner image.
+
+On 2026-12-07 two installer tools were held below their newest releases.
+nfpm v2.49.0 (2026-11-12) fixes two nfpm advisories (GHSA-cfgx-mprf-xh64,
+GHSA-839m-5qhj-w4rm) that need an attacker-controlled package configuration or
+an SRPM build; GoPMgr uses its own `build/linux/nfpm.yaml` and builds no SRPM.
+v2.48.0 replaced nfpm's RPM writer, so moving the pin needs `.deb`/`.rpm`
+install, upgrade and remove qualification on Ubuntu 26.04 first. NSIS 3.13 is
+available against the 3.12.0 pin; it waits for the pending Windows installer
+qualification.
 
 `scripts/release-tool-versions.env` is the version record for installer tools
 that are fetched by the tag workflow. `make installer-tool-pins` verifies the
@@ -478,6 +499,34 @@ a repair page sweep and the WAL-reset regression when the embedded SQLite core
 changes. Do not remove the local
 replacement until an upstream driver release containing both corrections passes
 the COMMIT/ROLLBACK regressions and the same encrypted-file interchange checks.
+
+## SQLite 3.55.0 and x/crypto v0.60.0 analysis, 2026-12-07
+
+**SQLite 3.55.0** (released 2026-12-07) is not adopted. GoPMgr's engine is
+SQLCipher's amalgamation, so a SQLite release arrives only in a SQLCipher
+release; the newest, 4.21.0 (2026-12-01), carries 3.54.1 and was adopted
+instead ([evidence](testing/sqlcipher-4-21-upgrade.md)). Taking 3.55.0 sooner
+would mean merging SQLite into SQLCipher locally, which the owner declined.
+3.55.0's notes list no CVE; its fixes are described only as many obscure bugs
+found by AI tools. Against GoPMgr's code:
+
+| 3.55.0 change | GoPMgr |
+|---|---|
+| `integrity_check` reports surplus partial-index entries; `quick_check` checks WITHOUT ROWID key order | Applies: repair runs `integrity_check`, and `idx_scenarios_one_active` is a partial index. A file accepted today may be reported damaged after the upgrade; test repair and the restore checks against it then |
+| DDL refused while another statement is writing the same table, or during re-entrant prepare | Check when adopting: run the schema-migration and restore tests, which issue DDL, under the new engine |
+| Defensive mode refuses `CREATE INDEX` on shadow tables | No effect: defensive mode is on, but GoPMgr creates no virtual tables |
+| `sqlite3_serialize` returns NULL on I/O error; MMAP ceiling default 64 GiB | Not used: no serialize, no `mmap_size` |
+| JSON big integers, FTS5 secure-delete error, R-Tree precision, `printf` `#` width, RENAME COLUMN fixes, `SQLITE_LIMIT_CTES`, expression depth counting subqueries | Not used by GoPMgr's SQL (no JSON functions, FTS5, R-Tree, SQL `printf`, RENAME COLUMN or recursive CTEs) |
+| CLI `.if` / `.safe`, `dbdump.c` and `vtshim.c` removed | Not shipped: GoPMgr links the library only |
+
+Adopt it with the first SQLCipher release that carries it, following
+`third_party/go-sqlcipher/GOPMGR.md`.
+
+**golang.org/x/crypto v0.60.0** (2026-12-04, now required) changes `ssh`
+(host-key check on re-key, `ssh-mldsa44-ed25519`), `nacl/box` (rejects
+low-order keys) and the `x509roots` bundle. GoPMgr imports only `argon2` and
+`pkcs12`, which are unchanged, so its behaviour does not change. It raised
+`golang.org/x/net` to v0.63.0.
 
 ## Decompression advisory repair, 2026-11-06
 

@@ -5,7 +5,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # ADR-013 P6-C: immutable govulncheck installation
 
-The CI vulnerability job installs `golang.org/x/vuln/cmd/govulncheck@v1.9.0`
+The CI vulnerability job installs `golang.org/x/vuln/cmd/govulncheck@v1.10.0`
+(v1.9.0 until 2026-12-07; see [Upgrade to v1.10.0](#upgrade-to-v1100-2026-12-07))
 instead of `@latest`. This implements the approved P6-C freeze-at-adoption
 contract. Baseline `707aa877765a5fcde1aa5e9eb815e9e35c973f03` had a clean tree/index.
 
@@ -82,6 +83,26 @@ Final local results:
 Live vulnerability data remains mutable independently of the frozen scanner; a clean result is bounded
 by the current build/platform, code reachability and database contents. Full
 release, signing, hosted and minimum-OS evidence remain separate.
+
+## Upgrade to v1.10.0, 2026-12-07
+
+The [module proxy](https://proxy.golang.org/golang.org/x/vuln/@v/v1.10.0.info)
+lists v1.10.0 (2026-11-17), tag commit
+`ef4cb2f7cae47fe3e21fc596455f694951867b29`; its `go.mod` requires Go 1.26.0,
+compatible with the repository's Go 1.27.4. The workflow pin and the
+independent operand in `tools/config-check/govulncheck_test.go` changed
+together. On macOS 27.2.1 with Go 1.27.4:
+
+- `go test ./tools/config-check` passes: exact install operand, unchanged
+  `./...` scope, and nonzero install and scan exits still fail the step.
+- Actual scanner, rebuilt task-only fixture (versioned module from a local
+  file proxy, local database): synthetic `GO-9999-9999` with a called symbol
+  exits 3; after the affected range is corrected it exits 0. The advisory
+  must carry `database_specific.url`: without it both v1.9.0 and v1.10.0
+  panic while printing the text report (exit 2), which still fails the job.
+- The repository scan reports no vulnerabilities.
+
+No native Linux scanner run was made.
 
 ## Maintenance and follow-up
 

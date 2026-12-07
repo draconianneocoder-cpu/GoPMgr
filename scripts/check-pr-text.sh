@@ -16,7 +16,7 @@ if [ -z "$name" ]; then
 fi
 
 text="$(cat)"
-if printf '%s' "$text" | grep -F -q -- "$name"; then
+if grep -F -q -- "$name" <<<"$text"; then
 	echo "check-pr-text: remove the copyright personal name from the pull request title and body." >&2
 	exit 1
 fi

@@ -349,6 +349,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0218 | [`resource-overallocation-contract.md`](testing/resource-overallocation-contract.md) | strategy | current | Resource overallocation: legacy contract and test oracle |
 | DOC-0219 | [`resource-resilience-assurance.md`](testing/resource-resilience-assurance.md) | strategy | current | Resource resilience acceptance contract |
 | DOC-0222 | [`sprint-save-feedback.md`](testing/sprint-save-feedback.md) | evidence | historical | Sprint save feedback, 2026-10-19 |
+| DOC-0265 | [`sqlcipher-4-21-upgrade.md`](testing/sqlcipher-4-21-upgrade.md) | evidence | historical | SQLCipher 4.21.0 upgrade evidence (2026-12-07) |
 | DOC-0224 | [`sqlcipher-4.20-upgrade.md`](testing/sqlcipher-4.20-upgrade.md) | evidence | historical | SQLCipher 4.20.0 upgrade evidence (2026-11-10) |
 | DOC-0253 | [`sqlcipher-cleanup-corrections.md`](testing/sqlcipher-cleanup-corrections.md) | evidence | historical | SQLCipher cleanup corrections: Three corrections to SQLCipher connection cleanup after failed transactions. |
 | DOC-0230 | [`tabular-import-paths.md`](testing/tabular-import-paths.md) | evidence | historical | Tabular import: selected-path verification |

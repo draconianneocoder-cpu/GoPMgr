@@ -21,7 +21,7 @@ in this job. Publication, authorized on 2026-12-04, is the separate
 ([decisions](../review/owner-decisions-2026-12-04.md)).
 
 The Make target calls `website/tools/ci.sh`. It provisions Hugo
-0.170.1 for Linux AMD64, runs the existing production builder, parses its JSON
+0.171.2 for Linux AMD64, runs the existing production builder, parses its JSON
 result, and checks the exact returned report. Errors propagate; it never finds
 an artifact by directory age. The module remains isolated with `GOWORK=off`.
 
@@ -47,6 +47,20 @@ security fix. Both platform archives matched `hugo_0.170.1_checksums.txt`
 before their executable hashes were recorded; the macOS package is signed by
 the same Developer ID Installer and notarized. The source commit,
 `c8b03de`, is the one the binary reports.
+
+On 2026-12-07, under the owner's request to update every dependency to its
+newest stable release, the pin moved to 0.171.2. 0.171.1 and 0.171.2 add
+hardening: themes cannot read or write outside themselves, `..` is refused in
+content adapter paths and slugs, shortcode output inside HTML tags is escaped,
+Org `#+SETUPFILE` is not read, and symlinked module `node_modules` mounts stay
+inside the working directory. 0.171.0 makes the embedded link and image render
+hooks default to `fallback` and strips `#` from published file names. Both
+platform archives matched the release API digests and
+`hugo_0.171.2_checksums.txt`; the macOS package is signed by the same Developer
+ID Installer and notarized. The binary reports source commit `42c26b4`, the
+tag's commit. `make website-tests`, `website-build` and `website-check` passed
+on macOS 27.2.1, and `make website-tests website-ci` in a full-history clone on
+Ubuntu 26.04.1 with Go 1.27.4; no hosted run was made.
 
 ## Local evidence and limits
 

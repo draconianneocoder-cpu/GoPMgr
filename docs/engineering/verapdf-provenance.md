@@ -6,7 +6,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # PDF/A validator version and failure handling
 
 Implemented locally on 2026-11-05 against baseline `24e68c9`. The validator
-remains veraPDF 1.30.2. No toolchain, PDF format, workflow or hosted gate changes.
+was then veraPDF 1.30.2; since 2026-12-07 it is 1.30.4 (see
+[Update to 1.30.4](#update-to-1304-2026-12-07)). No toolchain, PDF format,
+workflow or hosted gate changes.
 
 ## Problem and design
 
@@ -103,3 +105,25 @@ Follow-up: [P6-E native compiler characterization](adr-013-compiler-policy.md)
 now records the actual compiler, desktop link and deployment-target comparisons.
 Its proposed Make correction awaits approval; minimum-OS compatibility and
 compiler-selection changes are not inferred from the linker warnings.
+
+## Update to 1.30.4, 2026-12-07
+
+veraPDF 1.30.3 and 1.30.4 fix validator vulnerabilities: XML external
+entities (GHSA-5gvp-6g43-g47v), resource exhaustion from nested embedded files,
+CFF INDEX sizes and Type 4 functions, and local file disclosure through custom
+XSLT policies (GHSA-73f4-hgcx-xc59). 1.30.3 also fixes the JAXB
+reflective-final-field warnings noted above.
+
+veraPDF publishes no checksum beside the installer. The official 1.30.4
+installer downloaded from this host and from an Ubuntu 26.04 host gave the same
+SHA-256, `04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23`,
+now pinned in `scripts/validate-pdfa.sh` with the version. The identity
+fixtures in `scripts/validate-pdfa-lib_test.sh` and
+`scripts/release-native-env_test.py` follow the pin, including the
+prefix near-miss `1.30.40`.
+
+With no other `verapdf` on PATH, `GOPMGR_VERAPDF_FORCE_CLI=1 make check-pdfa`
+downloaded, verified and installed 1.30.4 and passed all nine samples on
+macOS 27.2.1 with OpenJDK 27.0.1.1, without Java warnings. The Docker path was
+not exercised: the host's Docker Hub login failed, so the `verapdf/cli:v1.30.4`
+image remains unverified here.

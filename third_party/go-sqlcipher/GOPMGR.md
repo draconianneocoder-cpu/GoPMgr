@@ -7,33 +7,35 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 GoPMgr builds this local module instead of the published
 `github.com/mutecomm/go-sqlcipher/v4`, whose last release (v4.4.2, SQLCipher
-4.4.2 on SQLite 3.33.0) is from 2020. Since 2026-11-10 this copy is:
+4.4.2 on SQLite 3.33.0) is from 2020. Since 2026-11-10 this copy is (engine refreshed to
+SQLCipher 4.21.0 on 2026-12-07):
 
 - the **Go bindings and LibTomCrypt files of go-sqlcipher v4.4.2**, with
   GoPMgr's transaction-cleanup changes to `sqlite3.go`;
-- the **SQLCipher 4.20.0 engine** (SQLite 3.54.1): `sqlite3.c` and
+- the **SQLCipher 4.21.0 engine** (SQLite 3.54.1): `sqlite3.c` and
   `sqlite3.h`, built unmodified from the upstream tag;
-- `flags.go` with four added build flags, and `gopmgr_rng.c`.
+- `flags.go` with five added build flags, and `gopmgr_rng.c`.
 
 The encrypted file format (SQLCipher 4), raw-key handling, LibTomCrypt
 provider and public driver API are unchanged. Existing database files need
-no migration; see
-[the upgrade evidence](../../docs/testing/sqlcipher-4.20-upgrade.md).
+no migration; see the upgrade evidence for
+[4.20.0](../../docs/testing/sqlcipher-4.20-upgrade.md) and
+[4.21.0](../../docs/testing/sqlcipher-4-21-upgrade.md).
 
 ## Engine source
 
-- Upstream: `https://github.com/sqlcipher/sqlcipher`, tag `v4.20.0`
-- Tag commit: `355d4db92d3404e71faa8088d071a71d767807f4`
+- Upstream: `https://github.com/sqlcipher/sqlcipher`, tag `v4.21.0`
+- Tag commit: `367f8d64f4252a7c1dd478a56ebe4b31c66b1867`
 - `sqlite3.c` SHA-256:
-  `8cd2347d18886fee4651153fabeeeffb7cec008700987dab1c00261febc4220f`
+  `db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b`
 - `sqlite3.h` SHA-256:
   `e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec`
 
 To rebuild both files (the result was byte-identical on macOS and Ubuntu
-26.04):
+26.04, for 4.20.0 and again for 4.21.0):
 
 ```sh
-git clone --depth 1 --branch v4.20.0 https://github.com/sqlcipher/sqlcipher.git
+git clone --depth 1 --branch v4.21.0 https://github.com/sqlcipher/sqlcipher.git
 mkdir bld && cd bld
 ../sqlcipher/configure --with-tempstore=yes \
   CFLAGS="-DSQLITE_HAS_CODEC -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown"
@@ -51,6 +53,12 @@ scenario against it, with a control that removes SQLite's check.
 - `flags.go` adds `-DSQLITE_EXTRA_INIT=sqlcipher_extra_init` and
   `-DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown`, which SQLCipher has
   required since 4.7, and links `bcrypt` on Windows for `gopmgr_rng.c`.
+- `flags.go` also adds `-DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init`
+  (2026-12-07, SQLCipher 4.21), which upstream strongly recommends. SQLCipher's
+  set-up then runs inside `sqlite3_initialize`'s own mutex, before SQLite
+  marks itself initialised, so a connection opened concurrently cannot reach
+  the codec before the crypto provider is ready. Without it, SQLCipher takes
+  the master mutex itself after SQLite's initialisation has finished.
 - `flags.go` also adds `-DSQLITE_TRUSTED_SCHEMA=0` and
   `-DSQLITE_DEFAULT_DEFENSIVE` (2026-11-11). Every connection then starts
   with `trusted_schema` off and defensive mode on, however it is opened:
@@ -87,7 +95,7 @@ Wrapper provenance:
   restored to the original):
   `86c8178235210c18cb451ae981443bae4a7cb611166229eac873d574ed707088`
 - Vendored 93-file runtime-tree SHA-256:
-  `98ae34da5fb5b0c6f73dc9cba7ccf55d1c1560e4e45ce87240650960971ebb04`
+  `13d273eff88759df35bcb7684e3e6c30334b5c83a624cdb680e6426ddee79a61`
 
 `MAINTENANCE` and `README.md` are go-sqlcipher's own files, kept unchanged;
 their version statements describe v4.4.2, not this copy.

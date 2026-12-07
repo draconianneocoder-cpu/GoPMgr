@@ -325,4 +325,16 @@ open(path, "w").write(text.replace(line, line + extra, 1))
 PY
 expect_failure "$ldflags_quoted" "$ldflags_message"
 
+# Several tracked out-of-allowlist .p12 files must still fail the gate. Piping
+# the list into `grep -q` let the gate pass here: grep stopped at the first
+# match, SIGPIPE killed the producer and pipefail turned the match into false.
+p12_message="release-scope: a tracked .p12/.pfx file is outside the allowlisted"
+p12_many="$(new_fixture p12-many)"
+mkdir -p "$p12_many/keys"
+for i in $(seq 1 100); do
+	: >"$p12_many/keys/signing-$i.p12"
+done
+git -C "$p12_many" add -f keys
+expect_failure "$p12_many" "$p12_message"
+
 echo "release-gate-scope-check tests passed."

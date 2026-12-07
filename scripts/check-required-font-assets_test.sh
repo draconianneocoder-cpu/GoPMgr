@@ -22,7 +22,7 @@ assert_fails_with() {
 	if output="$("$@" 2>&1)"; then
 		fail "expected command to fail with: $expected"
 	fi
-	printf '%s\n' "$output" | grep -Fq "$expected" ||
+	grep -Fq -- "$expected" <<<"$output" ||
 		fail "failure did not contain '$expected': $output"
 }
 

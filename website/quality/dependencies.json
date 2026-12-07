@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
   "hugo": {
-    "version": "0.170.1",
-    "source_commit": "c8b03de9564cf846a3986e879727d638bb96ab33",
+    "version": "0.171.2",
+    "source_commit": "42c26b4d674fb08f10b3d1758cf17bbc9af6a4ef",
     "license": "Apache-2.0",
     "platforms": {
       "darwin/arm64": {
-        "archive_url": "https://github.com/gohugoio/hugo/releases/download/v0.170.1/hugo_0.170.1_darwin-universal.pkg",
-        "archive_sha256": "f7672f5e47f13c488ecd9ae96450ed9d2044629d60fe23570312e896c1918d73",
-        "executable_sha256": "6310244d72386eafe23c2bfae290be54d9cfbd985313802f092dcb3fe5e21f71",
+        "archive_url": "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_darwin-universal.pkg",
+        "archive_sha256": "0f3ac1f1ed8d12480947a76e55491d454ec3985a744864d0e9ba11b9b7da934d",
+        "executable_sha256": "2c9bf1bc9555ad45fd7513d0b72b69fb82dcbd377f28898a352931d6f3f06fed",
         "installer_identity": "Developer ID Installer: Bjørn Erik Pedersen (ZYSJUFSYL4)"
       },
       "linux/amd64": {
-        "archive_url": "https://github.com/gohugoio/hugo/releases/download/v0.170.1/hugo_0.170.1_linux-amd64.tar.gz",
-        "archive_sha256": "841a5462853aefc9942e4de1e8a5d75584b6a5181941e6ad3f1d745190e03cd8",
-        "executable_sha256": "94cc3c468e7ed34b560fcb4c85eccc618f402cdbc4da606ecec54ef280bce3ef",
-        "checksums_url": "https://github.com/gohugoio/hugo/releases/download/v0.170.1/hugo_0.170.1_checksums.txt",
-        "checksums_sha256": "6d38cbf8020f5b04ab37d51ce56e45b404041927e536a977e9e057926ff81d58"
+        "archive_url": "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_linux-amd64.tar.gz",
+        "archive_sha256": "00e1b0726d687284446337c5308d53a83e64758825a43248086a121124cf13a1",
+        "executable_sha256": "4db0b582dd8984dad90bc30bc12b6faf0a3c16d3bb854d114184c1c07df223f9",
+        "checksums_url": "https://github.com/gohugoio/hugo/releases/download/v0.171.2/hugo_0.171.2_checksums.txt",
+        "checksums_sha256": "c13b3cc8065f06b5ecc4e8c2da685b2bc3e9ba1b19cea500afffe4722f5ac1c6"
       }
     },
     "edition": "unified"
