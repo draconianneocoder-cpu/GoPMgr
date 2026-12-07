@@ -52,7 +52,7 @@ else:
         for name in names.get(source.name,[]):(source.parent/name).write_text('fixture PDF')
     sys.exit(int(os.environ['CHILD_STATUS']))
 ''')
-        self.stub('verapdf', "import sys\nprint('veraPDF 1.30.2' if sys.argv[1]=='--version' else '<isCompliant>true</isCompliant>')\n")
+        self.stub('verapdf', "import sys\nprint('veraPDF 1.30.4' if sys.argv[1]=='--version' else '<isCompliant>true</isCompliant>')\n")
         self.stub('reuse', '''import os,sys
 with open(os.environ['CALL_LOG'],'a') as f:f.write('"reuse:'+sys.argv[1]+'"\\n')
 sys.exit(int(os.environ.get('REUSE_EXIT','0')))

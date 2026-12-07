@@ -409,7 +409,7 @@ Some gates use optional or required tools outside Go/npm:
 
 - `reuse`: REUSE/SPDX license checks.
 - `veraPDF`, Docker with the veraPDF image, or Java to run the SHA-256-pinned
-  veraPDF 1.30.2 installer the gate downloads: strict PDF/A-2u validation.
+  veraPDF 1.30.4 installer the gate downloads: strict PDF/A-2u validation.
   The selected CLI or Docker command must report that exact version and return
   success for each sample. See [version checks and recovery](engineering/verapdf-provenance.md).
 - `qpdf`: PDF syntax validation in external PAdES checks.
@@ -431,6 +431,15 @@ Some gates use optional or required tools outside Go/npm:
 - `ripgrep` (`rg`): required by release-scope and packaging source contracts;
   the tag preflight installs and discovers it explicitly instead of depending
   on the current hosted-runner image.
+
+On 2026-12-07 two installer tools were held below their newest releases.
+nfpm v2.49.0 (2026-11-12) fixes two nfpm advisories (GHSA-cfgx-mprf-xh64,
+GHSA-839m-5qhj-w4rm) that need an attacker-controlled package configuration or
+an SRPM build; GoPMgr uses its own `build/linux/nfpm.yaml` and builds no SRPM.
+v2.48.0 replaced nfpm's RPM writer, so moving the pin needs `.deb`/`.rpm`
+install, upgrade and remove qualification on Ubuntu 26.04 first. NSIS 3.13 is
+available against the 3.12.0 pin; it waits for the pending Windows installer
+qualification.
 
 `scripts/release-tool-versions.env` is the version record for installer tools
 that are fetched by the tag workflow. `make installer-tool-pins` verifies the

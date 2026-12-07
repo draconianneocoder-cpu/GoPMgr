@@ -121,14 +121,14 @@ for mode in cli docker; do
 		cat >"$identity_root/bin/docker" <<'EOF'
 #!/bin/bash
 # The gate must probe the same container command it uses for validation.
-while [ "$#" -gt 0 ] && [ "$1" != 'verapdf/cli:v1.30.2' ]; do shift; done
+while [ "$#" -gt 0 ] && [ "$1" != 'verapdf/cli:v1.30.4' ]; do shift; done
 [ "$#" -gt 0 ] || exit 2
 shift
 exec "$IDENTITY_ROOT/bin/verapdf" "$@"
 EOF
 		chmod +x "$identity_root/bin/docker"
 	fi
-	for identity in 'veraPDF 1.30.0' 'veraPDF 1.30.20' 'not a version' $'veraPDF 1.30.2\nveraPDF 1.30.0' $'veraPDF 1.30.2\nveraPDF 1.30.2'; do
+	for identity in 'veraPDF 1.30.0' 'veraPDF 1.30.40' 'not a version' $'veraPDF 1.30.4\nveraPDF 1.30.0' $'veraPDF 1.30.4\nveraPDF 1.30.4'; do
 		for strict in 1 0; do
 			status=0
 			output="$(IDENTITY_ROOT="$identity_root" FAKE_IDENTITY="$identity" GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT="$strict" GOPMGR_VERAPDF_FORCE_CLI="$([ "$mode" = cli ] && echo 1 || echo 0)" PATH="$identity_root/bin:$PATH" bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
@@ -138,7 +138,7 @@ EOF
 				[ "$status" -eq 0 ] || fail "$mode non-strict identity did not skip"
 				case "$output" in *'SKIP:'*) ;; *) fail "missing explicit skip" ;; esac
 			fi
-			case "$output" in *'expected veraPDF 1.30.2'*) ;; *) fail "$mode did not reject identity before generation: $output" ;; esac
+			case "$output" in *'expected veraPDF 1.30.4'*) ;; *) fail "$mode did not reject identity before generation: $output" ;; esac
 			[ ! -e "$identity_root/generated" ] || fail "identity failure generated PDFs"
 			[ ! -e "$identity_root/validated" ] || fail "identity failure validated PDFs"
 			assert_eq "$(cat "$identity_root/.tmp/gopmgr-pdfa-test/sentinel")" 'preserve sample' 'identity failure preserves samples'
@@ -146,14 +146,14 @@ EOF
 	done
 	for strict in 1 0; do
 		status=0
-		output="$(IDENTITY_ROOT="$identity_root" FAKE_IDENTITY='veraPDF 1.30.2' FAKE_PROBE_STATUS=1 GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT="$strict" GOPMGR_VERAPDF_FORCE_CLI="$([ "$mode" = cli ] && echo 1 || echo 0)" PATH="$identity_root/bin:$PATH" bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
+		output="$(IDENTITY_ROOT="$identity_root" FAKE_IDENTITY='veraPDF 1.30.4' FAKE_PROBE_STATUS=1 GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT="$strict" GOPMGR_VERAPDF_FORCE_CLI="$([ "$mode" = cli ] && echo 1 || echo 0)" PATH="$identity_root/bin:$PATH" bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 		if [ "$strict" = 1 ]; then
 			[ "$status" -ne 0 ] || fail "failed version probe accepted"
 		else
 			[ "$status" -eq 0 ] || fail "failed non-strict probe did not skip"
 			case "$output" in *'SKIP:'*) ;; *) fail 'failed probe skip not explicit' ;; esac
 		fi
-		case "$output" in *'expected veraPDF 1.30.2'*) ;; *) fail "failed probe not diagnosed" ;; esac
+		case "$output" in *'expected veraPDF 1.30.4'*) ;; *) fail "failed probe not diagnosed" ;; esac
 		[ ! -e "$identity_root/generated" ] || fail "failed probe generated PDFs"
 	done
 done
@@ -171,8 +171,8 @@ printf '6cc6341cb1af644044054b81f00a6590a7918abb18f762243de115258bcad838  %s\n' 
 EOF
 cat >"$identity_root/bin/unzip" <<'EOF'
 #!/bin/bash
-mkdir -p "$4/verapdf-greenfield-1.30.2"
-printf 'fixture installer' >"$4/verapdf-greenfield-1.30.2/verapdf-izpack-installer-1.30.2.jar"
+mkdir -p "$4/verapdf-greenfield-1.30.4"
+printf 'fixture installer' >"$4/verapdf-greenfield-1.30.4/verapdf-izpack-installer-1.30.4.jar"
 EOF
 cat >"$identity_root/bin/java" <<'EOF'
 #!/bin/bash
@@ -186,21 +186,21 @@ chmod +x "$install_dir/verapdf"
 EOF
 chmod +x "$identity_root/bin/sha256sum" "$identity_root/bin/unzip" "$identity_root/bin/java"
 mkdir -p "$identity_root/.tmp/verapdf"
-printf 'fixture archive' >"$identity_root/.tmp/verapdf/verapdf-greenfield-1.30.2-installer.zip"
+printf 'fixture archive' >"$identity_root/.tmp/verapdf/verapdf-greenfield-1.30.4-installer.zip"
 status=0
 output="$(GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'wrong installed identity accepted'
-[ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.2" ] || fail 'wrong installed identity promoted to managed cache'
-mkdir -p "$identity_root/.tmp/verapdf/verapdf-1.30.2"
-printf 'preserve cache' >"$identity_root/.tmp/verapdf/verapdf-1.30.2/sentinel"
+[ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.4" ] || fail 'wrong installed identity promoted to managed cache'
+mkdir -p "$identity_root/.tmp/verapdf/verapdf-1.30.4"
+printf 'preserve cache' >"$identity_root/.tmp/verapdf/verapdf-1.30.4/sentinel"
 status=0
 output="$(GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'unusable existing cache accepted'
-assert_eq "$(cat "$identity_root/.tmp/verapdf/verapdf-1.30.2/sentinel")" 'preserve cache' 'failed installation preserves existing cache'
+assert_eq "$(cat "$identity_root/.tmp/verapdf/verapdf-1.30.4/sentinel")" 'preserve cache' 'failed installation preserves existing cache'
 # A failed promotion must not turn into a successful install, and an existing
 # symlink must never be followed or replaced by automatic cache repair.
-rm "$identity_root/.tmp/verapdf/verapdf-1.30.2/sentinel"
-rmdir "$identity_root/.tmp/verapdf/verapdf-1.30.2"
+rm "$identity_root/.tmp/verapdf/verapdf-1.30.4/sentinel"
+rmdir "$identity_root/.tmp/verapdf/verapdf-1.30.4"
 rm "$identity_root/bin/mv"
 cat >"$identity_root/bin/mv" <<'EOF'
 #!/bin/bash
@@ -208,15 +208,15 @@ exit 1
 EOF
 chmod +x "$identity_root/bin/mv"
 status=0
-output="$(FAKE_CANDIDATE_VERSION=1.30.2 GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
+output="$(FAKE_CANDIDATE_VERSION=1.30.4 GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'promotion failure accepted'
 case "$output" in *'Could not install the pinned veraPDF CLI'*) ;; *) fail 'promotion failure not propagated' ;; esac
-[ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.2" ] || fail 'failed promotion left managed installation'
-ln -s "$identity_root/.tmp/gopmgr-pdfa-test" "$identity_root/.tmp/verapdf/verapdf-1.30.2"
+[ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.4" ] || fail 'failed promotion left managed installation'
+ln -s "$identity_root/.tmp/gopmgr-pdfa-test" "$identity_root/.tmp/verapdf/verapdf-1.30.4"
 status=0
 output="$(GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'unusable cache symlink accepted'
-[ -L "$identity_root/.tmp/verapdf/verapdf-1.30.2" ] || fail 'cache symlink replaced'
+[ -L "$identity_root/.tmp/verapdf/verapdf-1.30.4" ] || fail 'cache symlink replaced'
 assert_eq "$(cat "$identity_root/.tmp/gopmgr-pdfa-test/sentinel")" 'preserve sample' 'cache symlink target preserved'
 cleanup_identity
 trap - EXIT
@@ -234,7 +234,7 @@ cat >"$fake_verapdf" <<EOF
 #!/bin/bash
 if [ "\$1" = '--version' ]; then
 	printf 'WARNING: fixture Java warning\\n' >&2
-	printf 'veraPDF 1.30.2\\n'
+	printf 'veraPDF 1.30.4\\n'
 	exit 0
 fi
 printf '%s\\n' "\$*" >> "$fake_verapdf_log"
@@ -314,7 +314,7 @@ cat >"$fake_docker" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >> "$GOPMGR_FAKE_DOCKER_LOG"
 case "$*" in
-*' --version') printf 'veraPDF 1.30.2\n'; exit 0 ;;
+*' --version') printf 'veraPDF 1.30.4\n'; exit 0 ;;
 esac
 printf '%s\n' '<report><jobs><job><validationReport><isCompliant>true</isCompliant></validationReport></job></jobs></report>'
 EOF
@@ -325,7 +325,7 @@ chmod +x "$fake_docker"
 	GOPMGR_VERAPDF_FORCE_CLI=0 GOPMGR_FAKE_DOCKER_LOG="$fake_docker_log" \
 		PATH="$fake_verapdf_dir:$PATH" bash "$ROOT/scripts/validate-pdfa.sh" >/dev/null
 )
-if ! grep -Fq "verapdf/cli:v1.30.2" "$fake_docker_log"; then
+if ! grep -Fq "verapdf/cli:v1.30.4" "$fake_docker_log"; then
 	cat "$fake_docker_log" >&2
 	fail "Docker validation did not invoke the pinned official veraPDF CLI image"
 fi

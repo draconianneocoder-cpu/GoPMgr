@@ -54,14 +54,14 @@ pdfa_precondition_unmet() {
 }
 
 ICC_PROFILE="${GOPMGR_ICC_PROFILE:-internal/pdfmeta/assets/sRGB.icc}"
-VERAPDF_VERSION="1.30.2"
+VERAPDF_VERSION="1.30.4"
 VERAPDF_IMAGE="verapdf/cli:v${VERAPDF_VERSION}"
 # Without Docker, the gate installs veraPDF's own versioned installer, pinned
 # by SHA-256. veraPDF publishes no plain CLI archive for this release on
 # GitHub or Maven Central; the URLs older versions of this gate used return
 # 404.
 VERAPDF_INSTALLER_URL="$(verapdf_installer_url "$VERAPDF_VERSION")"
-VERAPDF_INSTALLER_SHA256="6cc6341cb1af644044054b81f00a6590a7918abb18f762243de115258bcad838"
+VERAPDF_INSTALLER_SHA256="04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23"
 # Cache and execute veraPDF from a user-owned, repo-local directory rather
 # than world-writable /tmp. Downloading and then running `java -jar` from a
 # predictable /tmp path let a co-tenant pre-plant /tmp/verapdf-app.jar (a
