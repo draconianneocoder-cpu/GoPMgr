@@ -4,6 +4,7 @@
 package db
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -262,7 +263,7 @@ func TestPromoteScenarioChartToBaseline_FailsCleanlyWhenSourceChartWasDeleted(t 
 		t.Fatalf("DeleteChart: %v", err)
 	}
 
-	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, "Orphaned promotion"); err != ErrNoChart {
+	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, "Orphaned promotion"); !errors.Is(err, ErrNoChart) {
 		t.Errorf("PromoteScenarioChartToBaseline after source chart deleted: err = %v, want ErrNoChart", err)
 	}
 }
@@ -334,7 +335,7 @@ func TestSaveScenarioChart_RequiresID(t *testing.T) {
 	if _, err := d.SaveScenarioChart(ScenarioChart{Title: "No ID"}); err == nil {
 		t.Fatal("SaveScenarioChart without an ID = nil error, want a rejection")
 	}
-	if _, err := d.SaveScenarioChart(ScenarioChart{ID: "does-not-exist"}); err != ErrNoScenarioChart {
+	if _, err := d.SaveScenarioChart(ScenarioChart{ID: "does-not-exist"}); !errors.Is(err, ErrNoScenarioChart) {
 		t.Errorf("SaveScenarioChart(nonexistent ID) err = %v, want ErrNoScenarioChart", err)
 	}
 }

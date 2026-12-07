@@ -80,7 +80,7 @@ func (s *Service) SecureArchive(projectPath string, includeSigningCert bool) (st
 		// this line without also short-circuiting the test before it
 		// gets here.
 		if removeErr := os.Remove(backupName); removeErr != nil && !os.IsNotExist(removeErr) {
-			return "", fmt.Errorf("archive audit failed: %w; remove unaudited archive: %v", err, removeErr)
+			return "", fmt.Errorf("archive audit failed: %w; remove unaudited archive: %v", err, removeErr) //nolint:errorlint // the removal failure is reported, not wrapped: callers match the audit error
 		}
 		return "", fmt.Errorf("archive audit failed: %w", err)
 	}

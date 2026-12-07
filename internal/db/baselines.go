@@ -107,7 +107,7 @@ func (db *Database) DeleteBaseline(id string) error {
 	}()
 
 	before, err := getBaselineTx(tx, id)
-	if err == ErrNoBaseline {
+	if errors.Is(err, ErrNoBaseline) {
 		err = nil
 		return tx.Commit()
 	}

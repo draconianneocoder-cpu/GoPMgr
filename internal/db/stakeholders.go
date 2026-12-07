@@ -212,7 +212,7 @@ func scanStakeholder(row interface {
 		&s.ContractValue, &s.ContractValueMinorUnits, &s.Availability, &s.Notes,
 		&created, &updated,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Stakeholder{}, ErrNoStakeholder
 	}
 	if err != nil {

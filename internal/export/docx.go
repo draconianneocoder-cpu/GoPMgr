@@ -159,7 +159,7 @@ func renderDOCXToBytes(doc *docx.RootDoc, tempPrefix string) (out []byte, err er
 	tmpPath := tmp.Name()
 	if err := tmp.Close(); err != nil {
 		if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
-			return nil, fmt.Errorf("export: close temp docx: %w; remove: %v", err, removeErr)
+			return nil, fmt.Errorf("export: close temp docx: %w; remove: %v", err, removeErr) //nolint:errorlint // the removal failure is reported, not wrapped: callers match the close error
 		}
 		return nil, fmt.Errorf("export: close temp docx: %w", err)
 	}

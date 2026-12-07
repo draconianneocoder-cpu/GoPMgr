@@ -5,6 +5,7 @@ package sqlitedriver
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,7 +107,8 @@ func TestWALResetCheckpointPreservesCommittedData(t *testing.T) {
 						t.Fatalf("vendored engine: %v\n%s", err, out)
 					}
 				} else {
-					exit, ok := err.(*exec.ExitError)
+					var exit *exec.ExitError
+					ok := errors.As(err, &exit)
 					if !ok || exit.ExitCode() != 7 || !strings.Contains(string(out), "WAL_RESET_REGRESSION: stale generation backfilled") {
 						t.Fatalf("control did not detect intended defect: %v\n%s", err, out)
 					}

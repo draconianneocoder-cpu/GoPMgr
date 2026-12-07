@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,7 +163,8 @@ func TestCLIReportsExitStatus(t *testing.T) {
 		output, err := cmd.CombinedOutput()
 		status := 0
 		if err != nil {
-			if e, ok := err.(*exec.ExitError); ok {
+			var e *exec.ExitError
+			if errors.As(err, &e) {
 				status = e.ExitCode()
 			} else {
 				t.Fatal(err)

@@ -6,6 +6,7 @@ package crypto
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -50,10 +51,10 @@ func TestKeyWrapFreshCiphertextPerCall(t *testing.T) {
 }
 
 func TestKeyWrapRejectsBadDEK(t *testing.T) {
-	if _, err := WrapKey([]byte("short"), "s"); err != ErrBadDEK {
+	if _, err := WrapKey([]byte("short"), "s"); !errors.Is(err, ErrBadDEK) {
 		t.Errorf("WrapKey(short) err = %v, want ErrBadDEK", err)
 	}
-	if _, err := KeyspecHex([]byte("short")); err != ErrBadDEK {
+	if _, err := KeyspecHex([]byte("short")); !errors.Is(err, ErrBadDEK) {
 		t.Errorf("KeyspecHex(short) err = %v, want ErrBadDEK", err)
 	}
 }
@@ -99,7 +100,7 @@ func TestUnwrapKey_RejectsWrongLengthAfterDecrypt(t *testing.T) {
 	}
 	wrapped := base64.StdEncoding.EncodeToString(blob)
 
-	if _, err := UnwrapKey(wrapped, "secret"); err != ErrBadDEK {
+	if _, err := UnwrapKey(wrapped, "secret"); !errors.Is(err, ErrBadDEK) {
 		t.Fatalf("UnwrapKey err = %v, want ErrBadDEK", err)
 	}
 }

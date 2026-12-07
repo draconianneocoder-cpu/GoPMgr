@@ -171,7 +171,7 @@ func prepareFirstKey(snapshot credentialRow, initialPassword, newPassword string
 	}
 	oldDEK, err := crypto.UnwrapKey(snapshot.wrapped, initialPassword)
 	if err != nil {
-		return firstKeyWork{}, fmt.Errorf("%w: %v", ErrPasswordWrapCorrupt, err)
+		return firstKeyWork{}, fmt.Errorf("%w: %w", ErrPasswordWrapCorrupt, err)
 	}
 	w := firstKeyWork{oldDEK: oldDEK}
 	if w.newDEK, err = crypto.GenerateDEK(); err != nil {

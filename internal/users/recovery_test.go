@@ -126,7 +126,7 @@ func TestMigrateRecoveryTable_FailsOnClosedStore(t *testing.T) {
 func TestRemainingRecoveryCodes_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	store := newRecoveryTestStore(t)
-	if _, err := store.RemainingRecoveryCodes("a"); err != ErrInvalidUsername {
+	if _, err := store.RemainingRecoveryCodes("a"); !errors.Is(err, ErrInvalidUsername) {
 		t.Fatalf("RemainingRecoveryCodes(invalid username) error = %v, want ErrInvalidUsername", err)
 	}
 }
@@ -175,7 +175,7 @@ func TestRemainingRecoveryCodes_CountsOnlyUnused(t *testing.T) {
 func TestIssueRecoveryCodes_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	store := newRecoveryTestStore(t)
-	if _, err := store.IssueRecoveryCodes("a", nil); err != ErrInvalidUsername {
+	if _, err := store.IssueRecoveryCodes("a", nil); !errors.Is(err, ErrInvalidUsername) {
 		t.Fatalf("IssueRecoveryCodes(invalid username) error = %v, want ErrInvalidUsername", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestIssueRecoveryCodes_RejectsNonexistentUser(t *testing.T) {
 	t.Parallel()
 	store := newRecoveryTestStore(t)
 	// "nobody" passes ValidateUsername's format check but was never created.
-	if _, err := store.IssueRecoveryCodes("nobody", nil); err != ErrNoSuchUser {
+	if _, err := store.IssueRecoveryCodes("nobody", nil); !errors.Is(err, ErrNoSuchUser) {
 		t.Fatalf("IssueRecoveryCodes(nonexistent user) error = %v, want ErrNoSuchUser", err)
 	}
 }
@@ -359,7 +359,7 @@ func TestIssueRecoveryCodes_InsertFailsOnBlockedTrigger(t *testing.T) {
 func TestResetWithRecoveryCode_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	store := newRecoveryTestStore(t)
-	if err := store.ResetWithRecoveryCode("a", "whatever", "new-password-123"); err != ErrInvalidRecoveryCode {
+	if err := store.ResetWithRecoveryCode("a", "whatever", "new-password-123"); !errors.Is(err, ErrInvalidRecoveryCode) {
 		t.Fatalf("ResetWithRecoveryCode(invalid username) error = %v, want ErrInvalidRecoveryCode", err)
 	}
 }
@@ -438,7 +438,7 @@ func TestResetWithRecoveryCode_RejectsNonMatchingCode(t *testing.T) {
 		t.Fatalf("IssueRecoveryCodes: %v", err)
 	}
 	err := store.ResetWithRecoveryCode("alice", "WRONGCODE-NOMATCH1", "brand-new-password")
-	if err != ErrInvalidRecoveryCode {
+	if !errors.Is(err, ErrInvalidRecoveryCode) {
 		t.Fatalf("ResetWithRecoveryCode(non-matching code) error = %v, want ErrInvalidRecoveryCode", err)
 	}
 }

@@ -710,7 +710,7 @@ func (a *App) recoverFromFailedSwapLocked(d *db.Database, path string, dek []byt
 		a.sigmaSvc = nil
 		documents.UseFont(nil, "")
 		result.Log = append(result.Log, "Could not reopen the project: "+openErr.Error())
-		return fmt.Errorf("%w (%v)", ErrRepairClosedProject, swapErr)
+		return fmt.Errorf("%w (%v)", ErrRepairClosedProject, swapErr) //nolint:errorlint // the swap failure is reported, not wrapped: callers match ErrRepairClosedProject
 	}
 	a.db = reopened
 	a.adminSvc = admin.NewService(reopened)

@@ -139,7 +139,7 @@ func verifyNativeFileContents(root string) error {
 		return fmt.Errorf("input file changed")
 	}
 	if _, err := os.Lstat(filepath.Join(root, nativeFileFolder, nativeFileOutput)); !os.IsNotExist(err) {
-		return fmt.Errorf("Save selection created an output or could not verify absence: %v", err)
+		return fmt.Errorf("Save selection created an output or could not verify absence: %w", err)
 	}
 	return nil
 }

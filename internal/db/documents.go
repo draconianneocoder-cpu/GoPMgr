@@ -74,7 +74,7 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 
 	before, err := getDocumentTx(tx, d.ID)
 	isCreate := false
-	if err == ErrNoDocument {
+	if errors.Is(err, ErrNoDocument) {
 		isCreate = true
 		err = nil
 	} else if err != nil {
@@ -206,7 +206,7 @@ func (db *Database) DeleteDocument(id string) error {
 	}()
 
 	before, err := getDocumentTx(tx, id)
-	if err == ErrNoDocument {
+	if errors.Is(err, ErrNoDocument) {
 		err = nil
 		return tx.Commit()
 	}
@@ -259,7 +259,7 @@ func scanDocument(row interface {
 		&d.ID, &d.ProjectID, &d.Kind, &d.Title, &d.Content, &d.TemplateID,
 		&d.Version, &d.Status, &created, &updated,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Document{}, ErrNoDocument
 	}
 	if err != nil {

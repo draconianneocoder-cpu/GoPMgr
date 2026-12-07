@@ -4,6 +4,7 @@
 package dag
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -152,7 +153,7 @@ func TestLayoutGanttCycle(t *testing.T) {
 		Nodes: []LayeredNode{{ID: "A", Duration: 1}, {ID: "B", Duration: 1}},
 		Edges: []LayeredEdge{{From: "A", To: "B"}, {From: "B", To: "A"}},
 	}
-	if _, err := LayoutGantt(doc); err != ErrCycle {
+	if _, err := LayoutGantt(doc); !errors.Is(err, ErrCycle) {
 		t.Errorf("err = %v, want ErrCycle", err)
 	}
 }

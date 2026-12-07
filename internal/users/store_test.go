@@ -226,7 +226,7 @@ func TestCreateAccount_RejectsCaseVariantUsername(t *testing.T) {
 	}
 	for _, variant := range []string{"Alice", "ALICE", "aLiCe"} {
 		_, got := store.CreateAccount(variant, "Alice", "another-password", false)
-		if got != ErrUserExists {
+		if !errors.Is(got, ErrUserExists) {
 			t.Errorf("CreateAccount(%q) error = %v, want ErrUserExists", variant, got)
 		}
 	}
@@ -466,7 +466,7 @@ func TestPurgeAccount_NoSuchUserReturnsError(t *testing.T) {
 func TestCreateAccount_RejectsInvalidUsername(t *testing.T) {
 	t.Parallel()
 	store := openTestStore(t)
-	if _, err := store.CreateAccount("!!", "Bad Name", "passphrase-long", false); err != ErrInvalidUsername {
+	if _, err := store.CreateAccount("!!", "Bad Name", "passphrase-long", false); !errors.Is(err, ErrInvalidUsername) {
 		t.Fatalf("CreateAccount with invalid username error = %v, want ErrInvalidUsername", err)
 	}
 }
@@ -560,7 +560,7 @@ func TestAuthenticate_ValidateUsernameShortCircuitsBeforeDBAccess(t *testing.T) 
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if _, err := authenticate(store, "!!", "whatever"); err != ErrNoSuchUser {
+	if _, err := authenticate(store, "!!", "whatever"); !errors.Is(err, ErrNoSuchUser) {
 		t.Fatalf("Authenticate(invalid username, closed store) = %v, want ErrNoSuchUser (guard must run before any DB access)", err)
 	}
 }
@@ -571,7 +571,7 @@ func TestAuthenticate_ValidateUsernameShortCircuitsBeforeDBAccess(t *testing.T) 
 func TestAuthenticate_NoSuchUser(t *testing.T) {
 	t.Parallel()
 	store := openTestStore(t)
-	if _, err := authenticate(store, "nosuchuser", "whatever"); err != ErrNoSuchUser {
+	if _, err := authenticate(store, "nosuchuser", "whatever"); !errors.Is(err, ErrNoSuchUser) {
 		t.Fatalf("Authenticate(unknown username) = %v, want ErrNoSuchUser", err)
 	}
 }
