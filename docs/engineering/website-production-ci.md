@@ -58,7 +58,9 @@ hooks default to `fallback` and strips `#` from published file names. Both
 platform archives matched the release API digests and
 `hugo_0.171.2_checksums.txt`; the macOS package is signed by the same Developer
 ID Installer and notarized. The binary reports source commit `42c26b4`, the
-tag's commit.
+tag's commit. `make website-tests`, `website-build` and `website-check` passed
+on macOS 27.2.1, and `make website-tests website-ci` in a full-history clone on
+Ubuntu 26.04.1 with Go 1.27.4; no hosted run was made.
 
 ## Local evidence and limits
 
