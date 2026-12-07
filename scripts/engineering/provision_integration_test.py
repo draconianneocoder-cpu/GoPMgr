@@ -64,8 +64,8 @@ class LockedInstallTests(unittest.TestCase):
                                  {'shellcheck', 'shfmt', 'actionlint', 'zizmor', 'gitleaks'})
                 self.assertFalse((state / 'data/mise/installs/go').exists())
                 if not safe:
-                    cached = state / 'data/mise/installs/github-koalaman-shellcheck/0.11.0/shellcheck'
-                    cached.write_text(f'#!/bin/sh\n/usr/bin/touch "{sentinel}"\necho "Version: 0.11.0"\n')
+                    cached = state / 'data/mise/installs/github-koalaman-shellcheck/0.12.0/shellcheck'
+                    cached.write_text(f'#!/bin/sh\n/usr/bin/touch "{sentinel}"\necho "Version: 0.12.0"\n')
                     cached.chmod(0o755)
                     with self.assertRaisesRegex(ValueError, 'executable checksum'):
                         provision.install(state, provision.read_policy(ROOT), provision.host_platform(), False)
@@ -116,14 +116,14 @@ class LockedInstallTests(unittest.TestCase):
                                    capture_output=True)
                 if failure == 'no-network':
                     env['MISE_OFFLINE'] = '1'
-                result = subprocess.run([mise, 'install', '--locked', 'github:koalaman/shellcheck@0.11.0'],
+                result = subprocess.run([mise, 'install', '--locked', 'github:koalaman/shellcheck@0.12.0'],
                                         cwd=stage, env=env, capture_output=True, text=True, timeout=90)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 diagnostic = (result.stdout + result.stderr).lower()
                 expected = {'missing-lock': 'lock', 'missing-checksum': 'checksum',
                             'wrong-checksum': 'checksum', 'untrusted': 'trust', 'no-network': 'offline'}
                 self.assertIn(expected[failure], diagnostic)
-                self.assertFalse((state / 'data/mise/installs/github-koalaman-shellcheck/0.11.0/shellcheck').exists())
+                self.assertFalse((state / 'data/mise/installs/github-koalaman-shellcheck/0.12.0/shellcheck').exists())
                 print(f'negative {failure}: exit {result.returncode}; expected diagnostic verified')
 
 

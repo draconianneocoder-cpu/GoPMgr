@@ -22,21 +22,21 @@
   "tools": {
     "shellcheck": {
       "backend": "github:koalaman/shellcheck",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "platforms": {
         "linux-x64": {
-          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
-          "archive_sha256": "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
-          "member": "shellcheck-v0.11.0/shellcheck",
-          "executable_sha256": "4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b",
-          "url_api": "https://api.github.com/repos/koalaman/shellcheck/releases/assets/279056942"
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
+          "archive_sha256": "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+          "member": "shellcheck-v0.12.0/shellcheck",
+          "executable_sha256": "2e1c33d3178d2638978618a20bdb9d0dc099899d2570d91a6f5cc37224aece46",
+          "url_api": "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569156"
         },
         "macos-arm64": {
-          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
-          "archive_sha256": "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79",
-          "member": "shellcheck-v0.11.0/shellcheck",
-          "executable_sha256": "61c17246d69f012cd458ae82f244c46023dac75d1b69733ca1cc7d28fb270fd7",
-          "url_api": "https://api.github.com/repos/koalaman/shellcheck/releases/assets/279056932"
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz",
+          "archive_sha256": "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
+          "member": "shellcheck-v0.12.0/shellcheck",
+          "executable_sha256": "ef0bab89fa35e41211ebbca73777ccfec91031cd117dab0b3749d0bef922d034",
+          "url_api": "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569010"
         }
       }
     },

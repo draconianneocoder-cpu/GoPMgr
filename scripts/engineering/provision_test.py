@@ -56,7 +56,7 @@ class RejectedPolicyTests(unittest.TestCase):
         self.reject('mise.toml', lambda s: s.replace('3.15.0', '3.15.1'), 'declaration differs')
 
     def test_rejects_lock_checksum_substitution(self):
-        self.reject('mise.lock', lambda s: s.replace('sha256:8c3be12b', 'sha256:00000000'),
+        self.reject('mise.lock', lambda s: s.replace('sha256:28827970', 'sha256:00000000'),
                     'locked artifact differs')
 
     def test_rejects_missing_platform_checksum(self):
@@ -79,7 +79,7 @@ class RejectedPolicyTests(unittest.TestCase):
                     'unexpected artifact API')
 
     def test_rejects_different_api_asset_in_the_same_repository(self):
-        self.reject('mise.lock', lambda s: s.replace('/assets/279056942', '/assets/279056943'),
+        self.reject('mise.lock', lambda s: s.replace('/assets/825569156', '/assets/825569157'),
                     'unexpected artifact API')
 
     def test_rejects_renamed_executable_option(self):
