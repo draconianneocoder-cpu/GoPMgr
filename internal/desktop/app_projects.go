@@ -1062,8 +1062,10 @@ func (a *App) appSettingsPath() (string, error) {
 	return filepath.Join(user.DataDir, "app-settings.json"), nil
 }
 
-// loadGlobalAppSettings reads the per-user app settings, returning zero values
-// (no error) when the file is missing or unreadable.
+// loadGlobalAppSettings reads the per-user app settings. A missing,
+// unreadable or undecodable file gives the defaults, never a zero struct:
+// a zero AutoSaveSeconds would silently turn auto-save off. A valid file is
+// decoded as written, so an explicit 0 (auto-save off) is kept.
 func (a *App) loadGlobalAppSettings() AppSettings {
 	path, err := a.appSettingsPath()
 	if err != nil {
@@ -1075,7 +1077,10 @@ func (a *App) loadGlobalAppSettings() AppSettings {
 		return defaultAppSettings()
 	}
 	var s AppSettings
-	_ = json.Unmarshal(data, &s)
+	if err := json.Unmarshal(data, &s); err != nil {
+		log.Printf("app settings: ignoring unreadable %s, using defaults: %v", filepath.Base(path), err)
+		return defaultAppSettings()
+	}
 	return s
 }
 
@@ -1095,7 +1100,9 @@ func (a *App) GetAppInfo() (AppInfo, error) {
 	}, nil
 }
 
-// SaveAppSettings persists the per-user, app-level preferences as JSON.
+// SaveAppSettings persists the per-user, app-level preferences as JSON. It
+// replaces the file by rename, so an interrupted or failed save leaves the
+// previous preferences rather than an empty or truncated file.
 func (a *App) SaveAppSettings(s AppSettings) error {
 	path, err := a.appSettingsPath()
 	if err != nil {
@@ -1105,7 +1112,10 @@ func (a *App) SaveAppSettings(s AppSettings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o600)
+	if err := writeFileAtomic(path, data, 0o600); err != nil {
+		return fmt.Errorf("save app settings: %w", err)
+	}
+	return nil
 }
 
 // ResetAppSettings removes the signed-in user's app-level preferences so the
