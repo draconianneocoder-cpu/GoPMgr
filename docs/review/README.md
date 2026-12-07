@@ -37,6 +37,7 @@ as written; later decisions are new records, not edits.
 | DOC-0143 | [`PS-capability-matrix.md`](PS-capability-matrix.md) | review | historical | Professional scheduling: requirements-to-capabilities matrix |
 | DOC-0146 | [`adr-012-repository-verification.md`](adr-012-repository-verification.md) | review | historical | ADR-012 v0.2: repository and acceptance-contract verification |
 | DOC-0147 | [`adr-012-v0.2-improvements-and-traceability.md`](adr-012-v0.2-improvements-and-traceability.md) | review | accepted | ADR-012 v0.2 — Critical Review, Amendment Traceability and Approval Gates |
+| DOC-0266 | [`alpha3-change-review.md`](alpha3-change-review.md) | review | current | Pre-candidate review of the changes since v1.1.0-alpha.2, at d9209395 (partial) |
 | DOC-0020 | [`cornucopia-elicitation-2026-09-01.md`](cornucopia-elicitation-2026-09-01.md) | review | historical | OWASP Cornucopia security review |
 | DOC-0149 | [`evaluation-2026-11-10-response-plan.md`](evaluation-2026-11-10-response-plan.md) | review | historical | Response plan for the 2026-11-10 independent evaluation |
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |

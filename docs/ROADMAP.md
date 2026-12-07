@@ -63,8 +63,8 @@ update channel off. It is not ready to tag.
 | Package versions come from version tags only, not `archive/…` tags | Done (merged 2026-11-11) |
 | `system.db` reader-level gate, so a build refuses data marked by a newer one | Done (2026-11-11) |
 | Release notes: going back to `v1.1.0-alpha.2` is unsupported and untested | Done: the sentence is required in [platform-notice.md](release-notes/platform-notice.md), and `make release-scope` fails if it is removed |
-| Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. No release binary has been built or inspected, and the GitHub variable was not rechecked |
-| Review of the changes since `v1.1.0-alpha.2` (over 550 commits) | Not started |
+| Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. On 2026-12-07 the repository had no Actions variables, so `GOPMGR_UPDATE_PUBLIC_KEY` is empty and both stay unset. No release binary has been built or inspected |
+| Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
 | macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 26 host is unavailable |
 | Windows installer: `makensis` exits 134 on the build host and the template is unverified | Blocked |
 | Target matrix, residual-risk acceptance, release operator | Owner decisions open |

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import Dashboard from './Dashboard.svelte';
 import { getToasts } from '../../toast.svelte';
-import { cancelNavigation, navigation, session } from '../../session.svelte';
+import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -589,6 +589,28 @@ describe('Dashboard project close', () => {
     await fireEvent.click(getByRole('button', { name: /close project/i }));
 
     await waitFor(() => expect(app.CloseProject).toHaveBeenCalledOnce());
+    expect(session.project).toBeNull();
+    expect(session.view).toBe('portfolio');
+  });
+
+  // DASH-01: the Cost Control panel on this view guards its typed drafts.
+  // Closing the project before the guard ran left the leave prompt offering
+  // to save a draft into a project that was already closed.
+  it('asks about an unsaved Cost Control draft before closing the project', async () => {
+    const { getByRole, getByLabelText } = await renderLoaded();
+    const project = session.project;
+    await fireEvent.input(getByLabelText('Cost item or reference'), { target: { value: 'Concrete pour' } });
+
+    await fireEvent.click(getByRole('button', { name: /close project/i }));
+
+    await waitFor(() => expect(navigation.pending?.view).toBe('portfolio'));
+    expect(app.CloseProject).not.toHaveBeenCalled();
+    expect(session.project).toBe(project);
+    expect(session.view).toBe('dashboard');
+
+    await discardAndContinueNavigation();
+
+    expect(app.CloseProject).toHaveBeenCalledOnce();
     expect(session.project).toBeNull();
     expect(session.view).toBe('portfolio');
   });
