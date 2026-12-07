@@ -147,6 +147,12 @@ defect, because every compared error reached its check unwrapped.
   - 4 in tests assert that the error is the same value.
 - Multiple `%w` verbs stay allowed.
 
+**`bodyclose`, done 2026-12-07.** It reported one finding: a test left a
+response body open, and only when its network guard failed, which also fails
+the test. The test now closes it. The production HTTP callers already close
+their bodies: the update check and download, the RFC 3161 timestamp client and
+the NVD tool. Removing the close from two of them makes the check fail.
+
 ### Stage D: platforms ahead of G1 (DEC-CI-PLATFORMS, decided 2026-12-05)
 
 1. Windows 10 is no longer a G1 target (decided 2026-12-05); the G1 plan's

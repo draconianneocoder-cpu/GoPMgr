@@ -48,7 +48,10 @@ func loopbackOnly() *http.Client {
 }
 
 func TestTestsCannotReachTheNetwork(t *testing.T) {
-	_, err := loopbackOnly().Get(nvdAPI)
+	resp, err := loopbackOnly().Get(nvdAPI)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
 	if err == nil || !strings.Contains(err.Error(), "test refused a connection") {
 		t.Fatalf("the test client reached %s: %v", nvdAPI, err)
 	}
