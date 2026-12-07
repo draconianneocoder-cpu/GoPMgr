@@ -22,7 +22,7 @@ commit need their own review, and so do the areas listed under "Not reviewed".
 The plan forbids an unfixed critical data-loss, project-data isolation,
 update-integrity or export-integrity defect in the advertised scope. This review
 found none of those in the parts it read. It did find one data-loss defect
-in unsaved form input (R-1). That is not a claim about the parts it did not read.
+in unsaved form input (R-1), fixed on 2026-12-07. That is not a claim about the parts it did not read.
 
 ## Coverage
 
@@ -41,7 +41,7 @@ repeating them:
 | Project restore (`internal/db/backup_restore.go`, `publish_restore_*.go`, `App.restoreProjectArchiveFrom`) | Read. A restore always goes into a newly reserved project folder, and a failure removes only that folder, so an existing project is never touched |
 | Removing the plaintext copy (`internal/db/plaintext_backup.go`) | Read |
 | WBS storage (`internal/db/wbs_store.go`) | Reachability only: only tests call `OpenWBSStore`, so a release creates none of its tables |
-| Unsaved-change guard (`frontend/src/lib/session.svelte.ts`, `autosave.svelte.ts`, `draft-guard.ts`, sign-out, the menu's and the Dashboard's project close) | Read; searched for view changes that bypass the guard and for components that register drafts |
+| Unsaved-change guard (`frontend/src/lib/session.svelte.ts`, `autosave.svelte.ts`, `draft-guard.ts`, sign-out, the menu's and the Dashboard's project close) | Read; searched for view changes that bypass the guard and for components that register drafts. The other places that clear `session.project` are not affected: Project Settings reopens the same project after encrypting it, the repair panel clears it only after the backend has closed a project it could not reopen, and the project picker is its own view |
 | Update channel (`internal/update`, `scripts/release-update-ldflags.sh`, `release.yml`) | Read |
 | Signed export order (`internal/export/pdf.go`, `internal/desktop/app_documents.go`, `internal/reporting/reporting.go`, `internal/documents/pdfa.go`) | Read the three signing paths |
 | Session and administrator boundaries | Not re-read. Covered by `app_session_boundary_test.go` and `app_admin_boundary_test.go`, which classify every bound App method ([STATUS](../STATUS.md), security findings) |
@@ -50,7 +50,7 @@ repeating them:
 
 | Gate item from the release plan | State | Evidence |
 | --- | --- | --- |
-| Recorded recovery action for each schema or encryption migration since alpha.2 | **Decision needed** | No recovery action is recorded. The release notes only say not to go back to alpha.2. The migrations are listed below |
+| Recorded recovery action for each schema or encryption migration since alpha.2 | Recorded, not yet in a built release | Since 2026-12-07 [platform-notice.md](../release-notes/platform-notice.md), which starts every release's notes, tells users to copy the whole GoPMgr data folder before installing and how to go back with that copy (R-2). Going back that way is not tested |
 | No tracked private material, credentials, user databases, exports, certificates or local-only archives | Verified | `git ls-files` at `d9209395` was searched for handoff notes (`session-notes`, `.agent_memory`), databases (`*.db`, `*.gopmgr`, `system.db`, `*.sqlite`), keys and certificates (`*.p12`, `*.pfx`, `*.pem`, `*.key`), `.env` files, archives and packages (`*.zip`, `*.tar*`, `*.tgz`, `*.7z`, `*.dmg`, `*.pkg`, `*.deb`, `*.rpm`, `*.exe`, `*.pmba`) and exports (`*.pdf`, `*.xlsx`). It finds only test fixtures: three `testonly-*.p12` certificates, two synthetic SQLCipher databases in `internal/sqlitedriver/testdata`, and `scripts/release-tool-versions.env`, which holds tool versions |
 | Candidate ships with the update channel unconfigured | Partial | `release.yml` reads `vars.GOPMGR_UPDATE_PUBLIC_KEY` and uses no environment. On 2026-12-07 the repository had no Actions variables, so the key is empty and `scripts/release-update-ldflags.sh` leaves `ManifestURL` and `UpdateChannelPublicKey` unset. No release binary has been built and inspected. Repeat the variable check at the candidate |
 | PAdES remains the final PDF change, after PDF/A | Verified (source) | All three signing paths sign the bytes after PDF/A tagging and change nothing afterwards: `export.renderPDFWithSignerLoader`, `App.exportDocumentPDFSignedWithRuntime`, and the combined report's `Finalize` step, which runs after `documents.BuildCombinedReport` tags it and before `reporting.Service.Export` writes the file. `pdfmeta.TagPDFA` returns its input unchanged on every error |
@@ -83,15 +83,15 @@ No confirmed security defect was found, so none is held privately.
 
 | ID | Severity | Finding | Proposed action |
 | --- | --- | --- | --- |
-| R-1 | Medium (data loss) | The Dashboard's **Close project** closes the project before it checks for unsaved drafts. `Dashboard.close` calls `CloseProject` and clears `session.project`, then navigates through the guard. Since 2026-11-24 (`c5c07310`) the Cost Control panel on the Dashboard registers its typed drafts with that guard, and its comment promises that closing the project asks first. Reproduced at `d9209395` with a throwaway Vitest case (not committed): after typing an amount and clicking Close project, `CloseProject` had been called once and `session.project` was null, and only then was the leave prompt pending. Saving from that prompt targets a project that is already closed, so the draft cannot be kept (not run). The menu's Close Project and sign-out run the guard first and are not affected. Stored data is not lost | Fix before the tag: make `Dashboard.close` use `requestNavigation('portfolio', null, …)` with `CloseProject` in its `beforeCommit` step, as the menu does, and extend the existing Dashboard close test with a typed draft |
-| R-2 | Gate gap | No recovery action is recorded for the migrations above, as the release plan requires. Once alpha.3 has opened the data, the only route back is a copy taken beforehand, and nothing tells users to take one | Owner decision on the action. One option: the release notes tell users to copy the whole data folder (`system.db` and the projects) before first launch, and to restore that copy and reinstall alpha.2 to go back |
-| R-3 | Low | A signed document or report is still signed and written when PDF/A tagging fails. `documents.tagPDFA` logs the failure and passes the untagged bytes on, so the user gets a signed PDF that is not PDF/A with no notice in the app. New in this range (`7cc1ce8e`, PDF/A-2u by default). The file does not claim PDF/A it lacks | Decide whether a signed or archival export should fail instead, or tell the user. Release notes should not say every export is PDF/A |
+| R-1 | Medium (data loss) | The Dashboard's **Close project** closed the project before it checked for unsaved drafts. `Dashboard.close` calls `CloseProject` and cleared `session.project`, then navigated through the guard. Since 2026-11-24 (`c5c07310`) the Cost Control panel on the Dashboard registers its typed drafts with that guard, and its comment promises that closing the project asks first. Reproduced at `d9209395` with a throwaway Vitest case (not committed): after typing an amount and clicking Close project, `CloseProject` had been called once and `session.project` was null, and only then was the leave prompt pending. Saving from that prompt targets a project that is already closed, so the draft cannot be kept (not run). The menu's Close Project and sign-out run the guard first and are not affected. Stored data is not lost | **Fixed 2026-12-07**: `Dashboard.close` now closes the project in the guard's `beforeCommit` step, as the menu does, and shows a message if closing fails. `Dashboard.test.ts` "asks about an unsaved Cost Control draft before closing the project" fails against the old code |
+| R-2 | Gate gap | No recovery action is recorded for the migrations above, as the release plan requires. Once alpha.3 has opened the data, the only route back is a copy taken beforehand, and nothing tells users to take one | **Recorded 2026-12-07** (the review's recommended option): the platform notice tells users to quit GoPMgr and copy the data folder before installing, names the folder on each platform, and says how to go back. The owner may instead choose an automatic copy of `system.db` before migration |
+| R-3 | Low | A signed document or report is still signed and written when PDF/A tagging fails. `documents.tagPDFA` logs the failure and passes the untagged bytes on, so the user gets a signed PDF that is not PDF/A with no notice in the app. New in this range (`7cc1ce8e`, PDF/A-2u by default). The file does not claim PDF/A it lacks | No change before the tag. `pdfmeta.TagPDFA` fails only on malformed PDF structure or an embedded font over 64 MiB or with an unknown filter; GoPMgr writes the PDF itself, and font import refuses files over the same 64 MiB, so the fallback is not reached by GoPMgr's own output. The user guide, help and website say PDFs are PDF/A-2u, which holds on that basis. Whether a signed export should fail instead is an open owner decision |
 | R-4 | Low | Restore publishes with a no-replace rename (`renameat2` `RENAME_NOREPLACE` on Linux, `renamex_np` `RENAME_EXCL` on macOS, `MoveFileEx` without replace on Windows). A Linux file system without `RENAME_NOREPLACE` refuses it, so restore fails with an error and changes nothing. No directory sync follows the rename, so a restore that completes just before power loss may not survive it | No change before the tag. Power-loss behaviour belongs to SEC-07 |
 | R-5 | Information | The roadmap said "over 550 commits"; the measured count is 730 without merges | Corrected in the roadmap |
 
-The code comment of 2026-08-18 above `Dashboard.close` says the ordering is safe
-because the Dashboard registers no unsaved state. That stopped being true when the
-Cost Control panel gained its draft guard (R-1).
+A code comment of 2026-08-18 above `Dashboard.close` said the ordering was safe
+because the Dashboard registered no unsaved state. That stopped being true when the
+Cost Control panel gained its draft guard (R-1); the fix replaced the comment.
 
 ## Not reviewed
 
@@ -103,7 +103,7 @@ These carry most of the changed code and remain to be reviewed before the tag:
   `internal/agile`: scheduling results, levelling, Monte Carlo and the audit rules
 - The account, escrow and succession logic in `internal/users` beyond its migrations
 - `internal/desktop` App methods beyond the signing and restore paths
-- Closing the window or quitting with unsaved drafts (`frontend/src/lib/native-close.ts`, the Wails quit hook), and the other places that clear `session.project`: `ProjectSettings.svelte`, `ProjectRepairPanel.svelte`, `ProjectPicker.svelte`
+- Closing the window or quitting with unsaved drafts (`frontend/src/lib/native-close.ts`, the Wails quit hook)
 - `internal/export` beyond signing, `internal/pdfmeta`, `internal/pdfdoc`, `internal/printing`, `internal/fonts`
 - `.github/workflows` beyond the update-channel lines, and the release scripts
 - Developer tooling (`tools/`, `scripts/engineering`), needing only a check that it cannot pass on a failure

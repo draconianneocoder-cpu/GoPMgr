@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
-import { session, goto } from '../../session.svelte';
+import { session, goto, requestNavigation } from '../../session.svelte';
 import { showToast } from '../../toast.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import SignCertificateModal from '../SignCertificateModal.svelte';
@@ -340,20 +340,21 @@ import Button from '../Button.svelte';
     }
   }
 
-  async function close() {
-    // CloseProject() runs before the guarded goto('portfolio') below, so if
-    // Dashboard itself ever registers dirty state (it doesn't today -- only
-    // its child editor views do, and those are separate routed views
-    // already gated on their own entry/exit), this ordering would let the
-    // backend close happen before any unsaved-changes check. Currently
-    // safe because Dashboard never calls autosave.register(); flagged
-    // 2026-08-18 as a latent ordering trap, not a live defect, so it isn't
-    // rediscovered as a mystery if this component grows its own dirty
-    // state later.
-    await desktopApi.CloseProject();
-    session.project = null;
-    session.projectPath = null;
-    goto('portfolio');
+  // The Cost Control panel on this view registers typed drafts with the
+  // unsaved-changes guard, so the project closes only after the guard has
+  // saved or discarded them, as the menu's Close Project does.
+  function close() {
+    requestNavigation('portfolio', null, async () => {
+      try {
+        await desktopApi.CloseProject();
+      } catch (err: any) {
+        showToast(`Could not close project: ${err?.message ?? err}`, 'error');
+        return false;
+      }
+      session.project = null;
+      session.projectPath = null;
+      return true;
+    });
   }
 
   // Human-readable labels come from the backend registries used by the
