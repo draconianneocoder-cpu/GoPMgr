@@ -461,7 +461,7 @@ jobs:
           printf '<!doctype html>\n' > frontend/dist/index.html
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
       - name: Scan default build (govulncheck ./...)
         run: govulncheck ./...
