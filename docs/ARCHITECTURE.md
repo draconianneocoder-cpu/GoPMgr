@@ -137,8 +137,8 @@ password recovery can preserve encrypted projects.
 
 `internal/sqlitedriver` compiles the SQLCipher-capable driver from the
 runtime-only source copy under `third_party/go-sqlcipher`: the go-sqlcipher
-v4.4.2 Go bindings with the SQLCipher 4.20.0 engine (SQLite 3.54.1, upgraded
-2026-11-10). The upgrade did not alter keys, schemas, journal mode, database
+v4.4.2 Go bindings with the SQLCipher 4.21.0 engine (SQLite 3.54.1; upgraded
+2026-11-10, refreshed to 4.21.0 on 2026-12-07). The upgrade did not alter keys, schemas, journal mode, database
 format, or existing Go driver signatures. A page that fails to decrypt puts
 its connection into a permanent error state, so repair rebuilds on a fresh
 connection. Failed COMMITs attempt

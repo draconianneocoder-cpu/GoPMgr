@@ -57,7 +57,8 @@ run_coverage() {
 
 result="$(run_coverage default)"
 [ "$result" = "1 1" ] || fail "unexpected successful result: $result"
-if find "$FIXTURE/repo/.tmp" -mindepth 1 -maxdepth 1 -print | grep -q .; then
+retained="$(find "$FIXTURE/repo/.tmp" -mindepth 1 -maxdepth 1 -print)"
+if [ -n "$retained" ]; then
 	fail "successful default run retained producer scratch"
 fi
 

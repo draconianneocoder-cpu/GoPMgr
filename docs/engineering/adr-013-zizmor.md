@@ -20,7 +20,7 @@ make workflow-security-tests
 ```
 
 Use [P1 provisioning or independent recovery](adr-013-provisioning.md) for the
-exact pinned zizmor 1.32.0 executable. Only zizmor is required. The helper checks
+exact pinned zizmor executable (1.33.1 since 2026-12-07; 1.32.0 at adoption). Only zizmor is required. The helper checks
 its hash before version execution, reuses [P4's tracked workflow inventory](adr-013-actionlint.md)
 and supplies explicit file operands. It rejects empty, missing, nested, symlinked
 or unmerged input inventories. Untracked workflows are excluded until tracked.
@@ -63,7 +63,8 @@ mode, but reserves explicit `true` for auditor mode. A future edit from `false`
 to explicit `true` can therefore pass this check. This is not safe credential
 handling, a waiver or a guarantee that literal `false` is enforced. A dedicated
 characterization test records the limitation and must be reassessed on scanner
-upgrade. The separately owner-approved [P6 guard](adr-013-checkout-guard-plan.md) now
+upgrade. Reassessed with 1.33.1 on 2026-12-07: unchanged, the characterization
+test still passes. The separately owner-approved [P6 guard](adr-013-checkout-guard-plan.md) now
 enforces effective boolean false through `make config-check` and `make verify`.
 `make workflow-security` alone still has this detection gap; switching the entire
 persona would extend the approved P5 policy.

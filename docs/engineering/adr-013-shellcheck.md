@@ -23,6 +23,17 @@ not the other auxiliary executables or native development dependencies. It
 rejects a same-version substituted binary before executing it. Python 3.11+
 and the qualified system `/usr/bin/git` are host dependencies.
 
+The pin moved from 0.11.0 to 0.12.0 on 2026-12-07. Its new SC2337 rule found
+seven `cmd | grep -q` pipelines under `pipefail`, and all were repaired. In the
+release-scope `.p12`/`.pfx` gate this was a real fail-open: once several
+out-of-allowlist files were tracked, grep's early exit killed the producer with
+SIGPIPE and the gate passed. With 100 files it caught none in 40 runs on either
+host. The gate now captures the filtered list before testing it. A
+release-scope test case with 100 such files failed against the old gate on
+both hosts. The other six sites were test or check assertions; they now use
+here-strings or captured `find` output. The baseline record below is unchanged
+and still describes 0.11.0 at `f8b83b9`.
+
 ## Scope and source boundary
 
 The [baseline record](adr-013-shellcheck-findings.json) preserves all 90 tracked

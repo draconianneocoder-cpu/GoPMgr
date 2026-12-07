@@ -11,6 +11,11 @@ package sqlite3
 #cgo CFLAGS: -DSQLITE_EXTRA_INIT=sqlcipher_extra_init
 #cgo CFLAGS: -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown
 
+// GoPMgr: since SQLCipher 4.21, also run that set-up inside SQLite's own
+// initialisation mutex, so a connection opened concurrently cannot reach
+// the codec before the crypto provider is ready (upstream's recommendation).
+#cgo CFLAGS: -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init
+
 // GoPMgr: distrust the schema of every file, and refuse the SQL that can
 // corrupt one. With trusted_schema off, a view, trigger, CHECK, DEFAULT,
 // index or generated column in a file may call only functions and virtual

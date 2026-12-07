@@ -589,8 +589,12 @@ func (s *Store) CreateAccountWithPrincipal(callerUsername, username, displayName
 			return err
 		}
 		// A new administrator is a subordinate and gets no key (ADR-005).
-		if err := enrollInSavepoint(ctx, q, username, dek, session); err != nil {
-			log.Printf("users: escrow enrollment of new account %s failed, retried at its sign-in: %v", username, err)
+		enrollErr, err := enrollInSavepoint(ctx, q, username, dek, session)
+		if err != nil {
+			return err
+		}
+		if enrollErr != nil {
+			log.Printf("users: escrow enrollment of new account %s failed, retried at its sign-in: %v", username, enrollErr)
 		}
 		var id string
 		var generation int64

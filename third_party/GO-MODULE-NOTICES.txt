@@ -15,12 +15,12 @@ Contents
 --------
 
   std
-  github.com/andybalholm/brotli v1.2.8
+  github.com/andybalholm/brotli v1.3.0
   github.com/apache/arrow-go/v18 v18.9.0
   github.com/apache/thrift v0.25.0
   github.com/cespare/xxhash/v2 v2.3.0
-  github.com/digitorus/pkcs7 v0.0.0-20250730155240-ffadbf3f398c
-  github.com/digitorus/timestamp v0.0.0-20250524132541-c45532741eea
+  github.com/digitorus/pkcs7 v0.0.0-20261207145846-7cfcfa4eef35
+  github.com/digitorus/timestamp v0.0.0-20260914073129-b4b58b92aa51
   github.com/go-ole/go-ole v1.3.0
   github.com/go-pdf/fpdf v0.9.0
   github.com/goccy/go-json v0.12.0
@@ -28,23 +28,23 @@ Contents
   github.com/gomutex/godocx v0.1.5
   github.com/google/flatbuffers v25.12.19+incompatible
   github.com/google/uuid v1.6.0
-  github.com/klauspost/compress v1.20.3
+  github.com/klauspost/compress v1.20.5
   github.com/klauspost/cpuid/v2 v2.4.2
   github.com/mutecomm/go-sqlcipher/v4 v4.4.2
-  github.com/pierrec/lz4/v4 v4.1.33
-  github.com/richardlehane/mscfb v1.0.9
+  github.com/pierrec/lz4/v4 v4.1.35
+  github.com/richardlehane/mscfb v1.0.10
   github.com/richardlehane/msoleps v1.0.6
-  github.com/rickar/cal/v2 v2.1.34
+  github.com/rickar/cal/v2 v2.1.36
   github.com/tiendc/go-deepcopy v1.7.2
   github.com/wailsapp/wails/v3 v3.1.0
   github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec
   github.com/xuri/excelize/v2 v2.11.1
   github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9
-  github.com/zeebo/xxh3 v1.1.0
-  golang.org/x/crypto v0.59.0
+  github.com/zeebo/xxh3 v1.2.0
+  golang.org/x/crypto v0.60.0
   golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f
   golang.org/x/mod v0.43.0
-  golang.org/x/net v0.62.0
+  golang.org/x/net v0.63.0
   golang.org/x/sync v0.25.0
   golang.org/x/sys v0.50.0
   golang.org/x/text v0.44.0
@@ -114,7 +114,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: github.com/andybalholm/brotli v1.2.8
+Module: github.com/andybalholm/brotli v1.3.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -762,7 +762,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Module: github.com/digitorus/pkcs7 v0.0.0-20250730155240-ffadbf3f398c
+Module: github.com/digitorus/pkcs7 v0.0.0-20261207145846-7cfcfa4eef35
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -790,7 +790,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Module: github.com/digitorus/timestamp v0.0.0-20250524132541-c45532741eea
+Module: github.com/digitorus/timestamp v0.0.0-20260914073129-b4b58b92aa51
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -1210,7 +1210,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module: github.com/klauspost/compress v1.20.3
+Module: github.com/klauspost/compress v1.20.5
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -1638,7 +1638,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 Module: github.com/klauspost/cpuid/v2 v2.4.2
-Linked into: darwin/arm64, linux/amd64, windows/amd64
+Linked into: darwin/arm64
 
 ----- LICENSE -----
 
@@ -1780,7 +1780,7 @@ SPDX-FileCopyrightText: The LibTomCrypt contributors
 SPDX-License-Identifier: MIT AND BSD-3-Clause AND blessing AND Unlicense
 
 GoPMgr builds the following components: the Go bindings and LibTomCrypt files
-from the go-sqlcipher v4.4.2 source bundle, and SQLCipher 4.20.0 with its
+from the go-sqlcipher v4.4.2 source bundle, and SQLCipher 4.21.0 with its
 SQLite 3.54.1 core. These notices accompany every binary distribution.
 
 go-sqlite3 and related Go bindings
@@ -1908,7 +1908,7 @@ public-domain Rijndael implementation by Vincent Rijmen, Antoon Bosselaers,
 and Paulo Barreto.
 
 ================================================================================
-Module: github.com/pierrec/lz4/v4 v4.1.33
+Module: github.com/pierrec/lz4/v4 v4.1.35
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -1941,8 +1941,35 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+----- LICENSE-lz4 -----
+
+LZ4 Library
+Copyright (c) 2011-2020, Yann Collet
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ================================================================================
-Module: github.com/richardlehane/mscfb v1.0.9
+Module: github.com/richardlehane/mscfb v1.0.10
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE.txt -----
@@ -2358,7 +2385,7 @@ Linked into: darwin/arm64, linux/amd64, windows/amd64
    limitations under the License.
 
 ================================================================================
-Module: github.com/rickar/cal/v2 v2.1.34
+Module: github.com/rickar/cal/v2 v2.1.36
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2596,7 +2623,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module: github.com/zeebo/xxh3 v1.1.0
+Module: github.com/zeebo/xxh3 v1.2.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2631,7 +2658,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module: golang.org/x/crypto v0.59.0
+Module: golang.org/x/crypto v0.60.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2808,7 +2835,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: golang.org/x/net v0.62.0
+Module: golang.org/x/net v0.63.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----

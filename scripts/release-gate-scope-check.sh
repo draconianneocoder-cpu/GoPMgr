@@ -443,12 +443,22 @@ fi
 # negation pattern widened unnoticed or a real certificate slipped past the
 # gitignore entirely -- both are exactly what the blanket rule exists to
 # prevent, so this is a hard fail, not a warning.
-if git ls-files -z -- '*.p12' '*.pfx' | while IFS= read -r -d '' f; do
-	case "$f" in
-	internal/crypto/testdata/testonly-*.p12) ;;
-	*) echo "$f" ;;
-	esac
-done | grep -q .; then
+#
+# The list is captured rather than piped into `grep -q`: under pipefail, grep
+# exiting at the first match made the loop die of SIGPIPE, so the check passed
+# whenever several such files were tracked (SC2337). The assignment also stops
+# the script if git ls-files fails, instead of reading as "none found".
+p12_outside_allowlist() {
+	local f
+	while IFS= read -r -d '' f; do
+		case "$f" in
+		internal/crypto/testdata/testonly-*.p12) ;;
+		*) printf '%s\n' "$f" ;;
+		esac
+	done
+}
+p12_outside="$(git ls-files -z -- '*.p12' '*.pfx' | p12_outside_allowlist)"
+if [ -n "$p12_outside" ]; then
 	echo "release-scope: a tracked .p12/.pfx file is outside the allowlisted internal/crypto/testdata/testonly-*.p12 fixtures." >&2
 	git ls-files -- '*.p12' '*.pfx' >&2
 	fail=1

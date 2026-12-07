@@ -86,11 +86,30 @@ show a generic save error even if that write succeeded.
 
 #### Follow-up
 
-`SaveAppSettings` writes directly to the live preferences JSON file. Assess
-whether the existing import-limit atomic-write helper preserves the prior
-preferences across an interrupted write on each supported filesystem. Use a
-controlled write failure and read the file again to verify that the previous
-settings survive.
+`SaveAppSettings` wrote directly to the live preferences JSON file. A failed
+or interrupted write left it empty or cut short, and the loader then ignored
+the decode error and returned a zero struct: auto-save off, theme and default
+font cleared, with no message.
+
+Fixed 2026-12-07. `SaveAppSettings` uses the import-limit helper
+`writeFileAtomic`: a temporary file beside the target, synced, then renamed
+over it. A file that does not decode loads as the defaults and is logged. A
+valid file is read as written, so a stored auto-save of 0 stays off, and a
+file written before `auto_save_seconds` existed still reads it as 0. One
+behavior changes: if `app-settings.json` is a symbolic link, a save now
+replaces the link with a regular file instead of writing through it.
+
+A one-off controlled failure capped the process file size at 64 bytes and
+saved over 134-byte preferences. The save returned an error; the previous
+preferences read back unchanged, and no temporary file remained. This ran on
+macOS 27.2.1 arm64 (APFS) and on Ubuntu 26.04.1 with Linux 7.0.0 (ext4 and
+tmpfs). The previous code under the same fault left a 64-byte file that no longer
+decoded. The check changes a process-wide limit, so it is not kept as a test.
+`app_settings_test.go` covers the loader; seeded defects fail it.
+
+Not covered: power loss. The helper does not sync the directory after the
+rename, so a rename may not survive a power cut, even though the file never
+reads as partly written. Windows is unverified.
 
 ## P1: release trust and usability
 
@@ -253,10 +272,18 @@ settings survive.
     - Escrow rotation (ADR-004 decision 3) built 2026-10-07 as ADR-005
       part 3a. `BecomeAdmin` on a machine whose administrators were all
       disabled or removed leaves the escrow key with no holder until the
-      claimant makes a new key (part 3c, built 2026-10-09). Open: the
-      database and crypto error returns in `escrow_enroll.go`,
-      `escrow_rotation.go`, and `escrow_new_key.go` are not tested one by
-      one.
+      claimant makes a new key (part 3c, built 2026-10-09). Since
+      2026-12-07 (response-plan step A5) every database error return in
+      `escrow_enroll.go`, `escrow_rotation.go`, and `escrow_new_key.go` is
+      tested by a fault sweep, which also found and fixed a partial
+      enrollment committed after a failed savepoint rollback; the two crypto
+      returns a malformed stored key reaches are tested too. The same sweep
+      covers the sign-in savepoint in `credentials.go` (an administrator's
+      sign-in and one that makes an account's first key), whose rollback
+      and release errors no test caught before. Open: the
+      other crypto error returns and `rows.Scan` errors, reachable only
+      through an entropy failure, a field over 4 GiB, or NULL rows written
+      outside GoPMgr ([ledger](TEST_COVERAGE_LEDGER.md)).
     - ADR-005 (owner decisions 2026-10-05): one super administrator;
       subordinates manage standard accounts only. Part 1 built 2026-10-05
       (role, subordinate limits, earliest-administrator migration,

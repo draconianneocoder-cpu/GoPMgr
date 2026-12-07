@@ -1,11 +1,56 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-11-13",
+  "reviewed_on": "2026-12-07",
   "engine_files": {
-    "third_party/go-sqlcipher/flags.go": "5f69c55ff3f93f6f57cba7e4da1214da7024d616e72d15cd7280f4578c1d5250",
+    "third_party/go-sqlcipher/aes.c": "94c7d020516d8b379266c47f546dc3d74cf7084a63e50a1bccd330dd27f1879e",
+    "third_party/go-sqlcipher/aes_tab.h": "3c3d6cd3c6f461dd0512379fb37e4aefd56a4bedf5e9280cff103302eab2fd27",
+    "third_party/go-sqlcipher/burn_stack.c": "b56d7fa4c754e3a472163d9fa0b6c1f12d010e9b4f0afdb31a2325bd7c8fdbf8",
+    "third_party/go-sqlcipher/cbc_decrypt.c": "9d6729d7b3e95c3638e627a448921f0bda126937793cfcb0be6e4f4ba43be902",
+    "third_party/go-sqlcipher/cbc_done.c": "231769197adf88829af27b8cb228391ddef40fcf123307105a41bd72abccc7ee",
+    "third_party/go-sqlcipher/cbc_encrypt.c": "a839bea9a9b3fd2b9e4a06aee25a55dedee8c47db33882560695c9387ff8769a",
+    "third_party/go-sqlcipher/cbc_start.c": "bcdabb1b6a76bef3b8b40a68dc47ad69c8dfb003b45103a9a5ff6a0f59d6b37e",
+    "third_party/go-sqlcipher/compare_testvector.c": "6e26ee4e825357838a0a17647b59fd68bae69adfe3881d9f921ebe39f015e05d",
+    "third_party/go-sqlcipher/crypt_argchk.c": "ca2d6b0b6a64b2422bcce859ddb495ddef057825e8246b83452fe39e497513c5",
+    "third_party/go-sqlcipher/crypt_cipher_descriptor.c": "66724d6c59924e7aa204e08b0ae4d0d8f083f35f963f26739f26b50245aea147",
+    "third_party/go-sqlcipher/crypt_cipher_is_valid.c": "ec5af26de8120fa2f2f46706b3e197921468f0a6edf303c0d59d9251d8739b5c",
+    "third_party/go-sqlcipher/crypt_find_cipher.c": "34f9870f20674db530034d746c2bf85e3f78d8b00cd4da0ee02f6163d5459732",
+    "third_party/go-sqlcipher/crypt_find_hash.c": "ae8e791e459a956fa5ff557d6033632c10a7665588fa0a38922a100380a7328a",
+    "third_party/go-sqlcipher/crypt_hash_descriptor.c": "6132e23a03cbba77afd7c66ab413de811cee998658dc76ee8430919ecc4635e3",
+    "third_party/go-sqlcipher/crypt_hash_is_valid.c": "07af9b4874a8437d64654204848ec9c2798248bf50cc8beb293aafa220027834",
+    "third_party/go-sqlcipher/crypt_prng_descriptor.c": "5b62c2fb875f250e078dc1604d93ad2d44bb950a69f763abca853bce019a7d10",
+    "third_party/go-sqlcipher/crypt_register_cipher.c": "31dd3d7bdc8062fb6efcab2000e361cff3fd9b6a1af4f6f0a3dc8f9f89b02989",
+    "third_party/go-sqlcipher/crypt_register_hash.c": "ae1e5ef6368e2082637f1750a6648a0be23d484b77f803ebfd6c3f74f052a319",
+    "third_party/go-sqlcipher/crypt_register_prng.c": "48718d0e4c35e243b7c23da4cef63e426a7a6d07df7a3297dfc15c4926d0c561",
+    "third_party/go-sqlcipher/flags.go": "4d6d976bbd8fa3d12b688611c49022e87e6d0401505dd3d4bb8ec11fd2085bb9",
+    "third_party/go-sqlcipher/fortuna.c": "877c76f42cfbbcfdacc340032934bb66d68c79027ba120ca98cd5d8b3b97849b",
     "third_party/go-sqlcipher/gopmgr_rng.c": "97b9dce16adc5e1e4f2cc45a3e2229222b71a8e7e78dba5fdbbce091df644d73",
-    "third_party/go-sqlcipher/sqlite3.c": "8cd2347d18886fee4651153fabeeeffb7cec008700987dab1c00261febc4220f",
-    "third_party/go-sqlcipher/sqlite3.h": "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
+    "third_party/go-sqlcipher/hash_memory.c": "3001394118334b86fcda62d2c3d386f0697957a200800a1389adc7a412f6c08e",
+    "third_party/go-sqlcipher/hmac_done.c": "7f728cb4ef58611a1cb71176d8807e9b732faff62920c3b821533a4c91d80883",
+    "third_party/go-sqlcipher/hmac_init.c": "cb90407e7f53b6d3cf51926b58bd567eeb8854d7eaba0e4b4114b280f882f147",
+    "third_party/go-sqlcipher/hmac_memory.c": "2acf1559ec1bbdfff1150b764ed08e040d0c6c77764f694891da08c96a79a3a8",
+    "third_party/go-sqlcipher/hmac_process.c": "6e81e560a2758884e5c0f9a942bdc2f4c78081d606277e181517ae3c3a1f7836",
+    "third_party/go-sqlcipher/pkcs_5_2.c": "bd2f8b6f38c9d412b63e55f0b78b56d7016c87492adb619591a8e050d71f5cae",
+    "third_party/go-sqlcipher/sha1.c": "a22a94d00b99572e16177a1e9bdff793adb87cd8268cac5831b6e72771f6ac14",
+    "third_party/go-sqlcipher/sha256.c": "20381c460d63e2c95873ad2edb1723b810853e645901fbe516459bcc7a46f9b2",
+    "third_party/go-sqlcipher/sha512.c": "5b6d9351bcff12027659a78c919d92aeb6e06de4aa688732725ebc4f14b12d0f",
+    "third_party/go-sqlcipher/sqlite3.c": "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b",
+    "third_party/go-sqlcipher/sqlite3.h": "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec",
+    "third_party/go-sqlcipher/sqlite3_opt_unlock_notify.c": "e7bb554fc02d2893c601788b44bec1ba68cba18cfd456e73a2920d56eb4f7f92",
+    "third_party/go-sqlcipher/tomcrypt.h": "9d3b93d7725c7bf84e16901db65515c873d9977d710313758456c4bcca785af3",
+    "third_party/go-sqlcipher/tomcrypt_argchk.h": "348aed2c8ba23ac07180408958771bb89bc8582495d76c91ba00f4636656d2af",
+    "third_party/go-sqlcipher/tomcrypt_cfg.h": "fee98c03e0254255aa946f14d5661571c4317dcfa95d4a471b8fda4088bbf629",
+    "third_party/go-sqlcipher/tomcrypt_cipher.h": "beba62bc0e183ea4bf3052ae7006c6241a781d6199412b72a19800fbff2c2267",
+    "third_party/go-sqlcipher/tomcrypt_custom.h": "77c1d124f75d262ea7567142e23dfe1bf3b9e87bba415bea7a4ccda1b66e3829",
+    "third_party/go-sqlcipher/tomcrypt_hash.h": "351995b9b2ea41c3fb2609bae1c44ef07eb1c353bea07c22d57744e9fcfe6794",
+    "third_party/go-sqlcipher/tomcrypt_mac.h": "bf3d927f16ac65e516dfec5a67f1c1c5ae9510a3241b61ff548b23dd05761d1d",
+    "third_party/go-sqlcipher/tomcrypt_macros.h": "0066dca319cb07d4aa7706fd5ee69be9d4e5e93225adf7e6061fad22acb904ec",
+    "third_party/go-sqlcipher/tomcrypt_math.h": "298d2fe604193eeccc1a5b42d7f544576c4e015de59c3b5b382d4fa13e2316bf",
+    "third_party/go-sqlcipher/tomcrypt_misc.h": "3a5d1fdd6eb2534fbeaa5e74f6f583bbde01932b39034d0c26453be02f21f9d2",
+    "third_party/go-sqlcipher/tomcrypt_pk.h": "c9e85c5b4e53e2552147b29b9e7d5d66f5c328345774b9acf684b6a7e8a9eaf0",
+    "third_party/go-sqlcipher/tomcrypt_pkcs.h": "0bed439cab924ce7deba90e08cf67651bae9ef20d5c323b68990f0ac3b3d5e89",
+    "third_party/go-sqlcipher/tomcrypt_private.h": "70b4321e2259afac0b27ba229529df0b5f9cf8e319092e908cc4235c80e557ff",
+    "third_party/go-sqlcipher/tomcrypt_prng.h": "403d7e953865099d5da856d25d1301d7d8621a89f823be74456e748b21b7c9da",
+    "third_party/go-sqlcipher/zeromem.c": "1759771344281556ad5058391401803a4ad50243292bdc5e4e32096fa3876223"
   },
   "components": [
     {
@@ -22,9 +67,19 @@
       "name": "SQLCipher",
       "cpe_vendor": "zetetic",
       "cpe_product": "sqlcipher",
-      "version": "4.20.0",
+      "version": "4.21.0",
       "version_sources": [
         {"file": "third_party/go-sqlcipher/sqlite3.c", "macro": "CIPHER_VERSION_NUMBER"}
+      ]
+    },
+    {
+      "name": "LibTomCrypt",
+      "cpe_vendor": "libtom",
+      "cpe_product": "libtomcrypt",
+      "version": "1.18.2",
+      "version_label": "1.18.2-develop",
+      "version_sources": [
+        {"file": "third_party/go-sqlcipher/tomcrypt.h", "macro": "SCRYPT"}
       ]
     }
   ],
@@ -36,7 +91,18 @@
       "reason": "Affects only the sqlite3 command-line shell's .recover dot-command, whose output can carry dot-commands such as .shell. GoPMgr links the library alone: the vendored sqlite3.c contains no shell or .recover code, and GoPMgr neither ships nor runs the shell. This holds for any SQLite version while that stays true; NVD's range for this CVE is open-ended.",
       "evidence": [
         "https://www.sqlite.org/cves.html: \"Not a bug in the core SQLite library\" (read 2026-11-13)",
-        "third_party/go-sqlcipher/sqlite3.c has no match for sqlite3_recover, do_meta_command or .recover (2026-11-13)"
+        "third_party/go-sqlcipher/sqlite3.c has no match for sqlite3_recover, do_meta_command or .recover (SQLCipher 4.21.0, 2026-12-07)"
+      ]
+    },
+    {
+      "id": "CVE-2019-17362",
+      "component": "LibTomCrypt",
+      "status": "not_affected",
+      "reason": "The flaw is in der_decode_utf8_string, part of LibTomCrypt's ASN.1 DER decoder. GoPMgr compiles only the LibTomCrypt files SQLCipher uses for AES-CBC, SHA-1/256/512, HMAC, PBKDF2 and Fortuna; no vendored source defines any DER encoder or decoder, and the offline check fails if a source cgo would compile is added to third_party/go-sqlcipher without a new review. NVD lists it through 1.18.2; the copy is upstream develop at cfbd7f8d (2020-08-29), which contains all of v1.18.2 and is scanned as 1.18.2.",
+      "evidence": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2019-17362: der_decode_utf8_string in der_decode_utf8_string.c (read 2026-12-07)",
+        "No .c file in third_party/go-sqlcipher defines or calls der_decode_utf8_string or any der_ function; there is no der_decode_utf8_string.c (2026-12-07)",
+        "third_party/go-sqlcipher/MAINTENANCE pins libtomcrypt cfbd7f8d364e1438555ff2a247f7e17add11840e; GitHub compare v1.18.2...cfbd7f8d: ahead 595, behind 0 (2026-12-07)"
       ]
     }
   ]

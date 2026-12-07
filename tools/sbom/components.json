@@ -76,7 +76,7 @@
     "github.com/mutecomm/go-sqlcipher/v4": {
       "license": "MIT AND BSD-3-Clause AND blessing AND Unlicense",
       "producer": "Yasuhiro Matsumoto",
-      "local_note": "Built from the repository copy in third_party/go-sqlcipher (published v4.4.2 bindings with the SQLCipher 4.20.0 engine and GoPMgr corrections); see third_party/go-sqlcipher/GOPMGR.md"
+      "local_note": "Built from the repository copy in third_party/go-sqlcipher (published v4.4.2 bindings with the SQLCipher 4.21.0 engine and GoPMgr corrections); see third_party/go-sqlcipher/GOPMGR.md"
     },
     "github.com/pierrec/lz4/v4": {
       "license": "BSD-3-Clause",
@@ -171,15 +171,15 @@
       "producer": "",
       "license": "blessing",
       "cpe": "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*",
-      "note": "Compiled from the unmodified SQLCipher v4.20.0 amalgamation in third_party/go-sqlcipher; the SQLite authors dedicate the code to the public domain and name no copyright holder"
+      "note": "Compiled from the unmodified SQLCipher v4.21.0 amalgamation in third_party/go-sqlcipher; the SQLite authors dedicate the code to the public domain and name no copyright holder"
     },
     {
       "parent_module": "github.com/mutecomm/go-sqlcipher/v4",
       "name": "SQLCipher",
-      "version": "4.20.0",
+      "version": "4.21.0",
       "producer": "Zetetic LLC",
       "license": "BSD-3-Clause",
-      "cpe": "cpe:2.3:a:zetetic:sqlcipher:4.20.0:*:*:*:*:*:*:*",
+      "cpe": "cpe:2.3:a:zetetic:sqlcipher:4.21.0:*:*:*:*:*:*:*",
       "note": "Codec compiled from third_party/go-sqlcipher"
     },
     {
@@ -195,10 +195,11 @@
     {
       "parent_module": "github.com/mutecomm/go-sqlcipher/v4",
       "name": "LibTomCrypt",
-      "version": "",
+      "version": "1.18.2-develop",
       "producer": "",
       "license": "Unlicense",
-      "note": "Crypto provider compiled from third_party/go-sqlcipher; the copy carries no release version, and its notice names contributors, not a producer"
+      "cpe": "cpe:2.3:a:libtom:libtomcrypt:1.18.2:*:*:*:*:*:*:*",
+      "note": "Crypto provider compiled from third_party/go-sqlcipher: upstream develop at cfbd7f8d (2020-08-29), after the 1.18.2 release, which its tomcrypt.h names 1.18.2-develop; the CPE names 1.18.2, the release NVD's ranges compare. tools/engine-advisories/reviewed.json records why CVE-2019-17362 does not apply. Its notice names contributors, not a producer"
     }
   ],
   "embedded": [

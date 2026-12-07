@@ -1,5 +1,5 @@
 {
-  "next_id": 265,
+  "next_id": 266,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -1953,6 +1953,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/sqlcipher-4.20-upgrade.md",
       "summary": "SQLCipher 4.20.0 upgrade evidence (2026-11-10)"
+    },
+    {
+      "id": "DOC-0265",
+      "path": "docs/testing/sqlcipher-4-21-upgrade.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/sqlcipher-4-21-upgrade.md",
+      "summary": "SQLCipher 4.21.0 upgrade evidence (2026-12-07)"
     },
     {
       "id": "DOC-0225",

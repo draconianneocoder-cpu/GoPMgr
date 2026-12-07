@@ -89,6 +89,45 @@ func TestLoadGlobalAppSettingsFallsBackToDefaults(t *testing.T) {
 	}
 }
 
+// TestLoadGlobalAppSettingsReadsADamagedFileAsDefaults covers the file an
+// interrupted in-place write leaves behind: empty or cut short. Decoding it
+// must not yield a zero struct, whose AutoSaveSeconds of 0 would silently
+// turn auto-save off. A valid file that says 0 is the user's choice and is
+// kept.
+func TestLoadGlobalAppSettingsReadsADamagedFileAsDefaults(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		content string
+		want    AppSettings
+	}{
+		{name: "empty", content: "", want: AppSettings{AutoSaveSeconds: 60}},
+		{
+			name:    "truncated",
+			content: "{\n  \"default_font\": \"Custom\",\n  \"auto_save_seconds\": 15,",
+			want:    AppSettings{AutoSaveSeconds: 60},
+		},
+		{
+			name:    "valid with auto-save off",
+			content: `{"default_font":"Custom","app_theme":"light","auto_save_seconds":0}`,
+			want:    AppSettings{DefaultFont: "Custom", AppTheme: "light", AutoSaveSeconds: 0},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "app-settings.json"), []byte(tc.content), 0o600); err != nil {
+				t.Fatalf("write settings file: %v", err)
+			}
+			app := &App{user: &users.Account{Username: "alice", DataDir: dir}}
+			if got := app.loadGlobalAppSettings(); got != tc.want {
+				t.Fatalf("loadGlobalAppSettings = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestResetAppSettingsRemovesSavedPreferences(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

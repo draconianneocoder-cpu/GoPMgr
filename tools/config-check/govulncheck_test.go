@@ -63,7 +63,7 @@ func TestGovulncheckWorkflowCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ name, tool, wantArgs string }{
-		{"Install govulncheck", "go", "install\ngolang.org/x/vuln/cmd/govulncheck@v1.9.0\n"},
+		{"Install govulncheck", "go", "install\ngolang.org/x/vuln/cmd/govulncheck@v1.10.0\n"},
 		{"Scan default build (govulncheck ./...)", "govulncheck", "./...\n"},
 	} {
 		t.Run(tt.tool, func(t *testing.T) {

@@ -33,7 +33,8 @@ write_sample "$FIXTURE/current" old
 write_sample "$FIXTURE/new" new
 pades_publish_sample_dir "$FIXTURE/new" "$FIXTURE/current"
 grep -Fqx new "$FIXTURE/current/signed-sample.pdf" || fail "new sample was not published"
-if find "$FIXTURE" -maxdepth 1 -name 'current.stale.*' -print | grep -q .; then
+stale="$(find "$FIXTURE" -maxdepth 1 -name 'current.stale.*' -print)"
+if [ -n "$stale" ]; then
 	fail "successful publication retained stale recovery state"
 fi
 

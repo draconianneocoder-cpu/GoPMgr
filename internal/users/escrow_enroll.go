@@ -176,24 +176,27 @@ func enrollTx(ctx context.Context, q accountWriter, username string, dek []byte,
 }
 
 // enrollInSavepoint runs enrollTx inside a savepoint of the caller's
-// transaction. If enrolling fails, only the enrollment is rolled back, so
-// the account's own change (a new DEK, a new account) still commits and a
-// later sign-in retries enrollment. It returns the enrollment error for the
-// caller to report. It grants nothing (ADR-005).
-func enrollInSavepoint(ctx context.Context, q accountWriter, username string, dek []byte, session *EscrowSession) error {
+// transaction (account creation). If enrolling fails, only the enrollment
+// is rolled back, so the new account still commits and a later sign-in
+// retries enrollment; enrollErr is that failure, for the caller to report.
+// It grants nothing (ADR-005).
+//
+// err is a failure of the savepoint itself. The enrollment may then be
+// partly written, so the caller must return err and commit nothing.
+func enrollInSavepoint(ctx context.Context, q accountWriter, username string, dek []byte, session *EscrowSession) (enrollErr, err error) {
 	if _, err := q.ExecContext(ctx, `SAVEPOINT escrow_enroll`); err != nil {
-		return err
+		return nil, fmt.Errorf("users: begin enrollment savepoint: %w", err)
 	}
-	_, enrollErr := enrollTx(ctx, q, username, dek, session)
+	_, enrollErr = enrollTx(ctx, q, username, dek, session)
 	if enrollErr != nil {
 		if _, err := q.ExecContext(ctx, `ROLLBACK TO escrow_enroll`); err != nil {
-			return errors.Join(enrollErr, err)
+			return nil, fmt.Errorf("users: roll back failed enrollment (%w): %w", enrollErr, err)
 		}
 	}
 	if _, err := q.ExecContext(ctx, `RELEASE escrow_enroll`); err != nil {
-		return errors.Join(enrollErr, err)
+		return nil, fmt.Errorf("users: release enrollment savepoint: %w", errors.Join(enrollErr, err))
 	}
-	return enrollErr
+	return enrollErr, nil
 }
 
 // ensurePersonalKey makes username's personal key pair if it has none, and

@@ -3,8 +3,8 @@
   "reviewer": "GoPMgr visitor page review",
   "files": {
     "README.md": {
-      "sha256": "8125cd44ed847a0621dfa88b47ba62daaf3ef699b46bba9cc641aa55d562f196",
-      "size": 8201,
+      "sha256": "d7835769dd4920b0da6ef903d5ccca441cf2233154c32dfb64d69e0a8c11d253",
+      "size": 9506,
       "mode": "100644"
     },
     "assets/css/custom.css": {
@@ -15,6 +15,11 @@
     "assets/js/core/menu.js": {
       "sha256": "97cf26c41b0ebdb4eeac83bf110cf9c4ebaaca511def02beecc24f2acc53e7c3",
       "size": 3306,
+      "mode": "100644"
+    },
+    "assets/js/search-dialog.js": {
+      "sha256": "9a418c2318877511fc22f9884d244eaf1b447a8806e3131d09ea59d0e3d8f54c",
+      "size": 16787,
       "mode": "100644"
     },
     "assets/js/vendor/flexsearch.bundle.min.js": {
@@ -98,7 +103,7 @@
       "mode": "100644"
     },
     "hugo.yaml": {
-      "sha256": "3586aaf98d26ffd10a0b3f9f9de462e7d84f239c3708e93b9a44844ab28f69ea",
+      "sha256": "6d0e85a41eb162742729e5c048e7f00ed3c52c3ebd3521e70a89ca69f27dad20",
       "size": 2320,
       "mode": "100644"
     },
@@ -143,7 +148,7 @@
       "mode": "100644"
     },
     "quality/dependencies.json": {
-      "sha256": "7354f9d08fddcd69c530f280cb67ec53eecd870e27d3d6ff9964f000e3d416d5",
+      "sha256": "58a2e164fa18a898aa0b1d3747a99811b89cd3b11d78467af6753372822b3c9a",
       "size": 2922,
       "mode": "100644"
     },
@@ -238,7 +243,7 @@
       "mode": "100644"
     },
     "tools/site.py": {
-      "sha256": "23e40a52c737ff0f79b486a2c1657e591c216d7f38b79c3763345abca121416a",
+      "sha256": "7a66a0ad63c1d037298f3b9221a29b7879a91fad422902dc2e4c69e11d7b15f0",
       "size": 20553,
       "mode": "100644"
     },

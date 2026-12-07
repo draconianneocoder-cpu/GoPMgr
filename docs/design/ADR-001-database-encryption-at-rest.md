@@ -28,10 +28,12 @@ projects can be migrated from Project Settings.
 
 The project builds a runtime subset of go-sqlcipher v4.4.2 with a Go-side
 transaction cleanup correction and, since 2026-11-10, the SQLCipher 4.20.0
-engine (SQLite 3.54.1) in place of 4.4.2. This is a maintenance constraint,
+engine (SQLite 3.54.1) in place of 4.4.2, refreshed to SQLCipher 4.21.0 on
+the same SQLite on 2026-12-07. This is a maintenance constraint,
 not a new encryption design: key handling, codec provider, the SQLCipher 4
 page format, journal mode, and existing public driver signatures remain
-unchanged ([upgrade evidence](../testing/sqlcipher-4.20-upgrade.md)).
+unchanged (upgrade evidence for [4.20](../testing/sqlcipher-4.20-upgrade.md)
+and [4.21](../testing/sqlcipher-4-21-upgrade.md)).
 The additive `IsValid` method enables safe pool eviction. The local replacement
 may be removed only after a containing
 upstream driver release passes the causal WAL-reset and old/new encrypted-file
