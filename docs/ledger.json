@@ -1,5 +1,5 @@
 {
-  "next_id": 266,
+  "next_id": 267,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2543,6 +2543,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-05.md",
       "summary": "Owner decisions, 2026-12-05: CI gates, Go linters, G1 platforms and release provenance"
+    },
+    {
+      "id": "DOC-0266",
+      "path": "docs/review/alpha3-change-review.md",
+      "kind": "review",
+      "status": "current",
+      "status_evidence": "docs/review/alpha3-change-review.md",
+      "summary": "Pre-candidate review of the changes since v1.1.0-alpha.2, at d9209395 (partial)"
     }
   ],
   "planned": [
