@@ -91,8 +91,8 @@ third-party library per platform from the build.
   registered through `internal/sqlitedriver`. The published module stopped at
   v4.4.2 (SQLCipher 4.4.2, SQLite 3.33.0), so it is replaced by the
   runtime-only copy in `third_party/go-sqlcipher`: the v4.4.2 Go bindings and
-  LibTomCrypt provider, the SQLCipher 4.20.0 engine (SQLite 3.54.1, upgraded
-  2026-11-10) and failed driver-transaction cleanup. The encrypted file format
+  LibTomCrypt provider, the SQLCipher 4.21.0 engine (SQLite 3.54.1; upgraded
+  2026-11-10, refreshed 2026-12-07) and failed driver-transaction cleanup. The encrypted file format
   is unchanged; provenance, hashes, the rebuild steps and the refresh procedure
   are recorded in `third_party/go-sqlcipher/GOPMGR.md`. govulncheck cannot
   see this C code; its advisories are reviewed with `tools/engine-advisories`
@@ -481,6 +481,34 @@ a repair page sweep and the WAL-reset regression when the embedded SQLite core
 changes. Do not remove the local
 replacement until an upstream driver release containing both corrections passes
 the COMMIT/ROLLBACK regressions and the same encrypted-file interchange checks.
+
+## SQLite 3.55.0 and x/crypto v0.60.0 analysis, 2026-12-07
+
+**SQLite 3.55.0** (released 2026-12-07) is not adopted. GoPMgr's engine is
+SQLCipher's amalgamation, so a SQLite release arrives only in a SQLCipher
+release; the newest, 4.21.0 (2026-12-01), carries 3.54.1 and was adopted
+instead ([evidence](testing/sqlcipher-4-21-upgrade.md)). Taking 3.55.0 sooner
+would mean merging SQLite into SQLCipher locally, which the owner declined.
+3.55.0's notes list no CVE; its fixes are described only as many obscure bugs
+found by AI tools. Against GoPMgr's code:
+
+| 3.55.0 change | GoPMgr |
+|---|---|
+| `integrity_check` reports surplus partial-index entries; `quick_check` checks WITHOUT ROWID key order | Applies: repair runs `integrity_check`, and `idx_scenarios_one_active` is a partial index. A file accepted today may be reported damaged after the upgrade; test repair and the restore checks against it then |
+| DDL refused while another statement is writing the same table, or during re-entrant prepare | Check when adopting: run the schema-migration and restore tests, which issue DDL, under the new engine |
+| Defensive mode refuses `CREATE INDEX` on shadow tables | No effect: defensive mode is on, but GoPMgr creates no virtual tables |
+| `sqlite3_serialize` returns NULL on I/O error; MMAP ceiling default 64 GiB | Not used: no serialize, no `mmap_size` |
+| JSON big integers, FTS5 secure-delete error, R-Tree precision, `printf` `#` width, RENAME COLUMN fixes, `SQLITE_LIMIT_CTES`, expression depth counting subqueries | Not used by GoPMgr's SQL (no JSON functions, FTS5, R-Tree, SQL `printf`, RENAME COLUMN or recursive CTEs) |
+| CLI `.if` / `.safe`, `dbdump.c` and `vtshim.c` removed | Not shipped: GoPMgr links the library only |
+
+Adopt it with the first SQLCipher release that carries it, following
+`third_party/go-sqlcipher/GOPMGR.md`.
+
+**golang.org/x/crypto v0.60.0** (2026-12-04, now required) changes `ssh`
+(host-key check on re-key, `ssh-mldsa44-ed25519`), `nacl/box` (rejects
+low-order keys) and the `x509roots` bundle. GoPMgr imports only `argon2` and
+`pkcs12`, which are unchanged, so its behaviour does not change. It raised
+`golang.org/x/net` to v0.63.0.
 
 ## Decompression advisory repair, 2026-11-06
 

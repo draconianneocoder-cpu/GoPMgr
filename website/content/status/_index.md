@@ -41,7 +41,7 @@ has been qualified on your platform.
 
 - **Desktop foundation.** Go 1.27.4, Wails 3.1.0 and Svelte 5; GTK 4 and
   WebKitGTK 6.0 on Linux.
-- **Encrypted project storage.** SQLCipher 4.20.0 on SQLite 3.54.1. The engine
+- **Encrypted project storage.** SQLCipher 4.21.0 on SQLite 3.54.1. The engine
   distrusts schemas stored in a file, and a restored backup must match the
   schema this build creates.
 - **Schedule-quality audit.** Eighteen rules, with a findings panel in the

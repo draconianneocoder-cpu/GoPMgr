@@ -5,7 +5,7 @@ module gopmgr
 
 go 1.27.4
 
-// go-sqlcipher v4.4.2 bindings with the SQLCipher 4.20.0 engine (SQLite 3.54.1)
+// go-sqlcipher v4.4.2 bindings with the SQLCipher 4.21.0 engine (SQLite 3.54.1)
 // and GoPMgr's transaction-cleanup corrections.
 // Provenance and maintenance instructions: third_party/go-sqlcipher/GOPMGR.md.
 replace github.com/mutecomm/go-sqlcipher/v4 => ./third_party/go-sqlcipher

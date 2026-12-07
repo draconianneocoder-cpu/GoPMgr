@@ -100,6 +100,19 @@ review day (or whose change date does not parse).
 4. Also read SQLite's CVE page for CVEs published since the last review: NVD
    cannot match a CVE it has not analysed yet (see Limits).
 
+## Evidence, 2026-12-07
+
+SQLCipher 4.21.0 (SQLite unchanged at 3.54.1). Run on macOS 27.2.1, Go
+1.27.4, from the branch carrying the refresh.
+
+| Query | NVD returned | Result |
+| --- | --- | --- |
+| SQLite 3.54.1 | CVE-2022-31631, CVE-2026-119586 | As on 2026-11-13. The `not_affected` disposition was re-checked: the 4.21.0 `sqlite3.c` has no `.recover` or shell code |
+| SQLCipher 4.21.0 | none | Pass |
+| SQLCipher, any version (control) | 2 CVEs | Version filter still narrows |
+
+`make engine-advisories` passed. [Upgrade evidence](../testing/sqlcipher-4-21-upgrade.md).
+
 ## Evidence, 2026-11-13
 
 Run from an Ubuntu container, Go 1.27.4, `main` at `d764e50` plus this change.

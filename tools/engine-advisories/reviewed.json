@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-11-13",
+  "reviewed_on": "2026-12-07",
   "engine_files": {
-    "third_party/go-sqlcipher/flags.go": "5f69c55ff3f93f6f57cba7e4da1214da7024d616e72d15cd7280f4578c1d5250",
+    "third_party/go-sqlcipher/flags.go": "4d6d976bbd8fa3d12b688611c49022e87e6d0401505dd3d4bb8ec11fd2085bb9",
     "third_party/go-sqlcipher/gopmgr_rng.c": "97b9dce16adc5e1e4f2cc45a3e2229222b71a8e7e78dba5fdbbce091df644d73",
-    "third_party/go-sqlcipher/sqlite3.c": "8cd2347d18886fee4651153fabeeeffb7cec008700987dab1c00261febc4220f",
+    "third_party/go-sqlcipher/sqlite3.c": "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b",
     "third_party/go-sqlcipher/sqlite3.h": "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
   },
   "components": [
@@ -22,7 +22,7 @@
       "name": "SQLCipher",
       "cpe_vendor": "zetetic",
       "cpe_product": "sqlcipher",
-      "version": "4.20.0",
+      "version": "4.21.0",
       "version_sources": [
         {"file": "third_party/go-sqlcipher/sqlite3.c", "macro": "CIPHER_VERSION_NUMBER"}
       ]
@@ -36,7 +36,7 @@
       "reason": "Affects only the sqlite3 command-line shell's .recover dot-command, whose output can carry dot-commands such as .shell. GoPMgr links the library alone: the vendored sqlite3.c contains no shell or .recover code, and GoPMgr neither ships nor runs the shell. This holds for any SQLite version while that stays true; NVD's range for this CVE is open-ended.",
       "evidence": [
         "https://www.sqlite.org/cves.html: \"Not a bug in the core SQLite library\" (read 2026-11-13)",
-        "third_party/go-sqlcipher/sqlite3.c has no match for sqlite3_recover, do_meta_command or .recover (2026-11-13)"
+        "third_party/go-sqlcipher/sqlite3.c has no match for sqlite3_recover, do_meta_command or .recover (SQLCipher 4.21.0, 2026-12-07)"
       ]
     }
   ]

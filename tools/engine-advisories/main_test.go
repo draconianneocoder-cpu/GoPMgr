@@ -257,8 +257,8 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 			editFile(t, root, sbomPath, func(s string) string { return strings.ReplaceAll(s, "3.54.1", "3.54.2") })
 		}, "defines SQLITE_VERSION as 3.54.1, but the review is of SQLite 3.54.2"},
 		{"SBOM names another version", func(t *testing.T, root string) {
-			editFile(t, root, sbomPath, func(s string) string { return strings.Replace(s, `"version": "4.20.0"`, `"version": "4.21.0"`, 1) })
-		}, "lists SQLCipher 4.21.0"},
+			editFile(t, root, sbomPath, func(s string) string { return strings.Replace(s, `"version": "4.21.0"`, `"version": "4.22.0"`, 1) })
+		}, "lists SQLCipher 4.22.0"},
 		{"SBOM loses an entry", func(t *testing.T, root string) {
 			editFile(t, root, sbomPath, func(s string) string {
 				return strings.Replace(s, `"name": "SQLCipher"`, `"name": "SQLCipher engine"`, 1)
@@ -400,9 +400,12 @@ func named(id, lastModified string, c nvdCVE) nvdCVE {
 	return c
 }
 
+// nvdTimeLayout is the form of NVD's lastModified field.
+const nvdTimeLayout = "2006-01-02T15:04:05.000"
+
 const (
 	sqliteCPE    = "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*"
-	sqlcipherCPE = "cpe:2.3:a:zetetic:sqlcipher:4.20.0:*:*:*:*:*:*:*"
+	sqlcipherCPE = "cpe:2.3:a:zetetic:sqlcipher:4.21.0:*:*:*:*:*:*:*"
 )
 
 var shellBug = named("CVE-2026-119586", "2026-11-01T00:00:00.000", cveWith(match(true, anySQLite, "ei", "3.54.1")))
@@ -505,10 +508,11 @@ func TestScanReadsEveryPage(t *testing.T) {
 
 func TestScanWarnsWithoutFailing(t *testing.T) {
 	changed := shellBug
-	changed.LastModified = "2026-11-20T08:00:00.000"
+	week := reviewDay(t, repoRoot).AddDate(0, 0, 7)
+	changed.LastModified = week.Add(8 * time.Hour).Format(nvdTimeLayout)
 	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, changed)}, sqlcipherCPE: {page(0, 0)}}}
 	out, err := scanWith(t, f, nil)
-	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 changed at NVD on 2026-11-20") {
+	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 changed at NVD on "+week.Format("2006-01-02")) {
 		t.Fatalf("scan = %v\n%s", err, out)
 	}
 	f = &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 0)}, sqlcipherCPE: {page(0, 0)}}}
@@ -591,8 +595,9 @@ func TestScanWarnsOnADispositionThatNoLongerApplies(t *testing.T) {
 }
 
 func TestScanWarnsOnAChangeOnTheReviewDayOrAnUnreadableDate(t *testing.T) {
+	sameDay := reviewDay(t, repoRoot).Add(18 * time.Hour).Format(nvdTimeLayout)
 	for _, tc := range []struct{ modified, want string }{
-		{"2026-11-13T18:00:00.000", "changed at NVD on 2026-11-13T18:00:00.000, on or after the review"},
+		{sameDay, "changed at NVD on " + sameDay + ", on or after the review"},
 		{"13/11/2026", `unreadable lastModified "13/11/2026"`},
 	} {
 		c := shellBug

@@ -9,7 +9,7 @@ SPDX-FileCopyrightText: The LibTomCrypt contributors
 SPDX-License-Identifier: MIT AND BSD-3-Clause AND blessing AND Unlicense
 
 GoPMgr builds the following components: the Go bindings and LibTomCrypt files
-from the go-sqlcipher v4.4.2 source bundle, and SQLCipher 4.20.0 with its
+from the go-sqlcipher v4.4.2 source bundle, and SQLCipher 4.21.0 with its
 SQLite 3.54.1 core. These notices accompany every binary distribution.
 
 go-sqlite3 and related Go bindings
