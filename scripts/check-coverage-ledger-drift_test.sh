@@ -210,7 +210,8 @@ fi
 if [[ "$output" != *"all 5 package headings match"* ]]; then
 	fail "happy path: expected 5 package headings checked, got: $output"
 fi
-if find "$happy/.tmp" -mindepth 1 -maxdepth 1 -print | grep -q .; then
+retained="$(find "$happy/.tmp" -mindepth 1 -maxdepth 1 -print)"
+if [ -n "$retained" ]; then
 	fail "happy path retained successful-run diagnostics"
 fi
 
@@ -223,7 +224,8 @@ make_fixture "$root_drift"
 perl -0pi -e 's/Root package \(`gopmgr`, package `main`\) — 100\.0%/Root package (`gopmgr`, package `main`) — 50.0%/' \
 	"$root_drift/docs/TEST_COVERAGE_LEDGER.md"
 expect_failure "$root_drift" "gopmgr: heading claims 50.0%"
-if ! find "$root_drift/.tmp" -mindepth 1 -maxdepth 1 -type d -name 'coverage-ledger-drift.*' -print | grep -q .; then
+retained="$(find "$root_drift/.tmp" -mindepth 1 -maxdepth 1 -type d -name 'coverage-ledger-drift.*' -print)"
+if [ -z "$retained" ]; then
 	fail "drift failure did not retain diagnostics"
 fi
 
