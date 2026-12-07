@@ -97,7 +97,7 @@ third-party library per platform from the build.
   are recorded in `third_party/go-sqlcipher/GOPMGR.md`. govulncheck cannot
   see this C code; its advisories are reviewed with `tools/engine-advisories`
   ([procedure](engineering/engine-advisories.md)).
-- `golang.org/x/crypto` v0.59.0: Argon2id and PKCS#12 support. From
+- `golang.org/x/crypto` v0.60.0 (since 2026-12-07): Argon2id and PKCS#12 support. From
   2026-11-05 GoPMgr used the owner-approved upstream commit
   v0.58.1-0.20261009181718-2f1f834330b2, which separated the deprecated
   OpenPGP module and resolved GO-2026-5932, because no fixed stable tag
@@ -106,6 +106,9 @@ third-party library per platform from the build.
   (argon2, blake2b, md4, pkcs12 and its rc2, ripemd160) are byte-identical to
   the approved commit, no OpenPGP code returns, and the remaining differences
   are in packages GoPMgr does not link (mostly ssh). Checked 2026-11-16.
+  v0.60.0 changes none of the packages GoPMgr imports (`argon2`, `pkcs12`):
+  its changes are in `ssh`, `ssh/agent` and `nacl/box` (low-order public keys
+  now refused), which GoPMgr does not link.
 - `golang.org/x/sys`: Windows `MoveFileEx` with replace-existing and
   write-through flags for atomic canonical-path publication after SQLCipher
   migration.
@@ -165,9 +168,9 @@ macOS and Windows, untagged and with `duckdb`, `webkit2_41`,
 | `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | New direct |
 | `github.com/Microsoft/go-winio` | v0.6.4 | MIT | New direct |
 | `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20260817212433-ac3dfec99bb1 (raised with grpc v1.85.0) | Apache-2.0 | New indirect (`google.rpc.Status`) |
-| `golang.org/x/net` | v0.62.0 | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
-| `golang.org/x/text` | v0.43.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
-| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | Existing |
+| `golang.org/x/net` | v0.63.0 (raised 2026-12-07 with x/crypto v0.60.0) | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
+| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
+| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Existing |
 
 **Versions raised in the module graph.** These modules were already in
 GoPMgr's graph, declared by `arrow-go` (through DuckDB) and by Wails, but
