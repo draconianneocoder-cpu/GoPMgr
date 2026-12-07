@@ -663,10 +663,30 @@ func enrollmentRolledBack(t *testing.T, store *Store, err error, before, after m
 	}
 }
 
+// signInEnrollmentRolledBack checks a sign-in whose enrollment failed inside
+// its savepoint: the sign-in succeeds and records itself, and no escrow row
+// changes.
+func signInEnrollmentRolledBack(t *testing.T, store *Store, err error, before, after map[string][][]driver.Value) {
+	t.Helper()
+	if err != nil {
+		t.Errorf("a failed enrollment in the sign-in savepoint returned %v, want it absorbed", err)
+	}
+	if len(after["users"]) != len(before["users"]) {
+		t.Error("the sign-in added or removed an account")
+	} else if reflect.DeepEqual(after["users"], before["users"]) {
+		t.Error("the sign-in was not recorded (last_login unchanged)")
+	}
+	for _, name := range []string{"keys", "grants", "recovery", "sealed DEKs", "pins", "personal keys"} {
+		if !reflect.DeepEqual(after[name], before[name]) {
+			t.Errorf("a failed enrollment changed %s", name)
+		}
+	}
+}
+
 // A database failure at any statement of an enrollment, an administrator's
 // sign-in work, or opening a grant comes back to the caller with every row
-// as it was, except a new account's enrollment, which is rolled back alone
-// unless its savepoint fails.
+// as it was, except an enrollment in a savepoint (a new account's, or a
+// sign-in's), which is rolled back alone unless its savepoint fails.
 func TestEnrollmentReturnsEveryDatabaseFailure(t *testing.T) {
 	t.Parallel()
 	// alice holds the key; bob is enrolled and attested.
@@ -796,6 +816,38 @@ func TestEnrollmentReturnsEveryDatabaseFailure(t *testing.T) {
 			},
 			absorbs:  "escrow_enroll",
 			absorbed: enrollmentRolledBack,
+		},
+		{
+			name: "administrator's sign-in",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, aliceDEK, _ := enrolled(t)
+				addUser(t, store, "carol", openEscrow(t, store, "alice", aliceDEK))
+				mustExec(t, store, `UPDATE personal_keys SET attestation = x'00' WHERE username = 'bob'`)
+				mustExec(t, store, `UPDATE sealed_deks SET sealed = x'00' WHERE username = 'carol'`)
+				return store, func(store *Store) error {
+					_, _, dek, err := store.SignIn("alice", statusPassword)
+					clear(dek)
+					return err
+				}
+			},
+			absorbs:  "sign_in_escrow",
+			absorbed: signInEnrollmentRolledBack,
+		},
+		{
+			name: "sign-in that makes the account's first key",
+			arrange: func(t *testing.T) (*Store, func(*Store) error) {
+				store, _ := escrowStore(t)
+				if _, err := store.CreateAccount("bob", "Bob", statusPassword, false); err != nil {
+					t.Fatalf("create bob: %v", err)
+				}
+				return store, func(store *Store) error {
+					_, _, dek, err := store.SignInHeadless("bob", statusPassword)
+					clear(dek)
+					return err
+				}
+			},
+			absorbs:  "sign_in_escrow",
+			absorbed: signInEnrollmentRolledBack,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

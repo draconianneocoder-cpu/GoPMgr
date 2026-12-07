@@ -277,7 +277,10 @@ reads as partly written. Windows is unverified.
       `escrow_enroll.go`, `escrow_rotation.go`, and `escrow_new_key.go` is
       tested by a fault sweep, which also found and fixed a partial
       enrollment committed after a failed savepoint rollback; the two crypto
-      returns a malformed stored key reaches are tested too. Open: the
+      returns a malformed stored key reaches are tested too. The same sweep
+      covers the sign-in savepoint in `credentials.go` (an administrator's
+      sign-in and one that makes an account's first key), whose rollback
+      and release errors no test caught before. Open: the
       other crypto error returns and `rows.Scan` errors, reachable only
       through an entropy failure, a field over 4 GiB, or NULL rows written
       outside GoPMgr ([ledger](TEST_COVERAGE_LEDGER.md)).
