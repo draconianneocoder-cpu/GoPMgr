@@ -72,6 +72,7 @@ frontend/package.json.md5
 # paths, dirty-worktree notes, and private planning context.
 /session-notes.md
 /session-notes.archive.md
+/docs/plans/
 /docs/superpowers/plans/
 
 # Local release-readiness evidence (screenshots, packaged-app test notes).
