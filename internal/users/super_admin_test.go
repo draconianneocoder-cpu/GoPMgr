@@ -103,13 +103,27 @@ func TestOnlyTheSuperChangesAdministrators(t *testing.T) {
 	markPasswordSet(t, store, "dave")
 	mustExec(t, store, `UPDATE users SET is_admin = 1 WHERE username = 'dave'`)
 	clear(daveDEK)
+	frankDEK := addUser(t, store, "frank", nil)
+	markPasswordSet(t, store, "frank")
+	mustExec(t, store, `UPDATE users SET is_admin = 1, disabled = 1 WHERE username = 'frank'`)
+	clear(frankDEK)
 
 	for name, action := range map[string]func() error{
-		"promote":            func() error { return store.PromoteAdmin("bob", bobDEK, "carol") },
-		"promote (SetAdmin)": func() error { return store.SetAdmin("bob", "carol", true) },
-		"demote":             func() error { return store.SetAdmin("bob", "dave", false) },
-		"disable an admin":   func() error { return store.SetDisabled("bob", "dave", true) },
-		"delete an admin":    func() error { return store.PurgeAccount("bob", "dave") },
+		"promote":                          func() error { return store.PromoteAdmin("bob", bobDEK, "carol") },
+		"promote (SetAdmin)":               func() error { return store.SetAdmin("bob", "carol", true) },
+		"no-op demote standard (SetAdmin)": func() error { return store.SetAdmin("bob", "carol", false) },
+		"demote":                           func() error { return store.SetAdmin("bob", "dave", false) },
+		"demote disabled admin (SetAdmin)": func() error { return store.SetAdmin("bob", "frank", false) },
+		"no-op promote admin (SetAdmin)":   func() error { return store.SetAdmin("bob", "dave", true) },
+		"no-op promote super (SetAdmin)":   func() error { return store.SetAdmin("bob", "alice", true) },
+		"unknown promote (SetAdmin)":       func() error { return store.SetAdmin("bob", "nobody", true) },
+		"unknown demote (SetAdmin)":        func() error { return store.SetAdmin("bob", "nobody", false) },
+		"self demote (SetAdmin)":           func() error { return store.SetAdmin("bob", "bob", false) },
+		"disable an admin":                 func() error { return store.SetDisabled("bob", "dave", true) },
+		"no-op enable an admin":            func() error { return store.SetDisabled("bob", "dave", false) },
+		"enable a disabled admin":          func() error { return store.SetDisabled("bob", "frank", false) },
+		"delete an admin":                  func() error { return store.PurgeAccount("bob", "dave") },
+		"delete a disabled admin":          func() error { return store.PurgeAccount("bob", "frank") },
 		"create an admin": func() error {
 			_, _, err := store.CreateAccountWithKey("bob", "zed", "Zed", statusPassword, true, nil)
 			return err
@@ -158,6 +172,16 @@ func TestNobodyCanRemoveTheSuperAdministrator(t *testing.T) {
 	}
 	if super := mustSuper(t, store); super != "alice" {
 		t.Fatalf("super administrator = %q, want alice", super)
+	}
+	before := len(eventActions(t, store))
+	if err := store.SetAdmin("alice", "alice", true); err != nil {
+		t.Fatalf("idempotent SetAdmin(alice, true) by super administrator: %v", err)
+	}
+	if err := store.SetAdmin("alice", "carol", false); err != nil {
+		t.Fatalf("idempotent SetAdmin(carol, false) by super administrator: %v", err)
+	}
+	if after := len(eventActions(t, store)); after != before {
+		t.Fatalf("idempotent SetAdmin calls recorded %d event(s), want 0", after-before)
 	}
 }
 
