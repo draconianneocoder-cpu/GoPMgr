@@ -434,8 +434,11 @@ func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
 	}
 	projects := filepath.Join(app.requireUser().DataDir, "projects")
 	id := filepath.Base(filepath.Dir(created.Path))
-	wrapped := filepath.Join(projects, "Archive", id, "project.gopmgr")
-	if err := os.Mkdir(filepath.Join(projects, "Archive"), 0o700); err != nil {
+	// A wrapper named with U+FFFD sends the path through the wire-name
+	// resolver at the new depth (APFS accepts the literal character).
+	const wrapper = "Archive\uFFFD"
+	wrapped := filepath.Join(projects, wrapper, id, "project.gopmgr")
+	if err := os.Mkdir(filepath.Join(projects, wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(filepath.Dir(created.Path), filepath.Dir(wrapped)); err != nil {
@@ -451,11 +454,14 @@ func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	clone, err := app.CloneProject(wrapped)
-	if err != nil {
-		t.Fatalf("CloneProject(wrapped): %v", err)
+	if err != nil || clone.Name != "Wrapped copy" {
+		t.Fatalf("CloneProject(wrapped) = %+v, %v; want \"Wrapped copy\"", clone, err)
 	}
 	if err := app.DeleteProject(wrapped); err != nil {
 		t.Fatalf("DeleteProject(wrapped): %v", err)
+	}
+	if rec := onlyDeletion(t, app); rec.ProjectName != "Wrapped" || rec.Location != filepath.Join(wrapper, id, "project.gopmgr") {
+		t.Fatalf("deletion record = %+v, want Wrapped at %s", rec, filepath.Join(wrapper, id))
 	}
 	if _, err := os.Stat(filepath.Dir(wrapped)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("wrapped project folder still present (err %v)", err)
@@ -473,7 +479,7 @@ func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
 		}
 		return dst
 	}
-	listed := copyTo(filepath.Join(projects, "Archive", "copy", "project.gopmgr"))
+	listed := copyTo(filepath.Join(projects, wrapper, "copy", "project.gopmgr"))
 	if _, err := app.OpenProject(listed); err != nil {
 		t.Fatalf("OpenProject(a listed copy) = %v; the copies must open where listed", err)
 	}
