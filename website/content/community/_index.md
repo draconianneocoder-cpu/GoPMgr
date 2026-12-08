@@ -13,7 +13,7 @@ label = "README.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/f96f79c549d49d529948cd208eb06b24aceee517/README.md"
 [[params.sources]]
 label = "docs/SECURITY.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/d704af051d6049ab1a14e0ef92b6a063d87668c6/docs/SECURITY.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/SECURITY.md"
 +++
 
 <!--
