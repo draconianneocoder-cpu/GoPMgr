@@ -236,6 +236,18 @@ func TestFirstSignInRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
+		// A project database sits in a folder of its own below projects/,
+		// so the check must look inside subfolders, not only at the top.
+		{name: "project database in its own folder", user: "bob", initial: statusPassword, next: ownPassword, want: ErrAccountFolderNotEmpty,
+			setup: func(t *testing.T, store *Store) {
+				dir := filepath.Join(store.RootDir(), "bob", "projects", "planted-project")
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "project.gopmgr"), []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
