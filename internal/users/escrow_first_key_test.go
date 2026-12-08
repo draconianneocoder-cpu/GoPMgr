@@ -100,6 +100,12 @@ func withoutLastLogin(t *testing.T, store *Store, rows [][]driver.Value) (rest [
 	return rest, stamps
 }
 
+// otherSequences drops the history's row-id counter, which appending an
+// event advances.
+func otherSequences(rows [][]driver.Value) [][]driver.Value {
+	return slices.DeleteFunc(slices.Clone(rows), func(row []driver.Value) bool { return row[0] == "account_events" })
+}
+
 func firstKeyRefusals(t *testing.T, store *Store) int {
 	t.Helper()
 	return countRows(t, store, "account_events",
@@ -134,9 +140,12 @@ func TestARefusedFirstKeyIsRecordedOnceAndSignInSucceeds(t *testing.T) {
 		t.Fatalf("the account file has %d tables, had %d", len(after), len(before))
 	}
 	for name, want := range before {
-		if name != "users" && name != "account_events" && !reflect.DeepEqual(after[name], want) {
+		if name != "users" && name != "account_events" && name != "sqlite_sequence" && !reflect.DeepEqual(after[name], want) {
 			t.Errorf("sign-in changed %s", name)
 		}
+	}
+	if !reflect.DeepEqual(otherSequences(after["sqlite_sequence"]), otherSequences(before["sqlite_sequence"])) {
+		t.Error("sign-in advanced another table's row-id counter")
 	}
 	wantUsers, wasStamps := withoutLastLogin(t, store, before["users"])
 	gotUsers, isStamps := withoutLastLogin(t, store, after["users"])
@@ -177,9 +186,12 @@ func TestEnrollAdminSessionRecordsARefusedFirstKey(t *testing.T) {
 	}
 	after := everyRow(t, store)
 	for name, want := range before {
-		if name != "account_events" && !reflect.DeepEqual(after[name], want) {
+		if name != "account_events" && name != "sqlite_sequence" && !reflect.DeepEqual(after[name], want) {
 			t.Errorf("a refused first key changed %s", name)
 		}
+	}
+	if !reflect.DeepEqual(otherSequences(after["sqlite_sequence"]), otherSequences(before["sqlite_sequence"])) {
+		t.Error("a refused first key advanced another table's row-id counter")
 	}
 	if len(after["account_events"]) != len(before["account_events"])+1 || firstKeyRefusals(t, store) != 1 {
 		t.Fatalf("recorded %v, want one first-key refusal", eventActions(t, store))

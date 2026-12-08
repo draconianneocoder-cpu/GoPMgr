@@ -295,6 +295,7 @@ func (s *Store) signIn(username, password string, adminSession bool) (Account, P
 
 		var acc Account
 		var principal Principal
+		var firstKeyRefused bool
 		err = s.inWriteTx("sign-in", func(ctx context.Context, q accountWriter) error {
 			now, err := s.requireSameCredentialsTx(ctx, q, snapshot)
 			if err != nil {
@@ -314,7 +315,9 @@ func (s *Store) signIn(username, password string, adminSession bool) (Account, P
 			}
 			if adminSession {
 				err = enrollInSignInSavepoint(ctx, q, username, func() error {
-					return enrollAdminSessionTx(ctx, q, username, work.dek)
+					err := enrollAdminSessionTx(ctx, q, username, work.dek)
+					firstKeyRefused = errors.Is(err, errFirstKeyRefused)
+					return err
 				})
 			} else if work.newWrap != "" {
 				err = enrollInSignInSavepoint(ctx, q, username, func() error {
@@ -339,6 +342,9 @@ func (s *Store) signIn(username, password string, adminSession bool) (Account, P
 		if err != nil {
 			clear(work.dek)
 			return Account{}, Principal{}, nil, err
+		}
+		if firstKeyRefused {
+			s.recordFirstKeyRefusal(username)
 		}
 		// The returned Account is the one read before the stamp, so its
 		// LastLogin is the previous sign-in.

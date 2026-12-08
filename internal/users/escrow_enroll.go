@@ -384,9 +384,13 @@ func (s *Store) OpenEscrow(admin string, dek []byte) (*EscrowSession, error) {
 // enrolled, and a grant left on one is removed. It grants nothing to anyone
 // else. A caller that is not an enabled administrator is only enrolled.
 func (s *Store) EnrollAdminSession(admin string, dek []byte) error {
-	return s.inWriteTx("administrator escrow", func(ctx context.Context, q accountWriter) error {
+	err := s.inWriteTx("administrator escrow", func(ctx context.Context, q accountWriter) error {
 		return enrollAdminSessionTx(ctx, q, admin, dek)
 	})
+	if errors.Is(err, errFirstKeyRefused) {
+		s.recordFirstKeyRefusal(admin)
+	}
+	return err
 }
 
 // enrollAdminSessionTx is EnrollAdminSession inside the caller's
@@ -478,6 +482,30 @@ const (
 	firstKeyRefusalSeen   = `SELECT COUNT(*) FROM account_events WHERE username = ? AND action = ? AND detail = ? AND ` + sinceAccountFilter
 )
 
+// errFirstKeyRefused is bootstrapTx finding that admin cannot be enrolled in
+// the key it just made: their pin names a key that does not exist.
+var errFirstKeyRefused = errors.New("users: the first administrator key was refused")
+
+// recordFirstKeyRefusal records errFirstKeyRefused, once per account, in its
+// own transaction since the refused one rolled back. The pin is left as it
+// is. A failure is only logged: it must not fail the sign-in.
+func (s *Store) recordFirstKeyRefusal(admin string) {
+	err := s.inWriteTx("escrow event", func(ctx context.Context, q accountWriter) error {
+		var seen int
+		if err := q.QueryRowContext(ctx, firstKeyRefusalSeen,
+			admin, AccountEscrowKeyMismatch, firstKeyRefusedDetail, admin, AccountPurged).Scan(&seen); err != nil {
+			return fmt.Errorf("users: read account events: %w", err)
+		}
+		if seen > 0 {
+			return nil
+		}
+		return recordAccountEvent(ctx, q, admin, admin, AccountEscrowKeyMismatch, firstKeyRefusedDetail)
+	})
+	if err != nil {
+		log.Printf("users: record refused first administrator key for %s: %v", admin, err)
+	}
+}
+
 // bootstrapTx creates the machine's escrow key, enrolls admin against it,
 // and grants it to admin.
 func bootstrapTx(ctx context.Context, q accountWriter, admin string, dek []byte) error {
@@ -500,7 +528,12 @@ func bootstrapTx(ctx context.Context, q accountWriter, admin string, dek []byte)
 	if err != nil {
 		return err
 	}
-	return grantTx(ctx, q, session, admin, personal)
+	err = grantTx(ctx, q, session, admin, personal)
+	if errors.Is(err, ErrNoPersonalKey) {
+		// enrollTx sealed nothing to the key because admin pins another.
+		return fmt.Errorf("%w: %w", errFirstKeyRefused, err)
+	}
+	return err
 }
 
 // grantTx seals the session's escrow key to admin's personal public key.
