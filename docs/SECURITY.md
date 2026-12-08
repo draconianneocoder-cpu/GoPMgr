@@ -245,7 +245,7 @@ Plaintext-to-encrypted migration must:
 - Export with `sqlcipher_export` into a temporary encrypted sibling.
 - Verify encrypted integrity before publish.
 - Keep the plaintext source as `<project>.pre-encryption.bak` until the user
-  deletes it. Project Settings offers that only while the encrypted project
+  deletes it or the project. Project Settings offers that only while the encrypted project
   is open, and first checks that it opens read-only with the user's key and
   passes its integrity checks. GoPMgr never deletes the copy by itself, and
   deleting it is not secure erasure: it may remain recoverable from the disk
@@ -306,7 +306,10 @@ and the audit chain's validity, verified-event count, and terminal hash at
 that moment (for a chain that fails verification, the count and hash stop
 at the first bad event), so a deleted project's name stays in the log. A file the user's key
 cannot open is not deleted; a tampered chain does not block deletion and is
-recorded as invalid.
+recorded as invalid. Deleting removes the project file, its SQLite sidecars
+and its unencrypted pre-encryption copy. Backups and anything else in the
+project's folder are kept, and the folder is removed only if that leaves it
+empty.
 
 Audit integrity detects tampering; it does not by itself prevent it — a
 holder of the DEK can rewrite the database. It complements, and does not

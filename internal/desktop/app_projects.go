@@ -478,10 +478,12 @@ func wireString(s string) string {
 	return out
 }
 
-// DeleteProject permanently removes a project file (.gopmgr, or legacy .pmforge) and its
-// WAL/SHM sidecars from the signed-in user's projects folder. If the project
-// is the one currently open it is closed first so we never unlink an in-use
-// database. The path must live inside the user's own projects directory.
+// DeleteProject permanently removes a project file (.gopmgr, or legacy
+// .pmforge), its SQLite sidecars and its unencrypted pre-encryption copy from
+// the signed-in user's projects folder. Backups and anything else in the
+// project's folder are kept (removeProjectFiles). If the project is the one
+// currently open it is closed first so we never unlink an in-use database.
+// The path must live inside the user's own projects directory.
 //
 // The project's audit chain is deleted with it, so the deletion is recorded
 // in the user's encrypted deletion log instead: "requested" is committed
@@ -600,19 +602,33 @@ func deletedProjectDisplayName(path, projectsDir string) string {
 	return strings.ToValidUTF8(trimExt(filepath.Base(path)), "\uFFFD")
 }
 
+// removeProjectFiles removes the project database at path: the file, its
+// SQLite sidecars, and the unencrypted copy encryption kept beside it with
+// its sidecars. The file goes first, so a later failure leaves no project
+// behind. Everything else in the project's folder stays: backups made in
+// Project Settings are saved there, and a user may have moved another
+// project or their own files into it. The folder itself is removed only
+// when that leaves it empty; the projects folder of the flat layout never.
 func removeProjectFiles(path, projectsDir string) error {
-	parent := filepath.Dir(path)
-	if parent != projectsDir {
-		// Current layout: the project owns its subfolder; remove it whole
-		// (DB + WAL/SHM sidecars). projectPathFor already proved `parent` is
-		// an immediate child of the user's projects dir, so this is safe.
-		return os.RemoveAll(parent)
-	}
-	// Legacy flat layout: remove just the file and its sidecars.
-	for _, p := range []string{path, path + "-wal", path + "-shm"} {
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+	plaintextCopy := db.PlaintextBackupPath(path)
+	for _, p := range []string{
+		path, path + "-wal", path + "-shm", path + "-journal",
+		plaintextCopy, plaintextCopy + "-wal", plaintextCopy + "-shm", plaintextCopy + "-journal",
+	} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+	}
+	parent := filepath.Dir(path)
+	if parent == projectsDir {
+		return nil
+	}
+	// The project is gone; a folder left behind only holds what was kept.
+	if left, err := os.ReadDir(parent); err != nil || len(left) > 0 {
+		return nil
+	}
+	if err := os.Remove(parent); err != nil {
+		log.Printf("project deleted; its empty folder %s was left: %v", filepath.Base(parent), err)
 	}
 	return nil
 }

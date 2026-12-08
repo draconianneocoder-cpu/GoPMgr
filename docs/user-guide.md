@@ -169,8 +169,9 @@ Every open project has a Project Settings view. Use it to edit:
 - Schedule reports and project interchange exports.
 - Database encryption migration for eligible plaintext project databases. The
   migration validates a private encrypted copy and preserves an independent,
-  schema-migrated plaintext `.pre-encryption.bak` until the user removes it;
-  Project Settings offers to delete it once the encrypted project is open.
+  schema-migrated plaintext `.pre-encryption.bak` until the user removes it
+  or deletes the project; Project Settings offers to delete it once the
+  encrypted project is open.
   A synchronous migration failure leaves the canonical plaintext project
   readable; protect or remove that backup only after verifying the encrypted
   project opens successfully.
@@ -1046,8 +1047,12 @@ database trigger, view or virtual table, an extra table or column, or one of
 GoPMgr's own tables redefined with a different constraint, default or index.
 Backups made by older versions of GoPMgr are still accepted.
 
-Deleting a project from the project picker removes it permanently. The
-picker's **Deleted projects** list records each deletion: when and by whom,
+Deleting a project from the project picker removes it permanently: its
+database, and the unencrypted copy kept when it was encrypted. Backups made in
+Project Settings are saved in the project's folder and are kept, so you can
+still restore from them; so is anything else in that folder, including another
+project moved into it. The folder is removed only when nothing is left in it.
+The picker's **Deleted projects** list records each deletion: when and by whom,
 whether it finished, and whether the project's audit trail verified at that
 moment. It is a record only; to bring a project back, restore it from a
 backup.
