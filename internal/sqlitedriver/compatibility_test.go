@@ -64,14 +64,22 @@ func TestFilesFromSQLCipher442OpenUnderTheCurrentEngine(t *testing.T) {
 				t.Fatalf("integrity_check = %q, %v", integrity, err)
 			}
 			if fixture.keyed {
-				rows, err := conn.Query("PRAGMA cipher_integrity_check")
-				if err != nil {
-					t.Fatal(err)
-				}
-				failed := rows.Next()
-				// Without Err, a check that could not run reads as one
-				// that found nothing.
-				if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+				var failed bool
+				if err := func() (err error) {
+					rows, err := conn.Query("PRAGMA cipher_integrity_check")
+					if err != nil {
+						return err
+					}
+					defer func() {
+						if closeErr := rows.Close(); closeErr != nil {
+							err = errors.Join(err, closeErr)
+						}
+					}()
+					failed = rows.Next()
+					// Without Err, a check that could not run reads as one
+					// that found nothing.
+					return rows.Err()
+				}(); err != nil {
 					t.Fatal(err)
 				}
 				if failed {

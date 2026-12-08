@@ -97,25 +97,27 @@ func (s *Store) migrateAccountIdentity() error {
 				return fmt.Errorf("create %s: %w", object.name, err)
 			}
 		}
-		rows, err := q.QueryContext(ctx, `SELECT username FROM users ORDER BY username`)
-		if err != nil {
-			return err
-		}
 		var names []string
-		for rows.Next() {
-			var name string
-			if err := rows.Scan(&name); err != nil {
-				_ = rows.Close()
+		if err := func() (err error) {
+			rows, err := q.QueryContext(ctx, `SELECT username FROM users ORDER BY username`)
+			if err != nil {
 				return err
 			}
-			names = append(names, name)
-		}
-		iterationErr := rows.Err()
-		if err := rows.Close(); err != nil {
-			return errors.Join(iterationErr, err)
-		}
-		if iterationErr != nil {
-			return iterationErr
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			for rows.Next() {
+				var name string
+				if err := rows.Scan(&name); err != nil {
+					return err
+				}
+				names = append(names, name)
+			}
+			return rows.Err()
+		}(); err != nil {
+			return err
 		}
 		for _, name := range names {
 			if err := allocateAccountIdentity(ctx, q, name); err != nil {

@@ -349,20 +349,26 @@ func clearProtectionTx(ctx context.Context, q accountWriter, username string) er
 
 // activeProtectionsTx lists the protections that have not ended at now.
 func activeProtectionsTx(ctx context.Context, q accountWriter, now time.Time) ([]Protection, error) {
-	rows, err := q.QueryContext(ctx, `SELECT username FROM takeover_protection ORDER BY username`)
-	if err != nil {
-		return nil, fmt.Errorf("users: list takeover protections: %w", err)
-	}
 	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return nil, err
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx, `SELECT username FROM takeover_protection ORDER BY username`)
+		if err != nil {
+			return fmt.Errorf("users: list takeover protections: %w", err)
 		}
-		names = append(names, name)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return err
+			}
+			names = append(names, name)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	var out []Protection

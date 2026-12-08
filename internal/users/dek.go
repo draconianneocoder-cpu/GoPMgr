@@ -4,6 +4,7 @@
 package users
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -27,42 +28,46 @@ func (s *Store) migrateDEKColumns() error {
 		{"recovery_codes", "wrapped_dek",
 			"ALTER TABLE recovery_codes ADD COLUMN wrapped_dek TEXT NOT NULL DEFAULT ''"},
 	} {
-		rows, err := s.conn.Query("PRAGMA table_info(" + m.table + ")")
-		if err != nil {
-			return err
-		}
 		present := false
-		for rows.Next() {
-			var (
-				cid         int
-				name, typ   string
-				notnull, pk int
-				dflt        any
-			)
-			// Real error-handling code, not tested: PRAGMA table_info's six
-			// output columns (int, text, text, int, any, int) always match
-			// these Scan targets' types under normal SQLite operation, so
-			// this can't be forced without a corrupted SQLite build --
-			// unlike the ALTER failure below, which a dropped table forces
-			// cleanly.
-			if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
-				_ = rows.Close()
+		if err := func() (err error) {
+			rows, err := s.conn.Query("PRAGMA table_info(" + m.table + ")")
+			if err != nil {
 				return err
 			}
-			if name == m.column {
-				present = true
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			for rows.Next() {
+				var (
+					cid         int
+					name, typ   string
+					notnull, pk int
+					dflt        any
+				)
+				// Real error-handling code, not tested: PRAGMA table_info's six
+				// output columns (int, text, text, int, any, int) always match
+				// these Scan targets' types under normal SQLite operation, so
+				// this can't be forced without a corrupted SQLite build --
+				// unlike the ALTER failure below, which a dropped table forces
+				// cleanly.
+				if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+					return err
+				}
+				if name == m.column {
+					present = true
+				}
 			}
-		}
-		// Without this, a mid-iteration error could truncate the probe
-		// and falsely conclude the column is missing. Not tested: this
-		// fires only on a mid-iteration I/O error against the PRAGMA
-		// cursor, which has no portable forcing method (unlike the
-		// ALTER failure below).
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
+			// Without this, a mid-iteration error could truncate the probe
+			// and falsely conclude the column is missing. Not tested: this
+			// fires only on a mid-iteration I/O error against the PRAGMA
+			// cursor, which has no portable forcing method (unlike the
+			// ALTER failure below).
+			return rows.Err()
+		}(); err != nil {
 			return err
 		}
-		_ = rows.Close()
 		if !present {
 			if _, err := s.conn.Exec(m.ddl); err != nil {
 				return fmt.Errorf("add column %s.%s: %w", m.table, m.column, err)

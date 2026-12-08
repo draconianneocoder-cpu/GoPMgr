@@ -5,6 +5,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -185,33 +186,34 @@ func (db *Database) retrofitTimestampColumn(table, idCol, tsCol string) error {
 		"SELECT %s, %s FROM %s WHERE %s IS NOT NULL AND %s != '' AND %s NOT LIKE ?",
 		idCol, tsCol, table, tsCol, tsCol, tsCol,
 	)
-	rows, err := db.Conn.Query(query, fixedWidthLikePattern)
-	if err != nil {
-		return err
-	}
-
 	type pending struct{ id, newVal string }
 	var updates []pending
-	for rows.Next() {
-		var id, val string
-		if err := rows.Scan(&id, &val); err != nil {
-			_ = rows.Close()
+	if err := func() (err error) {
+		rows, err := db.Conn.Query(query, fixedWidthLikePattern)
+		if err != nil {
 			return err
 		}
-		t, err := time.Parse(time.RFC3339Nano, val)
-		if err != nil {
-			continue // leave malformed values untouched
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var id, val string
+			if err := rows.Scan(&id, &val); err != nil {
+				return err
+			}
+			t, err := time.Parse(time.RFC3339Nano, val)
+			if err != nil {
+				continue // leave malformed values untouched
+			}
+			newVal := t.UTC().Format(timestampLayout)
+			if newVal != val {
+				updates = append(updates, pending{id, newVal})
+			}
 		}
-		newVal := t.UTC().Format(timestampLayout)
-		if newVal != val {
-			updates = append(updates, pending{id, newVal})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 
@@ -234,20 +236,24 @@ func (db *Database) updateRowsInTx(updateSQL string, rows [][2]any) error {
 	if err != nil {
 		return err
 	}
-	stmt, err := tx.Prepare(updateSQL)
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	for _, row := range rows {
-		if _, err := stmt.Exec(row[0], row[1]); err != nil {
-			_ = stmt.Close()
-			_ = tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
+	if err := func() (err error) {
+		stmt, err := tx.Prepare(updateSQL)
+		if err != nil {
 			return err
 		}
-	}
-	if err := stmt.Close(); err != nil {
-		_ = tx.Rollback()
+		defer func() {
+			if closeErr := stmt.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for _, row := range rows {
+			if _, err := stmt.Exec(row[0], row[1]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -337,33 +343,34 @@ func (db *Database) addUnixNanoColumn(table, tsCol string) error {
 func (db *Database) backfillUnixNanoColumn(table, idCol, tsCol string) error {
 	unixCol := tsCol + "_unixnano"
 	query := fmt.Sprintf("SELECT %s, %s FROM %s WHERE %s = 0", idCol, tsCol, table, unixCol) // #nosec G201 -- identifiers come only from the hardcoded timestampRetrofitTargets list, never user input.
-	rows, err := db.Conn.Query(query)
-	if err != nil {
-		return err
-	}
-
 	type pending struct {
 		id       string
 		unixNano int64
 	}
 	var updates []pending
-	for rows.Next() {
-		var id, val string
-		if err := rows.Scan(&id, &val); err != nil {
-			_ = rows.Close()
+	if err := func() (err error) {
+		rows, err := db.Conn.Query(query)
+		if err != nil {
 			return err
 		}
-		t, err := time.Parse(time.RFC3339Nano, val)
-		if err != nil {
-			continue // leave malformed values at the 0 sentinel untouched
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var id, val string
+			if err := rows.Scan(&id, &val); err != nil {
+				return err
+			}
+			t, err := time.Parse(time.RFC3339Nano, val)
+			if err != nil {
+				continue // leave malformed values at the 0 sentinel untouched
+			}
+			updates = append(updates, pending{id, t.UnixNano()})
 		}
-		updates = append(updates, pending{id, t.UnixNano()})
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 
@@ -378,26 +385,28 @@ func (db *Database) backfillUnixNanoColumn(table, idCol, tsCol string) error {
 // indexColumns returns indexName's columns in definition order via
 // PRAGMA index_info, or nil if the index doesn't exist (SQLite returns
 // zero rows for an unknown index name, not an error).
-func (db *Database) indexColumns(indexName string) ([]string, error) {
+func (db *Database) indexColumns(indexName string) (cols []string, err error) {
 	rows, err := db.Conn.Query("PRAGMA index_info(" + indexName + ")") // #nosec G201 -- indexName comes only from the hardcoded unixNanoIndexTargets list, never user input.
 	if err != nil {
 		return nil, err
 	}
-	var cols []string
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}()
 	for rows.Next() {
 		var seqno, cid int
 		var name sql.NullString
 		if err := rows.Scan(&seqno, &cid, &name); err != nil {
-			_ = rows.Close()
 			return nil, err
 		}
 		cols = append(cols, name.String)
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return nil, err
 	}
-	return cols, rows.Close()
+	return cols, nil
 }
 
 func stringSlicesEqual(a, b []string) bool {

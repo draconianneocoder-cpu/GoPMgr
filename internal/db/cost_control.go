@@ -477,19 +477,25 @@ func (db *Database) ApproveCostBaseline(projectID, actor, note string) (CostBase
 		return CostBaselineSnapshot{}, err
 	}
 	var planned money.Accumulator
-	rows, err := tx.Query(`SELECT amount_minor_units FROM cost_entries WHERE project_id=? AND kind='planned'`, projectID)
-	if err != nil {
-		return CostBaselineSnapshot{}, err
-	}
-	for rows.Next() {
-		var n int64
-		if err = rows.Scan(&n); err != nil {
-			_ = rows.Close()
-			return CostBaselineSnapshot{}, err
+	if err = func() (err error) {
+		rows, err := tx.Query(`SELECT amount_minor_units FROM cost_entries WHERE project_id=? AND kind='planned'`, projectID)
+		if err != nil {
+			return err
 		}
-		planned.Add(money.Amount{MinorUnits: n})
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var n int64
+			if err = rows.Scan(&n); err != nil {
+				return err
+			}
+			planned.Add(money.Amount{MinorUnits: n})
+		}
+		return rows.Err()
+	}(); err != nil {
 		return CostBaselineSnapshot{}, err
 	}
 	pl, err := planned.Amount()
@@ -497,25 +503,31 @@ func (db *Database) ApproveCostBaseline(projectID, actor, note string) (CostBase
 		return CostBaselineSnapshot{}, err
 	}
 	var contingency, management int64
-	rows, err = tx.Query(`SELECT kind,amount_minor_units FROM cost_reserves WHERE project_id=?`, projectID)
-	if err != nil {
-		return CostBaselineSnapshot{}, err
-	}
-	for rows.Next() {
-		var kind string
-		var n int64
-		if err = rows.Scan(&kind, &n); err != nil {
-			_ = rows.Close()
-			return CostBaselineSnapshot{}, err
+	if err = func() (err error) {
+		rows, err := tx.Query(`SELECT kind,amount_minor_units FROM cost_reserves WHERE project_id=?`, projectID)
+		if err != nil {
+			return err
 		}
-		switch kind {
-		case "contingency":
-			contingency = n
-		case "management":
-			management = n
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var kind string
+			var n int64
+			if err = rows.Scan(&kind, &n); err != nil {
+				return err
+			}
+			switch kind {
+			case "contingency":
+				contingency = n
+			case "management":
+				management = n
+			}
 		}
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		return CostBaselineSnapshot{}, err
 	}
 	base, err := pl.Add(money.Amount{MinorUnits: contingency})

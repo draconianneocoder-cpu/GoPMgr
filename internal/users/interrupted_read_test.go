@@ -5,6 +5,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -18,25 +19,30 @@ import (
 // Rows.Err reports why.
 func failRowDuringRead(t *testing.T, store *Store, table, column, failWhen string) {
 	t.Helper()
-	rows, err := store.conn.Query(`SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var columns []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			t.Fatal(err)
+	if err := func() (err error) {
+		rows, err := store.conn.Query(`SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
+		if err != nil {
+			return err
 		}
-		if name == column {
-			name = `CASE WHEN abs(-9223372036854775807 - (` + failWhen + `)) THEN ` + name + ` END AS ` + name
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return err
+			}
+			if name == column {
+				name = `CASE WHEN abs(-9223372036854775807 - (` + failWhen + `)) THEN ` + name + ` END AS ` + name
+			}
+			columns = append(columns, name)
 		}
-		columns = append(columns, name)
-	}
-	iterationErr := rows.Err()
-	if err := rows.Close(); err != nil || iterationErr != nil {
-		t.Fatalf("columns of %s: %v, %v", table, iterationErr, err)
+		return rows.Err()
+	}(); err != nil {
+		t.Fatalf("columns of %s: %v", table, err)
 	}
 	if len(columns) == 0 {
 		t.Fatalf("table %s has no columns", table)

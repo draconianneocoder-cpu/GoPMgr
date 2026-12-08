@@ -33,10 +33,15 @@ linters:
   # its connection. The update check and download, the RFC 3161 timestamp
   # client and the NVD tool all close theirs; one test that failed only
   # when its network guard broke did not.
+  # sqlclosecheck (2026-12-07, step 3): sql.Rows and sql.Stmt values must be
+  # closed via defer so early returns or panics cannot leak SQLite cursors or
+  # statements. Production callers that close before a later write, commit or
+  # loop step now defer inside a scoped closure or helper; tests do the same.
   enable:
     - rowserrcheck
     - errorlint
     - bodyclose
+    - sqlclosecheck
   exclusions:
     paths:
       - node_modules

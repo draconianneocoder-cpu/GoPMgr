@@ -755,29 +755,33 @@ func omitAppSQLiteColumn(t *testing.T, d *db.Database, table, drop string) {
 	default:
 		t.Fatalf("unsupported table %s", table)
 	}
-	rows, err := d.Conn.Query(info)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	for rows.Next() {
-		var cid, notnull, pk int
-		var name, ctype string
-		var dflt interface{}
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+	func() {
+		rows, err := d.Conn.Query(info)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if name == drop {
-			continue
+		defer func() {
+			if err := rows.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		for rows.Next() {
+			var cid, notnull, pk int
+			var name, ctype string
+			var dflt interface{}
+			if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+				t.Fatal(err)
+			}
+			if name == drop {
+				continue
+			}
+			names = append(names, appSQLIdent(t, name))
 		}
-		names = append(names, appSQLIdent(t, name))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	if len(names) == 0 {
 		t.Fatal("no columns left")
 	}

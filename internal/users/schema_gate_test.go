@@ -379,19 +379,25 @@ func accountRows(t *testing.T, store *Store) []string {
 		`SELECT username || '|' || password_hash || '|' || coalesce(wrapped_dek_pw,'') || '|' || coalesce(last_export_directory,'') FROM users ORDER BY username`,
 		`SELECT id || '|' || username || '|' || code_hash || '|' || coalesce(wrapped_dek,'') || '|' || used FROM recovery_codes ORDER BY id`,
 	} {
-		rows, err := store.conn.Query(query)
-		if err != nil {
-			t.Fatalf("%s: %v", query, err)
-		}
-		for rows.Next() {
-			var row string
-			if err := rows.Scan(&row); err != nil {
-				_ = rows.Close()
-				t.Fatalf("scan: %v", err)
+		if err := func() (err error) {
+			rows, err := store.conn.Query(query)
+			if err != nil {
+				t.Fatalf("%s: %v", query, err)
 			}
-			out = append(out, row)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			for rows.Next() {
+				var row string
+				if err := rows.Scan(&row); err != nil {
+					t.Fatalf("scan: %v", err)
+				}
+				out = append(out, row)
+			}
+			return rows.Err()
+		}(); err != nil {
 			t.Fatalf("iterate: %v", err)
 		}
 	}

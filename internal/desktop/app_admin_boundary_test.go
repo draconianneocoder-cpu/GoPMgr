@@ -140,65 +140,77 @@ func standardUserApp(t *testing.T) (*App, string) {
 func accountState(t *testing.T, app *App) string {
 	t.Helper()
 	conn := systemDB(t, app)
-	tables, err := conn.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%event%' ORDER BY name`)
-	if err != nil {
-		t.Fatalf("list tables: %v", err)
-	}
 	var names []string
-	for tables.Next() {
-		var name string
-		if err := tables.Scan(&name); err != nil {
-			t.Fatalf("scan table name: %v", err)
+	func() {
+		tables, err := conn.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%event%' ORDER BY name`)
+		if err != nil {
+			t.Fatalf("list tables: %v", err)
 		}
-		names = append(names, name)
-	}
-	if err := tables.Err(); err != nil {
-		t.Fatalf("list tables: %v", err)
-	}
-	if err := tables.Close(); err != nil {
-		t.Fatalf("list tables: %v", err)
-	}
+		defer func() {
+			if err := tables.Close(); err != nil {
+				t.Fatalf("list tables: %v", err)
+			}
+		}()
+		for tables.Next() {
+			var name string
+			if err := tables.Scan(&name); err != nil {
+				t.Fatalf("scan table name: %v", err)
+			}
+			names = append(names, name)
+		}
+		if err := tables.Err(); err != nil {
+			t.Fatalf("list tables: %v", err)
+		}
+	}()
 	volatile := map[string]bool{"last_login": true, "last_export_directory": true}
 	var b strings.Builder
 	for _, table := range names {
 		var cols []string
-		info, err := conn.Query(`SELECT name FROM pragma_table_info(?)`, table)
-		if err != nil {
-			t.Fatalf("columns of %s: %v", table, err)
-		}
-		for info.Next() {
-			var col string
-			if err := info.Scan(&col); err != nil {
-				t.Fatalf("scan column: %v", err)
+		func() {
+			info, err := conn.Query(`SELECT name FROM pragma_table_info(?)`, table)
+			if err != nil {
+				t.Fatalf("columns of %s: %v", table, err)
 			}
-			if table != "users" || !volatile[col] {
-				cols = append(cols, `quote("`+col+`")`)
+			defer func() {
+				if err := info.Close(); err != nil {
+					t.Fatalf("columns of %s: %v", table, err)
+				}
+			}()
+			for info.Next() {
+				var col string
+				if err := info.Scan(&col); err != nil {
+					t.Fatalf("scan column: %v", err)
+				}
+				if table != "users" || !volatile[col] {
+					cols = append(cols, `quote("`+col+`")`)
+				}
 			}
-		}
-		if err := info.Err(); err != nil {
-			t.Fatalf("columns of %s: %v", table, err)
-		}
-		if err := info.Close(); err != nil {
-			t.Fatalf("columns of %s: %v", table, err)
-		}
-		rows, err := conn.Query(`SELECT ` + strings.Join(cols, ` || '|' || `) + ` AS r FROM "` + table + `" ORDER BY r`)
-		if err != nil {
-			t.Fatalf("read %s: %v", table, err)
-		}
-		fmt.Fprintf(&b, "[%s]\n", table)
-		for rows.Next() {
-			var r sql.NullString
-			if err := rows.Scan(&r); err != nil {
-				t.Fatalf("scan %s: %v", table, err)
+			if err := info.Err(); err != nil {
+				t.Fatalf("columns of %s: %v", table, err)
 			}
-			b.WriteString(r.String + "\n")
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("read %s: %v", table, err)
-		}
-		if err := rows.Close(); err != nil {
-			t.Fatalf("read %s: %v", table, err)
-		}
+		}()
+		func() {
+			rows, err := conn.Query(`SELECT ` + strings.Join(cols, ` || '|' || `) + ` AS r FROM "` + table + `" ORDER BY r`)
+			if err != nil {
+				t.Fatalf("read %s: %v", table, err)
+			}
+			defer func() {
+				if err := rows.Close(); err != nil {
+					t.Fatalf("read %s: %v", table, err)
+				}
+			}()
+			fmt.Fprintf(&b, "[%s]\n", table)
+			for rows.Next() {
+				var r sql.NullString
+				if err := rows.Scan(&r); err != nil {
+					t.Fatalf("scan %s: %v", table, err)
+				}
+				b.WriteString(r.String + "\n")
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("read %s: %v", table, err)
+			}
+		}()
 	}
 	return b.String()
 }

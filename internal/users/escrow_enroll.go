@@ -524,21 +524,27 @@ func adminDutiesTx(ctx context.Context, q accountWriter, session *EscrowSession)
 		username            string
 		public, attestation []byte
 	}
-	rows, err := q.QueryContext(ctx,
-		`SELECT username, public_key, attestation FROM personal_keys WHERE attested_escrow_key_id = ?`, session.id)
-	if err != nil {
-		return fmt.Errorf("users: list attested personal keys: %w", err)
-	}
 	var attested []personalRow
-	for rows.Next() {
-		var r personalRow
-		if err := rows.Scan(&r.username, &r.public, &r.attestation); err != nil {
-			_ = rows.Close()
-			return err
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx,
+			`SELECT username, public_key, attestation FROM personal_keys WHERE attested_escrow_key_id = ?`, session.id)
+		if err != nil {
+			return fmt.Errorf("users: list attested personal keys: %w", err)
 		}
-		attested = append(attested, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var r personalRow
+			if err := rows.Scan(&r.username, &r.public, &r.attestation); err != nil {
+				return err
+			}
+			attested = append(attested, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, r := range attested {
@@ -562,26 +568,32 @@ func adminDutiesTx(ctx context.Context, q accountWriter, session *EscrowSession)
 // as re-enrollment) and seals its DEK. Each opened DEK is cleared at once;
 // nothing is recorded as access because nothing is used.
 func checkSealedDEKsTx(ctx context.Context, q accountWriter, session *EscrowSession) error {
-	rows, err := q.QueryContext(ctx, `SELECT username, sealed FROM sealed_deks WHERE escrow_key_id = ?`, session.id)
-	if err != nil {
-		return fmt.Errorf("users: list sealed DEKs: %w", err)
-	}
 	var bad []string
-	for rows.Next() {
-		var username string
-		var sealed []byte
-		if err := rows.Scan(&username, &sealed); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		dek, err := crypto.OpenDEK(session.private, session.id, username, sealed)
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx, `SELECT username, sealed FROM sealed_deks WHERE escrow_key_id = ?`, session.id)
 		if err != nil {
-			bad = append(bad, username)
-			continue
+			return fmt.Errorf("users: list sealed DEKs: %w", err)
 		}
-		clear(dek)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var username string
+			var sealed []byte
+			if err := rows.Scan(&username, &sealed); err != nil {
+				return err
+			}
+			dek, err := crypto.OpenDEK(session.private, session.id, username, sealed)
+			if err != nil {
+				bad = append(bad, username)
+				continue
+			}
+			clear(dek)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, username := range bad {
