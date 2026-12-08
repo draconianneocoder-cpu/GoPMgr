@@ -44,6 +44,8 @@ repeating them:
 | Unsaved-change guard (`frontend/src/lib/session.svelte.ts`, `autosave.svelte.ts`, `draft-guard.ts`, sign-out, the menu's and the Dashboard's project close) | Read; searched for view changes that bypass the guard and for components that register drafts. The other places that clear `session.project` are not affected: Project Settings reopens the same project after encrypting it, the repair panel clears it only after the backend has closed a project it could not reopen, and the project picker is its own view |
 | Update channel (`internal/update`, `scripts/release-update-ldflags.sh`, `release.yml`) | Read |
 | Signed export order (`internal/export/pdf.go`, `internal/desktop/app_documents.go`, `internal/reporting/reporting.go`, `internal/documents/pdfa.go`) | Read the three signing paths |
+| First sign-in of an account someone else created (`internal/users/first_sign_in.go`, `credentials.go`; added 2026-11-30) | Read on 2026-12-08 at `087acb74`. No defect found. The first password, the escrow pin and the personal key are replaced, and the recovery codes, the sealed copy of the first key and grants sealed to the old personal key are removed. All of it happens in one transaction that rechecks the credentials it read, so a refusal changes nothing. Every place `internal/users` wraps or seals an account key is covered. Sign-in, headless sign-in and the commit of a sign-in refuse an account still marked to set its password. A recovery-code reset cannot reach one: only the account's own session makes its codes. The deletion log and catalog are keyed from a session, so none exists before first sign-in. One test gap was closed: the refusal test planted a file directly in `projects/`, so a check that looked only at the top level would have passed while missing a real project database one folder down. A case for `projects/<id>/project.gopmgr` now fails against such a check |
+| Closing the window or quitting with unsaved drafts (`frontend/src/lib/native-close.ts`, the Wails quit hook in `internal/desktop/app.go`) | Read on 2026-12-07. No defect found: a quit or window close asks the unsaved-changes guard first, and a single permit lets the app close only once the guard has saved or discarded |
 | Session and administrator boundaries | Not re-read. Covered by `app_session_boundary_test.go` and `app_admin_boundary_test.go`, which classify every bound App method ([STATUS](../STATUS.md), security findings) |
 
 ## Gate checklist
@@ -119,9 +121,8 @@ These carry most of the changed code and remain to be reviewed before the tag:
   editors, charts, the account and administrator screens, settings
 - `internal/kernel`, `internal/charts`, `internal/schedaudit`, `internal/analytics`,
   `internal/agile`: scheduling results, levelling, Monte Carlo and the audit rules
-- The account, escrow and succession logic in `internal/users` beyond its migrations
+- The account, escrow and succession logic in `internal/users` beyond its migrations and first sign-in
 - `internal/desktop` App methods beyond the signing and restore paths
-- Closing the window or quitting with unsaved drafts (`frontend/src/lib/native-close.ts`, the Wails quit hook)
 - `internal/export` beyond signing, `internal/pdfmeta`, `internal/pdfdoc`, `internal/printing`, `internal/fonts`
 - `.github/workflows` beyond the update-channel lines, and the release scripts
 - Developer tooling (`tools/`, `scripts/engineering`), needing only a check that it cannot pass on a failure
