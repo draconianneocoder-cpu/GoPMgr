@@ -149,11 +149,19 @@ INSERT INTO parent VALUES(1)`); err != nil {
 		if _, err := stmt.ExecContext(ctx); !errors.Is(err, driver.ErrBadConn) && !errors.Is(err, sql.ErrConnDone) {
 			t.Fatalf("poisoned statement exec: %v", err)
 		}
-		reopened, queryErr := stmt.QueryContext(ctx)
-		if queryErr == nil {
+		queryErr := func() (err error) {
+			reopened, err := stmt.QueryContext(ctx)
+			if err != nil {
+				return err
+			}
 			// Not expected. Report what reading it gives; nil still fails below.
-			queryErr = errors.Join(reopened.Err(), reopened.Close())
-		}
+			defer func() {
+				if closeErr := reopened.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			return reopened.Err()
+		}()
 		if !errors.Is(queryErr, driver.ErrBadConn) && !errors.Is(queryErr, sql.ErrConnDone) {
 			t.Fatalf("poisoned statement query: %v", queryErr)
 		}

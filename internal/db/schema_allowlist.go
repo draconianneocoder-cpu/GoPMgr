@@ -5,6 +5,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,20 +109,15 @@ func readSchemaShape(q schemaQueryer) (schemaShape, error) {
 	// queries below must find the same rows it does. A row typed "TABLE"
 	// would otherwise keep its table but hide its text from the CHECK and
 	// clause rules. GoPMgr never writes such a row, so one is reported.
-	odd, err := q.Query(`SELECT COALESCE(type, ''), COALESCE(name, '') FROM sqlite_master
-		WHERE type IS NULL OR type NOT IN ('table', 'index', 'trigger', 'view')`)
-	if err != nil {
-		return shape, fmt.Errorf("list schema rows: %w", err)
-	}
-	for odd.Next() {
+	if err := forEachRow(q, `SELECT COALESCE(type, ''), COALESCE(name, '') FROM sqlite_master
+		WHERE type IS NULL OR type NOT IN ('table', 'index', 'trigger', 'view')`, nil, func(rows *sql.Rows) error {
 		var typ, name string
-		if err := odd.Scan(&typ, &name); err != nil {
-			_ = odd.Close()
-			return shape, fmt.Errorf("list schema rows: %w", err)
+		if err := rows.Scan(&typ, &name); err != nil {
+			return err
 		}
 		shape.irregular = append(shape.irregular, fmt.Sprintf("schema row %s of type %q", name, typ))
-	}
-	if err := closeRows(odd); err != nil {
+		return nil
+	}); err != nil {
 		return shape, fmt.Errorf("list schema rows: %w", err)
 	}
 
@@ -130,21 +126,16 @@ func readSchemaShape(q schemaQueryer) (schemaShape, error) {
 		withoutRowID, strict bool
 	}
 	var tables []tableRow
-	rows, err := q.Query(`SELECT l.name, l.wr, l.strict, COALESCE(m.sql, '')
+	if err := forEachRow(q, `SELECT l.name, l.wr, l.strict, COALESCE(m.sql, '')
 		FROM pragma_table_list AS l LEFT JOIN sqlite_master AS m ON lower(m.type) = 'table' AND m.name = l.name
-		WHERE l.schema = 'main' AND l.type = 'table' AND l.name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
-	if err != nil {
-		return shape, fmt.Errorf("list tables: %w", err)
-	}
-	for rows.Next() {
+		WHERE l.schema = 'main' AND l.type = 'table' AND l.name NOT LIKE 'sqlite\_%' ESCAPE '\'`, nil, func(rows *sql.Rows) error {
 		var t tableRow
 		if err := rows.Scan(&t.name, &t.withoutRowID, &t.strict, &t.sql); err != nil {
-			_ = rows.Close()
-			return shape, fmt.Errorf("list tables: %w", err)
+			return err
 		}
 		tables = append(tables, t)
-	}
-	if err := closeRows(rows); err != nil {
+		return nil
+	}); err != nil {
 		return shape, fmt.Errorf("list tables: %w", err)
 	}
 
@@ -161,37 +152,27 @@ func readSchemaShape(q schemaQueryer) (schemaShape, error) {
 		}
 		table.clauses = behaviourClausesIn(t.sql)
 
-		rows, err := q.Query(`SELECT name, "notnull", pk, hidden, dflt_value, COALESCE(type, '') FROM pragma_table_xinfo(?)`, t.name)
-		if err != nil {
-			return shape, fmt.Errorf("columns of %q: %w", t.name, err)
-		}
-		for rows.Next() {
+		if err := forEachRow(q, `SELECT name, "notnull", pk, hidden, dflt_value, COALESCE(type, '') FROM pragma_table_xinfo(?)`, []any{t.name}, func(rows *sql.Rows) error {
 			var name, declaredType string
 			var c columnShape
 			if err := rows.Scan(&name, &c.notNull, &c.primaryKey, &c.hidden, &c.defaultSQL, &declaredType); err != nil {
-				_ = rows.Close()
-				return shape, fmt.Errorf("columns of %q: %w", t.name, err)
+				return err
 			}
 			c.affinity = typeAffinity(declaredType)
 			table.columns[name] = c
-		}
-		if err := closeRows(rows); err != nil {
+			return nil
+		}); err != nil {
 			return shape, fmt.Errorf("columns of %q: %w", t.name, err)
 		}
 
-		rows, err = q.Query(`SELECT "from", "table", COALESCE("to", ''), on_update, on_delete FROM pragma_foreign_key_list(?)`, t.name)
-		if err != nil {
-			return shape, fmt.Errorf("foreign keys of %q: %w", t.name, err)
-		}
-		for rows.Next() {
+		if err := forEachRow(q, `SELECT "from", "table", COALESCE("to", ''), on_update, on_delete FROM pragma_foreign_key_list(?)`, []any{t.name}, func(rows *sql.Rows) error {
 			var from, target, to, onUpdate, onDelete string
 			if err := rows.Scan(&from, &target, &to, &onUpdate, &onDelete); err != nil {
-				_ = rows.Close()
-				return shape, fmt.Errorf("foreign keys of %q: %w", t.name, err)
+				return err
 			}
 			table.foreignKeys[fmt.Sprintf("%s>%s.%s %s %s", from, target, to, onUpdate, onDelete)] = true
-		}
-		if err := closeRows(rows); err != nil {
+			return nil
+		}); err != nil {
 			return shape, fmt.Errorf("foreign keys of %q: %w", t.name, err)
 		}
 		shape.tables[t.name] = table
@@ -201,50 +182,32 @@ func readSchemaShape(q schemaQueryer) (schemaShape, error) {
 			unique, partial bool
 		}
 		var indexes []indexRow
-		rows, err = q.Query(`SELECT name, "unique", partial FROM pragma_index_list(?)`, t.name)
-		if err != nil {
-			return shape, fmt.Errorf("indexes of %q: %w", t.name, err)
-		}
-		for rows.Next() {
+		if err := forEachRow(q, `SELECT name, "unique", partial FROM pragma_index_list(?)`, []any{t.name}, func(rows *sql.Rows) error {
 			var i indexRow
 			if err := rows.Scan(&i.name, &i.unique, &i.partial); err != nil {
-				_ = rows.Close()
-				return shape, fmt.Errorf("indexes of %q: %w", t.name, err)
+				return err
 			}
 			indexes = append(indexes, i)
-		}
-		if err := closeRows(rows); err != nil {
+			return nil
+		}); err != nil {
 			return shape, fmt.Errorf("indexes of %q: %w", t.name, err)
 		}
 		for _, i := range indexes {
 			index := indexShape{table: t.name, unique: i.unique, partial: i.partial}
-			rows, err := q.Query(`SELECT COALESCE(name, ''), COALESCE(coll, '') FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno`, i.name)
-			if err != nil {
-				return shape, fmt.Errorf("columns of index %q: %w", i.name, err)
-			}
-			for rows.Next() {
+			if err := forEachRow(q, `SELECT COALESCE(name, ''), COALESCE(coll, '') FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno`, []any{i.name}, func(rows *sql.Rows) error {
 				var column, collation string
 				if err := rows.Scan(&column, &collation); err != nil {
-					_ = rows.Close()
-					return shape, fmt.Errorf("columns of index %q: %w", i.name, err)
+					return err
 				}
 				index.columns = append(index.columns, column)
 				index.collations = append(index.collations, strings.ToUpper(collation))
-			}
-			if err := closeRows(rows); err != nil {
+				return nil
+			}); err != nil {
 				return shape, fmt.Errorf("columns of index %q: %w", i.name, err)
 			}
-			rows, err = q.Query(`SELECT COALESCE(sql, '') FROM sqlite_master WHERE lower(type) = 'index' AND name = ?`, i.name)
-			if err != nil {
-				return shape, fmt.Errorf("definition of index %q: %w", i.name, err)
-			}
-			for rows.Next() {
-				if err := rows.Scan(&index.sql); err != nil {
-					_ = rows.Close()
-					return shape, fmt.Errorf("definition of index %q: %w", i.name, err)
-				}
-			}
-			if err := closeRows(rows); err != nil {
+			if err := forEachRow(q, `SELECT COALESCE(sql, '') FROM sqlite_master WHERE lower(type) = 'index' AND name = ?`, []any{i.name}, func(rows *sql.Rows) error {
+				return rows.Scan(&index.sql)
+			}); err != nil {
 				return shape, fmt.Errorf("definition of index %q: %w", i.name, err)
 			}
 			shape.indexes[i.name] = index
@@ -253,12 +216,22 @@ func readSchemaShape(q schemaQueryer) (schemaShape, error) {
 	return shape, nil
 }
 
-func closeRows(rows *sql.Rows) error {
-	err := rows.Err()
-	if closeErr := rows.Close(); err == nil {
-		err = closeErr
+func forEachRow(q schemaQueryer, query string, args []any, scan func(*sql.Rows) error) (err error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return err
 	}
-	return err
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}()
+	for rows.Next() {
+		if err := scan(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // checkClauses returns the expression of every CHECK constraint in a

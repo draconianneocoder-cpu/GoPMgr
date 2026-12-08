@@ -153,6 +153,20 @@ the test. The test now closes it. The production HTTP callers already close
 their bodies: the update check and download, the RFC 3161 timestamp client and
 the NVD tool. Removing the close from two of them makes the check fail.
 
+**`sqlclosecheck`, done 2026-12-07.** It reported 39 findings across 23 files
+(24 in 12 production files, 15 in 11 test files), all `Close should use defer`
+and none an unclosed resource. None of the production sites was a live leak:
+every one already closed on every non-panicking return path, mostly explicitly
+before a later query, write, commit or loop iteration. All 39 now close via
+`defer` with zero `//nolint:sqlclosecheck` directives: production callers use
+scoped closures (or a file-local helper in `internal/db/schema_allowlist.go`)
+that join `Close` errors into the returned error (also hardening
+`internal/users/dek.go` and `internal/users/recovery.go`, which previously
+discarded `rows.Close()` errors), and test callers now close via `defer` too
+(including 9 sites where `t.Fatal`/`t.Fatalf` previously skipped `rows.Close()`).
+Removing `rows.Close()` in `internal/db/cost_control.go` and `stmt.Close()` in
+`internal/db/timestamps.go` makes `make lint-go` fail.
+
 ### Stage D: platforms ahead of G1 (DEC-CI-PLATFORMS, decided 2026-12-05)
 
 1. Windows 10 is no longer a G1 target (decided 2026-12-05); the G1 plan's
