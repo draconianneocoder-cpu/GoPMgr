@@ -32,17 +32,23 @@ const noticeFilter = `(action IN (?, ?) OR (action = ? AND actor <> username))`
 
 var noticeArgs = []any{AccountAdminAccess, AccountAdminCodesNotice, AccountEscrowKeyNew}
 
+// sinceAccountFilter keeps the events of the account that now holds a
+// name: one recorded before the name's latest deletion belonged to an
+// earlier account, since a deleted account's name can be reused. Its
+// parameters are the username and AccountPurged.
+const sinceAccountFilter = `id > COALESCE((SELECT MAX(p.id) FROM account_events p WHERE p.username = ? AND p.action = ?), 0)`
+
 // ErrAcknowledgeUnknownAccess is returned when an acknowledgement names an
 // access newer than any recorded for the account.
 var ErrAcknowledgeUnknownAccess = errors.New("users: no such access to acknowledge")
 
 // AccessHistory returns every recorded administrator access to username's
-// data, newest first.
+// data, newest first, since the account was created under that name.
 func (s *Store) AccessHistory(username string) ([]AccountEvent, error) {
 	rows, err := s.conn.Query(
 		`SELECT id, occurred_at, actor, username, action, detail FROM account_events
-		 WHERE username = ? AND action = ? ORDER BY id DESC`,
-		username, AccountAdminAccess)
+		 WHERE username = ? AND action = ? AND `+sinceAccountFilter+` ORDER BY id DESC`,
+		username, AccountAdminAccess, username, AccountPurged)
 	if err != nil {
 		return nil, fmt.Errorf("users: read access history: %w", err)
 	}
@@ -55,10 +61,10 @@ func (s *Store) AccessHistory(username string) ([]AccountEvent, error) {
 func (s *Store) UnreadAccessNotices(username string) ([]AccountEvent, error) {
 	rows, err := s.conn.Query(
 		`SELECT id, occurred_at, actor, username, action, detail FROM account_events
-		 WHERE username = ? AND `+noticeFilter+`
+		 WHERE username = ? AND `+noticeFilter+` AND `+sinceAccountFilter+`
 		   AND id > COALESCE((SELECT acknowledged_through FROM access_notices WHERE username = ?), 0)
 		 ORDER BY id DESC`,
-		append(append([]any{username}, noticeArgs...), username)...)
+		append(append([]any{username}, noticeArgs...), username, AccountPurged, username)...)
 	if err != nil {
 		return nil, fmt.Errorf("users: read access notices: %w", err)
 	}
@@ -75,8 +81,8 @@ func (s *Store) AcknowledgeAccessNotices(username string, throughID int64) error
 	return s.inWriteTx("access notice", func(ctx context.Context, q accountWriter) error {
 		var exists int
 		if err := q.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM account_events WHERE id = ? AND username = ? AND `+noticeFilter,
-			append([]any{throughID, username}, noticeArgs...)...).Scan(&exists); err != nil {
+			`SELECT COUNT(*) FROM account_events WHERE id = ? AND username = ? AND `+noticeFilter+` AND `+sinceAccountFilter,
+			append(append([]any{throughID, username}, noticeArgs...), username, AccountPurged)...).Scan(&exists); err != nil {
 			return fmt.Errorf("users: read access: %w", err)
 		}
 		if exists == 0 {
@@ -94,8 +100,8 @@ func (s *Store) AcknowledgeAccessNotices(username string, throughID int64) error
 		args := append([]any{AccountAdminAccess, AccountEscrowKeyNew, AccountAdminCodesNotice, username}, noticeArgs...)
 		if err := q.QueryRowContext(ctx,
 			`SELECT COUNT(*) FILTER (WHERE action = ?), COUNT(*) FILTER (WHERE action = ?), COUNT(*) FILTER (WHERE action = ?)
-			 FROM account_events WHERE username = ? AND `+noticeFilter+` AND id > ? AND id <= ?`,
-			append(args, current, throughID)...).Scan(&accesses, &keys, &codes); err != nil {
+			 FROM account_events WHERE username = ? AND `+noticeFilter+` AND `+sinceAccountFilter+` AND id > ? AND id <= ?`,
+			append(args, username, AccountPurged, current, throughID)...).Scan(&accesses, &keys, &codes); err != nil {
 			return fmt.Errorf("users: count notices: %w", err)
 		}
 		if _, err := q.ExecContext(ctx,

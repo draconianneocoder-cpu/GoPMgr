@@ -252,7 +252,10 @@ it never moves back, and acknowledging nothing new records nothing.
 `account_events` ids come from `AUTOINCREMENT`, so a later access always
 counts as unread. If the notice cannot be read it says so, with a retry,
 rather than showing nothing. App Settings, under Account, lists every access
-to the user's data (owner decision, 2026-10-02).
+to the user's data (owner decision, 2026-10-02). A deleted account's name
+can be reused, so the notice and that list count only events recorded after
+the name's latest deletion; before 2026-12-08 they showed a new account the
+deleted one's accesses.
 
 Limits: the notice is only as good as the record. An administrator who can
 write `system.db` can delete their `admin_access` row (the triggers stop only
