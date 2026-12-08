@@ -284,8 +284,9 @@ reads as partly written. Windows is unverified.
       crypto, entropy and `rows.Scan` returns were tested too, entropy through
       the existing `crypto/rand.Reader` replacement in `recovery_test.go`;
       the eighteen blocks that stay unreached are listed with reasons in the
-      [ledger](TEST_COVERAGE_LEDGER.md). Two defects found then are open
-      (ESC-01, ESC-02 in [STATUS.md](STATUS.md)).
+      [ledger](TEST_COVERAGE_LEDGER.md). Two defects found then
+      (ESC-01, ESC-02 in [STATUS.md](STATUS.md)) were fixed the same day by
+      [owner decision](review/owner-decisions-2026-12-08.md).
     - ADR-005 (owner decisions 2026-10-05): one super administrator;
       subordinates manage standard accounts only. Part 1 built 2026-10-05
       (role, subordinate limits, earliest-administrator migration,

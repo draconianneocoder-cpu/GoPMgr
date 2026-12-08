@@ -61,6 +61,8 @@ records do not authorize a tag, push, hosted run or publication.
 | Monte Carlo and levelling notes (2026-11-21) | Monte Carlo applies date constraints and levelled starts, as the schedule does, so P50/P80/P90 can move for charts that have them, and it refuses a schedule beyond the length limit. The CPM and Gantt editors warn when a levelled chart's schedule changed since levelling. |
 | MSPDI constraints (2026-11-18) | MSPDI import (with the new Constraints option, on by default) and export now carry task constraints. |
 | Signed reports (2026-11-18) | PAdES and GnuPG signed reports can include a schedule audit. PAdES signed reports now run report preflight and write the provenance manifest, as unsigned exports do. |
+| Replacing the administrator key (ESC-02, 2026-12-08) | A replacement that is to keep a standby who has no account key is now refused and changes nothing; earlier versions replaced the key and left the standby without it. The standby signs in once, or the standby is changed first. |
+| Refused first administrator key (ESC-01, 2026-12-08) | If GoPMgr's records were changed outside it so that the first administrator key cannot be made, the account history now says so. Sign-in still works. |
 
 ## Candidate entry gate
 
