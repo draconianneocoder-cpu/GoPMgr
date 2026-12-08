@@ -195,14 +195,24 @@ func MigratePlaintextToEncrypted(path string, dek []byte) (string, error) {
 	}
 	backupTempPath = ""
 	backupPublished = true
+	// Make the backup's name durable before the database is replaced, so a
+	// power loss can never keep the encrypted database without its backup.
+	if err := SyncDirectory(filepath.Dir(path)); err != nil {
+		return "", fmt.Errorf("db: make plaintext backup durable: %w", err)
+	}
 
 	if err := replaceCanonicalFileForMigration(encryptedPath, path); err != nil {
 		return "", fmt.Errorf("db: publish encrypted database: %w", err)
 	}
 	encryptedPublished = true
-	// Do not perform another fallible operation after publication. On POSIX the
-	// replacement is one same-directory rename; Windows uses write-through
-	// MoveFileEx. Power-loss durability remains a platform-level concern.
+	// Publication is complete and cannot be undone, so nothing after it may
+	// fail the migration. Syncing the directory makes the replacement
+	// survive power loss; Windows' MoveFileEx already wrote it through. A
+	// failed sync is not reported, as the database at path is the encrypted
+	// one either way. Should a power loss then bring back the old directory
+	// entry, the plaintext project it names is intact, but migrating it
+	// again is refused until its durable backup is moved away.
+	_ = SyncDirectory(filepath.Dir(path))
 	return backupPath, nil
 }
 

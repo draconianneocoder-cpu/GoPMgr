@@ -160,6 +160,16 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	}
 	// Publication consumed staging; its former pathname is no longer ours.
 	tempPath = ""
+	// The restored file survives power loss only once its directory entry
+	// does. Nothing has used the restored project yet, so if that cannot be
+	// made durable, take it back and fail the restore; the archive is
+	// unchanged and the user can restore again.
+	if err := SyncDirectory(filepath.Dir(destPath)); err != nil {
+		if removeErr := os.Remove(destPath); removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove restored project: %w", removeErr))
+		}
+		return manifest, fmt.Errorf("make restored project durable: %w", err)
+	}
 	return manifest, nil
 }
 

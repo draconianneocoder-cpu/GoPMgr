@@ -838,6 +838,12 @@ func reserveProjectFolderWithMkdir(dir, id string, mkdir func(string, fs.FileMod
 		}
 		folder := filepath.Join(dir, name)
 		if err := mkdir(folder, 0o700); err == nil {
+			// A project created or restored in the folder survives power
+			// loss only if the folder's own entry does.
+			if err := db.SyncDirectory(dir); err != nil {
+				_ = os.Remove(folder)
+				return "", fmt.Errorf("create project directory: %w", err)
+			}
 			return filepath.Join(folder, "project"+projectFileExtension), nil
 		} else if !errors.Is(err, fs.ErrExist) {
 			return "", fmt.Errorf("create project directory: %w", err)

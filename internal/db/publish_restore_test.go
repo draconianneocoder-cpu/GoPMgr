@@ -10,7 +10,17 @@ import (
 	"testing"
 )
 
+// TestPublishRestoredFileDoesNotReplaceExistingEntries holds every way of
+// publishing a restore (publishStrategies: the no-replace rename, and on
+// macOS and Linux the hard-link and checked-rename fallbacks for file
+// systems without it) to the same contract.
 func TestPublishRestoredFileDoesNotReplaceExistingEntries(t *testing.T) {
+	for strategy, publish := range publishStrategies {
+		t.Run(strategy, func(t *testing.T) { testPublishDoesNotReplaceExistingEntries(t, publish) })
+	}
+}
+
+func testPublishDoesNotReplaceExistingEntries(t *testing.T, publish func(source, destination string) error) {
 	for _, kind := range []string{"absent", "file", "directory", "dangling symlink", "missing parent"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
@@ -46,7 +56,7 @@ func TestPublishRestoredFileDoesNotReplaceExistingEntries(t *testing.T) {
 				destination = filepath.Join(dir, "missing", "destination")
 			}
 			before, _ := os.Lstat(destination)
-			err = publishRestoredFile(source, destination)
+			err = publish(source, destination)
 			if kind == "absent" {
 				if err != nil {
 					t.Fatal(err)

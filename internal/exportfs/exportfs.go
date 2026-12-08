@@ -9,6 +9,7 @@ package exportfs
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,7 +49,7 @@ func WriteNewPrivate(path string, data []byte) error {
 // an open, 0600 temporary file in the destination's directory and fills it
 // however it needs to (e.g. a zip.Writer written incrementally), without
 // requiring the caller to hold the complete payload in memory at once. The
-// temporary file is synced, closed, and published as a new hard link only
+// temporary file is synced, closed, and published as a new file only
 // after write returns nil -- the no-overwrite guarantee and cleanup-on-error
 // behavior are identical to WriteNewPrivate.
 func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) {
@@ -79,13 +80,55 @@ func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) 
 		return fmt.Errorf("close export temporary file: %w", err)
 	}
 	if err := os.Link(temporaryPath, path); err != nil {
+		if linkUnsupported(err) {
+			err = copyToNewFile(temporaryPath, path)
+		}
 		if errors.Is(err, fs.ErrExist) {
 			return fmt.Errorf("%w: %s", ErrDestinationExists, filepath.Base(path))
 		}
-		return fmt.Errorf("publish export to %q: %w", filepath.Base(path), err)
+		if err != nil {
+			return fmt.Errorf("publish export to %q: %w", filepath.Base(path), err)
+		}
 	}
 	if err := os.Remove(temporaryPath); err != nil {
 		return fmt.Errorf("remove published export temporary file: %w", err)
 	}
 	return nil
+}
+
+// linkUnsupported reports a file system without hard links: ExFAT and FAT
+// answer ENOTSUP on macOS and EPERM on Linux, which for a file this process
+// just created means exactly that.
+func linkUnsupported(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, fs.ErrPermission)
+}
+
+// copyToNewFile publishes source's bytes at path on a file system without
+// hard links (owner decision of 2026-12-08). An exclusive create keeps the
+// no-overwrite guarantee; the file is visible while it is written, and is
+// removed again if writing it fails.
+func copyToNewFile(source, path string) (err error) {
+	src, err := os.Open(source) // #nosec G304 -- source is this package's own temporary file.
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- path is the user-chosen export destination.
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(path)
+		}
+	}()
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return err
+	}
+	if err := dst.Sync(); err != nil {
+		_ = dst.Close()
+		return err
+	}
+	return dst.Close()
 }

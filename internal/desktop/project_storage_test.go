@@ -109,6 +109,31 @@ func TestReserveProjectFolderReturnsParentCreationError(t *testing.T) {
 	}
 }
 
+// A project folder whose entry cannot be made durable is not reserved:
+// the projects folder here can be written but not read, so it cannot be
+// synced, and the new folder is removed again.
+func TestReserveProjectFolderRemovesAFolderItCannotMakeDurable(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX directory permissions, which root ignores")
+	}
+	dir := filepath.Join(t.TempDir(), "projects")
+	if err := os.Mkdir(dir, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	path, err := reserveProjectFolder(dir, "20260815-120000-project")
+	if err == nil || path != "" {
+		t.Fatalf("reserveProjectFolder = %q, %v; want an error", path, err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("projects folder holds %v, %v; want nothing", entries, err)
+	}
+}
+
 func TestReserveProjectFolderReturnsCandidateCreationError(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
