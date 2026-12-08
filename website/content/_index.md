@@ -19,7 +19,7 @@ label = "docs/branding.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/branding.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/5665799221f556404ea4eeae7ea0f6a3aa21462e/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md"
 +++
 
 <!--
@@ -37,7 +37,7 @@ Explore critical-path scheduling, calendars and baselines. [See development capa
 
 ### Understand the cost
 
-Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/5665799221f556404ea4eeae7ea0f6a3aa21462e/docs/user-guide.md#portfolio-and-dashboard).
+Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md#portfolio-and-dashboard).
 
 ### Start with the documentation
 
