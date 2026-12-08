@@ -100,8 +100,12 @@ func TestEncryptProjectAtRestMigratesAfterRecoveryCodeReissue(t *testing.T) {
 	if _, err := app.store.IssueRecoveryCodes("alice", nil); err != nil {
 		t.Fatalf("IssueRecoveryCodes legacy: %v", err)
 	}
-	if _, err := app.IssueRecoveryCodes(); err != nil {
-		t.Fatalf("IssueRecoveryCodes reissue: %v", err)
+	// Replaced as App Settings does, with the current password.
+	if _, err := app.PrepareRecoveryCodes("alice-password"); err != nil {
+		t.Fatalf("PrepareRecoveryCodes reissue: %v", err)
+	}
+	if err := app.ConfirmRecoveryCodes(); err != nil {
+		t.Fatalf("ConfirmRecoveryCodes reissue: %v", err)
 	}
 
 	backup, err := app.EncryptProjectAtRest(path)
