@@ -4,6 +4,7 @@
 package fonts
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -268,20 +269,37 @@ func fakeTTF() []byte {
 }
 
 // recordingRegistrar implements FontRegistrar by recording calls.
+type registrarCall struct {
+	family string
+	style  string
+	n      int
+	sum    [sha256.Size]byte
+}
+
 type recordingRegistrar struct {
-	calls []struct {
-		family string
-		style  string
-		n      int
-	}
+	calls []registrarCall
 }
 
 func (r *recordingRegistrar) AddUTF8FontFromBytes(family, style string, b []byte) {
-	r.calls = append(r.calls, struct {
-		family string
-		style  string
-		n      int
-	}{family, style, len(b)})
+	r.calls = append(r.calls, registrarCall{family, style, len(b), sha256.Sum256(b)})
+}
+
+// assertEveryStyleUses checks that RegisterAs registered all four fpdf
+// styles under family, in AllStyles order, each with the face face: a
+// style the family lacks or cannot use borrows a usable face, so fpdf
+// never falls back to its unembedded core Helvetica.
+func assertEveryStyleUses(t *testing.T, reg *recordingRegistrar, family string, face []byte) {
+	t.Helper()
+	want := sha256.Sum256(face)
+	if len(reg.calls) != len(AllStyles) {
+		t.Fatalf("registered %d styles, want all %d: %+v", len(reg.calls), len(AllStyles), reg.calls)
+	}
+	for i, style := range AllStyles {
+		c := reg.calls[i]
+		if c.family != family || c.style != style.FpdfStyle() || c.sum != want {
+			t.Errorf("call %d = family %q style %q (%d bytes), want family %q style %q with the usable face", i, c.family, c.style, c.n, family, style.FpdfStyle())
+		}
+	}
 }
 
 func TestImportFontAndRegister(t *testing.T) {
@@ -321,17 +339,17 @@ func TestImportFontAndRegister(t *testing.T) {
 		t.Error("Available() did not include the imported Acme font")
 	}
 
-	// RegisterAs under the real name should call the registrar for the Bold style.
+	// RegisterAs under the real name registers the one Bold face for every
+	// style, since the family has no other.
 	reg := &recordingRegistrar{}
 	if err := mgr.RegisterAs(reg, "Acme", ""); err != nil {
 		t.Fatalf("RegisterAs: %v", err)
 	}
-	if len(reg.calls) != 1 {
-		t.Fatalf("expected 1 registrar call, got %d", len(reg.calls))
+	bold, err := os.ReadFile(filepath.Join(dir, "Acme-Bold.ttf"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if reg.calls[0].family != "Acme" || reg.calls[0].style != "B" {
-		t.Errorf("registrar call = %+v, want family=Acme style=B", reg.calls[0])
-	}
+	assertEveryStyleUses(t, reg, "Acme", bold)
 }
 
 func TestImportFontTightensExistingUserDirectory(t *testing.T) {
@@ -499,11 +517,39 @@ func TestRegisterAs_SkipsOversizedStyleButRegistersSiblings(t *testing.T) {
 	if err := mgr.RegisterAs(reg, "Acme", ""); err != nil {
 		t.Fatalf("RegisterAs: %v", err)
 	}
-	if len(reg.calls) != 1 {
-		t.Fatalf("expected exactly 1 registrar call (Regular only), got %d: %+v", len(reg.calls), reg.calls)
+	// Bold borrows the Regular face rather than registering the oversized one.
+	assertEveryStyleUses(t, reg, "Acme", fakeTTF()[:8])
+}
+
+// A family with only Regular and Bold faces fills Italic from Regular and
+// Bold Italic from Bold, so weight is kept before slant.
+func TestRegisterAs_FillsMissingStylesFromTheNearestFace(t *testing.T) {
+	dir := t.TempDir()
+	regular := fakeTTF()
+	bold := append(fakeTTF(), 0xB0)
+	if err := os.WriteFile(filepath.Join(dir, "Acme-Regular.ttf"), regular, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if reg.calls[0].style != "" {
-		t.Errorf("registered style = %q, want Regular (empty FpdfStyle)", reg.calls[0].style)
+	if err := os.WriteFile(filepath.Join(dir, "Acme-Bold.ttf"), bold, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := &recordingRegistrar{}
+	if err := NewManager(dir).RegisterAs(reg, "Acme", ""); err != nil {
+		t.Fatalf("RegisterAs: %v", err)
+	}
+	want := map[string][sha256.Size]byte{
+		"":   sha256.Sum256(regular),
+		"B":  sha256.Sum256(bold),
+		"I":  sha256.Sum256(regular),
+		"BI": sha256.Sum256(bold),
+	}
+	if len(reg.calls) != len(want) {
+		t.Fatalf("registered %d styles, want %d: %+v", len(reg.calls), len(want), reg.calls)
+	}
+	for _, c := range reg.calls {
+		if c.sum != want[c.style] {
+			t.Errorf("style %q registered with the wrong face (%d bytes)", c.style, c.n)
+		}
 	}
 }
 

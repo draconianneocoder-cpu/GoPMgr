@@ -241,7 +241,7 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 		if aliasName != "" {
 			regName = aliasName
 		}
-		registered := 0
+		faces := make(map[Style][]byte, len(AllStyles))
 		// present is the set of distinct embedded files this family
 		// resolved to, whether or not they turned out to be valid fonts.
 		// It separates "files are there but unusable" from "files were
@@ -269,10 +269,9 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 			if err := validateTrueType(b); err != nil {
 				continue
 			}
-			r.AddUTF8FontFromBytes(regName, style.FpdfStyle(), b)
-			registered++
+			faces[ff.Style] = b
 		}
-		if registered == 0 {
+		if !registerFaces(r, regName, faces) {
 			if len(present) > 0 {
 				// Three constraints shape this remedy, and an earlier
 				// version of it violated all three by saying
@@ -311,7 +310,7 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 		if aliasName != "" {
 			regName = aliasName
 		}
-		registered := 0
+		faces := make(map[Style][]byte, len(uf.styles))
 		for style, path := range uf.styles {
 			b, err := readFontFileBounded(path)
 			if err != nil {
@@ -321,21 +320,50 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 				continue
 			}
 			// A font imported before ImportFont checked embedding
-			// permissions is skipped here too, so documents fall back to
-			// the default family instead of embedding it.
+			// permissions is skipped here too: its style borrows another
+			// face, or documents fall back to the default family.
 			if err := checkEmbeddingAllowed(b); err != nil {
 				continue
 			}
-			r.AddUTF8FontFromBytes(regName, style.FpdfStyle(), b)
-			registered++
+			faces[style] = b
 		}
-		if registered == 0 {
+		if !registerFaces(r, regName, faces) {
 			return fmt.Errorf("fonts: user family %q has no readable .ttf files that allow embedding", family)
 		}
 		return nil
 	}
 
 	return fmt.Errorf("fonts: unknown family %q", family)
+}
+
+// nearestFaces is the order in which a style borrows a face its family
+// lacks, or cannot use: the closest in weight and slant first.
+var nearestFaces = map[Style][]Style{
+	Regular:    {Regular, Bold, Italic, BoldItalic},
+	Bold:       {Bold, Regular, BoldItalic, Italic},
+	Italic:     {Italic, Regular, BoldItalic, Bold},
+	BoldItalic: {BoldItalic, Bold, Italic, Regular},
+}
+
+// registerFaces registers a face of the family for every style in
+// AllStyles, a style with no usable face of its own borrowing its nearest
+// one (nearestFaces). Otherwise fpdf would draw that style in its core
+// Helvetica, which it does not embed, and PDF/A tagging refuses such a
+// file (owner decision of 2026-12-08). It reports whether faces held any
+// usable face.
+func registerFaces(r FontRegistrar, regName string, faces map[Style][]byte) bool {
+	if len(faces) == 0 {
+		return false
+	}
+	for _, style := range AllStyles {
+		for _, from := range nearestFaces[style] {
+			if b, ok := faces[from]; ok {
+				r.AddUTF8FontFromBytes(regName, style.FpdfStyle(), b)
+				break
+			}
+		}
+	}
+	return true
 }
 
 // ImportFont validates a user-supplied .ttf file and copies it into the

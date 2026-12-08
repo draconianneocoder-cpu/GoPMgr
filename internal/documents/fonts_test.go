@@ -353,3 +353,29 @@ func TestRender_CJKFamiliesPrintTheirScripts(t *testing.T) {
 		})
 	}
 }
+
+// A user font with only a Regular face must still yield a PDF/A export:
+// the bold and italic headings borrow that face instead of falling back
+// to fpdf's unembedded core Helvetica, which PDF/A refuses.
+func TestRender_RegularOnlyUserFontStillMakesPDFA(t *testing.T) {
+	withDefaultDocumentFont(t) // restores the font settings afterwards
+	face, err := os.ReadFile(filepath.Join("..", "fonts", "assets", "IBMPlexSans-Regular.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Probe-Regular.ttf"), face, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	UseFont(fonts.NewManager(dir), "Probe")
+	if got := ActiveFamily(); got != "Probe" {
+		t.Fatalf("ActiveFamily = %q, want the user font Probe", got)
+	}
+	pdf, err := Render(KindProjectCharterWord, DefaultContent(KindProjectCharterWord), "Atlas", "EUR")
+	if err != nil {
+		t.Fatalf("Render with a Regular-only user font: %v", err)
+	}
+	if !bytes.Contains(pdf, []byte("pdfaid:part")) {
+		t.Fatal("Render output carries no PDF/A identification")
+	}
+}

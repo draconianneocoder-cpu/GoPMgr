@@ -141,16 +141,17 @@ func TestRegisterAs_SkipsUserFontsThatForbidEmbedding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "Locked-Regular.ttf"), plexWithFsType(t, fsTypeRestricted), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "Locked-Bold.ttf"), plexWithFsType(t, 0), 0o600); err != nil {
+	open := plexWithFsType(t, 0)
+	if err := os.WriteFile(filepath.Join(dir, "Locked-Bold.ttf"), open, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	reg := &recordingRegistrar{}
 	if err := NewManager(dir).RegisterAs(reg, "Locked", "Helvetica"); err != nil {
 		t.Fatalf("RegisterAs: %v", err)
 	}
-	if len(reg.calls) != 1 || reg.calls[0].style != "B" {
-		t.Fatalf("registered %+v, want only the Bold face, whose license allows embedding", reg.calls)
-	}
+	// Only the Bold face, whose license allows embedding, is registered,
+	// for every style.
+	assertEveryStyleUses(t, reg, "Helvetica", open)
 
 	onlyLocked := t.TempDir()
 	if err := os.WriteFile(filepath.Join(onlyLocked, "Locked-Regular.ttf"), plexWithFsType(t, fsTypeRestricted), 0o600); err != nil {
