@@ -177,6 +177,39 @@ func TestIssueRecoveryCodesRefusesASessionWithoutAKey(t *testing.T) {
 	}
 }
 
+// IssueRecoveryCodes asks for no password, so it gives codes only to an
+// account that has none. An account with codes keeps them: new ones are a
+// lasting way in and need the current password (PrepareRecoveryCodes).
+func TestIssueRecoveryCodesNeverReplacesAnAccountsCodes(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	codes, err := app.IssueRecoveryCodes()
+	if err != nil || len(codes) != users.RecoveryCodeCount {
+		t.Fatalf("first IssueRecoveryCodes = %d codes, %v", len(codes), err)
+	}
+	if again, err := app.IssueRecoveryCodes(); err == nil || again != nil || !strings.Contains(err.Error(), "already have recovery codes") {
+		t.Fatalf("second IssueRecoveryCodes = %d codes, %v; want a refusal", len(again), err)
+	}
+
+	// The first codes still work, so nothing replaced them.
+	if err := app.Logout(); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if err := app.ResetWithRecoveryCode("alice", codes[0], "alice-new-password"); err != nil {
+		t.Fatalf("reset with a first code: %v", err)
+	}
+	// A used code still counts: the account has codes.
+	if _, err := app.Login("alice", "alice-new-password"); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if _, err := app.IssueRecoveryCodes(); err == nil {
+		t.Fatal("IssueRecoveryCodes with one code used: got nil, want a refusal")
+	}
+}
+
 // markPasswordSet treats usernames as accounts whose users have already
 // set their own passwords at their first sign-in, keeping their keys, for
 // tests about something else. An account that never had to is unchanged.

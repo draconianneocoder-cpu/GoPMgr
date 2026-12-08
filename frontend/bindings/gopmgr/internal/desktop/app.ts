@@ -1082,11 +1082,12 @@ export function IsProjectEncrypted(path: string): $CancellablePromise<boolean> {
  * will not be visible again — only their Argon2id hashes are
  * persisted.
  *
- * Calling this rotates the user's existing unused codes at once, so it is
- * used only by account creation, where there are no older codes to lose.
- * App Settings and Project Settings use PrepareRecoveryCodes and
- * ConfirmRecoveryCodes, which keep the old codes until the new ones are
- * saved.
+ * It issues codes only to an account that has none, as after creating the
+ * account or its first sign-in: it asks for no password, and new codes are
+ * a lasting way into the account. An account with codes, used or not, is
+ * refused and keeps them; App Settings and Project Settings make new ones
+ * with PrepareRecoveryCodes, which checks the current password, and
+ * ConfirmRecoveryCodes.
  */
 export function IssueRecoveryCodes(): $CancellablePromise<string[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.IssueRecoveryCodes");
