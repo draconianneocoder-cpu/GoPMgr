@@ -207,21 +207,24 @@ func checkTemplatePathsOnlyInDataDir(root string) error {
 	return nil
 }
 
-func queryStrings(conn *sql.DB, query string, args ...any) ([]string, error) {
+func queryStrings(conn *sql.DB, query string, args ...any) (out []string, err error) {
 	rows, err := conn.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}()
 	for rows.Next() {
 		var s string
 		if err := rows.Scan(&s); err != nil {
-			_ = rows.Close()
 			return nil, err
 		}
 		out = append(out, s)
 	}
-	return out, errors.Join(rows.Err(), rows.Close())
+	return out, rows.Err()
 }
 
 // copyTemplateTree copies the regular files and folders under src to dst

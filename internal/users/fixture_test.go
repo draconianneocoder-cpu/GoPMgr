@@ -190,20 +190,26 @@ func copyTemplate(tmpl *storeTemplate, root string) error {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	rows, err := conn.Query(`SELECT username FROM users`)
-	if err != nil {
-		return err
-	}
 	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
+	if err := func() (err error) {
+		rows, err := conn.Query(`SELECT username FROM users`)
+		if err != nil {
 			return err
 		}
-		names = append(names, name)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return err
+			}
+			names = append(names, name)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, name := range names {
@@ -273,18 +279,25 @@ func TestStoreTemplateCopiesAreIndependent(t *testing.T) {
 	}
 	for _, store := range []*Store{first, second} {
 		var dirs []string
-		rows, err := store.conn.Query(`SELECT data_dir FROM users`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var dir string
-			if err := rows.Scan(&dir); err != nil {
-				t.Fatal(err)
+		if err := func() (err error) {
+			rows, err := store.conn.Query(`SELECT data_dir FROM users`)
+			if err != nil {
+				return err
 			}
-			dirs = append(dirs, dir)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			for rows.Next() {
+				var dir string
+				if err := rows.Scan(&dir); err != nil {
+					return err
+				}
+				dirs = append(dirs, dir)
+			}
+			return rows.Err()
+		}(); err != nil {
 			t.Fatal(err)
 		}
 		for _, dir := range dirs {

@@ -220,46 +220,50 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 	if err := checkSystemSchema(context.Background(), tx); err != nil {
 		return err
 	}
-	rows, err := tx.Query(
-		`SELECT id, code_hash, wrapped_dek FROM recovery_codes WHERE username = ? AND used = 0`,
-		username,
-	)
-	if err != nil {
-		return err
-	}
-
 	var matchID int64 = -1
 	checked := 0
 	var matchWrap string
-	for rows.Next() {
-		var id int64
-		var hash, wrap string
-		// Not tested: id/code_hash/wrapped_dek are all columns this
-		// same package writes with matching Go types (int64, string,
-		// string), so Scan has no realistic way to encounter a
-		// type mismatch under normal operation -- unlike
-		// migrateDEKColumns' PRAGMA table_info scan (see dek.go),
-		// this isn't even a fixed system-table shape, it's simply
-		// that every writer of this table is this file.
-		if err := rows.Scan(&id, &hash, &wrap); err != nil {
-			_ = rows.Close()
+	// Close the cursor inside this scope before write ops to avoid cursor-across-write conflict.
+	if err := func() (err error) {
+		rows, err := tx.Query(
+			`SELECT id, code_hash, wrapped_dek FROM recovery_codes WHERE username = ? AND used = 0`,
+			username,
+		)
+		if err != nil {
 			return err
 		}
-		checked++
-		if auth.VerifyPassword(canon, hash) == nil {
-			matchID = id
-			matchWrap = wrap
-			break
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var id int64
+			var hash, wrap string
+			// Not tested: id/code_hash/wrapped_dek are all columns this
+			// same package writes with matching Go types (int64, string,
+			// string), so Scan has no realistic way to encounter a
+			// type mismatch under normal operation -- unlike
+			// migrateDEKColumns' PRAGMA table_info scan (see dek.go),
+			// this isn't even a fixed system-table shape, it's simply
+			// that every writer of this table is this file.
+			if err := rows.Scan(&id, &hash, &wrap); err != nil {
+				return err
+			}
+			checked++
+			if auth.VerifyPassword(canon, hash) == nil {
+				matchID = id
+				matchWrap = wrap
+				break
+			}
 		}
-	}
-	// Not tested: fires only on a mid-iteration cursor I/O error, the
-	// same class of failure as migrateDEKColumns' rows.Err() check
-	// (see dek.go) -- no portable way to inject one against SQLite.
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
+		// Not tested: fires only on a mid-iteration cursor I/O error, the
+		// same class of failure as migrateDEKColumns' rows.Err() check
+		// (see dek.go) -- no portable way to inject one against SQLite.
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
-	_ = rows.Close() // close before write ops to avoid cursor-across-write conflict
 
 	if matchID < 0 {
 		spendRecoveryChecks(canon, checked)

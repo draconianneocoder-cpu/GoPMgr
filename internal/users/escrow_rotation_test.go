@@ -56,24 +56,31 @@ func TestReplacingTheKeyReSealsEveryAccount(t *testing.T) {
 		}
 	}
 	// The old private key opens none of the DEKs now on disk.
-	rows, err := store.conn.Query(`SELECT username, escrow_key_id, sealed FROM sealed_deks`)
-	if err != nil {
-		t.Fatalf("list sealed DEKs: %v", err)
-	}
-	for rows.Next() {
-		var name, keyID string
-		var sealed []byte
-		if err := rows.Scan(&name, &keyID, &sealed); err != nil {
-			t.Fatal(err)
+	if err := func() (err error) {
+		rows, err := store.conn.Query(`SELECT username, escrow_key_id, sealed FROM sealed_deks`)
+		if err != nil {
+			return err
 		}
-		if keyID != newID {
-			t.Errorf("%s's DEK is sealed to %s, want the new key", name, keyID)
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var name, keyID string
+			var sealed []byte
+			if err := rows.Scan(&name, &keyID, &sealed); err != nil {
+				t.Fatal(err)
+			}
+			if keyID != newID {
+				t.Errorf("%s's DEK is sealed to %s, want the new key", name, keyID)
+			}
+			if _, err := crypto.OpenDEK(oldPrivate, oldID, name, sealed); err == nil {
+				t.Errorf("the old key opens %s's sealed DEK", name)
+			}
 		}
-		if _, err := crypto.OpenDEK(oldPrivate, oldID, name, sealed); err == nil {
-			t.Errorf("the old key opens %s's sealed DEK", name)
-		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return rows.Err()
+	}(); err != nil {
 		t.Fatalf("list sealed DEKs: %v", err)
 	}
 	// The attestations alice and bob had carry over; carol never had one.

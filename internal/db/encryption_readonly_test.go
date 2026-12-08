@@ -512,29 +512,33 @@ func omitSQLiteColumnDB(t *testing.T, d *Database, table, drop string) {
 	default:
 		t.Fatalf("unsupported table %s", table)
 	}
-	rows, err := d.Conn.Query(info)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var names []string
-	for rows.Next() {
-		var cid, notnull, pk int
-		var name, ctype string
-		var dflt interface{}
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+	func() {
+		rows, err := d.Conn.Query(info)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if name == drop {
-			continue
+		defer func() {
+			if err := rows.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		for rows.Next() {
+			var cid, notnull, pk int
+			var name, ctype string
+			var dflt interface{}
+			if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+				t.Fatal(err)
+			}
+			if name == drop {
+				continue
+			}
+			names = append(names, sqlIdent(t, name))
 		}
-		names = append(names, sqlIdent(t, name))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	if len(names) == 0 {
 		t.Fatal("no columns left")
 	}
@@ -640,24 +644,26 @@ func TestReadOnlyOpensKeepTheKeyOutOfErrorsAndNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := d.Conn.Query("PRAGMA database_list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var seq int
-		var name, file string
-		if err := rows.Scan(&seq, &name, &file); err != nil {
+	func() {
+		rows, err := d.Conn.Query("PRAGMA database_list")
+		if err != nil {
 			t.Fatal(err)
 		}
-		if leaks(file) {
-			t.Errorf("database_list file %q contains a key", file)
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var seq int
+			var name, file string
+			if err := rows.Scan(&seq, &name, &file); err != nil {
+				t.Fatal(err)
+			}
+			if leaks(file) {
+				t.Errorf("database_list file %q contains a key", file)
+			}
 		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	_ = d.Close()
 
 	dir := t.TempDir()

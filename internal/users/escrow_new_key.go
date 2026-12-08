@@ -190,20 +190,26 @@ func newEscrowKeyTx(ctx context.Context, q accountWriter, actor string, dek []by
 		return 0, err
 	}
 
-	rows, err := q.QueryContext(ctx, `SELECT username FROM users WHERE username <> ? ORDER BY username`, actor)
-	if err != nil {
-		return 0, fmt.Errorf("users: list accounts: %w", err)
-	}
 	var others []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
-			return 0, err
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx, `SELECT username FROM users WHERE username <> ? ORDER BY username`, actor)
+		if err != nil {
+			return fmt.Errorf("users: list accounts: %w", err)
 		}
-		others = append(others, name)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return err
+			}
+			others = append(others, name)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return 0, err
 	}
 	for _, name := range others {

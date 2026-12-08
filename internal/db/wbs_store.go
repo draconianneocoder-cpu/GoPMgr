@@ -154,24 +154,26 @@ func OpenWBSStore(ctx context.Context, d *Database, binding WBSBinding) (*WBSSto
 	if !wbsIdentifier(copyID) || projectID != binding.ProjectID || actualProject != binding.ProjectID {
 		return nil, ErrWBSBinding
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM charts WHERE kind='wbs_v2' UNION SELECT chart_id FROM wbs_records`)
-	if err != nil {
-		return nil, err
-	}
 	var chartIDs []string
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, err
+	if err = func() (err error) {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM charts WHERE kind='wbs_v2' UNION SELECT chart_id FROM wbs_records`)
+		if err != nil {
+			return err
 		}
-		chartIDs = append(chartIDs, id)
-	}
-	if err = rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var id string
+			if err = rows.Scan(&id); err != nil {
+				return err
+			}
+			chartIDs = append(chartIDs, id)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	for _, id := range chartIDs {

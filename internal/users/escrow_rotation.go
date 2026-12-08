@@ -216,20 +216,26 @@ func resealTx(ctx context.Context, q accountWriter, old, next *EscrowSession, re
 		username string
 		sealed   []byte
 	}
-	rows, err := q.QueryContext(ctx, `SELECT username, sealed FROM sealed_deks WHERE escrow_key_id = ?`, old.id)
-	if err != nil {
-		return fmt.Errorf("users: list sealed DEKs: %w", err)
-	}
 	var sealed []sealedRow
-	for rows.Next() {
-		var r sealedRow
-		if err := rows.Scan(&r.username, &r.sealed); err != nil {
-			_ = rows.Close()
-			return err
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx, `SELECT username, sealed FROM sealed_deks WHERE escrow_key_id = ?`, old.id)
+		if err != nil {
+			return fmt.Errorf("users: list sealed DEKs: %w", err)
 		}
-		sealed = append(sealed, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var r sealedRow
+			if err := rows.Scan(&r.username, &r.sealed); err != nil {
+				return err
+			}
+			sealed = append(sealed, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 
@@ -287,21 +293,27 @@ func reattestTx(ctx context.Context, q accountWriter, old, next *EscrowSession) 
 		username            string
 		public, attestation []byte
 	}
-	rows, err := q.QueryContext(ctx,
-		`SELECT username, public_key, attestation FROM personal_keys WHERE attested_escrow_key_id = ?`, old.id)
-	if err != nil {
-		return fmt.Errorf("users: list attested personal keys: %w", err)
-	}
 	var attested []personalRow
-	for rows.Next() {
-		var r personalRow
-		if err := rows.Scan(&r.username, &r.public, &r.attestation); err != nil {
-			_ = rows.Close()
-			return err
+	if err := func() (err error) {
+		rows, err := q.QueryContext(ctx,
+			`SELECT username, public_key, attestation FROM personal_keys WHERE attested_escrow_key_id = ?`, old.id)
+		if err != nil {
+			return fmt.Errorf("users: list attested personal keys: %w", err)
 		}
-		attested = append(attested, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		for rows.Next() {
+			var r personalRow
+			if err := rows.Scan(&r.username, &r.public, &r.attestation); err != nil {
+				return err
+			}
+			attested = append(attested, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, r := range attested {

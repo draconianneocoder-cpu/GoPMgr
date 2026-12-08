@@ -76,28 +76,34 @@ func (s *Store) migrateFirstSignIn() error {
 		}
 	}
 	return s.inWriteTx("recovery code notice", func(ctx context.Context, q accountWriter) error {
-		rows, err := q.QueryContext(ctx,
-			`SELECT u.username, e.actor FROM users u
-			 JOIN account_events e ON e.username = u.username AND e.action = ? AND e.actor <> u.username
-			 WHERE u.must_set_password = 0
-			   AND EXISTS (SELECT 1 FROM recovery_codes c WHERE c.username = u.username)
-			   AND NOT EXISTS (SELECT 1 FROM account_events n WHERE n.username = u.username AND n.action IN (?, ?))
-			 GROUP BY u.username`,
-			AccountCreated, AccountAdminCodesNotice, AccountFirstPasswordSet)
-		if err != nil {
-			return fmt.Errorf("users: find accounts made by an administrator: %w", err)
-		}
 		type pending struct{ username, actor string }
 		var todo []pending
-		for rows.Next() {
-			var p pending
-			if err := rows.Scan(&p.username, &p.actor); err != nil {
-				_ = rows.Close()
-				return err
+		if err := func() (err error) {
+			rows, err := q.QueryContext(ctx,
+				`SELECT u.username, e.actor FROM users u
+				 JOIN account_events e ON e.username = u.username AND e.action = ? AND e.actor <> u.username
+				 WHERE u.must_set_password = 0
+				   AND EXISTS (SELECT 1 FROM recovery_codes c WHERE c.username = u.username)
+				   AND NOT EXISTS (SELECT 1 FROM account_events n WHERE n.username = u.username AND n.action IN (?, ?))
+				 GROUP BY u.username`,
+				AccountCreated, AccountAdminCodesNotice, AccountFirstPasswordSet)
+			if err != nil {
+				return fmt.Errorf("users: find accounts made by an administrator: %w", err)
 			}
-			todo = append(todo, p)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+				}
+			}()
+			for rows.Next() {
+				var p pending
+				if err := rows.Scan(&p.username, &p.actor); err != nil {
+					return err
+				}
+				todo = append(todo, p)
+			}
+			return rows.Err()
+		}(); err != nil {
 			return err
 		}
 		for _, p := range todo {

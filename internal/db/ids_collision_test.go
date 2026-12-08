@@ -175,22 +175,24 @@ func getProjectByIDForTest(d *Database, id string) (Project, error) {
 func auditEventsForTest(t *testing.T, d *Database) []AuditEvent {
 	t.Helper()
 	var out []AuditEvent
-	rows, err := d.Conn.Query(`SELECT DISTINCT project_id FROM audit_events ORDER BY project_id`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var projects []string
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
+	func() {
+		rows, err := d.Conn.Query(`SELECT DISTINCT project_id FROM audit_events ORDER BY project_id`)
+		if err != nil {
 			t.Fatal(err)
 		}
-		projects = append(projects, p)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	_ = rows.Close()
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				t.Fatal(err)
+			}
+			projects = append(projects, p)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}()
 	for _, p := range projects {
 		events, err := d.ListAuditEvents(p)
 		if err != nil {
