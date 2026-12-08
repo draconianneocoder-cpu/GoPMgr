@@ -30,6 +30,10 @@ import (
 // keep the key, an account that is no longer the standby.
 var ErrStandbyChanged = errors.New("users: the standby has changed")
 
+// ErrStandbyHasNoPersonalKey is returned when a replacement is to keep the
+// key for a standby who has no personal key to seal it to.
+var ErrStandbyHasNoPersonalKey = errors.New("users: the standby has no personal key")
+
 // RotationResult counts what a rotation did.
 type RotationResult struct {
 	// Resealed is the number of accounts whose DEK was sealed to the new key.
@@ -106,7 +110,8 @@ func rotateInSavepointTx(ctx context.Context, q accountWriter, old *EscrowSessio
 // rotateTx replaces old, the active key opened from actor's own grant, with
 // a new key, in the caller's transaction. Every grant is removed; the new
 // key is granted to actor and to the accounts in keep, under the
-// attestation check, and to nobody else. The caller must Close the
+// attestation check, and to nobody else. An account in keep with no
+// personal key fails the rotation (ErrStandbyHasNoPersonalKey). The caller must Close the
 // returned session.
 func rotateTx(ctx context.Context, q accountWriter, old *EscrowSession, actor string, actorDEK []byte, keep []string, reason string) (*EscrowSession, RotationResult, error) {
 	var res RotationResult
@@ -161,7 +166,9 @@ func rotateTx(ctx context.Context, q accountWriter, old *EscrowSession, actor st
 			if name == actor {
 				return fail(ErrNoPersonalKey)
 			}
-			continue
+			// The only other recipient is a standby the actor chose to
+			// keep. Replacing without them would take their key unnoticed.
+			return fail(fmt.Errorf("%w: %s", ErrStandbyHasNoPersonalKey, name))
 		}
 		if err != nil {
 			return fail(fmt.Errorf("users: read personal key: %w", err))

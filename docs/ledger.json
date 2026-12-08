@@ -1,5 +1,5 @@
 {
-  "next_id": 267,
+  "next_id": 268,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2551,6 +2551,14 @@
       "status": "current",
       "status_evidence": "docs/review/alpha3-change-review.md",
       "summary": "Pre-candidate review of the changes since v1.1.0-alpha.2, at d9209395 (partial)"
+    },
+    {
+      "id": "DOC-0267",
+      "path": "docs/review/owner-decisions-2026-12-08.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-08.md",
+      "summary": "Owner decisions, 2026-12-08: recording a refused first escrow key and refusing to drop a keyless standby (ADR-005)"
     }
   ],
   "planned": [
