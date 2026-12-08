@@ -184,7 +184,8 @@ func TestAdminViewIsConfinedToTheTargetsProjects(t *testing.T) {
 	// what projectPathFor allows: only confinement refuses these.
 	bobDir := filepath.Dir(bobProjects)
 	outside := filepath.Join(bobDir, "elsewhere", "project.gopmgr")
-	tooDeep := filepath.Join(filepath.Dir(bobPath), "nested", "project.gopmgr")
+	// Three folders down: one past where the project list looks.
+	tooDeep := filepath.Join(filepath.Dir(bobPath), "nested", "deeper", "project.gopmgr")
 	bobLink := filepath.Join(bobProjects, "bob-linked", "project.gopmgr")
 	for _, dst := range []string{outside, tooDeep} {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {

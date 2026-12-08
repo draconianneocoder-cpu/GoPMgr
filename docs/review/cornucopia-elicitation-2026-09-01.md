@@ -54,7 +54,9 @@ project-file access. Correction, 2026-09-22: that check is made on the path
 only, so a symlinked project file or project folder inside the projects
 folder could point outside it and `OpenProject` would follow it.
 `projectPathFor` now also requires an existing regular file in a real
-folder, which refuses both.
+folder, which refuses both. Correction, 2026-12-08: the boundary now
+accepts exactly where the project list finds a project, up to two folders
+down, and checks every folder on the way for a symbolic link.
 
 Business-rule bypass and function/property-level authorization beyond the
 file-path boundary haven't been independently audited this review.

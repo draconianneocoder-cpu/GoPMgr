@@ -55,6 +55,11 @@ func TestDeleteProjectLeavesDurableRecord(t *testing.T) {
 		t.Fatalf("audit chain before delete = %+v, %v; want a valid, non-empty chain", chain, err)
 	}
 
+	// Finder writes this into a folder it shows; it does not keep the folder.
+	if err := os.WriteFile(filepath.Join(filepath.Dir(file.Path), ".DS_Store"), []byte("finder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := app.DeleteProject(file.Path); err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}

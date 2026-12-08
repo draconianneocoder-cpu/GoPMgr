@@ -415,3 +415,100 @@ func TestProjectWithInvalidUTF8FolderIsReachableFromWirePath(t *testing.T) {
 		t.Fatalf("delete removed the clone too: %v", err)
 	}
 }
+
+// The project list finds a project wrapped in one extra folder (an
+// extracted archive, a reorganised projects folder), so it must open,
+// clone and delete like any other; and a file the list does not show must
+// not open. Before, a wrapped project was listed but refused, and any file
+// name one folder down was accepted.
+func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	acceptNoRecoveryCodes(t, app)
+	created, err := app.CreateProject("Wrapped", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	projects := filepath.Join(app.requireUser().DataDir, "projects")
+	id := filepath.Base(filepath.Dir(created.Path))
+	// A wrapper named with U+FFFD sends the path through the wire-name
+	// resolver at the new depth (APFS accepts the literal character).
+	const wrapper = "Archive\uFFFD"
+	wrapped := filepath.Join(projects, wrapper, id, "project.gopmgr")
+	if err := os.Mkdir(filepath.Join(projects, wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Dir(created.Path), filepath.Dir(wrapped)); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := app.ListProjects(); err != nil || len(files) != 1 || files[0].Path != wrapped {
+		t.Fatalf("ListProjects() = %+v, %v; want the wrapped project", files, err)
+	}
+	if proj, err := app.OpenProject(wrapped); err != nil || proj.Name != "Wrapped" {
+		t.Fatalf("OpenProject(wrapped) = %+v, %v", proj, err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	clone, err := app.CloneProject(wrapped)
+	if err != nil || clone.Name != "Wrapped copy" {
+		t.Fatalf("CloneProject(wrapped) = %+v, %v; want \"Wrapped copy\"", clone, err)
+	}
+	if err := app.DeleteProject(wrapped); err != nil {
+		t.Fatalf("DeleteProject(wrapped): %v", err)
+	}
+	if rec := onlyDeletion(t, app); rec.ProjectName != "Wrapped" || rec.Location != filepath.Join(wrapper, id, "project.gopmgr") {
+		t.Fatalf("deletion record = %+v, want Wrapped at %s", rec, filepath.Join(wrapper, id))
+	}
+	if _, err := os.Stat(filepath.Dir(wrapped)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("wrapped project folder still present (err %v)", err)
+	}
+
+	// Copies of the clone, which alice's key opens, where the list does not
+	// look: only confinement can refuse them. The first is a control.
+	copyTo := func(dst string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := copyFile(clone.Path, dst); err != nil {
+			t.Fatal(err)
+		}
+		return dst
+	}
+	listed := copyTo(filepath.Join(projects, wrapper, "copy", "project.gopmgr"))
+	if _, err := app.OpenProject(listed); err != nil {
+		t.Fatalf("OpenProject(a listed copy) = %v; the copies must open where listed", err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	copyTo(filepath.Join(outside, id, "project.gopmgr"))
+	if err := os.Symlink(outside, filepath.Join(projects, "Linked")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	refused := map[string]string{
+		"three folders down":               copyTo(filepath.Join(projects, "One", "Two", id, "project.gopmgr")),
+		"another name in a project folder": copyTo(filepath.Join(filepath.Dir(clone.Path), "other.gopmgr")),
+		"inside a symlinked folder":        filepath.Join(projects, "Linked", id, "project.gopmgr"),
+	}
+	for name, path := range refused {
+		if _, err := app.OpenProject(path); err == nil {
+			t.Errorf("%s: OpenProject succeeded, want refused", name)
+			_ = app.CloseProject()
+		}
+	}
+	files, err := app.ListProjects()
+	if err != nil || len(files) != 2 {
+		t.Fatalf("ListProjects() = %+v, %v; want only the clone and the listed copy", files, err)
+	}
+	for _, f := range files {
+		if f.Path != clone.Path && f.Path != listed {
+			t.Errorf("ListProjects() shows %s, which does not open", f.Path)
+		}
+	}
+}

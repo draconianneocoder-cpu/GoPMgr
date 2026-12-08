@@ -815,3 +815,62 @@ func appSQLIdent(t *testing.T, name string) string {
 	}
 	return `"` + name + `"`
 }
+
+// OpenProject closed the open project before opening the new one, so a
+// file that failed to open left no project open behind a screen that
+// still showed the old one, and its next save failed. Whether the file
+// fails to open or opens without a project, the open project stays open;
+// and reopening it works.
+func TestOpenProjectFailureLeavesTheOpenProjectOpen(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	acceptNoRecoveryCodes(t, app)
+	file, err := app.CreateProject("Still Open", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	open, err := app.OpenProject(file.Path)
+	if err != nil {
+		t.Fatalf("OpenProject: %v", err)
+	}
+	projects := filepath.Join(app.requireUser().DataDir, "projects")
+	garbage := filepath.Join(projects, "garbage.gopmgr")
+	if err := os.WriteFile(garbage, []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	noProject := filepath.Join(projects, "no-project.gopmgr")
+	d, err := db.InitEncryptedDB(noProject, sessionDEK(app))
+	if err != nil {
+		t.Fatalf("InitEncryptedDB: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	stillOpen := func(after string) {
+		t.Helper()
+		meta, err := app.GetProjectMeta()
+		if err != nil || meta.ID != open.ID {
+			t.Fatalf("after %s: open project = %+v, %v; want %q", after, meta, err, open.Name)
+		}
+		app.mu.RLock()
+		path, sigma, adm := app.dbPath, app.sigmaSvc, app.adminSvc
+		app.mu.RUnlock()
+		if path != file.Path || sigma == nil || adm == nil {
+			t.Fatalf("after %s: dbPath %q, services %v/%v; want the open project's", after, path, sigma != nil, adm != nil)
+		}
+	}
+	for name, path := range map[string]string{"a file that is not a database": garbage, "a database with no project": noProject} {
+		if _, err := app.OpenProject(path); err == nil {
+			t.Fatalf("OpenProject(%s) succeeded, want an error", name)
+		}
+		stillOpen("opening " + name)
+	}
+	if again, err := app.OpenProject(file.Path); err != nil || again.ID != open.ID {
+		t.Fatalf("reopening the open project = %+v, %v", again, err)
+	}
+	stillOpen("reopening it")
+}

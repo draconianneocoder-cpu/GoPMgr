@@ -1051,7 +1051,8 @@ Deleting a project from the project picker removes it permanently: its
 database, and the unencrypted copy kept when it was encrypted. Backups made in
 Project Settings are saved in the project's folder and are kept, so you can
 still restore from them; so is anything else in that folder, including another
-project moved into it. The folder is removed only when nothing is left in it.
+project moved into it. The folder is removed only when nothing is left in it but the files your
+file manager keeps in folders it shows, such as `.DS_Store`.
 The picker's **Deleted projects** list records each deletion: when and by whom,
 whether it finished, and whether the project's audit trail verified at that
 moment. It is a record only; to bring a project back, restore it from a

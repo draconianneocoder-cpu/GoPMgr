@@ -13,7 +13,7 @@ label = "docs/ROADMAP.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/815fac21e04353af021ca6aa1333180aaeec2bd5/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md"
 +++
 
 <!--
@@ -36,7 +36,7 @@ methodology such as Scrum, Kanban, CPM, Waterfall, Six Sigma, Lean, OKRs,
 PRINCE2 or PMBOK, the project's details, and suggested starter charts and
 documents. You also choose a working calendar (United States, Canada, Western
 Europe, Japan or Australia) and a time zone. A blank project is one click away.
-[Launchpad guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#project-launchpad)
+[Launchpad guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#project-launchpad)
 
 ## Plan and schedule
 
@@ -52,7 +52,7 @@ Europe, Japan or Australia) and a time zone. A blank project is one click away.
   and pessimistic durations and see the 50%, 80% and 90% finish dates.
 
 A schedule can span up to 18,250 working days, at least 50 years on any
-calendar. [Scheduling constraints guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#scheduling-constraints)
+calendar. [Scheduling constraints guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#scheduling-constraints)
 
 ## Track costs and earned value
 
@@ -65,14 +65,14 @@ calendar. [Scheduling constraints guide](https://github.com/draconianneocoder-cp
   actual cost, SPI and CPI). It shows which projects it covers, and it refuses
   to add up projects in different currencies rather than convert them.
 
-[Budget and cost control guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#stakeholders-timeline-budget-and-cost-control)
+[Budget and cost control guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#stakeholders-timeline-budget-and-cost-control)
 
 ## Run agile work
 
 Scrum, Kanban and Scrumban projects get a Kanban board with work-in-progress
 limits, a prioritised backlog, sprints with goals and capacity, and a DORA
 dashboard: deployment frequency, lead time for changes, change failure rate and
-time to restore. [Agile guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#kanban-sprints-and-dora)
+time to restore. [Agile guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#kanban-sprints-and-dora)
 
 ## Charts
 
@@ -86,7 +86,7 @@ Twenty-two chart types, in a searchable catalog:
 | Statistics | Line, Bar, Pareto, Pie, Burn-Up, Burn-Down, Cumulative Flow, Control |
 
 Charts go into PDF reports as sharp vector drawings, not screenshots.
-[Charts guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#charts)
+[Charts guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#charts)
 
 ## Documents and reports
 
@@ -94,7 +94,7 @@ Twenty-five document types cover the project life cycle, from charters and
 plans to risk registers, change requests and closure reports. Every type exports
 to PDF, DOCX and ODT, and to XLSX where a spreadsheet helps. Combined reports
 bring several documents and charts together. An export never overwrites an
-existing file. [Documents guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#documents-and-combined-reports)
+existing file. [Documents guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#documents-and-combined-reports)
 
 ## Exchange schedules
 
@@ -102,7 +102,7 @@ existing file. [Documents guide](https://github.com/draconianneocoder-cpu/GoPMgr
   delays. Resave `.mpp` files as XML first.
 - Export schedules to CSV, HTML, PDF, DOCX and ODT.
 
-[Import and export guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#schedule-import-and-export)
+[Import and export guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#schedule-import-and-export)
 
 ## Archive-ready, signed PDFs
 
@@ -110,7 +110,7 @@ PDFs are PDF/A-2u, an archival format. They embed their fonts, and their text
 can be searched and read aloud. You can sign a PDF with your own certificate
 (PAdES), optionally with a trusted timestamp, or write a separate GnuPG
 signature. How far a signature can be trusted depends on your certificate and on
-the program that checks it. [PDF signing guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#pdf-signing)
+the program that checks it. [PDF signing guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#pdf-signing)
 
 ## Keep your data safe
 
@@ -127,7 +127,7 @@ the program that checks it. [PDF signing guide](https://github.com/draconianneoc
 
 None of this replaces your operating system's security or independent backups.
 Read the [security model](../security/) and the
-[recovery guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/user-guide.md#recovery-codes-and-encryption).
+[recovery guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d424d0fa3e067006b3f877993cbc10a6e6fd7674/docs/user-guide.md#recovery-codes-and-encryption).
 
 ## Not yet
 
