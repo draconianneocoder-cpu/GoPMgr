@@ -631,10 +631,12 @@ export function DeletePlaintextCopy(path: string): $CancellablePromise<string> {
 }
 
 /**
- * DeleteProject permanently removes a project file (.gopmgr, or legacy .pmforge) and its
- * WAL/SHM sidecars from the signed-in user's projects folder. If the project
- * is the one currently open it is closed first so we never unlink an in-use
- * database. The path must live inside the user's own projects directory.
+ * DeleteProject permanently removes a project file (.gopmgr, or legacy
+ * .pmforge), its SQLite sidecars and its unencrypted pre-encryption copy from
+ * the signed-in user's projects folder. Backups and anything else in the
+ * project's folder are kept (removeProjectFiles). If the project is the one
+ * currently open it is closed first so we never unlink an in-use database.
+ * The path must live inside the user's own projects directory.
  *
  * The project's audit chain is deleted with it, so the deletion is recorded
  * in the user's encrypted deletion log instead: "requested" is committed

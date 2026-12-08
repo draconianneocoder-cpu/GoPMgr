@@ -253,36 +253,86 @@ func TestConcurrentDeletesOfOneProjectRecordOnce(t *testing.T) {
 	}
 }
 
+// Deleting a project removes its database and the unencrypted copy kept by
+// encryption, and nothing else in its folder: the backups Project Settings
+// saves there, and another project moved into it, are kept and stay
+// restorable. Removing the whole folder had deleted both silently.
+func TestDeleteProjectKeepsBackupsAndAnotherProjectInItsFolder(t *testing.T) {
+	t.Parallel()
+	app := newDeletionTestApp(t)
+	acceptNoRecoveryCodes(t, app)
+	beta, err := app.CreateProject("Beta", "")
+	if err != nil {
+		t.Fatalf("CreateProject(Beta): %v", err)
+	}
+	alpha, err := app.CreateProject("Alpha", "")
+	if err != nil {
+		t.Fatalf("CreateProject(Alpha): %v", err)
+	}
+	if _, err := app.OpenProject(beta.Path); err != nil {
+		t.Fatalf("OpenProject(Beta): %v", err)
+	}
+	backup, err := app.SecureArchive(beta.Path, false)
+	if err != nil {
+		t.Fatalf("SecureArchive: %v", err)
+	}
+	plaintextCopy := db.PlaintextBackupPath(beta.Path)
+	if err := os.WriteFile(plaintextCopy, []byte("unencrypted copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Alpha's folder moved into Beta's, as a file manager would.
+	betaFolder := filepath.Dir(beta.Path)
+	nestedAlpha := filepath.Join(betaFolder, filepath.Base(filepath.Dir(alpha.Path)), "project.gopmgr")
+	if err := os.Rename(filepath.Dir(alpha.Path), filepath.Dir(nestedAlpha)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := app.DeleteProject(beta.Path); err != nil {
+		t.Fatalf("DeleteProject(Beta): %v", err)
+	}
+	for _, gone := range []string{beta.Path, beta.Path + "-wal", beta.Path + "-shm", plaintextCopy} {
+		if _, err := os.Lstat(gone); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s still present after the delete (err %v)", filepath.Base(gone), err)
+		}
+	}
+	for _, kept := range []string{backup, nestedAlpha} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("%s was removed with Beta: %v", kept, err)
+		}
+	}
+	if rec := onlyDeletion(t, app); rec.ProjectName != "Beta" || rec.Outcome != deletionlog.OutcomeDeleted {
+		t.Fatalf("deletion record = %+v, want only Beta's, deleted", rec)
+	}
+	// The kept backup restores Beta.
+	restored, err := app.restoreProjectArchiveFrom(backup, app.currentSession())
+	if err != nil || restored.Name != "Beta (restored)" {
+		t.Fatalf("restore from the kept backup = %+v, %v", restored, err)
+	}
+}
+
 // When removal fails the log records the failure and its cause. Removal is
 // not atomic, so "failed" can mean some files were already removed.
 func TestDeleteProjectRecordsFailedRemoval(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
 	file, err := app.CreateProject("Locked", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
-	// A read-only subfolder cannot be emptied, so removing the project folder
-	// fails, while the project itself still opens (the folder stays writable
-	// for SQLite's WAL files, which the pre-delete read needs).
-	locked := filepath.Join(filepath.Dir(file.Path), "locked")
+	// A folder that is not empty where the unencrypted copy would be cannot
+	// be removed, while the project itself still opens for the pre-delete
+	// read.
+	locked := db.PlaintextBackupPath(file.Path)
 	if err := os.Mkdir(locked, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(locked, "keep"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(locked, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
 
 	if err := app.DeleteProject(file.Path); err == nil {
-		t.Fatal("DeleteProject reported success for a folder it could not remove")
+		t.Fatal("DeleteProject reported success for a file it could not remove")
 	}
 	if _, err := os.Stat(locked); err != nil {
 		t.Fatalf("locked subfolder unexpectedly removed: %v", err)
