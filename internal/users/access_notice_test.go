@@ -166,4 +166,31 @@ func TestAccessNoticesSurviveReopeningAndGoWithTheAccount(t *testing.T) {
 	if n := countRows(t, store, "access_notices", "username = 'bob'"); n != 0 {
 		t.Fatal("a deleted account's acknowledgement mark was kept")
 	}
+
+	// A new account may reuse the name. The deleted account's accesses,
+	// and the reasons given for them, are not the new person's to see.
+	addUser(t, store, "bob", nil)
+	if got := unreadReasons(t, store, "bob"); len(got) != 0 {
+		t.Fatalf("unread for the new bob = %q; want none of the deleted account's", got)
+	}
+	if history, err := store.AccessHistory("bob"); err != nil || len(history) != 0 {
+		t.Fatalf("AccessHistory(new bob) = %+v, %v; want none of the deleted account's", history, err)
+	}
+	if err := store.AcknowledgeAccessNotices("bob", id); !errors.Is(err, ErrAcknowledgeUnknownAccess) {
+		t.Fatalf("acknowledging the deleted account's access = %v, want ErrAcknowledgeUnknownAccess", err)
+	}
+	// An access to the new account is still shown, and only it.
+	newID := recordAccess(t, store, aliceDEK, "bob", "ticket 2")
+	if got := unreadReasons(t, store, "bob"); len(got) != 1 || got[0] != "ticket 2" {
+		t.Fatalf("unread for the new bob = %q; want only ticket 2", got)
+	}
+	if history, err := store.AccessHistory("bob"); err != nil || len(history) != 1 {
+		t.Fatalf("AccessHistory(new bob) = %+v, %v; want only the new access", history, err)
+	}
+	if err := store.AcknowledgeAccessNotices("bob", newID); err != nil {
+		t.Fatalf("AcknowledgeAccessNotices(new access): %v", err)
+	}
+	if e := noticeReadEvents(t, store); len(e) != 2 || e[0].Detail != "1 access" {
+		t.Fatalf("notice-read events = %+v; want the new bob's to count 1 access", e)
+	}
 }
