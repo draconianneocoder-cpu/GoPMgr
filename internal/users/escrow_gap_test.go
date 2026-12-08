@@ -88,13 +88,15 @@ func wantIs(target error) func(*testing.T, error) {
 }
 
 // wantUnnamed is for errors the standard library gives no sentinel or type:
-// the error must name part, and must not be one of this package's or
-// crypto's sentinels standing in for it.
-func wantUnnamed(part string) func(*testing.T, error) {
+// the error must contain every part, and must not be one of this package's
+// or crypto's sentinels standing in for it.
+func wantUnnamed(parts ...string) func(*testing.T, error) {
 	return func(t *testing.T, err error) {
 		t.Helper()
-		if err == nil || !strings.Contains(err.Error(), part) {
-			t.Fatalf("got %v, want an error naming %q", err, part)
+		for _, part := range parts {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Fatalf("got %v, want an error containing %q", err, part)
+			}
 		}
 		for _, sentinel := range []error{
 			ErrNoEscrowGrant, ErrEscrowMismatch, ErrPersonalKeyNotAttested, ErrNoPersonalKey,
@@ -138,6 +140,8 @@ const (
 
 func TestEscrowRefusalsCommitNothing(t *testing.T) {
 	t.Parallel()
+	// The column and the cause: either alone fits other failures.
+	nullScan := wantUnnamed(`name "username"`, "converting NULL to string is unsupported")
 	for _, tc := range []escrowRefusal{
 		{
 			// The stored personal key does not open with a short DEK, so it
@@ -188,30 +192,36 @@ func TestEscrowRefusalsCommitNothing(t *testing.T) {
 				if err != nil {
 					t.Fatalf("create alice: %v", err)
 				}
-				conn, err := store.conn.Conn(t.Context())
-				if err != nil {
-					t.Fatalf("take a connection: %v", err)
-				}
-				for _, stmt := range []string{
-					`PRAGMA foreign_keys = off`,
-					`INSERT INTO escrow_pins (username, escrow_key_id, pin) VALUES ('alice', 'ghost', x'00')`,
-					`PRAGMA foreign_keys = on`,
-				} {
-					if _, err := conn.ExecContext(t.Context(), stmt); err != nil {
-						t.Fatalf("%s: %v", stmt, err)
+				// One connection, since the pragma is per connection. The
+				// closure returns it even when a statement fails the test.
+				func() {
+					conn, err := store.conn.Conn(t.Context())
+					if err != nil {
+						t.Fatalf("take a connection: %v", err)
 					}
-				}
-				if err := conn.Close(); err != nil {
-					t.Fatalf("return the connection: %v", err)
-				}
+					defer func() {
+						if err := conn.Close(); err != nil {
+							t.Errorf("return the connection: %v", err)
+						}
+					}()
+					for _, stmt := range []string{
+						`PRAGMA foreign_keys = off`,
+						`INSERT INTO escrow_pins (username, escrow_key_id, pin) VALUES ('alice', 'ghost', x'00')`,
+						`PRAGMA foreign_keys = on`,
+					} {
+						if _, err := conn.ExecContext(t.Context(), stmt); err != nil {
+							t.Fatalf("%s: %v", stmt, err)
+						}
+					}
+				}()
 				return store, func(store *Store) error { return store.EnrollAdminSession("alice", dek) }, escrowSurvivor{}
 			},
 			check: wantIs(ErrNoPersonalKey),
 		},
-		{name: "NULL personal key row at sign-in", arrange: nullUsernameRow(insertNullPersonalKey, signInAlice), check: wantUnnamed(`name "username"`)},
-		{name: "NULL personal key row at replacement", arrange: nullUsernameRow(insertNullPersonalKey, replaceKey), check: wantUnnamed(`name "username"`)},
-		{name: "NULL sealed DEK row at sign-in", arrange: nullUsernameRow(insertNullSealedDEK, signInAlice), check: wantUnnamed(`name "username"`)},
-		{name: "NULL sealed DEK row at replacement", arrange: nullUsernameRow(insertNullSealedDEK, replaceKey), check: wantUnnamed(`name "username"`)},
+		{name: "NULL personal key row at sign-in", arrange: nullUsernameRow(insertNullPersonalKey, signInAlice), check: nullScan},
+		{name: "NULL personal key row at replacement", arrange: nullUsernameRow(insertNullPersonalKey, replaceKey), check: nullScan},
+		{name: "NULL sealed DEK row at sign-in", arrange: nullUsernameRow(insertNullSealedDEK, signInAlice), check: nullScan},
+		{name: "NULL sealed DEK row at replacement", arrange: nullUsernameRow(insertNullSealedDEK, replaceKey), check: nullScan},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -307,6 +317,9 @@ func TestAGrantItsHolderDoesNotPinIsRemovedAndRecorded(t *testing.T) {
 	}
 	if added := len(after["events"]) - len(before["events"]); added != 1 {
 		t.Fatalf("%d events recorded, want 1", added)
+	}
+	if !reflect.DeepEqual(after["events"][:len(before["events"])], before["events"]) {
+		t.Error("refusing the grant rewrote an earlier event")
 	}
 	if e := latestEvent(t, store); e.Action != AccountEscrowKeyMismatch || e.Username != "alice" {
 		t.Errorf("recorded %s for %s, want the mismatch for alice", e.Action, e.Username)
