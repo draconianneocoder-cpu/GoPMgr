@@ -341,22 +341,18 @@ func (a *App) projectPathFor(path string) (string, sessionRef, error) {
 }
 
 // confineProjectPath is projectPathFor's check against any projects
-// folder: path must name an existing regular project file directly in
-// projectsDir or in one of its immediate subfolders, with no symlink on the
+// folder: path must name an existing regular project file where
+// enumerateProjects lists one (isListedProjectPath), with no symlink on the
 // way. Administrator access (ADR-004) uses it with the target's folder.
 func confineProjectPath(projectsDir, path string) (string, error) {
 	clean := filepath.Clean(path)
-	if !isProjectExtension(filepath.Ext(clean)) {
-		return "", errors.New("not a project file")
-	}
 	projectsDir = filepath.Clean(projectsDir)
-	parent := filepath.Dir(clean)
-	// Allowed: legacy flat layout (<projects>/<name>.<ext>) where parent is
-	// the projects dir, OR the current layout (<projects>/<id>/project.<ext>)
-	// where the parent is an immediate subfolder of the projects dir. Anything
-	// deeper or outside is rejected.
-	if parent != projectsDir && filepath.Dir(parent) != projectsDir {
+	rel, err := filepath.Rel(projectsDir, clean)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", errors.New("project is outside your projects folder")
+	}
+	if !isListedProjectPath(rel) {
+		return "", errors.New("not a project file")
 	}
 	if strings.ContainsRune(clean, utf8.RuneError) {
 		resolved, err := resolveWireProjectPath(projectsDir, clean)
@@ -364,11 +360,17 @@ func confineProjectPath(projectsDir, path string) (string, error) {
 			return "", err
 		}
 		clean = resolved
+		if rel, err = filepath.Rel(projectsDir, clean); err != nil {
+			return "", err
+		}
 	}
-	// Containment above is checked on the path, so a symlinked project folder
-	// or file could still lead outside; both must be real. Lstat does not
-	// follow the last component, so check the folder and the file separately.
-	if dir := filepath.Dir(clean); dir != projectsDir {
+	// Containment above is checked on the path, so a symlinked folder or
+	// file could still lead outside; every one must be real. Lstat follows
+	// the folders above the one it is given, so check each from the top.
+	parts := strings.Split(rel, string(filepath.Separator))
+	dir := projectsDir
+	for _, part := range parts[:len(parts)-1] {
+		dir = filepath.Join(dir, part)
 		dirInfo, err := os.Lstat(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", ErrProjectNotFound
@@ -608,7 +610,8 @@ func deletedProjectDisplayName(path, projectsDir string) string {
 // behind. Everything else in the project's folder stays: backups made in
 // Project Settings are saved there, and a user may have moved another
 // project or their own files into it. The folder itself is removed only
-// when that leaves it empty; the projects folder of the flat layout never.
+// when that leaves it empty, apart from a file manager's own folder files
+// (osFolderMetadata); the projects folder of the flat layout never.
 func removeProjectFiles(path, projectsDir string) error {
 	plaintextCopy := db.PlaintextBackupPath(path)
 	for _, p := range []string{
@@ -624,14 +627,32 @@ func removeProjectFiles(path, projectsDir string) error {
 		return nil
 	}
 	// The project is gone; a folder left behind only holds what was kept.
-	if left, err := os.ReadDir(parent); err != nil || len(left) > 0 {
+	// Files a file manager adds to any folder it shows do not count.
+	left, err := os.ReadDir(parent)
+	if err != nil {
 		return nil
+	}
+	for _, e := range left {
+		if !e.Type().IsRegular() || !osFolderMetadata[e.Name()] {
+			return nil
+		}
+	}
+	for _, e := range left {
+		if err := os.Remove(filepath.Join(parent, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("project deleted; its folder %s was left: %v", filepath.Base(parent), err)
+			return nil
+		}
 	}
 	if err := os.Remove(parent); err != nil {
 		log.Printf("project deleted; its empty folder %s was left: %v", filepath.Base(parent), err)
 	}
 	return nil
 }
+
+// osFolderMetadata names the files Finder (.DS_Store) and Windows Explorer
+// (Thumbs.db, desktop.ini) write into folders they show. They describe the
+// folder, not data, so they do not keep a deleted project's folder.
+var osFolderMetadata = map[string]bool{".DS_Store": true, "Thumbs.db": true, "desktop.ini": true}
 
 // openDeletionLog opens the encrypted deletion log of s's user. Like the
 // catalog, it is unavailable before login because its key derives from the
@@ -850,6 +871,24 @@ func isProjectFileName(name string) bool {
 	return name == "project"+projectFileExtension || name == "project"+legacyProjectFileExtension
 }
 
+// isListedProjectPath reports whether rel, a clean path inside a projects
+// folder and relative to it, is where enumerateProjects lists a project,
+// and so where confineProjectPath lets one be opened: a file of either
+// project extension directly in the folder (the flat layout), or a file
+// named exactly project.<ext> one or two folders below it. Sharing the rule
+// keeps every listed project openable and nothing else.
+func isListedProjectPath(rel string) bool {
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) > maxProjectDiscoveryDepth {
+		return false
+	}
+	name := parts[len(parts)-1]
+	if len(parts) == 1 {
+		return isProjectExtension(filepath.Ext(name))
+	}
+	return isProjectFileName(name)
+}
+
 // maxProjectDiscoveryDepth bounds how many directory levels below
 // projectsDir enumerateProjects will descend while looking for a
 // subfolder-layout project file. 3 covers the existing "<id>/project.<ext>"
@@ -857,6 +896,7 @@ func isProjectFileName(name string) bool {
 // project folder a user dragged into a manually-created subfolder, or one
 // restored a level deeper by a backup/archive tool — without turning
 // discovery into an unbounded walk of the user's projects/ directory.
+// Opening uses the same bound (isListedProjectPath).
 const maxProjectDiscoveryDepth = 3
 
 // enumerateProjects lists every project under projectsDir, supporting BOTH
@@ -917,11 +957,11 @@ func enumerateProjects(projectsDir string) ([]projectEntry, error) {
 			return nil
 		}
 
+		if !isListedProjectPath(rel) {
+			return nil
+		}
 		if depth == 1 {
 			// Flat-layout project file directly in projectsDir.
-			if !isProjectExtension(filepath.Ext(d.Name())) {
-				return nil
-			}
 			info, ierr := d.Info()
 			if ierr != nil {
 				return nil
@@ -943,17 +983,15 @@ func enumerateProjects(projectsDir string) ([]projectEntry, error) {
 		// rather than deduped to one, unlike the old single-ReadDir version.
 		// Accepted: reaching that state requires manual disk tampering, not
 		// normal use.
-		if isProjectFileName(d.Name()) {
-			info, ierr := d.Info()
-			if ierr != nil {
-				return nil
-			}
-			out = append(out, projectEntry{
-				Path:     path,
-				Name:     projectDisplayName(filepath.Base(filepath.Dir(path))),
-				Modified: info.ModTime().Format(time.RFC3339),
-			})
+		info, ierr := d.Info()
+		if ierr != nil {
+			return nil
 		}
+		out = append(out, projectEntry{
+			Path:     path,
+			Name:     projectDisplayName(filepath.Base(filepath.Dir(path))),
+			Modified: info.ModTime().Format(time.RFC3339),
+		})
 		return nil
 	})
 	if walkErr != nil {
@@ -1260,7 +1298,9 @@ func (a *App) applyGlobalDefaults(d *db.Database) {
 	_ = d.SaveSettings(s)
 }
 
-// OpenProject loads a project file (.gopmgr, or legacy .pmforge) as the current project.
+// OpenProject loads a project file (.gopmgr, or legacy .pmforge) as the
+// current project. If it cannot be opened, the project that was open stays
+// open.
 func (a *App) OpenProject(path string) (ProjectMetaWire, error) {
 	// Confine to the signed-in user's own projects folder before doing any
 	// work (and before taking the write lock, since projectPathFor read-locks
@@ -1283,10 +1323,8 @@ func (a *App) OpenProject(path string) (ProjectMetaWire, error) {
 		return ProjectMetaWire{}, err
 	}
 	defer zeroBytes(dek)
-	if a.db != nil {
-		_ = a.db.Close()
-		a.db = nil
-	}
+	// Open and check the project before closing the one that is open, so a
+	// project that cannot be opened leaves the open one as it was.
 	d, err := db.InitEncryptedDB(clean, dek)
 	if err != nil {
 		if encrypted, encErr := db.IsEncryptedFile(clean); encErr == nil && !encrypted {
@@ -1302,6 +1340,9 @@ func (a *App) OpenProject(path string) (ProjectMetaWire, error) {
 	if err := verifyProjectAuditForOpen(d, proj); err != nil {
 		_ = d.Close()
 		return ProjectMetaWire{}, err
+	}
+	if a.db != nil {
+		_ = a.db.Close()
 	}
 	// Apply the project's saved document font (no-op if unset). Done
 	// while we still hold the lock since it only reads d + the user's

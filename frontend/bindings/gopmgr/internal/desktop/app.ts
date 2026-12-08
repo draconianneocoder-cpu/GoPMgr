@@ -1402,7 +1402,9 @@ export function OpenLogsFolder(): $CancellablePromise<void> {
 }
 
 /**
- * OpenProject loads a project file (.gopmgr, or legacy .pmforge) as the current project.
+ * OpenProject loads a project file (.gopmgr, or legacy .pmforge) as the
+ * current project. If it cannot be opened, the project that was open stays
+ * open.
  */
 export function OpenProject(path: string): $CancellablePromise<$models.ProjectMetaWire> {
     return $Call.ByName("gopmgr/internal/desktop.App.OpenProject", path);
