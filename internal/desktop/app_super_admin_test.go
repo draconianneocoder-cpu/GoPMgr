@@ -294,6 +294,24 @@ func TestAppReplaceEscrowKeyAndPendingReplacement(t *testing.T) {
 	}
 }
 
+// A replacement that would keep a standby with no account key says how to
+// go on (ESC-02).
+func TestAppRefusesToKeepAStandbyWithNoAccountKey(t *testing.T) {
+	t.Parallel()
+	app := superApp(t)
+	if _, err := app.AdminSetStandby("bob", 30); err != nil {
+		t.Fatalf("AdminSetStandby(bob): %v", err)
+	}
+	if _, err := systemDB(t, app).Exec(`DELETE FROM personal_keys WHERE username = 'bob'`); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "bob has no account key, so the administrator key was not replaced. Ask them to sign in once, or change the standby first"
+	if _, err := app.AdminReplaceEscrowKey("bob"); err == nil || err.Error() != want {
+		t.Fatalf("AdminReplaceEscrowKey(bob) = %v, want %q", err, want)
+	}
+}
+
 // A hand-over leaves the key waiting for the new super administrator's
 // sign-in, and the Admin panel can say so.
 func TestAppHandOverLeavesTheKeyReplacementPending(t *testing.T) {

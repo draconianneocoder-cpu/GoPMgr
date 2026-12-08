@@ -30,6 +30,10 @@ import (
 // keep the key, an account that is no longer the standby.
 var ErrStandbyChanged = errors.New("users: the standby has changed")
 
+// ErrStandbyHasNoPersonalKey is returned when a replacement is to keep the
+// key for a standby who has no personal key to seal it to.
+var ErrStandbyHasNoPersonalKey = errors.New("users: the standby has no personal key")
+
 // RotationResult counts what a rotation did.
 type RotationResult struct {
 	// Resealed is the number of accounts whose DEK was sealed to the new key.

@@ -470,6 +470,14 @@ func enrollAdminSessionTx(ctx context.Context, q accountWriter, admin string, de
 	return adminDutiesTx(ctx, q, session)
 }
 
+// A refused first key is recorded as an escrow_key_mismatch with this
+// detail, once per account; firstKeyRefusalSeen finds an earlier record
+// since the name's latest deletion.
+const (
+	firstKeyRefusedDetail = "no administrator key was made: system.db already holds this account's trust record for a key that does not exist"
+	firstKeyRefusalSeen   = `SELECT COUNT(*) FROM account_events WHERE username = ? AND action = ? AND detail = ? AND ` + sinceAccountFilter
+)
+
 // bootstrapTx creates the machine's escrow key, enrolls admin against it,
 // and grants it to admin.
 func bootstrapTx(ctx context.Context, q accountWriter, admin string, dek []byte) error {
