@@ -106,6 +106,8 @@ the [2026-11-10 evaluation](review/independent-evaluation-2026-11-10.md).
 | SEC-07 | Power-loss and hostile-input qualification of migration and restore | Open; depends on the new format |
 | SEC-08 | FIDO2 / FIPS security keys | Proposed, approved in principle 2026-10-28 |
 | SEC-09 | minimatch, deepmerge (development only) | Rechecked 2026-12-04. The lockfile resolves minimatch 11.0.10 for GHSA-3924-r96c-gp9w. GitHub withdrew the deepmerge advisory. Both npm audits reported zero findings. Rechecked 2026-12-05: `npm audit` and `npm audit --omit=dev --audit-level=high` again reported zero findings, and the verify job now runs the production command ([recheck](DEPENDENCIES.md#advisory-review-2026-12-05)). [Dependency review](DEPENDENCIES.md#advisory-review-2026-12-04). |
+| ESC-01 | A pin for a nonexistent escrow key, present before the first key is made, makes making that key fail. Trigger: `system.db` written outside GoPMgr with foreign keys off. Impact: sign-in succeeds but the first administrator key is never made, so there is no administrator escrow; only a log line records it, since the mismatch event is rolled back too | Open, found 2026-12-08 by T1 inventory. Needs tampering. The refusal is tested (`escrow_gap_test.go`); the sign-in effect is read from `enrollInSignInSavepoint` |
+| ESC-02 | A named standby who has no personal key is skipped when the administrator key is replaced. Trigger: the standby's `personal_keys` row is missing at a replacement that keeps them. Impact: the standby no longer holds the key, the replacement reports success, and no event records the skip | Open, found 2026-12-08 by T1 inventory (`TestReplacementSkipsAStandbyWithNoPersonalKey` shows the skip) |
 
 ## Architecture foundations
 

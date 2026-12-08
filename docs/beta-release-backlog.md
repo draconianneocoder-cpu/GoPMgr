@@ -280,10 +280,12 @@ reads as partly written. Windows is unverified.
       returns a malformed stored key reaches are tested too. The same sweep
       covers the sign-in savepoint in `credentials.go` (an administrator's
       sign-in and one that makes an account's first key), whose rollback
-      and release errors no test caught before. Open: the
-      other crypto error returns and `rows.Scan` errors, reachable only
-      through an entropy failure, a field over 4 GiB, or NULL rows written
-      outside GoPMgr ([ledger](TEST_COVERAGE_LEDGER.md)).
+      and release errors no test caught before. On 2026-12-08 the reachable
+      crypto, entropy and `rows.Scan` returns were tested too, entropy through
+      the existing `crypto/rand.Reader` replacement in `recovery_test.go`;
+      the eighteen blocks that stay unreached are listed with reasons in the
+      [ledger](TEST_COVERAGE_LEDGER.md). Two defects found then are open
+      (ESC-01, ESC-02 in [STATUS.md](STATUS.md)).
     - ADR-005 (owner decisions 2026-10-05): one super administrator;
       subordinates manage standard accounts only. Part 1 built 2026-10-05
       (role, subordinate limits, earliest-administrator migration,

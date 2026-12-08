@@ -105,7 +105,7 @@ the owner decision named.
 | A2 | Correct the backlog's escrow sentence, and mark the G1 plan's platform table as dated in STATUS.md. | This change. |
 | A3 | Add LibTomCrypt to `make engine-advisories` with a disposition for each listed CVE, limited to the files actually compiled (N-1). | `make engine-advisories` passes with the new component and fails for an unreviewed CVE. |
 | A4 | Add a PR template mirroring the AGENTS.md pre-PR checks (coverage-ledger commands, docs ledger, `git diff --check`, no owner name). | Template present; `scripts/check-pr-text.sh` still passes on it. |
-| A5 | Test each error return in the three escrow files. | One table-driven test per file, each case failing if its error is swallowed. Done 2026-12-07 for every database error return and the two crypto returns stored data reaches; the other crypto and `rows.Scan` returns remain ([backlog](../beta-release-backlog.md)). |
+| A5 | Test each error return in the three escrow files. | One table-driven test per file, each case failing if its error is swallowed. Done 2026-12-07 for every database error return and the two crypto returns stored data reaches, and 2026-12-08 for the other reachable crypto, entropy (through the replacement `recovery_test.go` already uses) and `rows.Scan` returns; the unreached rest is listed in the [coverage ledger](../TEST_COVERAGE_LEDGER.md). |
 | A6 | Restore the ADR-013 baselines: record the three SC2016 findings as statement-scoped literal exceptions under the [ShellCheck adjudication](../engineering/adr-013-shellcheck.md) rules, and format the one script as its own reviewed change. | `make shellcheck` and `make shfmt-check` report zero again. Needed before B2. |
 
 ### Stage B: make existing checks blocking (DEC-CI-GATES, decided 2026-12-05)
