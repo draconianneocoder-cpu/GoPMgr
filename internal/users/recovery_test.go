@@ -18,6 +18,9 @@ func (failingRecoveryReader) Read([]byte) (int, error) {
 	return 0, errors.New("entropy unavailable")
 }
 
+// errInjectedRandFailure is what failingReaderAtCall returns.
+var errInjectedRandFailure = errors.New("injected rand.Reader failure")
+
 // failingReaderAtCall fails exactly the Nth Read call (1-indexed) and
 // succeeds on every other call, delegating to the real rand.Reader
 // captured at construction time. Same design as
@@ -37,7 +40,7 @@ type failingReaderAtCall struct {
 func (f *failingReaderAtCall) Read(p []byte) (int, error) {
 	f.call++
 	if f.call == f.failAtCall {
-		return 0, errors.New("injected rand.Reader failure")
+		return 0, errInjectedRandFailure
 	}
 	return io.ReadFull(f.orig, p)
 }
