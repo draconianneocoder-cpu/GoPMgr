@@ -46,20 +46,13 @@ func renderPDF(payload ReportPayload, opts ExportOptions) ([]byte, error) {
 // Sans) faces under the "Helvetica" name every renderer in this package calls
 // SetFont with.
 //
-// The error is logged rather than returned, and neither half of that is
-// incidental. IBM Plex Sans is the PDF/A baseline: if it fails to register,
-// fpdf silently falls back to its built-in core Helvetica, which is NOT
-// embedded, and the document still goes out labelled PDF/A -- a
-// non-conformant file that looks correct. Dropping the error (`_ =`, as both
-// call sites did until 2026-09-18) meant the one diagnostic that names this
-// reached no user and no log.
-//
-// It stays non-fatal because a supported build cannot reach it: the faces are
-// //go:embed-ed at compile time and check-required-font-assets.sh pins their
-// SHA-256s, so a failure means a tampered or hand-built binary, where refusing
-// to export at all is not obviously the kinder outcome. Promoting this to a
-// hard error is a deliberate release-policy call for a maintainer to make, not
-// a default to slip in.
+// The error is logged, not returned. IBM Plex Sans is the PDF/A baseline: if
+// it fails to register, fpdf falls back to its built-in core Helvetica, which
+// is not embedded. Tagging then refuses the file (pdfmeta.MakePDFA requires
+// every font embedded; owner decision of 2026-12-08), so the export fails
+// instead of writing a file labelled PDF/A that is not, and this log line
+// names the cause. A supported build cannot reach it: the faces are
+// //go:embed-ed and check-required-font-assets.sh pins their SHA-256s.
 func registerPDFABaseline(pdf *pdfdoc.PDF) {
 	if err := fonts.NewManager("").RegisterAs(pdf, fonts.DefaultFamily, "Helvetica"); err != nil {
 		log.Printf("[export] PDF/A baseline font did not register, falling back to a non-embedded core font: %v", err)
@@ -158,11 +151,14 @@ func renderPDFWithSignerLoader(
 	// Make the file PDF/A-2u before any optional digital signature. PAdES
 	// signs exact byte ranges, so signing must be the final incremental
 	// update.
-	out = tagPDFA(out, XMPSpec{
+	out, err = tagPDFA(out, XMPSpec{
 		Title:   opts.Title,
 		Author:  "GoPMgr",
 		Subject: "Critical Path Method Schedule Report",
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// Optional Baseline B signature. The archive export API predates project
 	// TSA settings, so it deliberately requests no timestamp here; application
@@ -206,13 +202,12 @@ var exportVersion = func() string { return "1.x" }
 // metadata. Called once at startup from the root main.go.
 func SetVersion(v string) { exportVersion = func() string { return v } }
 
-// tagPDFA makes a rendered report PDF/A-2u. If tagging fails, the report
-// still goes out, untagged, and the failure is logged: a readable report is
-// more useful than none, and the file never claims PDF/A it lacks.
-func tagPDFA(raw []byte, spec XMPSpec) []byte {
+// tagPDFA makes a rendered report PDF/A-2u. If tagging fails the export
+// fails and no file is written or signed: every GoPMgr PDF is PDF/A-2u.
+func tagPDFA(raw []byte, spec XMPSpec) ([]byte, error) {
 	tagged, err := pdfmeta.TagPDFA(raw, spec)
 	if err != nil {
-		log.Printf("[export] PDF/A tagging failed, exporting an untagged PDF: %v", err)
+		return nil, fmt.Errorf("export: make the PDF PDF/A-2u: %w", err)
 	}
-	return tagged
+	return tagged, nil
 }

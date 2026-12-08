@@ -70,7 +70,7 @@ func TestRender_LabelsAmountsInTheProjectCurrency(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				pdf, err := Render(d.kind, string(body), "Atlas", code)
+				pdf, err := renderRaw(d.kind, string(body), "Atlas", code)
 				if err != nil {
 					t.Fatalf("Render: %v", err)
 				}
@@ -99,7 +99,7 @@ func TestRender_LabelsAmountsInTheProjectCurrency(t *testing.T) {
 
 // A budget document's own Currency field still wins over the project's.
 func TestRender_ProjectBudgetKeepsItsOwnCurrency(t *testing.T) {
-	pdf, err := Render(KindProjectBudget, `{"currency":"GBP","categories":[{"category":"Labor","amount":10}]}`, "Atlas", "EUR")
+	pdf, err := renderRaw(KindProjectBudget, `{"currency":"GBP","categories":[{"category":"Labor","amount":10}]}`, "Atlas", "EUR")
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -109,6 +109,7 @@ func TestRender_ProjectBudgetKeepsItsOwnCurrency(t *testing.T) {
 }
 
 func TestRender_RejectsMalformedCurrency(t *testing.T) {
+	withDefaultDocumentFont(t) // tagging refuses core fonts
 	for _, code := range []string{"", "usd", "EURO", "E1R", "€"} {
 		if _, err := Render(KindProjectCharterWord, `{}`, "Atlas", code); err == nil || !strings.Contains(err.Error(), "reporting currency") {
 			t.Errorf("Render(currency %q) error = %v, want a reporting currency error", code, err)
@@ -202,7 +203,7 @@ func TestBuildCombinedReport_TableAmountsUseTheReportCurrency(t *testing.T) {
 		{"JPY", "1,284,500"},
 	} {
 		t.Run(c.currency, func(t *testing.T) {
-			pdf, err := BuildCombinedReport(ReportSpec{
+			pdf, err := buildCombinedReportRaw(ReportSpec{
 				ReportTitle: "Quarterly report",
 				ProjectName: "Atlas",
 				Currency:    c.currency,
@@ -234,7 +235,7 @@ func TestBuildCombinedReport_TableAmountsUseTheReportCurrency(t *testing.T) {
 // Combined reports walk each section's fields generically; amounts take
 // the report's currency.
 func TestBuildCombinedReport_LabelsAmountsInTheReportCurrency(t *testing.T) {
-	pdf, err := BuildCombinedReport(ReportSpec{
+	pdf, err := buildCombinedReportRaw(ReportSpec{
 		ReportTitle: "Quarterly report",
 		ProjectName: "Atlas",
 		Currency:    "CHF",

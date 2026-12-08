@@ -649,7 +649,8 @@ From Project Settings, GoPMgr exports the current schedule to:
 PDFs are PDF/A-2u, the archival format the US National Archives prefers for
 documents. Each file embeds its fonts and color profile, and its text copies,
 searches, and reads aloud correctly. A PAdES signature keeps the file
-PDF/A-2u.
+PDF/A-2u. If a PDF cannot be made PDF/A-2u, the export stops with an error
+and writes no file, signed or not.
 
 A schedule can be at most 18,250 working days long. That is at least 50
 years on any work calendar, and about 70 on a Monday-to-Friday one. GoPMgr

@@ -39,7 +39,10 @@ func defaultFontApplier(pdf *pdfdoc.PDF) {
 }
 
 // registerDocumentFont registers family under "Helvetica", falling back to
-// the bundled default family if none of its faces can be registered.
+// the bundled default family if none of its faces can be registered. If the
+// default cannot be registered either, fpdf's unembedded core Helvetica
+// remains and Render fails at PDF/A tagging (pdfmeta.MakePDFA requires every
+// font embedded) rather than write a non-conformant file.
 func registerDocumentFont(pdf *pdfdoc.PDF, mgr *fonts.Manager, family string) {
 	if err := mgr.RegisterAs(pdf, family, "Helvetica"); err == nil || family == fonts.DefaultFamily {
 		return

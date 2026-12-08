@@ -14,8 +14,9 @@
 //
 // What this package provides
 //
-//   - MakePDFA turns a rendered PDF into PDF/A-2u: it repairs the fonts
-//     go-pdf/fpdf embeds (RepairFPDFFonts), then adds the XMP identifier
+//   - MakePDFA turns a rendered PDF into PDF/A-2u: it refuses one with a
+//     font it does not embed, repairs the fonts go-pdf/fpdf embeds
+//     (RepairFPDFFonts), then adds the XMP identifier
 //     and the sRGB OutputIntent, each as an incremental update.
 //   - BuildXMPPacket constructs the XMP RDF/XML packet identifying a
 //     PDF as GoPMgr-generated PDF/A-2 level U.
@@ -24,7 +25,8 @@
 //   - InjectPAdESSignature signs the finished PDF/A file as its last
 //     incremental update.
 //
-// Fonts are embedded (internal/fonts, registered by every renderer),
+// Fonts are embedded (internal/fonts, registered by every renderer, and
+// checked by MakePDFA),
 // the sRGB ICC profile is committed and embedded at build time
 // (icc.go), and veraPDF validation runs as a release gate
 // (make check-pdfa, scripts/validate-pdfa.sh).
@@ -736,7 +738,8 @@ func insertOutputIntentsReference(catalogBody []byte, oiID int) []byte {
 }
 
 // MakePDFA turns a rendered PDF into PDF/A-2u in four steps: it adds the
-// binary header comment, repairs fpdf's embedded fonts (RepairFPDFFonts),
+// binary header comment, refuses a PDF with a font it does not embed
+// (checkFontsEmbedded) and repairs fpdf's embedded fonts (RepairFPDFFonts),
 // then appends the XMP identifier and the OutputIntent with its ICC
 // profile. Any PAdES signature must be applied afterwards, as the final
 // mutation.
@@ -747,6 +750,10 @@ func MakePDFA(pdfBytes []byte, spec XMPSpec, iccProfile []byte) ([]byte, error) 
 	base, err := ensureBinaryHeaderComment(pdfBytes)
 	if err != nil {
 		return nil, fmt.Errorf("pdfmeta: binary header comment: %w", err)
+	}
+
+	if err := checkFontsEmbedded(base); err != nil {
+		return nil, err
 	}
 
 	base, err = RepairFPDFFonts(base)
@@ -769,14 +776,13 @@ func MakePDFA(pdfBytes []byte, spec XMPSpec, iccProfile []byte) ([]byte, error) 
 }
 
 // TagPDFA applies MakePDFA with the embedded sRGB profile. When tagging
-// fails it returns the rendered PDF unchanged together with the error, so
-// the caller still has a readable document and decides how to report the
-// failure. It never returns a file that claims PDF/A without its
-// OutputIntent.
+// fails it returns no PDF, only the error: GoPMgr's PDFs are PDF/A-2u, so
+// an export that cannot be made one fails rather than writing (or signing)
+// an untagged file.
 func TagPDFA(pdfBytes []byte, spec XMPSpec) ([]byte, error) {
 	tagged, err := MakePDFA(pdfBytes, spec, DefaultICCProfile())
 	if err != nil {
-		return pdfBytes, err
+		return nil, err
 	}
 	return tagged, nil
 }

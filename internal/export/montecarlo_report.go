@@ -73,7 +73,7 @@ func GenerateMonteCarloRiskReport(spec MonteCarloRiskReportSpec) ([]byte, error)
 		Subject:     fmt.Sprintf("Monte Carlo schedule risk report with P50 %s, P80 %s, P90 %s, Finish Probability S-curve, and Tornado Risk Drivers", daysLabel(spec.Result.P50), daysLabel(spec.Result.P80), daysLabel(spec.Result.P90)),
 		CreatorTool: "GoPMgr " + exportVersion(),
 	}
-	return tagPDFA(out, xmp), nil
+	return tagPDFA(out, xmp)
 }
 
 func drawMonteCarloReportHeader(pdf *pdfdoc.PDF, spec MonteCarloRiskReportSpec) {

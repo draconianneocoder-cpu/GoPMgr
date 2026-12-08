@@ -86,19 +86,21 @@ JSON decoding, rollback, retry, compatibility and commit-error limits.
 GoPMgr distinguishes operations where a failure should degrade gracefully
 from operations where it must abort:
 
-- **Fail-soft** (log and continue): PDF XMP-metadata tagging. If
-  `InjectXMPStream` errors, `documents.Render()` returns the valid-but-
-  untagged PDF rather than failing the whole export — a desktop user
-  should never lose a document export because a metadata step hiccupped.
+- **Fail-soft** (degrade and continue): a chart in a combined report.
+  If one chart fails to render, `documents.BuildCombinedReport` draws a
+  placeholder in its place rather than failing the whole report.
 - **Fail-hard** (abort and surface): anything touching the encryption
   migration path (`MigratePlaintextToEncrypted`), path confinement
   (`projectPathFor`), or account/session state. These reject early and
-  return a typed error rather than attempting a partial operation.
+  return a typed error rather than attempting a partial operation. PDF/A
+  tagging is fail-hard too since 2026-12-08: a PDF that cannot be made
+  PDF/A-2u fails its export, signed or not, because every GoPMgr PDF claims
+  to be archival.
 
 When adding a new operation, default to fail-hard; only make a path
 fail-soft when a partial/degraded result is genuinely more useful to the
-user than an error, and say so in a comment (see `documents.Render` for
-the existing example).
+user than an error, and say so in a comment (see `documents.BuildCombinedReport`
+for an example).
 
 ## Go: user-facing error string convention (ST1005 exception)
 
