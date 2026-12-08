@@ -269,7 +269,7 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 			if err := validateTrueType(b); err != nil {
 				continue
 			}
-			faces[ff.Style] = b
+			faces[style] = b
 		}
 		if !registerFaces(r, regName, faces) {
 			if len(present) > 0 {

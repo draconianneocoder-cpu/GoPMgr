@@ -960,7 +960,7 @@ Shared CSV/spreadsheet formula-injection neutralization, used by every CSV-produ
 | --- | --- | --- | --- | --- |
 | `exportsafe_test.go` | 2 | `Cell` neutralization | unit, table-driven | Same vulnerability class as `internal/export/csv_test.go` but at the shared-helper level; also asserts safe values pass through completely unmodified (no over-aggressive escaping that would corrupt legitimate data starting with, e.g., a minus sign). |
 
-## `internal/fonts` — 89.3%
+## `internal/fonts` — 89.6%
 
 TrueType font catalog/embedding for generated PDFs.
 
