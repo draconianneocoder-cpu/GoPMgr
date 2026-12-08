@@ -493,11 +493,12 @@ func (a *App) ChangePassword(currentPassword, newPassword string) error {
 // will not be visible again — only their Argon2id hashes are
 // persisted.
 //
-// Calling this rotates the user's existing unused codes at once, so it is
-// used only by account creation, where there are no older codes to lose.
-// App Settings and Project Settings use PrepareRecoveryCodes and
-// ConfirmRecoveryCodes, which keep the old codes until the new ones are
-// saved.
+// It issues codes only to an account that has none, as after creating the
+// account or its first sign-in: it asks for no password, and new codes are
+// a lasting way into the account. An account with codes, used or not, is
+// refused and keeps them; App Settings and Project Settings make new ones
+// with PrepareRecoveryCodes, which checks the current password, and
+// ConfirmRecoveryCodes.
 func (a *App) IssueRecoveryCodes() ([]string, error) {
 	s := a.currentSession()
 	if s.user == nil {
@@ -514,7 +515,11 @@ func (a *App) IssueRecoveryCodes() ([]string, error) {
 		return nil, err
 	}
 	defer zeroBytes(dek)
-	return a.store.IssueRecoveryCodes(s.user.Username, dek)
+	codes, err := a.store.IssueInitialRecoveryCodes(s.user.Username, dek)
+	if errors.Is(err, users.ErrRecoveryCodesExist) {
+		return nil, errors.New("you already have recovery codes; make new ones in App Settings, under Account")
+	}
+	return codes, err
 }
 
 // RecoveryCodeStatusWire tells App Settings whether the signed-in user

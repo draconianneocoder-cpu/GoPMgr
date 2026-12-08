@@ -43,6 +43,11 @@ var ErrInvalidRecoveryCode = errors.New("users: invalid or used recovery code")
 // version of GoPMgr" (docs/ERROR_HANDLING.md).
 var ErrLegacyRecoveryCode = errors.New("This recovery code is from an older version of GoPMgr and can't unlock your encryption key, so nothing was changed.")
 
+// ErrRecoveryCodesExist is returned by IssueInitialRecoveryCodes when the
+// account already has recovery codes, used or not. Making new ones then
+// goes through PrepareRecoveryCodes, which needs the current password.
+var ErrRecoveryCodesExist = errors.New("users: the account already has recovery codes")
+
 // migrateRecoveryTable is called by Store.migrate() (system.db
 // migration step). Idempotent; safe to re-run.
 func (s *Store) migrateRecoveryTable() error {
@@ -77,6 +82,19 @@ func (s *Store) migrateRecoveryTable() error {
 // previous codes (delete-then-insert in one transaction), matching
 // the "rotate codes" UX users expect.
 func (s *Store) IssueRecoveryCodes(username string, dek []byte) ([]string, error) {
+	return s.issueRecoveryCodes(username, dek, false)
+}
+
+// IssueInitialRecoveryCodes is IssueRecoveryCodes for an account that has
+// no recovery codes yet, as after creating the account or its first
+// sign-in. It needs no password, so it never replaces codes: an account
+// with any, used or not, returns ErrRecoveryCodesExist and nothing
+// changes. The check and the write are one transaction.
+func (s *Store) IssueInitialRecoveryCodes(username string, dek []byte) ([]string, error) {
+	return s.issueRecoveryCodes(username, dek, true)
+}
+
+func (s *Store) issueRecoveryCodes(username string, dek []byte, initial bool) ([]string, error) {
 	if err := ValidateUsername(username); err != nil {
 		return nil, err
 	}
@@ -107,6 +125,15 @@ func (s *Store) IssueRecoveryCodes(username string, dek []byte) ([]string, error
 
 	if err := checkSystemSchema(context.Background(), tx); err != nil {
 		return nil, err
+	}
+	if initial {
+		var existing int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM recovery_codes WHERE username = ?`, username).Scan(&existing); err != nil {
+			return nil, err
+		}
+		if existing > 0 {
+			return nil, ErrRecoveryCodesExist
+		}
 	}
 	if err := replaceRecoveryCodes(context.Background(), tx, username, set); err != nil {
 		return nil, err

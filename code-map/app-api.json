@@ -4,7 +4,7 @@
     {
       "method": "AcceptEncryptionWithoutRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 554,
+      "line": 559,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -477,7 +477,7 @@
     {
       "method": "ConfirmRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 595,
+      "line": 600,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -526,7 +526,7 @@
     {
       "method": "CurrentUser",
       "file": "internal/desktop/app_session.go",
-      "line": 646,
+      "line": 651,
       "params": "",
       "returns": "*users.Account",
       "uses_internal_packages": []
@@ -644,7 +644,7 @@
     {
       "method": "DiscardRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 616,
+      "line": 621,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1074,10 +1074,12 @@
     {
       "method": "IssueRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 501,
+      "line": 502,
       "params": "",
       "returns": "[]string, error",
-      "uses_internal_packages": []
+      "uses_internal_packages": [
+        "gopmgr/internal/users"
+      ]
     },
     {
       "method": "LaunchpadEvaluate",
@@ -1339,7 +1341,7 @@
     {
       "method": "Logout",
       "file": "internal/desktop/app_session.go",
-      "line": 637,
+      "line": 642,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -1448,7 +1450,7 @@
     {
       "method": "PrepareRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 568,
+      "line": 573,
       "params": "currentPassword string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1498,7 +1500,7 @@
     {
       "method": "RecoveryCodeStatus",
       "file": "internal/desktop/app_session.go",
-      "line": 533,
+      "line": 538,
       "params": "",
       "returns": "RecoveryCodeStatusWire, error",
       "uses_internal_packages": [
@@ -1551,7 +1553,7 @@
     {
       "method": "ResetWithRecoveryCode",
       "file": "internal/desktop/app_session.go",
-      "line": 626,
+      "line": 631,
       "params": "username string, code string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [
