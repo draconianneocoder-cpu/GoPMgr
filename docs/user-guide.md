@@ -649,7 +649,8 @@ From Project Settings, GoPMgr exports the current schedule to:
 PDFs are PDF/A-2u, the archival format the US National Archives prefers for
 documents. Each file embeds its fonts and color profile, and its text copies,
 searches, and reads aloud correctly. A PAdES signature keeps the file
-PDF/A-2u.
+PDF/A-2u. If a PDF cannot be made PDF/A-2u, the export stops with an error
+and writes no file, signed or not.
 
 A schedule can be at most 18,250 working days long. That is at least 50
 years on any work calendar, and about 70 on a Monday-to-Friday one. GoPMgr
@@ -852,7 +853,8 @@ Latin text. The choice applies to the project's documents exported as PDF,
 DOCX, or ODT; schedule reports always use IBM Plex Sans. You can also import a
 `.ttf` font there. Imported fonts are stored in your GoPMgr data area and can
 be selected for document exports. GoPMgr refuses a font whose license doesn't
-allow embedding it in documents.
+allow embedding it in documents. If you haven't imported a bold or italic file
+for a font, PDFs draw that text with the closest of its files you did import.
 
 The app shows Arabic, Hebrew, Devanagari, and Thai text in IBM Plex. PDFs
 can't lay out those scripts, so their letters print unjoined, backwards, or

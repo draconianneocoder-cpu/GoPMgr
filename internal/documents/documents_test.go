@@ -5,6 +5,7 @@ package documents
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -108,6 +109,7 @@ func TestDefaultContent_UnknownKind_ReturnsBraces(t *testing.T) {
 // This is the primary regression guard against renderer dispatch gaps and
 // nil-pointer panics on zero-value content.
 func TestRender_AllKindsProduceValidPDF(t *testing.T) {
+	withDefaultDocumentFont(t) // tagging refuses core fonts
 	for _, d := range All() {
 		t.Run(string(d.Kind), func(t *testing.T) {
 			content := DefaultContent(d.Kind)
@@ -122,5 +124,16 @@ func TestRender_AllKindsProduceValidPDF(t *testing.T) {
 				t.Fatalf("Render(%s): missing %%PDF- header (got %q)", d.Kind, string(pdf[:5]))
 			}
 		})
+	}
+}
+
+// This package's tests draw with core Helvetica (TestMain), which is not
+// embedded, so a document cannot be made PDF/A-2u: Render must fail and
+// return nothing to write or sign. It returned the untagged PDF before
+// (review R-3).
+func TestRender_FailsWhenTheDocumentCannotBePDFA(t *testing.T) {
+	pdf, err := Render(KindProjectCharterWord, `{}`, "Atlas", "EUR")
+	if err == nil || pdf != nil || !strings.Contains(err.Error(), "PDF/A-2u") {
+		t.Fatalf("Render with an unembedded font = %d bytes, %v; want no PDF and a PDF/A error", len(pdf), err)
 	}
 }

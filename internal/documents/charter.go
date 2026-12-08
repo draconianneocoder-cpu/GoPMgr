@@ -396,11 +396,9 @@ func truncDoc(s string, n int) string {
 }
 
 // Render dispatches to the kind-specific PDF renderer (or the generic
-// fallback) and then embeds the canonical XMP metadata packet via a
-// PDF incremental update. The XMP step is fail-soft: if injection
-// fails for any reason, the un-tagged-but-valid PDF is returned rather
-// than erroring the whole export. This keeps document export robust
-// while still tagging every PDF that can be tagged.
+// fallback) and then makes the result PDF/A-2u through PDF incremental
+// updates. If it cannot be made PDF/A-2u, Render fails and returns no
+// PDF, so nothing untagged is written or signed.
 //
 // currency is the project's ISO 4217 reporting currency code, such as
 // "EUR"; it labels every amount in the document.
@@ -423,7 +421,7 @@ func Render(kind Kind, contentJSON, projectName, currency string) ([]byte, error
 		CreatorTool: "GoPMgr",
 	}
 
-	return tagPDFA(raw, spec), nil
+	return tagPDFA(raw, spec)
 }
 
 // renderRaw dispatches to the kind-specific PDF renderer, or falls

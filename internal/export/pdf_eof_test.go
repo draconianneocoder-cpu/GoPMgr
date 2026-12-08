@@ -48,3 +48,12 @@ func TestSchedulePDFAcceptsEmojiInTaskNames(t *testing.T) {
 		t.Fatal("schedule with emoji is not PDF/A-2u")
 	}
 }
+
+// A report that cannot be made PDF/A-2u fails with no bytes to write or
+// sign; it was exported untagged before (review R-3).
+func TestTagPDFA_FailsWithNoReport(t *testing.T) {
+	out, err := tagPDFA([]byte("not a pdf"), XMPSpec{Title: "Broken"})
+	if err == nil || out != nil {
+		t.Fatalf("tagPDFA(not a PDF) = %d bytes, %v; want no report and an error", len(out), err)
+	}
+}

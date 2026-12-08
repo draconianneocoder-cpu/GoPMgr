@@ -104,6 +104,7 @@ func TestEVMSummaryLinesNameTheStatusDate(t *testing.T) {
 }
 
 func TestBuildCombinedReportAcceptsResolvedEVMForChartRefs(t *testing.T) {
+	withDefaultDocumentFont(t) // tagging refuses core fonts
 	content := `{"schedule_ref":"chart-1","accomplishments":["Started design"]}`
 	_, err := BuildCombinedReport(ReportSpec{
 		ReportTitle: "Weekly Pack",

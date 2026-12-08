@@ -54,11 +54,14 @@ func GenerateSigmaReportPDF(
 		return nil, "", fmt.Errorf("sigma report: %w", err)
 	}
 
-	pdfBytes = tagPDFA(buf.Bytes(), pdfmeta.XMPSpec{
+	pdfBytes, err = tagPDFA(buf.Bytes(), pdfmeta.XMPSpec{
 		Title:       "Six Sigma Project Report: " + project.Title,
 		Author:      "GoPMgr",
 		CreatorTool: "GoPMgr Sigma Report Generator",
 	})
+	if err != nil {
+		return nil, "", err
+	}
 
 	filename = fmt.Sprintf("sigma_report_%s_%s.pdf", sanitizeFilename(project.Title), time.Now().UTC().Format("20060102_150405"))
 	return pdfBytes, filename, nil

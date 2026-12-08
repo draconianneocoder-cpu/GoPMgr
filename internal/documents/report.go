@@ -109,6 +109,22 @@ type ResolvedSection struct {
 // text line, and a per-chart render failure draws a placeholder rather
 // than aborting the whole report.
 func BuildCombinedReport(spec ReportSpec, sections []ResolvedSection) ([]byte, error) {
+	raw, err := buildCombinedReportRaw(spec, sections)
+	if err != nil {
+		return nil, err
+	}
+	// Combined reports are PDF/A-2u like single documents.
+	return tagPDFA(raw, pdfmeta.XMPSpec{
+		Title:       spec.ReportTitle,
+		Author:      spec.Author,
+		Subject:     "GoPMgr Combined Report",
+		CreatorTool: "GoPMgr",
+	})
+}
+
+// buildCombinedReportRaw draws the combined report and returns the PDF as
+// rendered, before PDF/A tagging.
+func buildCombinedReportRaw(spec ReportSpec, sections []ResolvedSection) ([]byte, error) {
 	pdf := newDocPDF("P")
 	pdf.SetMargins(20, 18, 20)
 	pdf.SetAutoPageBreak(true, 18)
@@ -264,15 +280,7 @@ func BuildCombinedReport(spec ReportSpec, sections []ResolvedSection) ([]byte, e
 	if err := pdf.Output(&buf); err != nil {
 		return nil, err
 	}
-	raw := buf.Bytes()
-
-	// Combined reports are PDF/A-2u like single documents.
-	return tagPDFA(raw, pdfmeta.XMPSpec{
-		Title:       spec.ReportTitle,
-		Author:      spec.Author,
-		Subject:     "GoPMgr Combined Report",
-		CreatorTool: "GoPMgr",
-	}), nil
+	return buf.Bytes(), nil
 }
 
 // EVMSummaryLines renders the earned-value block of combined reports and

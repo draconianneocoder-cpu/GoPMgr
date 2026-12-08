@@ -4,19 +4,17 @@
 package documents
 
 import (
-	"log"
+	"fmt"
 
 	"gopmgr/internal/pdfmeta"
 )
 
-// tagPDFA makes a rendered document PDF/A-2u. If tagging fails, the
-// document still goes out, untagged, and the failure is logged: a readable
-// document is more useful than none, and the file never claims PDF/A it
-// lacks.
-func tagPDFA(raw []byte, spec pdfmeta.XMPSpec) []byte {
+// tagPDFA makes a rendered document PDF/A-2u. If tagging fails the export
+// fails and no file is written or signed: every GoPMgr PDF is PDF/A-2u.
+func tagPDFA(raw []byte, spec pdfmeta.XMPSpec) ([]byte, error) {
 	tagged, err := pdfmeta.TagPDFA(raw, spec)
 	if err != nil {
-		log.Printf("[documents] PDF/A tagging failed, exporting an untagged PDF: %v", err)
+		return nil, fmt.Errorf("documents: make the PDF PDF/A-2u: %w", err)
 	}
-	return tagged
+	return tagged, nil
 }

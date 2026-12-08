@@ -441,3 +441,65 @@ func appendObjectRevisions(pdfBytes []byte, bodies map[int][]byte) ([]byte, erro
 	out = append(out, pdfBytes...)
 	return append(out, appended.Bytes()...), nil
 }
+
+// fontObject matches the start of every font dictionary object. go-pdf/fpdf
+// writes /Type first; the trailing \b leaves /FontDescriptor out.
+var fontObject = regexp.MustCompile(`(?m)^(\d+) (\d+) obj\s*<<\s*/Type\s*/Font\b`)
+
+// fontSubtype and fontBaseName read a font dictionary's /Subtype and
+// /BaseFont names.
+var (
+	fontSubtype  = regexp.MustCompile(`/Subtype\s*/([^\s/<>\[\]()%]+)`)
+	fontBaseName = regexp.MustCompile(`/BaseFont\s*/([^\s/<>\[\]()%]+)`)
+)
+
+// checkFontsEmbedded returns an error naming the first font the PDF uses
+// without embedding its program. PDF/A requires every font embedded
+// (ISO 19005-2 6.2.11.4.1); fpdf falls back to a core font, such as
+// Helvetica, that it does not embed when a font it was given fails to
+// register, and such a file must not be labelled PDF/A. A Type0 font is
+// checked through its descendant CIDFont, a separate font object; a Type3
+// font draws its glyphs itself and has no program to embed.
+func checkFontsEmbedded(pdfBytes []byte) error {
+	for _, m := range fontObject.FindAllSubmatch(pdfBytes, -1) {
+		id, err1 := strconv.Atoi(string(m[1]))
+		gen, err2 := strconv.Atoi(string(m[2]))
+		if err1 != nil || err2 != nil {
+			return fmt.Errorf("pdfmeta: unreadable font object %q", m[0])
+		}
+		body, err := findObjectBody(pdfBytes, id, gen)
+		if err != nil {
+			return fmt.Errorf("pdfmeta: font object %d: %w", id, err)
+		}
+		subtype := ""
+		if s := fontSubtype.FindSubmatch(body); s != nil {
+			subtype = string(s[1])
+		}
+		if subtype == "Type0" || subtype == "Type3" {
+			continue
+		}
+		name := fmt.Sprintf("object %d", id)
+		if n := fontBaseName.FindSubmatch(body); n != nil {
+			name = string(n[1])
+		}
+		if !fontProgramEmbedded(pdfBytes, body) {
+			return fmt.Errorf("pdfmeta: font %s is not embedded, and PDF/A requires every font to be", name)
+		}
+	}
+	return nil
+}
+
+// fontProgramRef matches a font descriptor's reference to an embedded font
+// program: /FontFile (Type 1), /FontFile2 (TrueType) or /FontFile3.
+var fontProgramRef = regexp.MustCompile(`/FontFile[23]?\s+\d+\s+\d+\s+R`)
+
+// fontProgramEmbedded reports whether a font dictionary's descriptor
+// refers to an embedded font program.
+func fontProgramEmbedded(pdfBytes, font []byte) bool {
+	descID, descGen, err := readDictRef(font, "/FontDescriptor")
+	if err != nil {
+		return false
+	}
+	desc, err := findObjectBody(pdfBytes, descID, descGen)
+	return err == nil && fontProgramRef.Match(desc)
+}

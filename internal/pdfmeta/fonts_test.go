@@ -516,14 +516,31 @@ func TestMakePDFA_RepairsFontsAndDeclaresPDFA2U(t *testing.T) {
 	}
 }
 
-func TestTagPDFA_ReturnsInputUnchangedOnFailure(t *testing.T) {
-	in := []byte("not a pdf")
-	out, err := TagPDFA(in, XMPSpec{})
-	if err == nil {
-		t.Fatal("expected an error for input that is not a PDF")
+// A PDF that cannot be made PDF/A-2u is not returned at all (owner
+// decision of 2026-12-08, review R-3): the caller has nothing untagged to
+// write or sign. Until then TagPDFA returned the input unchanged.
+func TestTagPDFA_ReturnsNoPDFOnFailure(t *testing.T) {
+	out, err := TagPDFA([]byte("not a pdf"), XMPSpec{})
+	if err == nil || out != nil {
+		t.Fatalf("TagPDFA(not a PDF) = %d bytes, %v; want no PDF and an error", len(out), err)
 	}
-	if !bytes.Equal(out, in) {
-		t.Fatalf("TagPDFA returned %q, want the input unchanged", out)
+}
+
+// fpdf draws with a core font, which it does not embed, when a font it was
+// given fails to register. PDF/A requires every font embedded, so tagging
+// refuses the file rather than label it PDF/A; it was tagged before.
+func TestTagPDFA_RefusesAnUnembeddedFont(t *testing.T) {
+	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf.AddPage()
+	pdf.SetFont("Helvetica", "B", 12)
+	pdf.Cell(40, 10, "core font")
+	var buf bytes.Buffer
+	if err := pdf.Output(&buf); err != nil {
+		t.Fatal(err)
+	}
+	out, err := TagPDFA(buf.Bytes(), XMPSpec{Title: "Core"})
+	if err == nil || out != nil || !strings.Contains(err.Error(), "Helvetica-Bold is not embedded") {
+		t.Fatalf("TagPDFA(core Helvetica) = %d bytes, %v; want no PDF and an error naming the font", len(out), err)
 	}
 }
 
@@ -803,4 +820,39 @@ func FuzzRepairFPDFFonts(f *testing.F) {
 			t.Fatalf("RepairFPDFFonts rewrote the original revision (%d bytes in, %d out)", len(in), len(out))
 		}
 	})
+}
+
+// A font counts as embedded only when its descriptor refers to a font
+// program; a descriptor alone, as a PDF naming a system font has, does
+// not. A Type3 font draws its own glyphs and needs none.
+func TestTagPDFA_RequiresAFontProgramInTheDescriptor(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		objects  []testPDFObject
+		embedded bool
+	}{
+		{"descriptor without a program", []testPDFObject{
+			{id: 4, body: "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FontDescriptor 5 0 R >>"},
+			{id: 5, body: "<< /Type /FontDescriptor /FontName /Arial /Flags 32 >>"},
+		}, false},
+		{"descriptor with a TrueType program", []testPDFObject{
+			{id: 4, body: "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FontDescriptor 5 0 R >>"},
+			{id: 5, body: "<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontFile2 6 0 R >>"},
+			{id: 6, body: "<< /Length 0 >>\nstream\n\nendstream"},
+		}, true},
+		{"Type3 font", []testPDFObject{
+			{id: 4, body: "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << >> /FirstChar 0 /LastChar 0 /Widths [0] >>"},
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pdf := minimalPDFWithCatalog("<< /Type /Catalog /Pages 2 0 R >>", tc.objects...)
+			out, err := TagPDFA(pdf, XMPSpec{Title: "Fonts"})
+			if tc.embedded && (err != nil || out == nil) {
+				t.Fatalf("TagPDFA = %d bytes, %v; want the PDF tagged", len(out), err)
+			}
+			if !tc.embedded && (err == nil || out != nil || !strings.Contains(err.Error(), "Arial is not embedded")) {
+				t.Fatalf("TagPDFA = %d bytes, %v; want no PDF and an error naming Arial", len(out), err)
+			}
+		})
+	}
 }
