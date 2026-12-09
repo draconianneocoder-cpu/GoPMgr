@@ -73,9 +73,11 @@ clang 21.0.0, macOS SDK 27.2, pinned Wails 3.1.0. Built from commit
   `codesign --verify --deep --strict` passed for the ad-hoc signed bundle.
 - The bundle's executable, started directly with an isolated `HOME`, data and
   temporary folder, stayed running, logged its start-up banner with no error,
-  and created its account database. The screen was locked, so its window was
-  not captured; this shows macOS 27.2.1 runs a build that requires 27.0, not
-  that the interface was checked.
+  and created its account database. The window server
+  (`CGWindowListCopyWindowInfo`) listed an on-screen 1255×815 window owned by
+  that process. The screen was locked, so the window's contents were not
+  captured: this shows macOS 27.2.1 opens a build that requires 27.0, not that
+  the interface was checked.
 - The updater tests, which run on macOS, withhold a build requiring 27.0.0
   from macOS 26.4 and 26.9.9, offer it on 27.0 and 27.2.1, compare 10.15 above
   9.0, and fail closed on an unreadable or malformed running version. Four
