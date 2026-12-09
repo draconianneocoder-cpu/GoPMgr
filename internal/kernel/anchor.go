@@ -243,8 +243,8 @@ func (w *workdayTable) latestOffset(date time.Time) (float64, bool) {
 		return w.dayOffset(d)
 	}
 
-	// Each entry is at least a day before the one after it, so before is
-	// strictly decreasing and the first entry on or before date is the
+	// Each appended entry is at least a day earlier than the last, so before
+	// is strictly decreasing and the first entry on or before date is the
 	// answer.
 	for len(w.before) == 0 || w.before[len(w.before)-1].After(date) {
 		if len(w.before) >= maxDayOffsetWorkdays {

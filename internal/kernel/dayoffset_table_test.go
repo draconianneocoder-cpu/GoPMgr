@@ -232,14 +232,15 @@ func TestDayOffsetKeepsItsRange(t *testing.T) {
 			t.Errorf("shared latestOffset(%d) = (%v, %v), want (%v, %v)", c.days, got, ok, c.want, c.wantOK)
 		}
 	}
-	// A table that has counted back to the limit still refuses the day
-	// before it.
+	// A fresh table asked first for a day past the limit counts back to the
+	// limit in one call and refuses; what it counted still answers nearer
+	// days.
 	back := newWorkdayTable(start, everyDay)
-	if _, ok := back.latestOffset(start.AddDate(0, 0, -100_000)); !ok {
-		t.Fatal("latestOffset(-100000) refused")
-	}
 	if got, ok := back.latestOffset(start.AddDate(0, 0, -100_001)); ok {
-		t.Errorf("latestOffset(-100001) after reaching the limit = %v, want out of range", got)
+		t.Errorf("latestOffset(-100001) on a fresh table = %v, want out of range", got)
+	}
+	if got, ok := back.latestOffset(start.AddDate(0, 0, -5)); got != -5 || !ok {
+		t.Errorf("latestOffset(-5) after a refusal = (%v, %v), want (-5, true)", got, ok)
 	}
 
 	// A table grown past the range by other use still refuses it.
