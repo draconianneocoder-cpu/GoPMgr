@@ -40,6 +40,11 @@ type Payload struct {
 	DownloadURL   string `json:"download_url"`
 	SHA256        string `json:"sha256"`
 	PublishedAt   string `json:"published_at"`
+	// MinimumOSVersion is the oldest macOS the build opens on, as its
+	// bundle's LSMinimumSystemVersion says (for example "27.0.0"). Only
+	// macOS manifests carry it; CheckLatest withholds a build this Mac
+	// is too old to open (owner decision 2026-12-08).
+	MinimumOSVersion string `json:"minimum_os_version,omitempty"`
 }
 
 // ErrInvalidSignature is returned by VerifyManifest when the

@@ -36,4 +36,12 @@ export interface Status {
      * flow needs no such step).
      */
     "platform": string;
+
+    /**
+     * RequiresOS and RunningOS are set when the latest build needs a newer
+     * macOS than this Mac runs: the build is then not offered
+     * (UpdateAvailable is false) and the GUI says which macOS it needs.
+     */
+    "requires_os"?: string;
+    "running_os"?: string;
 }

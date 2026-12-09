@@ -273,6 +273,27 @@ describe('automatic update checking and installation', () => {
     expect(await findByText('Update available: 1.2.0')).toBeInTheDocument();
     expect(app.CheckLatestVersion).not.toHaveBeenCalled();
   });
+
+  // A build this Mac is too old to open is withheld by the backend; Settings
+  // must say why rather than call the running build current.
+  it('names the macOS a withheld update needs and offers no download', async () => {
+    session.updateStatus = {
+      configured: true,
+      current: '1.1.0',
+      latest: '1.2.0',
+      update_available: false,
+      requires_os: '27.0.0',
+      running_os: '26.4',
+      channel: 'stable',
+      platform: 'darwin',
+    };
+
+    const { findByText, queryByText, queryByRole } = render(AppSettings);
+
+    expect(await findByText('GoPMgr 1.2.0 needs macOS 27.0.0 or later. This Mac runs macOS 26.4.')).toBeInTheDocument();
+    expect(queryByText('This build is current.')).not.toBeInTheDocument();
+    expect(queryByRole('button', { name: /download/i })).not.toBeInTheDocument();
+  });
 });
 
 describe('account section', () => {

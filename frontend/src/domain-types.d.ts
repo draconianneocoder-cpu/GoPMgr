@@ -27,6 +27,10 @@ declare global {
     channel: string;
     error?: string;
     platform: string;
+    // Set when the latest build needs a newer macOS than this Mac runs;
+    // update_available is then false.
+    requires_os?: string;
+    running_os?: string;
   }
 
   // ----- V2.x: Foundation-Slice types -----

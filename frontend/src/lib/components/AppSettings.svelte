@@ -346,7 +346,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <span class={`h-1.5 w-3 rounded-full ${choice.value === 'dark' ? 'bg-[#334155]' : 'bg-[#cbd5e1]'}`}></span>
                     </span>
                     <span class="grid grid-cols-3 gap-1.5 p-2">
-                      {#each [1, 2, 3] as item}
+                      {#each [1, 2, 3] as item (item)}
                         <span
                           class={`h-7 rounded border ${
                             choice.value === 'dark'
@@ -401,7 +401,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {/each}
             </select>
             <span class="mt-1 block text-[11px] text-slate-500">
-              Editors also save manually anytime with {'⌘'}S / Ctrl+S or the Save button.
+              Editors also save manually anytime with ⌘S / Ctrl+S or the Save button.
               Auto-save only writes when there are unsaved changes.
             </span>
           </label>
@@ -529,6 +529,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {#if !updateStatus.configured}<p class="text-slate-400">This build has no automatic update channel configured.</p>
               {:else if updateStatus.error}<p class="text-red-400" role="alert">Verification failed: {updateStatus.error}</p>
               {:else if updateStatus.update_available}<p class="text-cyan-300">Update available: {updateStatus.latest}</p>
+              {:else if updateStatus.requires_os}<p class="text-amber-300">GoPMgr {updateStatus.latest} needs macOS {updateStatus.requires_os} or later. This Mac runs macOS {updateStatus.running_os}.</p>
               {:else}<p class="text-emerald-400">This build is current.</p>{/if}
               {#if updateStatus.sha256}<p class="break-all font-mono text-[10px] text-slate-500">SHA-256: {updateStatus.sha256}</p>{/if}
 

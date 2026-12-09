@@ -16,31 +16,41 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"gopmgr/internal/update"
 )
 
 func main() {
-	var version, channel, platform, architecture, artifact, downloadURL, output, keyEnv string
+	var version, channel, platform, architecture, minimumOS, artifact, downloadURL, output, keyEnv string
 	flag.StringVar(&version, "version", "", "exact semantic version")
 	flag.StringVar(&channel, "channel", "", "release channel")
 	flag.StringVar(&platform, "platform", "", "target operating system")
 	flag.StringVar(&architecture, "architecture", "", "target architecture")
+	flag.StringVar(&minimumOS, "minimum-os-version", "", "oldest macOS the build opens on (its LSMinimumSystemVersion); required for darwin, refused otherwise")
 	flag.StringVar(&artifact, "artifact", "", "installer artifact path")
 	flag.StringVar(&downloadURL, "download-url", "", "HTTPS artifact URL")
 	flag.StringVar(&output, "output", "", "manifest output path")
 	flag.StringVar(&keyEnv, "private-key-env", "GOPMGR_UPDATE_PRIVATE_KEY", "environment variable containing the base64 Ed25519 private key")
 	flag.Parse()
-	if err := run(version, channel, platform, architecture, artifact, downloadURL, output, keyEnv); err != nil {
+	if err := run(version, channel, platform, architecture, minimumOS, artifact, downloadURL, output, keyEnv); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "update-manifest: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(version, channel, platform, architecture, artifact, downloadURL, output, keyEnv string) error {
+func run(version, channel, platform, architecture, minimumOS, artifact, downloadURL, output, keyEnv string) error {
 	if version == "" || channel == "" || platform == "" || architecture == "" || artifact == "" || downloadURL == "" || output == "" {
 		return fmt.Errorf("all manifest fields and paths are required")
+	}
+	// The updater withholds a macOS build from a Mac older than this, so a
+	// macOS manifest without it could be offered where it cannot open.
+	if (platform == "darwin") != (minimumOS != "") {
+		return fmt.Errorf("-minimum-os-version is required for darwin and only for darwin")
+	}
+	if minimumOS != "" && !regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`).MatchString(minimumOS) {
+		return fmt.Errorf("-minimum-os-version %q is not a macOS version such as 27.0.0", minimumOS)
 	}
 	keyBytes, err := base64.StdEncoding.DecodeString(os.Getenv(keyEnv))
 	if err != nil || len(keyBytes) != ed25519.PrivateKeySize {
@@ -60,6 +70,8 @@ func run(version, channel, platform, architecture, artifact, downloadURL, output
 		DownloadURL:   downloadURL,
 		SHA256:        hex.EncodeToString(digest[:]),
 		PublishedAt:   time.Now().UTC().Format(time.RFC3339),
+		// The updater checks its form when it reads the manifest.
+		MinimumOSVersion: minimumOS,
 	}
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {

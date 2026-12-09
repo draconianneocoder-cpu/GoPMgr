@@ -156,7 +156,7 @@ if ! python3 - <<'PY'
 import os, plistlib
 assert 'gopmgr.app' in os.listdir('build/bin'), 'bundle name must have exact lowercase spelling'
 with open('build/bin/gopmgr.app/Contents/Info.plist','rb') as f: p=plistlib.load(f)
-assert (p['CFBundleIdentifier'],p['CFBundleShortVersionString'],p['LSMinimumSystemVersion'],p['CFBundleExecutable']) == ('dev.gopmgr.GoPMgr','1.1.0','26.0.0','gopmgr')
+assert (p['CFBundleIdentifier'],p['CFBundleShortVersionString'],p['LSMinimumSystemVersion'],p['CFBundleExecutable']) == ('dev.gopmgr.GoPMgr','1.1.0','27.0.0','gopmgr')
 PY
 then failures=$((failures + 1)); fi
 for required in 'npm ci' 'npm run build' '-ts -i -names -time-type string' '-tags production'; do
@@ -166,7 +166,7 @@ for required in 'npm ci' 'npm run build' '-ts -i -names -time-type string' '-tag
 	fi
 done
 # Exact lines prevent a binding MIN field from satisfying the compiler field.
-for field in 'C=-mmacosx-version-min=26.0' 'CXX=-mmacosx-version-min=26.0' 'LD=-mmacosx-version-min=26.0' 'BINDING_C=-mmacosx-version-min=26.0' 'BINDING_CXX=-mmacosx-version-min=26.0' 'BINDING_LD=-mmacosx-version-min=26.0' 'BINDING_MIN=26.0' 'MIN=26.0' 'CGO=1'; do
+for field in 'C=-mmacosx-version-min=27.0' 'CXX=-mmacosx-version-min=27.0' 'LD=-mmacosx-version-min=27.0' 'BINDING_C=-mmacosx-version-min=27.0' 'BINDING_CXX=-mmacosx-version-min=27.0' 'BINDING_LD=-mmacosx-version-min=27.0' 'BINDING_MIN=27.0' 'MIN=27.0' 'CGO=1'; do
 	if ! grep -Fx -- "$field" trace >/dev/null; then
 		echo "FAIL missing exact environment field: $field"
 		failures=$((failures + 1))
@@ -200,7 +200,7 @@ import os, plistlib
 assert 'gopmgr.app' in os.listdir('build/bin'), 'bundle name must have exact lowercase spelling'
 with open('build/bin/gopmgr.app/Contents/Info.plist','rb') as f: p=plistlib.load(f)
 assert p['NSAppTransportSecurity']['NSAllowsLocalNetworking'] is True
-assert p['LSMinimumSystemVersion'] == '26.0.0', 'development minimum OS drift'
+assert p['LSMinimumSystemVersion'] == '27.0.0', 'development minimum OS drift'
 CHECK
 then failures=$((failures + 1)); fi
 if bash scripts/wails-build.sh -platform darwin/arm64 >output 2>&1; then

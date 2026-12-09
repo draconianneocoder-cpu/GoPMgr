@@ -26,7 +26,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,6 +84,11 @@ type Status struct {
 	// overwrite a running GoPMgr.exe, but macOS's Finder-mounted .dmg
 	// flow needs no such step).
 	Platform string `json:"platform"`
+	// RequiresOS and RunningOS are set when the latest build needs a newer
+	// macOS than this Mac runs: the build is then not offered
+	// (UpdateAvailable is false) and the GUI says which macOS it needs.
+	RequiresOS string `json:"requires_os,omitempty"`
+	RunningOS  string `json:"running_os,omitempty"`
 }
 
 // CheckLatest performs the full update-check flow:
@@ -163,6 +170,21 @@ func CheckLatest(ctx context.Context) (Status, error) {
 	}
 
 	st.Latest = payload.LatestVersion
+	if payload.MinimumOSVersion != "" {
+		running, err := osProductVersion()
+		if err == nil && !osVersionPattern.MatchString(running) {
+			err = fmt.Errorf("unexpected value %q", running)
+		}
+		if err != nil {
+			// Fail closed: a build that may not open is not offered.
+			st.Error = fmt.Sprintf("update: cannot read this Mac's macOS version: %v", err)
+			return st, nil
+		}
+		if compareOSVersions(running, payload.MinimumOSVersion) < 0 {
+			st.RequiresOS, st.RunningOS = payload.MinimumOSVersion, running
+			return st, nil
+		}
+	}
 	st.ReleaseNotes = payload.ReleaseNotes
 	st.DownloadURL = payload.DownloadURL
 	st.SHA256 = payload.SHA256
@@ -210,7 +232,46 @@ func validatePayload(p Payload, manifestHost string) error {
 	if _, err := time.Parse(time.RFC3339, p.PublishedAt); err != nil {
 		return fmt.Errorf("update: invalid publication time: %w", err)
 	}
+	if p.MinimumOSVersion != "" {
+		if p.Platform != "darwin" {
+			return fmt.Errorf("update: a minimum OS version is only defined for macOS builds")
+		}
+		if !osVersionPattern.MatchString(p.MinimumOSVersion) {
+			return fmt.Errorf("update: invalid minimum macOS version %q", p.MinimumOSVersion)
+		}
+	}
 	return nil
+}
+
+// osVersionPattern is a macOS version: one to three dot-separated numbers.
+var osVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
+
+// compareOSVersions compares two versions osVersionPattern accepts, part by
+// part as numbers, a missing part counting as 0: -1, 0 or 1 as a is older
+// than, the same as or newer than b.
+func compareOSVersions(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < 3; i++ {
+		x, y := osVersionPart(as, i), osVersionPart(bs, i)
+		if x != y {
+			if x < y {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+func osVersionPart(parts []string, i int) int {
+	if i >= len(parts) {
+		return 0
+	}
+	n, err := strconv.Atoi(parts[i])
+	if err != nil {
+		return 0 // unreachable for a version osVersionPattern accepted
+	}
+	return n
 }
 
 func readManifestBody(r io.Reader) ([]byte, error) {

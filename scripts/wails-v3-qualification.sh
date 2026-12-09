@@ -47,12 +47,12 @@ target_os="$(go env GOOS)" || {
 # needs it too, without growing flags when wrappers are nested.
 macos_binding_flags() {
 	case " $1" in
-	*' -mmacosx-version-min=26.0') printf '%s' "$1" ;;
-	*) printf '%s%s' "${1:+$1 }" '-mmacosx-version-min=26.0' ;;
+	*' -mmacosx-version-min=27.0') printf '%s' "$1" ;;
+	*) printf '%s%s' "${1:+$1 }" '-mmacosx-version-min=27.0' ;;
 	esac
 }
 if [[ "$target_os" == darwin ]]; then
-	export MACOSX_DEPLOYMENT_TARGET=26.0
+	export MACOSX_DEPLOYMENT_TARGET=27.0
 	CGO_CFLAGS="$(macos_binding_flags "${CGO_CFLAGS:-}")"
 	CGO_CXXFLAGS="$(macos_binding_flags "${CGO_CXXFLAGS:-}")"
 	CGO_LDFLAGS="$(macos_binding_flags "${CGO_LDFLAGS:-}")"
