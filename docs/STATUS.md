@@ -224,6 +224,8 @@ Owner decisions of 2026-11-17 (D1–D8, every recommendation accepted) in the
 | PROJ-04 | Restoring a backup failed on a drive without a no-replace rename (ExFAT and FAT on macOS, NFS and sshfs on Linux), and a restore or a newly encrypted project could be lost to a power loss just after it finished, as no folder was synced | **Fixed 2026-12-08**: restore falls back to a hard link, then to a checked rename in its own new folder, and syncs the folders it creates (`TestPublishRestoredFileDoesNotReplaceExistingEntries`, `TestRestoreArchivalBundleFailsWhenItCannotBeMadeDurable`). Linux fallbacks untested on a real volume; power-loss qualification remains SEC-07. Review R-4; fixed by owner decision |
 | EXP-01 | Every export to a drive without hard links, such as an ExFAT or FAT USB drive, failed | **Fixed 2026-12-08**: such exports are written with an exclusive create, which never replaces a file (`TestCopyToNewFileNeverReplacesAnEntry`). Verified on macOS ExFAT and FAT. On Linux (vfat answers EPERM) and Windows (FAT32 answers ERROR_NOT_SUPPORTED, exFAT ERROR_INVALID_FUNCTION) the fallback is taken by the documented error codes but has not been run on such a drive. Review R-13; fixed by owner decision |
 | PROJ-05 | macOS AppleDouble companions ("._" files) beside a legacy flat project or a user font were listed as a project or a font family | **Fixed 2026-12-08**: listing, opening and the user-font scan skip them (`TestEnumerateProjectsSupportsBothLayouts`, `TestProjectPathForAcceptsCurrentAndLegacyExtension`, `TestAvailable_SortsBundledBeforeUserThenByName`). Review R-14 |
+| CI-01 | The CI tool install (`make tools-install`) made GitHub API requests without a token and failed when the runner's shared address had used up GitHub's unauthenticated limit (PR 336, 2026-12-09) | **Fixed 2026-12-09** by owner decision ([record](review/owner-decisions-2026-12-09.md)): the install steps pass the workflow's read-only token to mise through one variable. `provision_test.py` holds the wrapper to it, and `make config-check` holds `ci.yml` to it |
+| CI-02 | The macOS "Assurance checks" job (REUSE and coverage ledger) was cancelled without ever being assigned a runner, 15 minutes after it was queued, on the runs for PRs 335 and 336 (2026-12-09). It is not a required check, so PR 335 merged without it; its coverage-ledger checks had passed locally on macOS | Open. The cause is not yet known |
 
 ## Owner decisions
 
@@ -262,6 +264,11 @@ Decided 2026-12-04 ([record](review/owner-decisions-2026-12-04.md)): publish
 the website through a GitHub Actions deploy, with the undefined acceptance
 gates and manual accessibility checks waived, and add a dated project status
 page.
+
+Decided 2026-12-09 ([record](review/owner-decisions-2026-12-09.md)): the CI
+tool install passes the workflow's read-only token to mise through one
+variable (CI-01), an exception to ADR-013 P1's rule against caller tokens;
+implemented the same day.
 
 Still waiting: the ADR-011
 Amendment 2 walkthrough and ratification, and numeric performance budgets.

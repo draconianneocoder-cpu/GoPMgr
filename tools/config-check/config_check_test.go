@@ -366,8 +366,12 @@ jobs:
           persist-credentials: false
           # ledger with the one at the merge base (owner decision D8).
           fetch-depth: 0
+      - name: Bootstrap pinned mise
+        run: make tools-bootstrap
       - name: Install pinned gitleaks
-        run: make tools-bootstrap tools-install
+        env:
+          GOPMGR_TOOLS_GITHUB_TOKEN: ${{ github.token }}
+        run: make tools-install
       - name: Secret scan
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
       - name: Production frontend audit
@@ -405,8 +409,12 @@ jobs:
     name: Shell and workflow checks
     runs-on: ubuntu-26.04
     steps:
+      - name: Bootstrap pinned mise
+        run: make tools-bootstrap
       - name: Install pinned ShellCheck, shfmt, actionlint and zizmor
-        run: make tools-bootstrap tools-install
+        env:
+          GOPMGR_TOOLS_GITHUB_TOKEN: ${{ github.token }}
+        run: make tools-install
       - name: ShellCheck
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make shellcheck
       - name: shfmt

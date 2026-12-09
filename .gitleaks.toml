@@ -8,7 +8,9 @@
 # exact regex allowlist entries are false positives: the hash-pinned upstream
 # go-sqlcipher snapshot (one documented example key and four generated SQLite
 # identifiers) and the generic-api-key hits cleared for the secret scan (an
-# identifier assignment, published digests, and upstream constant names).
+# identifier assignment, published digests, upstream constant names, and the
+# made-up token value the provisioning tests pass through the scoped CI token
+# variable, which history keeps).
 # Do not broaden them to file or directory exclusions, and do not turn off
 # generic-api-key.
 
@@ -28,4 +30,5 @@ regexes = [
     '''sandbox-access\.json": "21401c53e44ff10395a190f6a8f0f002643a05d4a80070d48bb9963c4f233207"''',
     '''footer_key = AES_128_FOOTER_KEY;''',
     '''aes256_footer_key = AES_256_FOOTER_KEY;''',
+    '''GOPMGR_TOOLS_GITHUB_TOKEN': 'ghs_scoped123'''',
 ]

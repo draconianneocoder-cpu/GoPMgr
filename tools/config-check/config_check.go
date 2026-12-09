@@ -475,6 +475,9 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCIVerifyJob(config); err != nil {
 		return err
 	}
+	if err := validateCIToolsTokenScope(config); err != nil {
+		return err
+	}
 	return validateCIWebsiteWorkflow(config)
 }
 
@@ -532,7 +535,8 @@ func validateCIShellWorkflowJob(config map[string]any) error {
 		command string
 		label   string
 	}{
-		{"make tools-bootstrap tools-install", "tools-install"},
+		{"make tools-bootstrap", "tools-bootstrap"},
+		{"make tools-install", "tools-install"},
 		{pinned + "shellcheck", "shellcheck"},
 		{pinned + "shfmt-check", "shfmt"},
 		{pinned + "workflow-lint", "workflow-lint"},
@@ -543,7 +547,7 @@ func validateCIShellWorkflowJob(config map[string]any) error {
 			return err
 		}
 	}
-	return nil
+	return requireScopedToolsToken(steps, "jobs.shell-workflow")
 }
 
 // The verify job fails when the pinned gitleaks scan fails, and when a
@@ -575,13 +579,84 @@ func validateCIVerifyJob(config map[string]any) error {
 	if err := requireFullHistoryCheckout(steps); err != nil {
 		return err
 	}
-	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-bootstrap tools-install", "tools-install"); err != nil {
+	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-bootstrap", "tools-bootstrap"); err != nil {
+		return err
+	}
+	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-install", "tools-install"); err != nil {
+		return err
+	}
+	if err := requireScopedToolsToken(steps, "jobs.verify"); err != nil {
 		return err
 	}
 	if err := requireExactRootCommand(steps, "jobs.verify", `PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan`, "secret-scan"); err != nil {
 		return err
 	}
 	return requireExactRootCommand(steps, "jobs.verify", "make frontend-audit", "frontend-audit")
+}
+
+// scopedToolsToken is the one variable provision.py passes to mise as a
+// GitHub token (owner decision 2026-12-09). Only the tools-install step may
+// set it, and only to the workflow's own read-only token: a job- or
+// workflow-level value, or one on bootstrap or a later step, would hand the
+// token to code that does not need it, and another expression could
+// substitute a broader credential.
+const scopedToolsToken = "GOPMGR_TOOLS_GITHUB_TOKEN"
+
+func requireScopedToolsToken(steps []any, jobID string) error {
+	for _, rawStep := range steps {
+		step, _ := stringMap(rawStep)
+		run, _ := step["run"].(string)
+		if strings.TrimSpace(run) != "make tools-install" {
+			continue
+		}
+		env, _ := stringMap(step["env"])
+		if value, _ := env[scopedToolsToken].(string); len(env) != 1 || value != "${{ github.token }}" {
+			return fmt.Errorf("%s tools-install step env must be exactly %s: ${{ github.token }}", jobID, scopedToolsToken)
+		}
+	}
+	return nil
+}
+
+// validateCIToolsTokenScope holds every job, not only the two that install
+// tools: the variable may appear only on a make tools-install step, set
+// exactly to the workflow token, and never for a whole job or workflow.
+func validateCIToolsTokenScope(config map[string]any) error {
+	if env, _ := stringMap(config["env"]); env != nil {
+		if _, ok := env[scopedToolsToken]; ok {
+			return fmt.Errorf("workflow env must not set %s", scopedToolsToken)
+		}
+	}
+	jobs, _ := stringMap(config["jobs"])
+	ids := make([]string, 0, len(jobs))
+	for id := range jobs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		jobID := "jobs." + id
+		job, _ := stringMap(jobs[id])
+		if env, _ := stringMap(job["env"]); env != nil {
+			if _, ok := env[scopedToolsToken]; ok {
+				return fmt.Errorf("%s env must not set %s", jobID, scopedToolsToken)
+			}
+		}
+		steps, _ := job["steps"].([]any)
+		for _, rawStep := range steps {
+			step, _ := stringMap(rawStep)
+			env, _ := stringMap(step["env"])
+			if _, ok := env[scopedToolsToken]; !ok {
+				continue
+			}
+			run, _ := step["run"].(string)
+			if strings.TrimSpace(run) != "make tools-install" {
+				return fmt.Errorf("%s: only the tools-install step may set %s", jobID, scopedToolsToken)
+			}
+			if err := requireScopedToolsToken([]any{rawStep}, jobID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func requireFullHistoryCheckout(steps []any) error {
