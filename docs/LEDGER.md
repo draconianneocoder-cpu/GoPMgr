@@ -287,6 +287,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](review/owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
 | DOC-0264 | [`owner-decisions-2026-12-05.md`](review/owner-decisions-2026-12-05.md) | decision | accepted | Owner decisions, 2026-12-05: CI gates, Go linters, G1 platforms and release provenance |
 | DOC-0267 | [`owner-decisions-2026-12-08.md`](review/owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: recording a refused first escrow key and refusing to drop a keyless standby (ADR-005) |
+| DOC-0270 | [`owner-decisions-2026-12-09.md`](review/owner-decisions-2026-12-09.md) | decision | accepted | Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1) |
 | DOC-0263 | [`pre-plugin-audit-response-plan-2026-12-05.md`](review/pre-plugin-audit-response-plan-2026-12-05.md) | review | proposed | Response plan for the 2026-12-04 pre-plugin readiness audit |
 | DOC-0262 | [`pre-plugin-readiness-audit-2026-12-04.md`](review/pre-plugin-readiness-audit-2026-12-04.md) | review | historical | GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04) |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](review/provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |

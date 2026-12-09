@@ -1,5 +1,5 @@
 {
-  "next_id": 270,
+  "next_id": 271,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2575,6 +2575,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/macos-27-minimum-owner-decision-2026-12-08.md",
       "summary": "Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check"
+    },
+    {
+      "id": "DOC-0270",
+      "path": "docs/review/owner-decisions-2026-12-09.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-09.md",
+      "summary": "Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1)"
     }
   ],
   "planned": [

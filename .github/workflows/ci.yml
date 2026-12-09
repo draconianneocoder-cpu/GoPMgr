@@ -14,7 +14,7 @@
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
 #               Branch protection, not this file, decides whether that failure blocks a merge.
 #   shell-workflow -> pinned ShellCheck, shfmt, actionlint and zizmor after
-#               `make tools-bootstrap tools-install`. A failed check fails the job.
+#               `make tools-bootstrap` and `make tools-install`. A failed check fails the job.
 #               Branch protection, not this file, decides whether that failure blocks a merge.
 #
 # GoPMgr also runs a blocking PAdES generator/evidence-harness regression job
@@ -92,8 +92,18 @@ jobs:
           # ledger with the one at the merge base (owner decision D8).
           fetch-depth: 0
 
+      - name: Bootstrap pinned mise
+        run: make tools-bootstrap
+
       - name: Install pinned gitleaks
-        run: make tools-bootstrap tools-install
+        # The workflow's read-only token, for the install only: mise checks
+        # artifact attestations with the GitHub API, and shared runners
+        # exhaust its unauthenticated limit. provision.py passes this one
+        # variable to mise and no other credential
+        # (docs/engineering/adr-013-provisioning.md, owner decision 2026-12-09).
+        env:
+          GOPMGR_TOOLS_GITHUB_TOKEN: ${{ github.token }}
+        run: make tools-install
 
       - name: Secret scan
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
@@ -418,8 +428,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Bootstrap pinned mise
+        run: make tools-bootstrap
+
       - name: Install pinned ShellCheck, shfmt, actionlint and zizmor
-        run: make tools-bootstrap tools-install
+        # The workflow's read-only token, for the install only: mise checks
+        # artifact attestations with the GitHub API, and shared runners
+        # exhaust its unauthenticated limit. provision.py passes this one
+        # variable to mise and no other credential
+        # (docs/engineering/adr-013-provisioning.md, owner decision 2026-12-09).
+        env:
+          GOPMGR_TOOLS_GITHUB_TOKEN: ${{ github.token }}
+        run: make tools-install
 
       - name: ShellCheck
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make shellcheck
