@@ -5,8 +5,10 @@ package exportfs
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -52,5 +54,51 @@ func TestWriteNewPrivateRefusesExistingArtifactWithoutMutation(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o644 {
 		t.Fatalf("existing mode = %#o, want unchanged 0644", info.Mode().Perm())
+	}
+}
+
+// copyToNewFile is how an export is published on a drive without hard
+// links, such as ExFAT or FAT. It must never replace or follow an existing
+// entry, and must give the export the same private mode.
+func TestCopyToNewFileNeverReplacesAnEntry(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, ".gopmgr-export-1")
+	if err := os.WriteFile(source, []byte("complete report"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := filepath.Join(dir, "report.pdf")
+	if err := copyToNewFile(source, fresh); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(fresh)
+	if err != nil || string(got) != "complete report" {
+		t.Fatalf("published %q, %v", got, err)
+	}
+	if info, err := os.Stat(fresh); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
+		t.Fatalf("published mode = %v, %v; want 0600", info, err)
+	}
+
+	existing := filepath.Join(dir, "existing.pdf")
+	if err := os.WriteFile(existing, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyToNewFile(source, existing); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("copy over a file = %v, want it to exist", err)
+	}
+	if got, err := os.ReadFile(existing); err != nil || string(got) != "keep" {
+		t.Fatalf("existing file now %q, %v", got, err)
+	}
+
+	link := filepath.Join(dir, "link.pdf")
+	target := filepath.Join(dir, "target.pdf")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if err := copyToNewFile(source, link); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("copy over a dangling symlink = %v, want it to exist", err)
+	}
+	if _, err := os.Lstat(target); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("copy followed the symlink: %v", err)
 	}
 }

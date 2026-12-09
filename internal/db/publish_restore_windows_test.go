@@ -1,0 +1,10 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build windows
+
+package db
+
+var publishStrategies = map[string]func(source, destination string) error{
+	"no-replace rename": publishRestoredFile,
+}

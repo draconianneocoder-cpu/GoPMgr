@@ -5,8 +5,18 @@
 
 package db
 
-import "golang.org/x/sys/unix"
+import (
+	"errors"
 
-func publishRestoredFile(source, destination string) error {
+	"golang.org/x/sys/unix"
+)
+
+func renameNoReplace(source, destination string) error {
 	return unix.Renameat2(unix.AT_FDCWD, source, unix.AT_FDCWD, destination, unix.RENAME_NOREPLACE)
+}
+
+// renameNoReplaceUnsupported reports a kernel without renameat2 (ENOSYS) or
+// a file system without RENAME_NOREPLACE, such as NFS or sshfs (EINVAL).
+func renameNoReplaceUnsupported(err error) bool {
+	return errors.Is(err, unix.EINVAL) || errors.Is(err, errors.ErrUnsupported)
 }
