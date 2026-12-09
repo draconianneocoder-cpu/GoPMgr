@@ -189,7 +189,7 @@ repository root, and a condition, dependency or shell that skips the scan.
 Branch protection must require the security status if that failure should
 block merges. Removing `continue-on-error` does not set that requirement.
 
-The `shell-workflow` job runs `make tools-bootstrap tools-install` and then
+The `shell-workflow` job runs `make tools-bootstrap` and `make tools-install` and then
 ShellCheck, shfmt, actionlint and zizmor from the repository root, each on
 the pinned binary directory. The job fails when any check fails. `make
 config-check` rejects `continue-on-error` on the job or a check step, a
@@ -198,7 +198,7 @@ condition, dependency or shell that skips a check. Branch protection must
 require the job if that failure should block merges. Adding the job does not
 set that requirement.
 
-The verify job also runs `make tools-bootstrap tools-install` and then
+The verify job also runs `make tools-bootstrap` and `make tools-install` and then
 `make secret-scan`. That target hash-checks gitleaks 8.30.1 and scans the
 full git history from the repository root. A finding fails the scan and
 therefore the job. `make config-check` rejects `continue-on-error` on the

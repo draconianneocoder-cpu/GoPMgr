@@ -246,11 +246,12 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(env['MISE_GITHUB_GH_CLI_TOKENS'], '0')
 
     def test_malformed_scoped_token_is_refused_without_echoing_it(self):
-        for token in ['ghs_a b', 'ghs_a\nX-Injected: 1', 'ghs_a\tb', 'ghs_é']:
+        for token in ['', 'ghs_a b', 'ghs_a\nX-Injected: 1', 'ghs_a\tb', 'ghs_é']:
             with mock.patch.dict(os.environ, {'GOPMGR_TOOLS_GITHUB_TOKEN': token}):
                 with self.assertRaises(ValueError) as caught:
                     self.helper.mise_environment(self.root, self.root / 'stage', ['github:mvdan/sh'], False)
-            self.assertNotIn(token, str(caught.exception))
+            if token:
+                self.assertNotIn(token, str(caught.exception))
             self.assertIn('GOPMGR_TOOLS_GITHUB_TOKEN', str(caught.exception))
 
     def test_bootstrap_never_sends_the_scoped_token(self):

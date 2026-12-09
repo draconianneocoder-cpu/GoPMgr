@@ -51,9 +51,9 @@ var supportedConfigs = []configSpec{
 	{path: ".github/dependabot.yml", format: formatYAML, validate: validateDependabot},
 	{path: ".github/actionlint.yaml", format: formatYAML},
 	{path: ".github/workflows/ci.yml", format: formatYAML, validate: validateCIAssuranceWorkflow},
-	{path: ".github/workflows/release.yml", format: formatYAML, validate: validateWorkflow},
-	{path: ".github/workflows/adr010-g0-spike.yml", format: formatYAML, validate: validateWorkflow},
-	{path: ".github/workflows/pages.yml", format: formatYAML, validate: validateWorkflow},
+	{path: ".github/workflows/release.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
+	{path: ".github/workflows/adr010-g0-spike.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
+	{path: ".github/workflows/pages.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
 	{path: ".golangci.yml", format: formatYAML, validate: validateGolangCI},
 	{path: "build/linux/nfpm.yaml", format: formatYAML, validate: validateNFPM},
 	{path: ".gitleaks.toml", format: formatTOML, validate: validateGitleaks},
@@ -618,13 +618,16 @@ func requireScopedToolsToken(steps []any, jobID string) error {
 }
 
 // validateCIToolsTokenScope holds every job, not only the two that install
-// tools: the variable may appear only on a make tools-install step, set
-// exactly to the workflow token, and never for a whole job or workflow.
+// tools. The variable may be named only as the env key of a make
+// tools-install step, set exactly to the workflow token. Every env in the
+// workflow must be a literal string-keyed mapping, because an expression or
+// a map with other key types would hide what it sets. A name in run text, a
+// container, a service or any other value is refused too. A step that
+// assembles the name at run time is beyond a structural check.
 func validateCIToolsTokenScope(config map[string]any) error {
-	if env, _ := stringMap(config["env"]); env != nil {
-		if _, ok := env[scopedToolsToken]; ok {
-			return fmt.Errorf("workflow env must not set %s", scopedToolsToken)
-		}
+	allowed := map[string]bool{}
+	if err := requireLiteralEnv(config["env"], "workflow env"); err != nil {
+		return err
 	}
 	jobs, _ := stringMap(config["jobs"])
 	ids := make([]string, 0, len(jobs))
@@ -635,28 +638,109 @@ func validateCIToolsTokenScope(config map[string]any) error {
 	for _, id := range ids {
 		jobID := "jobs." + id
 		job, _ := stringMap(jobs[id])
-		if env, _ := stringMap(job["env"]); env != nil {
-			if _, ok := env[scopedToolsToken]; ok {
-				return fmt.Errorf("%s env must not set %s", jobID, scopedToolsToken)
+		if err := requireLiteralEnv(job["env"], jobID+" env"); err != nil {
+			return err
+		}
+		if container, ok := stringMap(job["container"]); ok {
+			if err := requireLiteralEnv(container["env"], jobID+" container env"); err != nil {
+				return err
 			}
 		}
 		steps, _ := job["steps"].([]any)
-		for _, rawStep := range steps {
+		for index, rawStep := range steps {
 			step, _ := stringMap(rawStep)
-			env, _ := stringMap(step["env"])
-			if _, ok := env[scopedToolsToken]; !ok {
-				continue
+			stepID := fmt.Sprintf("%s.steps[%d]", jobID, index)
+			if err := requireLiteralEnv(step["env"], stepID+" env"); err != nil {
+				return err
 			}
+			env, _ := stringMap(step["env"])
 			run, _ := step["run"].(string)
-			if strings.TrimSpace(run) != "make tools-install" {
-				return fmt.Errorf("%s: only the tools-install step may set %s", jobID, scopedToolsToken)
+			if _, ok := env[scopedToolsToken]; !ok || strings.TrimSpace(run) != "make tools-install" {
+				continue
 			}
 			if err := requireScopedToolsToken([]any{rawStep}, jobID); err != nil {
 				return err
 			}
+			allowed[stepID+".env."+scopedToolsToken] = true
+		}
+	}
+	return refuseToolsTokenMentions(config, allowed)
+}
+
+// validateWorkflowWithoutToolsToken is the check for workflows other than
+// ci.yml: they install no tools, so the scoped token has no place in them.
+func validateWorkflowWithoutToolsToken(config map[string]any) error {
+	if err := validateWorkflow(config); err != nil {
+		return err
+	}
+	return refuseToolsTokenMentions(config, nil)
+}
+
+func requireLiteralEnv(value any, where string) error {
+	if value == nil {
+		return nil
+	}
+	if _, ok := stringMap(value); !ok {
+		return fmt.Errorf("%s must be a literal mapping with string keys", where)
+	}
+	return nil
+}
+
+// refuseToolsTokenMentions walks the decoded workflow and refuses every key
+// or string value naming the scoped token, except the allowed key paths.
+func refuseToolsTokenMentions(config map[string]any, allowed map[string]bool) error {
+	var found []string
+	collectToolsTokenMentions(config, "", &found)
+	for _, path := range found {
+		if !allowed[path] {
+			return fmt.Errorf("%s: only a make tools-install step env may set %s", path, scopedToolsToken)
 		}
 	}
 	return nil
+}
+
+func collectToolsTokenMentions(node any, path string, found *[]string) {
+	join := func(key string) string {
+		if path == "" {
+			return key
+		}
+		return path + "." + key
+	}
+	visit := func(keys []string, value func(string) any) {
+		sort.Strings(keys)
+		for _, key := range keys {
+			if strings.Contains(key, scopedToolsToken) {
+				*found = append(*found, join(key))
+			}
+			collectToolsTokenMentions(value(key), join(key), found)
+		}
+	}
+	switch value := node.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		visit(keys, func(key string) any { return value[key] })
+	case map[any]any:
+		byName := make(map[string]any, len(value))
+		for key, item := range value {
+			byName[fmt.Sprint(key)] = item
+		}
+		keys := make([]string, 0, len(byName))
+		for key := range byName {
+			keys = append(keys, key)
+		}
+		visit(keys, func(key string) any { return byName[key] })
+	case []any:
+		for index, item := range value {
+			collectToolsTokenMentions(item, fmt.Sprintf("%s[%d]", path, index), found)
+		}
+	case string:
+		if strings.Contains(value, scopedToolsToken) {
+			*found = append(*found, path)
+		}
+	}
 }
 
 func requireFullHistoryCheckout(steps []any) error {

@@ -10,7 +10,7 @@ on 2026-11-05 after independent plan review. The check is opt-in relative to
 `make verify`. Its invocation fails on every reported regular-persona finding,
 without severity/confidence thresholds, suppressions or automatic fixes. No new
 required Make dependency or protected job is introduced. On 2026-12-05 the CI
-job `shell-workflow` runs it after `make tools-bootstrap tools-install` and
+job `shell-workflow` runs it after `make tools-bootstrap` and `make tools-install` and
 fails when it fails. Requiring that job on `main` remains a branch-protection
 setting.
 
