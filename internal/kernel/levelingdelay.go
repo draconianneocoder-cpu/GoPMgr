@@ -36,10 +36,14 @@ type LevelingDelay struct {
 // project start is read as the calendar date it shows (calendarDate), so
 // the dates and the days isWorkday is asked about do not depend on its
 // time of day or zone. AnchorSchedule, WorkdayDates and the levelling-delay
-// helpers share it.
+// helpers share it. before holds the working days before the start,
+// latest first (before[i] is working day -(i+1)), and is filled only when a
+// date before the start is converted (KRN-09). Each slice stops at
+// maxDayOffsetWorkdays entries, about 2.4 MB.
 type workdayTable struct {
 	isWorkday WorkdayFunc
 	dates     []time.Time
+	before    []time.Time
 }
 
 func newWorkdayTable(projectStart time.Time, isWorkday WorkdayFunc) *workdayTable {

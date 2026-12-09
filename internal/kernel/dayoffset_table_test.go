@@ -211,6 +211,37 @@ func TestDayOffsetKeepsItsRange(t *testing.T) {
 			t.Errorf("shared dayOffset(+%d) = (%v, %v), want (%v, %v)", c.days, got, ok, c.want, c.wantOK)
 		}
 	}
+	// Before the start the range is the same: working day -100,000 is the
+	// last one counted (KRN-09).
+	for _, c := range []struct {
+		days   int
+		want   float64
+		wantOK bool
+	}{
+		{-1, -1, true},
+		{-99_999, -99_999, true},
+		{-100_000, -100_000, true},
+		{-100_001, 0, false},
+	} {
+		date := start.AddDate(0, 0, c.days)
+		wantDay, wantOK := refLatestWorkdayOffset(start, date, everyDay)
+		if wantDay != c.want || wantOK != c.wantOK {
+			t.Fatalf("reference walk at %d = (%v, %v); the test's expectation is wrong", c.days, wantDay, wantOK)
+		}
+		if got, ok := shared.latestOffset(date); got != c.want || ok != c.wantOK {
+			t.Errorf("shared latestOffset(%d) = (%v, %v), want (%v, %v)", c.days, got, ok, c.want, c.wantOK)
+		}
+	}
+	// A table that has counted back to the limit still refuses the day
+	// before it.
+	back := newWorkdayTable(start, everyDay)
+	if _, ok := back.latestOffset(start.AddDate(0, 0, -100_000)); !ok {
+		t.Fatal("latestOffset(-100000) refused")
+	}
+	if got, ok := back.latestOffset(start.AddDate(0, 0, -100_001)); ok {
+		t.Errorf("latestOffset(-100001) after reaching the limit = %v, want out of range", got)
+	}
+
 	// A table grown past the range by other use still refuses it.
 	grown := newWorkdayTable(start, everyDay)
 	grown.date(100_010)
@@ -236,6 +267,8 @@ func constraintTasks(n int) map[string]*Task {
 			t.ConstraintDate = "2499-01-01" // beyond the 100,000-working-day range
 		case 2:
 			t.ConstraintDate = "2026-05-01" // before the start
+		case 3:
+			t.ConstraintDate = "2016-05-02" // ten years before the start (KRN-09)
 		default:
 			t.ConstraintDate = start.AddDate(0, 0, (i*7)%1100).Format(DateLayout)
 		}
@@ -284,9 +317,10 @@ func TestApplyConstraintDatesAsksEachDayOnce(t *testing.T) {
 	}
 	small, large := count(1_000), count(8_000)
 	// The table stops at 100,000 working days (the far constraint is beyond
-	// them): about 140,000
-	// calendar days. The walk asked about that span for every such task.
-	const span = 140_100
+	// them): about 140,000 calendar days, plus the 3,683 days back to the
+	// ten-year-old date. The walk asked about that span for every such task,
+	// and walked back to the old date for each task that has it (KRN-09).
+	const span = 140_100 + 3_700
 	if small > span+4*1_000 {
 		t.Errorf("1,000 tasks asked the calendar %d times, want at most %d", small, span+4*1_000)
 	}
