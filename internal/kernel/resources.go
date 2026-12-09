@@ -1058,8 +1058,11 @@ func LevelResourcesWithOptions(tasks map[string]*Task, plan ResourceCapacityPlan
 	}
 	ready := &taskQueue{first: func(a, b int) bool {
 		ta, tb := tasks[order[a]], tasks[order[b]]
-		if higherPriority(ta, tb) || higherPriority(tb, ta) {
-			return higherPriority(ta, tb)
+		if higherPriority(ta, tb) {
+			return true
+		}
+		if higherPriority(tb, ta) {
+			return false
 		}
 		return a < b
 	}}

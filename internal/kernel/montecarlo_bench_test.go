@@ -61,8 +61,8 @@ func benchmarkFanOutSchedule(n int) map[string]*Task {
 }
 
 // BenchmarkCalculateCPM measures one schedule pass, which every Gantt or
-// CPM edit runs. Durations are reset each loop so every pass does the
-// same work.
+// CPM edit runs. Each pass recomputes every date from the same inputs,
+// so every pass does the same work.
 func BenchmarkCalculateCPM(b *testing.B) {
 	for _, fixture := range []struct {
 		name     string

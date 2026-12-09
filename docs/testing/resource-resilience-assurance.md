@@ -279,8 +279,8 @@ to keep their ready tasks in a heap, under the [development contract](../design/
 | Item | Record |
 | --- | --- |
 | Path and phase | Existing in-process host paths (every schedule pass, levelling, Monte Carlo); MR-0 inventory entry. Not a new heavy path; the change removes quadratic time. |
-| MEM IDs | MEM-02 (envelope: measured allocation below), MEM-12 (exactness: 4,000 random networks schedule and level byte-identically against `origin/main`). Others N/A for the same reason as the 2026-11-23 slice: nothing queues, isolates, retries or persists anew; independent reviewer agreement NOT obtained. |
-| Owners | Fix of a recorded finding (KRN-10); independent reviewer not assigned. |
+| MEM IDs | MEM-02 (envelope: measured allocation below), MEM-12 (exactness: 4,000 random networks schedule and level byte-identically against `origin/main`). Others N/A for the same reason as the 2026-11-23 slice: nothing queues, isolates, retries or persists anew. An independent Gate B review (2026-12-09, ACCEPT) found this record accurate; it did not re-measure the figures. |
+| Owners | Fix of a recorded finding (KRN-10); independent Gate B review 2026-12-09, ACCEPT. |
 | Input and output bounds | As before. The sort keeps one heap of ready IDs; levelling keeps per task a position, a wait count, a successor list (one entry per link) and a heap of ready positions, all linear in tasks and links. |
 | Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
 | Peak and estimate | Allocation per call measured (Benchmarks, medians of six, macOS 27.2.1 arm64): levelling T1 whole day 17.5 MB to 18.4 MB and part day 20.1 MB to 21.0 MB; the 8,000-task chain 1.55 GB to 15.6 MB; one task with 39,999 successors 36.4 MB to 37.7 MB; CPM at 5,000 tasks and Monte Carlo unchanged. Peak RSS NOT RUN; no estimate made, so no estimation error. |
