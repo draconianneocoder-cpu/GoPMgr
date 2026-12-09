@@ -122,8 +122,15 @@ func walkSplitDays(t *Task, day func(int)) bool {
 	count, last := 0, 0
 	for _, s := range t.PlannedWorkSegments {
 		lo, hi := math.Round(s.Start), math.Round(s.End)
-		if math.Abs(s.Start-lo) > 1e-9 || math.Abs(s.End-hi) > 1e-9 || lo < 0 || hi <= lo ||
-			count+int(hi-lo) > need || (count > 0 && int(start+lo) <= last) {
+		// Segments come from saved charts. The allocation limit keeps every
+		// day an int can hold and the loop short: a segment wider than an
+		// int holds once passed the day count and walked days forever.
+		// Widths are compared as floats so none is converted out of range
+		// (Duration is already bounded by ScheduleCPM), and the negated
+		// comparisons refuse NaN.
+		if !(lo >= 0 && hi > lo) || math.Abs(s.Start-lo) > 1e-9 || math.Abs(s.End-hi) > 1e-9 ||
+			hi-lo > float64(need-count) || !withinAllocationLimit(start+hi) ||
+			(count > 0 && int(start+lo) <= last) {
 			return false
 		}
 		for d := lo; d < hi; d++ {

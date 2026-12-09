@@ -79,6 +79,7 @@ func TestApplyLevelingDelays(t *testing.T) {
 	tasks["S"] = &Task{ID: "S", Duration: 1}
 	tasks["X"] = &Task{ID: "X", Duration: 1}
 	tasks["Y"] = &Task{ID: "Y", Duration: 1}
+	tasks["Z"] = &Task{ID: "Z", Duration: 1}
 	ApplyConstraintDates(tasks, conStart, weekdaysOnly)
 	starts, skipped, ok := ApplyLevelingDelays(tasks, map[string]LevelingDelay{
 		"B": {6180},
@@ -88,6 +89,7 @@ func TestApplyLevelingDelays(t *testing.T) {
 		"Q": {60},
 		"X": {MaxScheduleDays * 1.5 * 1440}, // over MaxScheduleDays working days
 		"Y": {1e15},                         // would overflow time.Duration
+		"Z": {2e8},                          // under the file limit, over time.Duration
 	}, conStart, weekdaysOnly)
 	if !ok {
 		t.Fatal("cycle")
@@ -95,7 +97,7 @@ func TestApplyLevelingDelays(t *testing.T) {
 	if want := map[string]float64{"B": 4.75, "C": 5.25, "N": 1.5, "S": 5}; !reflect.DeepEqual(starts, want) {
 		t.Errorf("starts %v, want %v", starts, want)
 	}
-	if want := []string{"Q", "X", "Y"}; !reflect.DeepEqual(skipped, want) {
+	if want := []string{"Q", "X", "Y", "Z"}; !reflect.DeepEqual(skipped, want) {
 		t.Errorf("skipped %v, want %v", skipped, want)
 	}
 	if tasks["B"].ES != 0 || tasks["B"].EF != 0 {

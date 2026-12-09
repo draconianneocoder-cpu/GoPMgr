@@ -416,7 +416,10 @@ describe('CPMEditor earned value indexes', () => {
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     await fireEvent.click(getByRole('button', { name: 'Compute' }));
     await waitFor(() => expect(app.ComputeScheduleEVM).toHaveBeenCalled());
-    expect(getByText('0.00')).toBeTruthy();
-    expect(getByText('n/a')).toBeTruthy();
+    // Nothing earned against planned work is the worst schedule result,
+    // so it is marked as behind; an index with no denominator is neutral.
+    expect(getByText('0.00')).toHaveClass('text-red-400');
+    expect(getByText('n/a')).toHaveClass('text-slate-300');
+    expect(getByText('n/a')).not.toHaveClass('text-red-400');
   });
 });

@@ -122,6 +122,11 @@ func TestRebuildSplitDays(t *testing.T) {
 		{"a part-day start ignores the segments", Task{Duration: 2, LevelStartArmed: true, LevelStartDay: 0.5, PlannedWorkSegments: segs}, nil, 2.5, false},
 		{"segments that are not whole days are ignored", Task{Duration: 2, PlannedWorkSegments: []WorkSegment{{0, 0.5}, {2, 3.5}}}, nil, 2, false},
 		{"overlapping segments are ignored", Task{Duration: 2, PlannedWorkSegments: []WorkSegment{{0, 1}, {0, 1}}}, nil, 2, false},
+		// Saved segments come from project files. A width beyond int range
+		// once passed the day-count check and walked days forever.
+		{"a segment wider than the work is ignored, however wide", Task{Duration: 2, PlannedWorkSegments: []WorkSegment{{0, 1}, {1, 1e19}}}, nil, 2, false},
+		{"a segment past the schedule limit is ignored", Task{Duration: 2, PlannedWorkSegments: []WorkSegment{{0, 1}, {1e15, 1e15 + 1}}}, nil, 2, false},
+		{"a segment that is not a number is ignored", Task{Duration: 1, PlannedWorkSegments: []WorkSegment{{math.NaN(), 1}, {1, 2}}}, nil, 1, false},
 		{
 			// FNLT by the end of day 1 (stored as 2): the contiguous finish,
 			// 2, meets it; the rebuilt finish, 3, does not.
