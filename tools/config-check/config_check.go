@@ -475,6 +475,9 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCIVerifyJob(config); err != nil {
 		return err
 	}
+	if err := validateCIToolsTokenScope(config); err != nil {
+		return err
+	}
 	return validateCIWebsiteWorkflow(config)
 }
 
@@ -544,7 +547,7 @@ func validateCIShellWorkflowJob(config map[string]any) error {
 			return err
 		}
 	}
-	return requireScopedToolsToken(config, job, steps, "jobs.shell-workflow")
+	return requireScopedToolsToken(steps, "jobs.shell-workflow")
 }
 
 // The verify job fails when the pinned gitleaks scan fails, and when a
@@ -582,7 +585,7 @@ func validateCIVerifyJob(config map[string]any) error {
 	if err := requireExactRootCommand(steps, "jobs.verify", "make tools-install", "tools-install"); err != nil {
 		return err
 	}
-	if err := requireScopedToolsToken(config, job, steps, "jobs.verify"); err != nil {
+	if err := requireScopedToolsToken(steps, "jobs.verify"); err != nil {
 		return err
 	}
 	if err := requireExactRootCommand(steps, "jobs.verify", `PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan`, "secret-scan"); err != nil {
@@ -599,29 +602,58 @@ func validateCIVerifyJob(config map[string]any) error {
 // substitute a broader credential.
 const scopedToolsToken = "GOPMGR_TOOLS_GITHUB_TOKEN"
 
-func requireScopedToolsToken(config, job map[string]any, steps []any, jobID string) error {
+func requireScopedToolsToken(steps []any, jobID string) error {
+	for _, rawStep := range steps {
+		step, _ := stringMap(rawStep)
+		run, _ := step["run"].(string)
+		if strings.TrimSpace(run) != "make tools-install" {
+			continue
+		}
+		env, _ := stringMap(step["env"])
+		if value, _ := env[scopedToolsToken].(string); len(env) != 1 || value != "${{ github.token }}" {
+			return fmt.Errorf("%s tools-install step env must be exactly %s: ${{ github.token }}", jobID, scopedToolsToken)
+		}
+	}
+	return nil
+}
+
+// validateCIToolsTokenScope holds every job, not only the two that install
+// tools: the variable may appear only on a make tools-install step, set
+// exactly to the workflow token, and never for a whole job or workflow.
+func validateCIToolsTokenScope(config map[string]any) error {
 	if env, _ := stringMap(config["env"]); env != nil {
 		if _, ok := env[scopedToolsToken]; ok {
 			return fmt.Errorf("workflow env must not set %s", scopedToolsToken)
 		}
 	}
-	if env, _ := stringMap(job["env"]); env != nil {
-		if _, ok := env[scopedToolsToken]; ok {
-			return fmt.Errorf("%s env must not set %s", jobID, scopedToolsToken)
-		}
+	jobs, _ := stringMap(config["jobs"])
+	ids := make([]string, 0, len(jobs))
+	for id := range jobs {
+		ids = append(ids, id)
 	}
-	for _, rawStep := range steps {
-		step, _ := stringMap(rawStep)
-		env, _ := stringMap(step["env"])
-		run, _ := step["run"].(string)
-		if strings.TrimSpace(run) == "make tools-install" {
-			if value, _ := env[scopedToolsToken].(string); len(env) != 1 || value != "${{ github.token }}" {
-				return fmt.Errorf("%s tools-install step env must be exactly %s: ${{ github.token }}", jobID, scopedToolsToken)
+	sort.Strings(ids)
+	for _, id := range ids {
+		jobID := "jobs." + id
+		job, _ := stringMap(jobs[id])
+		if env, _ := stringMap(job["env"]); env != nil {
+			if _, ok := env[scopedToolsToken]; ok {
+				return fmt.Errorf("%s env must not set %s", jobID, scopedToolsToken)
 			}
-			continue
 		}
-		if _, ok := env[scopedToolsToken]; ok {
-			return fmt.Errorf("%s: only the tools-install step may set %s", jobID, scopedToolsToken)
+		steps, _ := job["steps"].([]any)
+		for _, rawStep := range steps {
+			step, _ := stringMap(rawStep)
+			env, _ := stringMap(step["env"])
+			if _, ok := env[scopedToolsToken]; !ok {
+				continue
+			}
+			run, _ := step["run"].(string)
+			if strings.TrimSpace(run) != "make tools-install" {
+				return fmt.Errorf("%s: only the tools-install step may set %s", jobID, scopedToolsToken)
+			}
+			if err := requireScopedToolsToken([]any{rawStep}, jobID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

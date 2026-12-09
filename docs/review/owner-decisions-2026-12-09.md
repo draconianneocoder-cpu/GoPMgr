@@ -50,6 +50,10 @@ unauthenticated count fell by 2, so mise used no stored credential.
   - The workflow's `permissions: contents: read` is unchanged.
   - The token expires when the job ends.
 - Local runs set no token and behave as before.
+- `make config-check` (part of `make verify`) holds that scope. In `ci.yml`
+  the variable may appear only on a `make tools-install` step, set exactly to
+  `${{ github.token }}` with nothing beside it, and never on another step, a
+  whole job or the whole workflow. The two install steps must carry it.
 
 ## Accepted risk
 
