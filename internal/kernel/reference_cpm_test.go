@@ -176,7 +176,9 @@ func referenceCalculateCPM(tasks map[string]*Task) bool {
 	// now finishes as late as its late finish and its successors' dates
 	// allow, never earlier than its early dates. Written as a fixpoint over
 	// all ALAP tasks rather than one reverse pass, so the two orders must
-	// agree.
+	// agree. This reference does not model levelled starts, so unlike
+	// production it has no LevelStartArmed skip; the networks compared
+	// against it never arm one.
 	for moved := true; moved; {
 		moved = false
 		for _, t := range tasks {
