@@ -45,10 +45,10 @@ only the reviewed configuration, uses private HOME/XDG/cache/data directories,
 content-bound explicit trust, disables hooks/environment injection/skills sync,
 and verifies actual discovered config paths before installing. The mise subprocess does not inherit caller tokens,
 proxy settings, user configuration or shell hooks. The one exception is a
-token in `GOPMGR_TOOLS_GITHUB_TOKEN`, which is passed to mise as
-`MISE_GITHUB_TOKEN`, with mise's gh CLI and credential-command lookups switched
+token in `GOPMGR_TOOLS_GITHUB_TOKEN`, which every mise command the wrapper
+runs receives as `MISE_GITHUB_TOKEN`, with mise's gh CLI and credential-command lookups switched
 off. CI sets it from the workflow's read-only `github.token` for the install
-steps only. mise's paranoid-mode attestation checks otherwise exhaust GitHub's
+steps only, and `make config-check` refuses it anywhere else in `ci.yml`. mise's paranoid-mode attestation checks otherwise exhaust GitHub's
 unauthenticated rate limit on shared runners
 ([owner decision 2026-12-09](../review/owner-decisions-2026-12-09.md)). This can
 prevent provisioning behind a proxy; do not weaken the wrapper to work around

@@ -217,6 +217,7 @@ class IsolationTests(unittest.TestCase):
     def test_isolated_mise_environment_drops_credentials_and_overrides(self):
         with mock.patch.dict(os.environ, {'GITHUB_TOKEN': 'private', 'MISE_SKILLS_AUTO_SYNC': '1',
                                          'MISE_CONFIG_DIR': '/untrusted', 'PATH': '/untrusted'}):
+            os.environ.pop('GOPMGR_TOOLS_GITHUB_TOKEN', None)
             env = self.helper.mise_environment(self.root, self.root / 'stage', ['github:mvdan/sh'], False)
         self.assertNotIn('GITHUB_TOKEN', env)
         self.assertEqual(env['PATH'], '/usr/bin:/bin')
