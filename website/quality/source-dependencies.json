@@ -14,8 +14,8 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "9d5ce61ce1968d4cc6b4e249a01eacfc7789bae2ca6f781cacd62fb12e43e6c4",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "67943f4fbc137329099ccc71eecd8a48b786270410cd9fe27d8ea6e6fb26dbf5",
+          "reviewed_commit": "c2a0f6ce6cf08a8640d1560f46eab91a90f412fe"
         },
         {
           "path": "docs/INSTALL.md",
@@ -206,8 +206,8 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "9d5ce61ce1968d4cc6b4e249a01eacfc7789bae2ca6f781cacd62fb12e43e6c4",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "67943f4fbc137329099ccc71eecd8a48b786270410cd9fe27d8ea6e6fb26dbf5",
+          "reviewed_commit": "c2a0f6ce6cf08a8640d1560f46eab91a90f412fe"
         },
         {
           "path": "docs/SECURITY.md",

@@ -155,7 +155,7 @@ live on the user's machine rather than requiring a hosted service.
 
 The current repository uses:
 
-- Go 1.27.4 or later;
+- Go 1.27.5 or later;
 - Wails v3.1.0;
 - Svelte 5;
 - TypeScript 6;
@@ -203,7 +203,7 @@ leaves ownership clearer.
 
 A normal development checkout requires:
 
-- Go 1.27.4 or later;
+- Go 1.27.5 or later;
 - **Wails v3.1.0** (the exact CLI version, not "latest");
 - Node.js and npm;
 - Python 3 for the build wrapper and metadata query helper;

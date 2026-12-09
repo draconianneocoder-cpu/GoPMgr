@@ -41,16 +41,16 @@ Contents
   github.com/xuri/excelize/v2 v2.11.1
   github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9
   github.com/zeebo/xxh3 v1.2.0
-  golang.org/x/crypto v0.60.0
+  golang.org/x/crypto v0.61.0
   golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f
-  golang.org/x/mod v0.43.0
-  golang.org/x/net v0.63.0
+  golang.org/x/mod v0.44.0
+  golang.org/x/net v0.65.0
   golang.org/x/sync v0.25.0
-  golang.org/x/sys v0.50.0
-  golang.org/x/text v0.44.0
+  golang.org/x/sys v0.51.0
+  golang.org/x/text v0.45.0
   gonum.org/v1/gonum v0.17.0
   google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1
-  google.golang.org/grpc v1.85.0
+  google.golang.org/grpc v1.85.1
   google.golang.org/protobuf v1.36.12
 
 ================================================================================
@@ -2658,7 +2658,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module: golang.org/x/crypto v0.60.0
+Module: golang.org/x/crypto v0.61.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2776,7 +2776,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: golang.org/x/mod v0.43.0
+Module: golang.org/x/mod v0.44.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2835,7 +2835,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: golang.org/x/net v0.63.0
+Module: golang.org/x/net v0.65.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -2953,7 +2953,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: golang.org/x/sys v0.50.0
+Module: golang.org/x/sys v0.51.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -3012,7 +3012,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ================================================================================
-Module: golang.org/x/text v0.44.0
+Module: golang.org/x/text v0.45.0
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
@@ -3694,7 +3694,7 @@ Linked into: darwin/arm64, linux/amd64, windows/amd64
    limitations under the License.
 
 ================================================================================
-Module: google.golang.org/grpc v1.85.0
+Module: google.golang.org/grpc v1.85.1
 Linked into: darwin/arm64, linux/amd64, windows/amd64
 
 ----- LICENSE -----
