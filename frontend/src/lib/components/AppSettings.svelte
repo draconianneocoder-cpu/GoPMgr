@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from '../autosave.svelte';
   import { session } from '../session.svelte';
   import { showToast } from '../toast.svelte';
+  import { t } from '../i18n/i18n.svelte';
 
   let info = $state<AppInfo | null>(null);
   let font = $state('');
@@ -529,7 +530,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {#if !updateStatus.configured}<p class="text-slate-400">This build has no automatic update channel configured.</p>
               {:else if updateStatus.error}<p class="text-red-400" role="alert">Verification failed: {updateStatus.error}</p>
               {:else if updateStatus.update_available}<p class="text-cyan-300">Update available: {updateStatus.latest}</p>
-              {:else if updateStatus.requires_os}<p class="text-amber-300">GoPMgr {updateStatus.latest} needs macOS {updateStatus.requires_os} or later. This Mac runs macOS {updateStatus.running_os}.</p>
+              {:else if updateStatus.requires_os}<p class="text-amber-300">{t('appSettings.update.needsNewerMacOS', { latest: updateStatus.latest ?? '', required: updateStatus.requires_os, running: updateStatus.running_os ?? '' })}</p>
               {:else}<p class="text-emerald-400">This build is current.</p>{/if}
               {#if updateStatus.sha256}<p class="break-all font-mono text-[10px] text-slate-500">SHA-256: {updateStatus.sha256}</p>{/if}
 
