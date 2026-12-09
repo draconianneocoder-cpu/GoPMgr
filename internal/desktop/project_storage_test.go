@@ -197,6 +197,12 @@ func TestEnumerateProjectsSupportsBothLayouts(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "not-a-project"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// macOS writes an AppleDouble companion ("._" + name) beside a file on
+	// volumes without extended attributes (ExFAT, FAT, many network shares).
+	// It carries the project's extension but is metadata, not a project.
+	if err := os.WriteFile(filepath.Join(dir, "._Renamed Flat Project.gopmgr"), []byte{0, 5, 22, 7}, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := enumerateProjects(dir)
 	if err != nil {

@@ -866,6 +866,11 @@ func TestAvailable_SortsBundledBeforeUserThenByName(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(userDir, "Acme-Regular.ttf"), fakeTTF(), 0o600); err != nil {
 		t.Fatalf("write user font: %v", err)
 	}
+	// An AppleDouble companion macOS leaves on a volume without extended
+	// attributes is metadata, not a second "._Acme" family.
+	if err := os.WriteFile(filepath.Join(userDir, "._Acme-Regular.ttf"), []byte{0, 5, 22, 7}, 0o600); err != nil {
+		t.Fatalf("write AppleDouble companion: %v", err)
+	}
 
 	mgr := newManagerWithBundledFS(userDir, bundle)
 	got := mgr.Available()
