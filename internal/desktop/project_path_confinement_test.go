@@ -151,6 +151,17 @@ func TestProjectPathForAcceptsCurrentAndLegacyExtension(t *testing.T) {
 			t.Fatalf("projectPathFor rejected a %s path: %v", ext, err)
 		}
 	}
+
+	// The AppleDouble companion macOS writes beside a file on a volume
+	// without extended attributes keeps the extension but is not a project.
+	// It is not listed, so it must not open either.
+	appleDouble := filepath.Join(projectsDir, "._real-project.gopmgr")
+	if err := os.WriteFile(appleDouble, []byte{0, 5, 22, 7}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := app.projectPathFor(appleDouble); err == nil {
+		t.Fatal("projectPathFor accepted an AppleDouble companion file")
+	}
 }
 
 // A stale path (the project was deleted or moved outside the app) must fail
