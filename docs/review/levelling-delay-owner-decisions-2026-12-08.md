@@ -7,6 +7,10 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 **Status:** decided by the maintainer on 2026-12-08.
 **How:** the maintainer chose one option for each question from rated options.
+The questions were first put before Microsoft's LevelingDelay element page
+had been read. Once its example and its rule requiring a format were found,
+they were put again with that evidence; these are the answers to the
+corrected questions.
 **Repository state when decided:** `main` at `850141e6` (PR 331).
 **Context:** on 2026-11-30 G2 and G3 were deferred until PS-03's levelling-delay
 import "has been checked against a file Microsoft Project saved"
@@ -27,7 +31,7 @@ edit the 2026-11-30 record.
 
 | Point | Microsoft's reference | MPXJ | Other | GoPMgr |
 | --- | --- | --- | --- | --- |
-| Unit of `LevelingDelay` | The schema gives none. The element page's only example writes "a leveling delay of 3 days" as `<LevelingDelay>3</LevelingDelay>` with format 7, the display unit | Tenths of elapsed minutes, whatever the format | `LinkLag`, the schema's other duration integer, is documented "in tenths of a minute". A third-party measurement through Project 2024's automation interface found levelling stores a two-day move as 2,880 minutes: elapsed time (docxy PR 1633; the interface, not an XML file) | Tenths of elapsed minutes (since 2026-11-23) |
+| Unit of `LevelingDelay` | The schema gives none. The element page's only example writes "a leveling delay of 3 days" as `<LevelingDelay>3</LevelingDelay>` with format 7, the display unit | Tenths of elapsed minutes, whatever the format | `LinkLag`, a duration integer in the same schema, is documented "in tenths of a minute". A third-party measurement through Project 2024's automation interface found levelling stores a two-day move as 2,880 minutes: elapsed time (docxy PR 1633; the interface, not an XML file) | Tenths of elapsed minutes (since 2026-11-23) |
 | `LevelingDelayFormat` codes | 3–12, 19, 20, the estimated forms 35–44, 51, 52, and 21 and 53 for Null | Display unit only | — | The same codes; 21 and 53 count as no format |
 | Delay without a format | "A LevelingDelay requires the LevelingDelayFormat to be specified" | Read, shown in hours | — | Skipped and counted |
 
