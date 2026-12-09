@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"math"
+	"sort"
 	"time"
 )
 
@@ -143,7 +144,8 @@ func calendarDate(t time.Time) time.Time {
 // All the dates are converted against one workdayTable, so the calendar is
 // asked about each day of the schedule's span once, not once per task
 // (KRN-03: walking from the start for each task made a large import's
-// time grow with the square of its size).
+// time grow with the square of its size). That holds for dates before the
+// start too, back to the earliest of them (KRN-09).
 //
 // Two readings of the date: ConstraintDay is the first working day on or
 // after it (DayOffset), which an earliest limit uses; the last working
@@ -216,45 +218,50 @@ func ApplyConstraintDates(tasks map[string]*Task, projectStart time.Time, isWork
 // latestWorkdayOffset is the working-day index of the last working day on
 // or before date (each read as a calendar date, as DayOffset does).
 // Index 0 is the first working day on or after projectStart; working days
-// before it count back from -1. It walks at most 100000 working days in
+// before it count back from -1. It counts at most 100000 working days in
 // either direction and then returns false.
 func latestWorkdayOffset(projectStart, date time.Time, isWorkday WorkdayFunc) (float64, bool) {
 	return newWorkdayTable(projectStart, isWorkday).latestOffset(date)
 }
 
-// latestOffset is latestWorkdayOffset on this table.
+// latestOffset is latestWorkdayOffset on this table. A date before the
+// start is found in w.before, grown back only as far as that date, so a
+// run of conversions costs the days back to the earliest of them once
+// rather than once per task (KRN-09).
 func (w *workdayTable) latestOffset(date time.Time) (float64, bool) {
-	isWorkday := w.isWorkday
 	date = calendarDate(date)
 	first := w.dates[0]
-	var run int
 
 	if !date.Before(first) {
 		// The last working day on or before date is no earlier than
 		// first, which is itself a working day (or the defensive cap's
 		// stand-in), so DayOffset gives its index.
 		d := date
-		run = 0
-		for d.After(first) && !isWorkday(d) && run < maxNonWorkdayRun {
+		for run := 0; d.After(first) && !w.isWorkday(d) && run < maxNonWorkdayRun; run++ {
 			d = d.AddDate(0, 0, -1)
-			run++
 		}
 		return w.dayOffset(d)
 	}
 
-	d := first
-	for index := -1; index >= -100000; index-- {
+	// Each appended entry is at least a day earlier than the last, so before
+	// is strictly decreasing and the first entry on or before date is the
+	// answer.
+	for len(w.before) == 0 || w.before[len(w.before)-1].After(date) {
+		if len(w.before) >= maxDayOffsetWorkdays {
+			return 0, false
+		}
+		d := first
+		if len(w.before) > 0 {
+			d = w.before[len(w.before)-1]
+		}
 		d = d.AddDate(0, 0, -1)
-		run = 0
-		for !isWorkday(d) && run < maxNonWorkdayRun {
+		for run := 0; !w.isWorkday(d) && run < maxNonWorkdayRun; run++ {
 			d = d.AddDate(0, 0, -1)
-			run++
 		}
-		if !d.After(date) {
-			return float64(index), true
-		}
+		w.before = append(w.before, d)
 	}
-	return 0, false
+	k := sort.Search(len(w.before), func(i int) bool { return !w.before[i].After(date) })
+	return float64(-(k + 1)), true
 }
 
 // dayFraction reads a stored share of a working day: f when 0 <= f < 1,
