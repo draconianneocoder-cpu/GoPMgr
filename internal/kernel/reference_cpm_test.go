@@ -14,7 +14,8 @@ import (
 // they were before the 2026-11-10 performance change, kept verbatim apart
 // from their names. scheduler_equivalence_test.go checks that the current
 // code produces bit-identical results. Do not "fix" these: they are the
-// specification the faster code is held to.
+// specification the faster code is held to. One deliberate change since:
+// the ALAP post-pass follows the 2026-12-09 rule (KRN-08).
 
 // referenceIteration is the per-iteration result type before the change.
 type referenceIteration struct {
@@ -170,14 +171,39 @@ func referenceCalculateCPM(tasks map[string]*Task) bool {
 	}
 
 	// --- ALAP post-pass ---
-	// As-late-as-possible tasks sit at their late dates, consuming
-	// their own float. Applied after both passes so no other task's
-	// dates shift (successors were computed from the early dates).
-	for _, t := range tasks {
-		if t.Constraint == AsLateAsPossible {
-			t.ES, t.EF = t.LS, t.LF
-			t.Float = 0
-			t.IsCritical = true
+	// Replaced 2026-12-09 (KRN-08, owner decision): the original moved an
+	// ALAP task to its late dates regardless of its links. An ALAP task
+	// now finishes as late as its late finish and its successors' dates
+	// allow, never earlier than its early dates. Written as a fixpoint over
+	// all ALAP tasks rather than one reverse pass, so the two orders must
+	// agree.
+	for moved := true; moved; {
+		moved = false
+		for _, t := range tasks {
+			if t.Constraint != AsLateAsPossible {
+				continue
+			}
+			finish := t.LF
+			for _, sl := range successors[t.ID] {
+				limit := sl.succ.ES - sl.lag // FinishToStart and unknown types
+				switch sl.typ {
+				case StartToStart:
+					limit = sl.succ.ES - sl.lag + t.Duration
+				case FinishToFinish:
+					limit = sl.succ.EF - sl.lag
+				case StartToFinish:
+					limit = sl.succ.EF - sl.lag + t.Duration
+				}
+				if limit < finish {
+					finish = limit
+				}
+			}
+			if start := finish - t.Duration; start > t.ES+1e-9 {
+				t.ES, t.EF = start, finish
+				t.Float = t.LS - t.ES
+				t.IsCritical = t.Float < 1e-9
+				moved = true
+			}
 		}
 	}
 

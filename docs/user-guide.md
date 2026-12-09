@@ -391,7 +391,7 @@ task on the chart.
 
 ## Scheduling Constraints
 
-A constraint ties a CPM task to a date, or to its late dates. Set it in the
+A constraint ties a CPM task to a date, or to its earliest or latest position. Set it in the
 CPM editor: select the task, choose a **Constraint**, and, for the six types
 that carry one, a **Constraint date**.
 
@@ -416,7 +416,7 @@ different dates for these tasks.
 | Constraint | Date limits | Effect on the early dates | Effect on the late dates | Violated when | DCMA-style |
 | --- | --- | --- | --- | --- | --- |
 | **ASAP** (as soon as possible) | none | the task starts as soon as its links allow | none | never | none |
-| **ALAP** (as late as possible) | none | the task is moved to its late dates, using up its own float | none | never | soft |
+| **ALAP** (as late as possible) | none | the task is moved as late as its successors and the project finish allow, never before its links allow; no other task moves. Microsoft Project instead moves the successors after it, so the two can show different dates | none | never | soft |
 | **SNET** (start no earlier than) | start | the start is delayed to the date if the links allow an earlier one | none | never | soft |
 | **SNLT** (start no later than) | start | none | the late start is capped at the date | the links make the task start after the date | hard |
 | **FNET** (finish no earlier than) | finish | the finish is delayed to the date if the links allow an earlier one | none | never | soft |
@@ -505,7 +505,7 @@ calendar. Each one is a test of the scheduler.
   Select **Clear** next to a levelled start to schedule that task from its
   links and constraint alone until you level again. An ALAP task that
   levelling places keeps its levelled start and stays there, rather than
-  moving to its late dates, so it never lands on work levelling moved out
+  moving later, so it never lands on work levelling moved out
   of its way.
 - **After you edit.** Editing a task does not clear its levelled start. When
   you change a duration, a link, a constraint or an assignment after
@@ -1317,7 +1317,7 @@ entries are maintained in `frontend/src/lib/components/help-glossary.ts`.
 | <a id="user-term-saved-change"></a>**Saved Change** | An edit whose save operation completed successfully. An in-flight or pending edit is not yet saved. Exporting a file and retaining a backup are separate actions. | [Autosave](#user-term-autosave), [Export](#user-term-export), [Backup](#user-term-backup) |
 | <a id="user-term-scenario"></a>**Scenario** | An isolated what-if partition. Charts copied into a scenario can be edited and compared against their captured baseline without touching the live plan, then promoted to a named schedule baseline or discarded. | — |
 | <a id="user-term-schedule-performance-index-spi"></a>**Schedule Performance Index (SPI)** | EV divided by PV on the stated baseline/progress basis. It compares budgeted work, not calendar finish-date slip; a zero denominator makes the ratio undefined. | [Critical Path](#user-term-critical-path), [Cost Performance Index (CPI)](#user-term-cost-performance-index-cpi) |
-| <a id="user-term-scheduling-constraint"></a>**Scheduling Constraint** | A rule tying a CPM task to a date or its late dates: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO or MFO. Links always win: a constraint the links cannot meet is flagged as violated, not forced. | [Hard Constraint](#user-term-hard-constraint), [Float (Slack)](#user-term-float-slack), [Critical Path](#user-term-critical-path) |
+| <a id="user-term-scheduling-constraint"></a>**Scheduling Constraint** | A rule tying a CPM task to a date or to its earliest or latest position: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO or MFO. Links always win: a constraint the links cannot meet is flagged as violated, not forced. | [Hard Constraint](#user-term-hard-constraint), [Float (Slack)](#user-term-float-slack), [Critical Path](#user-term-critical-path) |
 | <a id="user-term-scrum"></a>**Scrum** | Agile framework with time-boxed sprints, Product Backlog, and three roles. Four ceremonies: Sprint Planning, Daily Scrum, Sprint Review, Retrospective. | — |
 | <a id="user-term-scrumban"></a>**Scrumban** | Hybrid of Scrum's prioritized backlog and Kanban's continuous pull flow. No fixed sprint cadence. | — |
 | <a id="user-term-sigma-level"></a>**Sigma Level** | A measure of process performance in Six Sigma. A quoted 3.4 defects per million for six sigma assumes the conventional 1.5-sigma shift; it is not automatic proof of a process capability. | — |
