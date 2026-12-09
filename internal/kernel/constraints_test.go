@@ -180,17 +180,101 @@ func TestFNLTSatisfiedIsQuiet(t *testing.T) {
 	approx(t, "A.Float", tasks["A"].Float, 3)
 }
 
-func TestALAPConsumesFloat(t *testing.T) {
-	tasks := map[string]*Task{
-		"A": {ID: "A", Duration: 5},
-		"B": {ID: "B", Duration: 1, Constraint: AsLateAsPossible},
+// An ALAP task moves as late as its successors at their scheduled dates and
+// its late finish allow, never earlier than its links allow, and no other
+// task moves (owner decision 2026-12-09, KRN-08). Expected values are worked
+// by hand from the link rules: FS s.ES >= p.EF+lag, SS s.ES >= p.ES+lag,
+// FF s.EF >= p.EF+lag, SF s.EF >= p.ES+lag.
+func TestALAPMovesAsLateAsItsSuccessorsAllow(t *testing.T) {
+	alap := func(id string, d float64, links ...Link) *Task {
+		return &Task{ID: id, Duration: d, Constraint: AsLateAsPossible, Links: links}
 	}
-	mustCPM(t, tasks) // no dates needed for ALAP
-
-	// Project finish 5; B floats 4 -> ALAP moves it to ES=4, EF=5.
-	approx(t, "B.ES", tasks["B"].ES, 4)
-	approx(t, "B.EF", tasks["B"].EF, 5)
-	approx(t, "B.Float", tasks["B"].Float, 0)
+	task := func(id string, d float64, links ...Link) *Task {
+		return &Task{ID: id, Duration: d, Links: links}
+	}
+	link := func(pred string, typ LinkType, lag float64) Link { return Link{Pred: pred, Type: typ, Lag: lag} }
+	type want struct{ es, ef, float float64 }
+	cases := []struct {
+		name  string
+		tasks []*Task
+		want  map[string]want
+	}{
+		{
+			// Project finish 5; B has no successor and moves to its late dates.
+			"with no successor it uses its float",
+			[]*Task{task("A", 5), alap("B", 1)},
+			map[string]want{"B": {4, 5, 0}},
+		},
+		{
+			// B starts at 2 from A's early finish, so A cannot finish later
+			// than 2; it keeps float 7 (B may start as late as 9).
+			"an ordinary successor holds it in place",
+			[]*Task{alap("A", 2), task("B", 1, link("A", FinishToStart, 0)), task("C", 10)},
+			map[string]want{"A": {0, 2, 7}, "B": {2, 3, 7}, "C": {0, 10, 0}},
+		},
+		{
+			// B (SNLT day 4) cannot meet its limit: A's late start, 2, is
+			// before P's finish, 5. A stays at its early dates.
+			"it never moves before its predecessor allows",
+			[]*Task{
+				task("P", 5),
+				alap("A", 2, link("P", FinishToStart, 0)),
+				{ID: "B", Duration: 1, Links: []Link{link("A", FinishToStart, 0)}, Constraint: StartNoLaterThan, ConstraintArmed: true, ConstraintDay: 4},
+			},
+			map[string]want{"P": {0, 5, -3}, "A": {5, 7, -3}, "B": {7, 8, -3}},
+		},
+		{
+			// B goes to 9-10, which lets A follow it to 8-9.
+			"an ALAP successor moves first",
+			[]*Task{alap("A", 1), alap("B", 1, link("A", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"A": {8, 9, 0}, "B": {9, 10, 0}},
+		},
+		// In the next four, B (3 days) waits for E (6 days), so B runs 6-9
+		// and the project finishes at 10.
+		{
+			"start-to-start with a lag", // A.ES+1 <= 6
+			[]*Task{alap("A", 2), task("E", 6), task("B", 3, link("A", StartToStart, 1), link("E", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"A": {5, 7, 1}, "B": {6, 9, 1}},
+		},
+		{
+			"finish-to-finish with a lag", // A.EF+1 <= 9
+			[]*Task{alap("A", 2), task("E", 6), task("B", 3, link("A", FinishToFinish, 1), link("E", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"A": {6, 8, 1}, "B": {6, 9, 1}},
+		},
+		{
+			"start-to-finish with a lag", // A.ES+1 <= 9, and A ends by 10
+			[]*Task{alap("A", 2), task("E", 6), task("B", 3, link("A", StartToFinish, 1), link("E", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"A": {8, 10, 0}, "B": {6, 9, 1}},
+		},
+		{
+			"finish-to-start with a lead", // A.EF-2 <= 6
+			[]*Task{alap("A", 2), task("E", 6), task("B", 3, link("A", FinishToStart, -2), link("E", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"A": {6, 8, 1}, "B": {6, 9, 1}},
+		},
+		{
+			"a milestone", // M <= 6
+			[]*Task{alap("M", 0), task("E", 6), task("B", 3, link("M", FinishToStart, 0), link("E", FinishToStart, 0)), task("D", 10)},
+			map[string]want{"M": {6, 6, 1}, "B": {6, 9, 1}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tasks := map[string]*Task{}
+			for _, task := range tc.tasks {
+				tasks[task.ID] = task
+			}
+			mustCPM(t, tasks)
+			for id, w := range tc.want {
+				got := tasks[id]
+				approx(t, id+".ES", got.ES, w.es)
+				approx(t, id+".EF", got.EF, w.ef)
+				approx(t, id+".Float", got.Float, w.float)
+				if critical := w.float < 1e-9; got.IsCritical != critical {
+					t.Errorf("%s.IsCritical = %v, want %v", id, got.IsCritical, critical)
+				}
+			}
+		})
+	}
 }
 
 func TestUnarmedDateConstraintIsIgnored(t *testing.T) {
@@ -709,4 +793,57 @@ func TestLevelStartFractionRoundTrip(t *testing.T) {
 func weekdayDate(k int) string {
 	d := conStart.AddDate(0, 0, 7*(k/5)+k%5)
 	return d.Format(DateLayout)
+}
+
+// On random networks with every link type, lags, leads, constraints and
+// milestones, checked only with the link rule itself (linkCandidate), never
+// with the post-pass's inverse: every link holds, each ALAP task is as late
+// as it can be (an eighth of a day later breaks a link from it or passes its
+// late finish), and every other task has the dates it has when the ALAP
+// tasks are scheduled as soon as possible.
+func TestALAPPlacementOnRandomNetworks(t *testing.T) {
+	const eps = 1e-9
+	for seed := uint64(1); seed <= 200; seed++ {
+		tasks := equivalenceNetwork(seed, 1+int(seed%50))
+		asap := cloneNetwork(tasks)
+		for _, task := range asap {
+			if task.Constraint == AsLateAsPossible {
+				task.Constraint = AsSoonAsPossible
+			}
+		}
+		if !CalculateCPM(tasks) || !CalculateCPM(asap) {
+			t.Fatalf("seed %d: cyclic network", seed)
+		}
+		holds := func(s *Task, l Link, pES, pEF float64) bool {
+			return s.ES >= linkCandidate(l.Type, l.Lag, pES, pEF, s.Duration)-eps
+		}
+		for _, s := range tasks {
+			for _, l := range effectiveLinks(s) {
+				if p, ok := tasks[l.Pred]; ok && !holds(s, l, p.ES, p.EF) {
+					t.Fatalf("seed %d: link %s -%s(%g)-> %s broken: %s at %g-%g, %s at %g", seed, p.ID, l.Type, l.Lag, s.ID, p.ID, p.ES, p.EF, s.ID, s.ES)
+				}
+			}
+		}
+		for id, p := range tasks {
+			if p.Constraint != AsLateAsPossible {
+				q := asap[id]
+				if p.ES != q.ES || p.EF != q.EF || p.LS != q.LS || p.LF != q.LF || p.Float != q.Float || p.IsCritical != q.IsCritical {
+					t.Fatalf("seed %d: %s moved by ALAP placement: %+v, want %+v", seed, id, *p, *q)
+				}
+				continue
+			}
+			const delta = 0.125
+			blocked := p.EF+delta > p.LF+eps
+			for _, s := range tasks {
+				for _, l := range effectiveLinks(s) {
+					if l.Pred == id && !holds(s, l, p.ES+delta, p.EF+delta) {
+						blocked = true
+					}
+				}
+			}
+			if !blocked {
+				t.Fatalf("seed %d: ALAP task %s at %g-%g could finish later (LF %g)", seed, id, p.ES, p.EF, p.LF)
+			}
+		}
+	}
 }

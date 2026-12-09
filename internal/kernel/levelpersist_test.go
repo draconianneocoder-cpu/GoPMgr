@@ -164,8 +164,8 @@ func TestRebuildSplitDays(t *testing.T) {
 // levelled starts and the split segments gives every task the levelled
 // start, finish and working days, ALAP tasks levelling places included
 // (since 2026-11-23 they keep their levelled start). An ALAP task with no
-// resource is not placed by levelling: the ALAP pass puts it at the saved
-// schedule's late dates, which levelling may have moved.
+// resource is not placed by levelling: the ALAP pass places it as late as
+// the saved schedule allows, which levelling may have changed.
 func TestSavedLevelledScheduleMatchesLevelling(t *testing.T) {
 	rng := rand.New(rand.NewPCG(20261123, 11))
 	kept, split, alap := 0, 0, 0

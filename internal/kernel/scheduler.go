@@ -12,7 +12,10 @@
 // and structs so the algorithm can be unit-tested in isolation.
 package kernel
 
-import "sort"
+import (
+	"math"
+	"sort"
+)
 
 // LinkType enumerates the four precedence-diagramming (PDM)
 // relationship types between a predecessor and its successor.
@@ -48,9 +51,10 @@ const (
 	// AsSoonAsPossible is the default: the forward pass alone
 	// determines the early dates.
 	AsSoonAsPossible ConstraintType = "ASAP"
-	// AsLateAsPossible schedules the task at its late dates,
-	// consuming its own float, unless it has an armed levelled start:
-	// then it stays where levelling put it. Needs no constraint date.
+	// AsLateAsPossible schedules the task as late as its late finish and
+	// its successors' scheduled dates allow, never earlier than its links
+	// do, unless it has an armed levelled start: then it stays where
+	// levelling put it. Needs no constraint date.
 	AsLateAsPossible ConstraintType = "ALAP"
 	// StartNoEarlierThan keeps ES at or after the constraint day.
 	StartNoEarlierThan ConstraintType = "SNET"
@@ -393,8 +397,8 @@ func effectiveLinks(t *Task) []Link {
 //     (negative float means a constraint squeezed the schedule).
 //
 // Constraints: armed SNET, FNET, MSO and MFO act in the forward pass;
-// MSO, MFO, SNLT and FNLT in the backward pass; and ALAP in a post-pass that moves the task to
-// its late dates (an ALAP task with an armed levelled start stays at it). Links always win over constraints; an unsatisfiable
+// MSO, MFO, SNLT and FNLT in the backward pass; and ALAP in a post-pass that moves the task as
+// late as its successors allow (an ALAP task with an armed levelled start stays at it). Links always win over constraints; an unsatisfiable
 // constraint sets ConstraintViolated instead of breaking precedence.
 // Earliest limits use ConstraintDay and latest limits ConstraintDay minus
 // ConstraintLateShift, so an MSO or MFO dated on a non-working day, or
@@ -604,18 +608,43 @@ func (plan *cpmPlan) run() {
 	}
 
 	// --- ALAP post-pass ---
-	// As-late-as-possible tasks sit at their late dates, consuming
-	// their own float. Applied after both passes so no other task's
-	// dates shift (successors were computed from the early dates).
+	// An as-late-as-possible task moves as late as its late finish and
+	// its successors, at their scheduled dates, allow, and never earlier
+	// than its links put it; no other task moves (owner decision
+	// 2026-12-09, KRN-08). This is not Microsoft Project's rule, which
+	// starts the task at its late start and moves its successors after it.
+	// Reverse order places an ALAP successor first, so its predecessor can
+	// follow it. Float stays late start minus start, so a task an ordinary
+	// successor holds back keeps the float that successor has.
 	// An ALAP task with an armed levelled start stays where levelling put
 	// it (owner decision 2026-11-23, "keep levelled position"): levelling
-	// placed it as late as capacity allowed, and moving it to the late
-	// dates of the saved schedule could put it on top of other work.
-	for _, t := range plan.order {
-		if t.Constraint == AsLateAsPossible && !t.LevelStartArmed {
-			t.ES, t.EF = t.LS, t.LF
-			t.Float = 0
-			t.IsCritical = true
+	// placed it as late as capacity allowed, and moving it later in the
+	// saved schedule could put it on top of other work.
+	for i := len(plan.order) - 1; i >= 0; i-- {
+		t := plan.order[i]
+		if t.Constraint != AsLateAsPossible || t.LevelStartArmed {
+			continue
+		}
+		finish := t.LF
+		for _, sl := range plan.succs[i] {
+			s := sl.task
+			var limit float64
+			switch sl.typ { // the inverse of linkCandidate
+			case StartToStart:
+				limit = s.ES - sl.lag + t.Duration
+			case FinishToFinish:
+				limit = s.EF - sl.lag
+			case StartToFinish:
+				limit = s.EF - sl.lag + t.Duration
+			default: // FinishToStart
+				limit = s.ES - sl.lag
+			}
+			finish = math.Min(finish, limit)
+		}
+		if start := finish - t.Duration; start > t.ES+1e-9 {
+			t.ES, t.EF = start, finish
+			t.Float = t.LS - t.ES
+			t.IsCritical = t.Float < 1e-9
 		}
 	}
 }

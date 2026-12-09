@@ -16,8 +16,8 @@ import "math"
 // that its links already move as far as levelling did keeps none, so the
 // stored starts are the fewest that hold the schedule. An ALAP task
 // levelling placed (work on a named resource) always keeps its levelled
-// start, since the ALAP pass would otherwise move it to the saved
-// schedule's late dates (owner decision 2026-11-23, "keep levelled
+// start, since the ALAP pass would otherwise move it as late as the saved
+// schedule allows (owner decision 2026-11-23, "keep levelled
 // position"); the forward pass then gives its successors its levelled
 // dates. Returns false on a cycle.
 func LevelStartsToKeep(tasks map[string]*Task) (map[string]float64, bool) {

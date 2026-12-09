@@ -618,7 +618,7 @@ export const HELP_GLOSSARY: readonly HelpTerm[] = [
   },
   {
     term: "Scheduling Constraint",
-    def: "A rule tying a CPM task to a date or its late dates: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO or MFO. Links always win: a constraint the links cannot meet is flagged as violated, not forced.",
+    def: "A rule tying a CPM task to a date or to its earliest or latest position: ASAP, ALAP, SNET, SNLT, FNET, FNLT, MSO or MFO. Links always win: a constraint the links cannot meet is flagged as violated, not forced.",
     id: "scheduling-constraint",
     aliases: [
       "ASAP",
