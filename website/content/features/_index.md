@@ -5,12 +5,12 @@ weight = 10
 layout = "wide"
 [params]
 status = "development"
-applies_to = "Application snapshot 6090c342c049; planning review 815fac21e043; manual review 4f4ab0c7572a, f54b26428f70"
+applies_to = "Application snapshot 6090c342c049; planning review 62c798ddd727; manual review 4f4ab0c7572a, f54b26428f70"
 last_reviewed = "2026-12-05"
 claim_ids = ["page.features"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/815fac21e04353af021ca6aa1333180aaeec2bd5/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/user-guide.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md"

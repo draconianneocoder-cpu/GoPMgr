@@ -722,6 +722,9 @@ export const en = {
   'projectSettings.encryption.copyDeleteFailed': 'The unencrypted copy was kept: {error}',
   'projectSettings.encryption.reopenFailed':
     'The project was encrypted but did not open again: {error}. Open it from the project list. Its unencrypted copy is kept.',
+  // A newer build this Mac's macOS is too old to open; it is not offered.
+  'appSettings.update.needsNewerMacOS':
+    'GoPMgr {latest} needs macOS {required} or later. This Mac runs macOS {running}.',
 } as const satisfies Record<string, Message>;
 
 export type MessageKey = keyof typeof en;

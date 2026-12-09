@@ -31,7 +31,7 @@ The current source targets Wails v3.1.0, including npm `@wailsio/runtime`
 3.1.0, GTK 4 and WebKitGTK 6.0. Published alpha.2 assets above are historical
 release artifacts; they do not qualify this migration. Source/frontend and
 native macOS bridge checks have passed, but package/install/upgrade and
-Windows NSIS qualification remain pending. macOS 26 Tahoe and Ubuntu 26.04 remain
+Windows NSIS qualification remain pending. macOS 27 and Ubuntu 26.04 remain
 mandatory release targets; their execution is deferred to the release gate,
 not claimed as passed. See the
 [migration design](design/wails-v3-migration-design.md).
@@ -41,7 +41,7 @@ not claimed as passed. See the
 | Platform | File | How you install it |
 |---|---|---|
 | Windows (x86-64), unverified preview: not supported yet | `GoPMgr-<version>-amd64-setup.exe` | Guided installer |
-| macOS 26 Tahoe or later (Apple Silicon) | `GoPMgr-<version>-arm64.dmg` | Drag to Applications |
+| macOS 27 or later (Apple Silicon) | `GoPMgr-<version>-arm64.dmg` | Drag to Applications |
 | Debian / Ubuntu (x86-64) | `gopmgr-<version>-amd64.deb` | `apt` / `dpkg` |
 | Fedora / RHEL / openSUSE (x86-64) | `gopmgr-<version>-x86_64.rpm` | `dnf` / `rpm` |
 
@@ -59,8 +59,10 @@ choose **More info → Run anyway**.
 
 ### macOS Apple Silicon (`.dmg`)
 
-Current source requires macOS 26 Tahoe or later under the owner-approved
-support policy. Earlier macOS versions are no longer supported. Historical
+Current source requires macOS 27 or later under the owner-approved
+[support policy](engineering/macos26-support-policy.md) (since 2026-12-08;
+macOS 26 before). Earlier macOS versions are no longer supported, and the
+in-app updater does not offer a build to a Mac too old to open it. Historical
 release assets above retain their original requirements.
 
 1. Open the `.dmg`.

@@ -19,7 +19,7 @@ analysis, charts, documents, export, SQLCipher support, and PDF signing. The
 near-term priority is making those workflows dependable for wider testing.
 
 1. Qualify the Wails v3 and GTK 4 runtime, merged on 2026-11-09, for release:
-   native save/recovery, data and binding contracts on the macOS 26 and
+   native save/recovery, data and binding contracts on the macOS 27 and
    Ubuntu 26.04 minimums, and Windows installer checks (see below).
 2. Prevent data loss in stateful editors and verify save, discard, and cancel
    behavior in native application workflows.
@@ -65,7 +65,7 @@ update channel off. It is not ready to tag.
 | Release notes: going back to `v1.1.0-alpha.2` is unsupported and untested | Done: the sentence is required in [platform-notice.md](release-notes/platform-notice.md), and `make release-scope` fails if it is removed |
 | Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. On 2026-12-07 the repository had no Actions variables, so `GOPMGR_UPDATE_PUBLIC_KEY` is empty and both stay unset. No release binary has been built or inspected |
 | Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
-| macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 26 host is unavailable |
+| macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 27 qualification host is available |
 | Windows installer: `makensis` exits 134 on the build host and the template is unverified | Blocked |
 | Target matrix, residual-risk acceptance, release operator | Owner decisions open |
 
@@ -84,11 +84,14 @@ production bridge/dialog tests pass on macOS and Ubuntu. Local package builds
 and macOS/Linux bundled GUI checks pass; Linux packaged GUI under additional outer
 containment, installed-package lifecycle and final release checks remain open.
 Final integration review uses the owner-authorized self-review fallback after
-delegated reviewers reached their usage limit. macOS 26 Tahoe and Ubuntu 26.04 remain
+delegated reviewers reached their usage limit. macOS 27 and Ubuntu 26.04 remain
 support targets; their execution checks are mandatory before release, as
 approved by the maintainer. On 2026-11-09 the maintainer raised the Linux
 minimum from Ubuntu 24.04 to 26.04
-([decision](review/LINUX-MINIMUM-UBUNTU-26.04-OWNER-DECISION.md)). No full v3 release readiness is claimed.
+([decision](review/LINUX-MINIMUM-UBUNTU-26.04-OWNER-DECISION.md)). On 2026-12-08 the
+maintainer raised the macOS minimum from 26 to 27, because no macOS 26 machine
+is available to qualify on
+([decision](review/macos-27-minimum-owner-decision-2026-12-08.md)). No full v3 release readiness is claimed.
 
 ## Engineering build assurance (ADR-013, 2026-11-04)
 
@@ -154,8 +157,8 @@ is implemented for five canonical Make paths.
 extends the guard to release race execution, encrypted-database tests and
 PDF/A/PAdES generators. Direct analysis helpers and standalone coverage remain
 outside these slices. The owner adopted the
-[macOS 26 Tahoe minimum](engineering/macos26-support-policy.md) for current
-builds and package metadata; compiler selection is unchanged. On 2026-12-05 the
+[macOS 27 minimum](engineering/macos26-support-policy.md) for current
+builds and package metadata (test builds keep a macOS 26 floor for hosted CI); compiler selection is unchanged. On 2026-12-05 the
 verify job gained a pinned gitleaks scan of full history; a finding fails that
 job. The shell checks stayed opt-in until the same day, and before that they
 were behind: three

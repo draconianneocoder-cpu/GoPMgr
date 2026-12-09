@@ -222,7 +222,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0112 | [`escrow-field-length.md`](engineering/escrow-field-length.md) | reference | current | Escrow context field-length repair |
 | DOC-0113 | [`gnupg-private-staging-plan.md`](engineering/gnupg-private-staging-plan.md) | plan | accepted | GnuPG signature staging repair plan |
 | DOC-0114 | [`gosec-adjudication.md`](engineering/gosec-adjudication.md) | plan | accepted | Gosec findings: adjudication and restore repair plan |
-| DOC-0115 | [`macos26-support-policy.md`](engineering/macos26-support-policy.md) | reference | current | macOS 26 Tahoe minimum support policy |
+| DOC-0115 | [`macos26-support-policy.md`](engineering/macos26-support-policy.md) | reference | current | macOS minimum support policy: macOS 27 since 2026-12-08, macOS 26 before |
 | DOC-0116 | [`memory-scan-integrity-plan.md`](engineering/memory-scan-integrity-plan.md) | plan | accepted | Memory-safety scanner integrity repair plan |
 | DOC-0117 | [`verapdf-provenance.md`](engineering/verapdf-provenance.md) | reference | current | PDF/A validator version and failure handling |
 | DOC-0118 | [`website-production-ci.md`](engineering/website-production-ci.md) | reference | current | Website production verification in CI |
@@ -281,6 +281,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0258 | [`evm-status-date-owner-decision.md`](review/evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](review/independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](review/levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
+| DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](review/macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](review/owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](review/owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](review/owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |

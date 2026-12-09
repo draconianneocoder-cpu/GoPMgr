@@ -8,7 +8,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 Baseline `1e8d8b4`, 2026-11-05. This slice aligns five Make test/coverage
 entry points with the owner's [macOS 26 minimum](macos26-support-policy.md).
 Compiler selection, Go/dependency pins, package scope, race policy, coverage
-baselines, application code and hosted workflows remain unchanged.
+baselines, application code and hosted workflows remain unchanged. Since 2026-12-08 the app requires macOS 27; these Make and release test paths keep 26.0 as the test floor so they run on hosted `macos-26` runners ([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
 
 ## Caller map and contract
 

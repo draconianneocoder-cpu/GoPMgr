@@ -28,7 +28,7 @@ Build-assurance and tooling records. The `adr-013-*` records implement
 | DOC-0110 | [`decompression-advisory-repair.md`](decompression-advisory-repair.md) | reference | current | Decompression dependency repair |
 | DOC-0111 | [`engine-advisories.md`](engine-advisories.md) | reference | current | Vendored engine advisories (SEC-06) |
 | DOC-0112 | [`escrow-field-length.md`](escrow-field-length.md) | reference | current | Escrow context field-length repair |
-| DOC-0115 | [`macos26-support-policy.md`](macos26-support-policy.md) | reference | current | macOS 26 Tahoe minimum support policy |
+| DOC-0115 | [`macos26-support-policy.md`](macos26-support-policy.md) | reference | current | macOS minimum support policy: macOS 27 since 2026-12-08, macOS 26 before |
 | DOC-0117 | [`verapdf-provenance.md`](verapdf-provenance.md) | reference | current | PDF/A validator version and failure handling |
 | DOC-0118 | [`website-production-ci.md`](website-production-ci.md) | reference | current | Website production verification in CI |
 | DOC-0095 | [`adr-013-checkout-guard-plan.md`](adr-013-checkout-guard-plan.md) | plan | accepted (owner-approved on 2026-11-05 and implemented in the common…) | ADR-013 P6: checkout credential guard |

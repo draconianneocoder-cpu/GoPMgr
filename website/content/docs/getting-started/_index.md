@@ -5,11 +5,11 @@ weight = 30
 [params]
 status = "development"
 applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
-last_reviewed = "2026-12-04"
+last_reviewed = "2026-12-08"
 claim_ids = ["page.docs.getting-started"]
 [[params.sources]]
 label = "docs/INSTALL.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408/docs/INSTALL.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
 [[params.sources]]
 label = "docs/user-guide.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md"
@@ -33,7 +33,7 @@ depend on.
 
 ## Supported systems
 
-The current source targets macOS 26 Tahoe or later on Apple Silicon and
+The current source targets macOS 27 or later on Apple Silicon and
 Ubuntu 26.04 or later. Windows is an unsupported preview. The evaluation release
 has its own, older requirements: see [downloads](../../downloads/).
 

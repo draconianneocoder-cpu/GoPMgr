@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review 815fac21e043"
-last_reviewed = "2026-12-07"
+applies_to = "Application snapshot 6090c342c049; planning review 62c798ddd727"
+last_reviewed = "2026-12-08"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/815fac21e04353af021ca6aa1333180aaeec2bd5/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -33,7 +33,7 @@ charts, documents, exports, encrypted storage and PDF signing. The work in
 progress makes those workflows dependable enough for wider testing, in this
 order:
 
-1. **Qualify the desktop runtime** on the macOS 26 and Ubuntu 26.04 minimums:
+1. **Qualify the desktop runtime** on the macOS 27 and Ubuntu 26.04 minimums:
    native saving and recovery, data and dialogs. Check the Windows installer.
 2. **Prevent lost edits** by verifying save, discard and cancel in every editor
    that holds unsaved changes.
@@ -60,7 +60,7 @@ off. It is not ready to tag.
 | Release notes say going back to alpha.2 is unsupported, and to copy your data before installing | Done; the first is enforced by the release checks |
 | Update channel confirmed off in the candidate | Partly checked; no release binary inspected yet |
 | Review of the 730 changes since alpha.2 | Partly done: migrations, restore, the unsaved-change guard, the update channel and signing order are reviewed. The data-loss defect found is fixed and two low findings are open; most of the app is still to review |
-| Install, upgrade and removal on macOS and Linux | Not started; the macOS 26 test machine is unavailable |
+| Install, upgrade and removal on macOS and Linux | Not started; the macOS 27 test machine is available |
 | Windows installer | Blocked: the installer build fails on the build machine |
 | Target platforms, accepted risks and release operator | Awaiting the maintainer's decisions |
 
@@ -155,4 +155,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/815fac21e04353af021ca6aa1333180aaeec2bd5/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/ROADMAP.md).
