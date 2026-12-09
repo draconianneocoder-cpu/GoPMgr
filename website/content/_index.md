@@ -10,10 +10,10 @@ last_reviewed = "2026-12-04"
 claim_ids = ["page.home"]
 [[params.sources]]
 label = "README.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/f96f79c549d49d529948cd208eb06b24aceee517/README.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/README.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408/docs/INSTALL.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
 [[params.sources]]
 label = "docs/branding.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/branding.md"

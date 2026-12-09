@@ -14,13 +14,13 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "bead4be204d3583f364a81c8fbbad0bbb45fa50721324fe39a66e7ee7cd5425d",
-          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
+          "sha256": "9d5ce61ce1968d4cc6b4e249a01eacfc7789bae2ca6f781cacd62fb12e43e6c4",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
-          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
+          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/branding.md",
@@ -46,8 +46,8 @@
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "24f15dd9c1aa79618c2b43e344e4b036a5ba7e1d39840d5c662362b7fa5ce83e",
-          "reviewed_commit": "815fac21e04353af021ca6aa1333180aaeec2bd5"
+          "sha256": "4e662e92ffd68f5e6d12b9ae10ad33ca1ab0972305f1b41c2bf90e114d3eb3b0",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/user-guide.md",
@@ -73,8 +73,8 @@
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
-          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
+          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         }
       ]
     },
@@ -85,13 +85,13 @@
         "page.docs.getting-started"
       ],
       "status": "development",
-      "last_reviewed": "2026-12-04",
+      "last_reviewed": "2026-12-08",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
-          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
+          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/user-guide.md",
@@ -117,8 +117,8 @@
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
-          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
+          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         }
       ]
     },
@@ -134,8 +134,8 @@
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "51a1b808d40162e51497ce9c7a66d1c14788343253da3db3e1d0eac43ba1f1b7",
-          "reviewed_commit": "49f0fe5d727fd4eff383d2c6e3c767ea7cfa0408"
+          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/published-release-tags.txt",
@@ -156,13 +156,13 @@
         "page.roadmap"
       ],
       "status": "planned",
-      "last_reviewed": "2026-12-07",
+      "last_reviewed": "2026-12-08",
       "reviewer": "GoPMgr resource-resilience planning source review",
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "24f15dd9c1aa79618c2b43e344e4b036a5ba7e1d39840d5c662362b7fa5ce83e",
-          "reviewed_commit": "815fac21e04353af021ca6aa1333180aaeec2bd5"
+          "sha256": "4e662e92ffd68f5e6d12b9ae10ad33ca1ab0972305f1b41c2bf90e114d3eb3b0",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",
@@ -189,7 +189,7 @@
           "sha256": "936ee6dc277748fe57ee8c830ecfbf91f1dbfcb0b8df9fb9b5969b67a1b67076"
         }
       ],
-      "last_reviewed": "2026-12-04",
+      "last_reviewed": "2026-12-08",
       "reviewer": "GoPMgr status snapshot review",
       "route": "/status/",
       "status": "development"
@@ -206,8 +206,8 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "bead4be204d3583f364a81c8fbbad0bbb45fa50721324fe39a66e7ee7cd5425d",
-          "reviewed_commit": "f96f79c549d49d529948cd208eb06b24aceee517"
+          "sha256": "9d5ce61ce1968d4cc6b4e249a01eacfc7789bae2ca6f781cacd62fb12e43e6c4",
+          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
         },
         {
           "path": "docs/SECURITY.md",

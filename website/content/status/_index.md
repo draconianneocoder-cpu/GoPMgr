@@ -6,7 +6,7 @@ layout = "wide"
 [params]
 status = "development"
 applies_to = "Application snapshot 6090c342c049; status as of 92990c812eed (4 December 2026)"
-last_reviewed = "2026-12-04"
+last_reviewed = "2026-12-08"
 claim_ids = ["page.status"]
 [[params.sources]]
 label = "docs/STATUS.md as of 4 December 2026"

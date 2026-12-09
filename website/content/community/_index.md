@@ -10,7 +10,7 @@ last_reviewed = "2026-11-16"
 claim_ids = ["page.community"]
 [[params.sources]]
 label = "README.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/f96f79c549d49d529948cd208eb06b24aceee517/README.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/README.md"
 [[params.sources]]
 label = "docs/SECURITY.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/853b175cd82f7e58abefc15a6fb32d6be3291402/docs/SECURITY.md"
