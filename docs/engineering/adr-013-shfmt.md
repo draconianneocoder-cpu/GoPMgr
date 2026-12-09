@@ -10,7 +10,7 @@ The maintainer approved tabs and shfmt v3.14.1's other printer defaults on
 to v3.15.0 on 2026-12-07; it reports no drift in any tracked script, so the
 approved output is unchanged. The checker is
 opt-in relative to `make verify`. On 2026-12-05 the CI job `shell-workflow`
-runs it after `make tools-bootstrap tools-install` and fails when it fails.
+runs it after `make tools-bootstrap` and `make tools-install` and fails when it fails.
 Requiring that job on `main` remains a branch-protection setting.
 
 ```sh

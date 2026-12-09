@@ -43,7 +43,7 @@ condition, dependency or shell that skips the scan. Requiring the job on
 `main` remains a branch-protection setting.
 
 The same day the CI job `shell-workflow` runs `make workflow-lint` after
-`make tools-bootstrap tools-install` (DEC-CI-GATES step B2), with ShellCheck,
+`make tools-bootstrap` and `make tools-install` (DEC-CI-GATES step B2), with ShellCheck,
 shfmt and zizmor. The job fails when the check fails. `make config-check`
 rejects skipping the job, a discarded or relocated check, and a condition,
 dependency or shell that skips a check. Requiring the job on `main` remains

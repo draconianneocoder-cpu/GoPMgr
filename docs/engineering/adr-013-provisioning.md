@@ -10,7 +10,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 P1 provides opt-in provisioning on macOS arm64 and glibc Linux x64. It does not
 install Go, Node, npm, Wails, Rust, OS packages or production dependencies.
 Make remains canonical. P1 itself enables no lint gate. On 2026-12-05 the CI
-job `shell-workflow` runs `make tools-bootstrap tools-install` and then the
+job `shell-workflow` runs `make tools-bootstrap` and `make tools-install` and then the
 four checks; requiring that job on `main` is a branch-protection setting.
 The verify job runs the same install and then `make secret-scan`.
 Python **3.11 or newer** is required for these targets (`tomllib` is stdlib).
@@ -45,10 +45,13 @@ only the reviewed configuration, uses private HOME/XDG/cache/data directories,
 content-bound explicit trust, disables hooks/environment injection/skills sync,
 and verifies actual discovered config paths before installing. The mise subprocess does not inherit caller tokens,
 proxy settings, user configuration or shell hooks. The one exception is a
-token in `GOPMGR_TOOLS_GITHUB_TOKEN`, which every mise command the wrapper
-runs receives as `MISE_GITHUB_TOKEN`, with mise's gh CLI and credential-command lookups switched
-off. CI sets it from the workflow's read-only `github.token` for the install
-steps only, and `make config-check` refuses it anywhere else in `ci.yml`. mise's paranoid-mode attestation checks otherwise exhaust GitHub's
+token in `GOPMGR_TOOLS_GITHUB_TOKEN`, which the wrapper's `mise config ls`,
+`mise trust` and `mise install` receive as `MISE_GITHUB_TOKEN`, with mise's gh
+CLI and credential-command lookups switched off; an empty value is refused.
+CI sets it from the workflow's read-only `github.token` for the install steps
+only. `make config-check` refuses the name in any other env, `run` text,
+container or workflow file, and any env that is not a literal mapping; a step
+that assembles the name at run time is beyond that structural check. mise's paranoid-mode attestation checks otherwise exhaust GitHub's
 unauthenticated rate limit on shared runners
 ([owner decision 2026-12-09](../review/owner-decisions-2026-12-09.md)). This can
 prevent provisioning behind a proxy; do not weaken the wrapper to work around

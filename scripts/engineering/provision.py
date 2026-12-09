@@ -178,9 +178,14 @@ SCOPED_TOKEN = 'GOPMGR_TOOLS_GITHUB_TOKEN'
 
 
 def scoped_github_token():
-    token = os.environ.get(SCOPED_TOKEN, '')
-    require(token.isascii() and token.isprintable() and ' ' not in token,
-            f'{SCOPED_TOKEN} is not a plain token; refusing install')
+    # Unset means no token. Set but empty is refused: in CI it is what a
+    # mistyped expression yields, and the install would otherwise go out
+    # unauthenticated and fail later on GitHub's rate limit.
+    token = os.environ.get(SCOPED_TOKEN)
+    if token is None:
+        return ''
+    require(token != '' and token.isascii() and token.isprintable() and ' ' not in token,
+            f'{SCOPED_TOKEN} is empty or not a plain token; refusing install')
     return token
 
 

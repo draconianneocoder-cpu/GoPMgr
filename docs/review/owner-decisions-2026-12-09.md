@@ -15,8 +15,8 @@ ADR-013's decided text.
 
 ## Finding
 
-mise 2026.11.0 runs in paranoid mode (`MISE_PARANOID=1`). In that mode it asks
-GitHub's API to confirm that an artifact has no attestation, which costs one
+The wrapper runs mise 2026.11.0 in paranoid mode (`MISE_PARANOID=1`). In that
+mode mise asks GitHub's API to confirm that an artifact has no attestation, which costs one
 request for each artifact that has none recorded in `mise.lock`: shellcheck
 and gitleaks. GitHub allows 60 unauthenticated requests an hour per address,
 and hosted runners share addresses. On 2026-12-09 those two requests were
@@ -41,8 +41,8 @@ unauthenticated count fell by 2, so mise used no stored credential.
   - No other variable reaches mise: not `GITHUB_TOKEN`, `GH_TOKEN` or an
     existing `MISE_GITHUB_TOKEN`.
   - mise's gh CLI lookup and credential command are switched off.
-  - A token containing a space or a control character, or one that is not
-    ASCII, is refused, and the refusal message does not show the token.
+  - An empty token, or one containing a space or a control character, or one
+    that is not ASCII, is refused, and the refusal message does not show it.
 - Bootstrap does not use the token: it downloads mise from a bare URL.
 - In `.github/workflows/ci.yml`, only the two `make tools-install` steps set
   the variable, from `github.token`.
@@ -52,8 +52,14 @@ unauthenticated count fell by 2, so mise used no stored credential.
 - Local runs set no token and behave as before.
 - `make config-check` (part of `make verify`) holds that scope. In `ci.yml`
   the variable may appear only on a `make tools-install` step, set exactly to
-  `${{ github.token }}` with nothing beside it, and never on another step, a
-  whole job or the whole workflow. The two install steps must carry it.
+  `${{ github.token }}` with nothing beside it. The name is refused anywhere
+  else: another step's or a job's or the workflow's env, `run` text (an inline
+  assignment or a `$GITHUB_ENV` write), a job container, and the other
+  workflow files. Every env in `ci.yml` must be a literal string-keyed
+  mapping, so an expression cannot hide what it sets. The two install steps
+  must carry the token.
+- Known limit: a step that builds the name at run time, from pieces, escapes
+  that structural check. Review of workflow changes remains the control there.
 
 ## Accepted risk
 

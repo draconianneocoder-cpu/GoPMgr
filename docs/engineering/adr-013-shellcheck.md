@@ -94,7 +94,7 @@ baseline. They are single-quoted copies of workflow source in
 those guards match. Each statement has its own exception, with the same
 explanation as the earlier literal patterns. On 2026-12-05 the runner reported
 91 tracked scripts and zero findings. The same day the CI job `shell-workflow`
-runs this check after `make tools-bootstrap tools-install`. The job fails when
+runs this check after `make tools-bootstrap` and `make tools-install`. The job fails when
 the check fails. It is not part of `make verify`, and requiring it on `main`
 is a branch-protection setting.
 
