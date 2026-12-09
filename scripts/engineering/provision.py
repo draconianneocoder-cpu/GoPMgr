@@ -170,9 +170,26 @@ def bootstrap(state, artifact, archive):
         publish_archive(download, artifact, state / 'mise')
 
 
+# The one variable a GitHub token reaches mise through. CI sets it from the
+# workflow's read-only github.token for the install steps only, because the
+# attestation checks mise makes in paranoid mode exhaust GitHub's
+# unauthenticated rate limit on shared runners (owner decision 2026-12-09).
+SCOPED_TOKEN = 'GOPMGR_TOOLS_GITHUB_TOKEN'
+
+
+def scoped_github_token():
+    token = os.environ.get(SCOPED_TOKEN, '')
+    require(token.isascii() and token.isprintable() and ' ' not in token,
+            f'{SCOPED_TOKEN} is not a plain token; refusing install')
+    return token
+
+
 def mise_environment(state, stage, backends, safe):
-    # Never pass caller tokens, shell hooks, proxy settings or mise overrides.
-    return {
+    # Never pass caller tokens, shell hooks, proxy settings or mise overrides;
+    # the only credential is the scoped token above, and mise's own lookups
+    # (gh's stored login, a credential command) stay off.
+    token = scoped_github_token()
+    environment = {
         'PATH': '/usr/bin:/bin', 'LANG': 'C', 'HOME': str(state / 'home'),
         'XDG_CONFIG_HOME': str(state / 'config'), 'XDG_DATA_HOME': str(state / 'data'),
         'XDG_CACHE_HOME': str(state / 'cache'), 'XDG_STATE_HOME': str(state / 'state'),
@@ -184,7 +201,11 @@ def mise_environment(state, stage, backends, safe):
         'MISE_ENABLE_TOOLS': ','.join(backends), 'MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS': '',
         'MISE_NO_ENV': '1', 'MISE_NO_HOOKS': '1', 'MISE_SKILLS_AUTO_SYNC': '0',
         'MISE_SAFE': '1' if safe else '0', 'MISE_COLOR': '0', 'MISE_PARANOID': '1',
+        'MISE_GITHUB_GH_CLI_TOKENS': '0', 'MISE_GITHUB_CREDENTIAL_COMMAND': '',
     }
+    if token:
+        environment['MISE_GITHUB_TOKEN'] = token
+    return environment
 
 
 def check_tools(inventory, platform_name):

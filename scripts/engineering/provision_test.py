@@ -226,6 +226,46 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(env['MISE_ENABLE_TOOLS'], 'github:mvdan/sh')
         self.assertTrue(env['HOME'].startswith(str(self.root)))
 
+    def test_mise_gets_only_the_scoped_ci_token(self):
+        # A token reaches mise only through GOPMGR_TOOLS_GITHUB_TOKEN (the CI
+        # install steps set it from github.token); ambient tokens and gh's
+        # stored login never do.
+        ambient = {'GITHUB_TOKEN': 'ambient', 'GH_TOKEN': 'ambient', 'MISE_GITHUB_TOKEN': 'ambient',
+                   'GITHUB_API_TOKEN': 'ambient'}
+        with mock.patch.dict(os.environ, ambient):
+            os.environ.pop('GOPMGR_TOOLS_GITHUB_TOKEN', None)
+            env = self.helper.mise_environment(self.root, self.root / 'stage', ['github:mvdan/sh'], False)
+            self.assertNotIn('ambient', env.values())
+            self.assertEqual(env['MISE_GITHUB_GH_CLI_TOKENS'], '0')
+            self.assertEqual(env['MISE_GITHUB_CREDENTIAL_COMMAND'], '')
+            os.environ['GOPMGR_TOOLS_GITHUB_TOKEN'] = 'ghs_scoped123'
+            env = self.helper.mise_environment(self.root, self.root / 'stage', ['github:mvdan/sh'], False)
+        self.assertEqual(env['MISE_GITHUB_TOKEN'], 'ghs_scoped123')
+        self.assertEqual([k for k, v in env.items() if v in ('ghs_scoped123', 'ambient')], ['MISE_GITHUB_TOKEN'])
+        self.assertEqual(env['MISE_GITHUB_GH_CLI_TOKENS'], '0')
+
+    def test_malformed_scoped_token_is_refused_without_echoing_it(self):
+        for token in ['ghs_a b', 'ghs_a\nX-Injected: 1', 'ghs_a\tb', 'ghs_é']:
+            with mock.patch.dict(os.environ, {'GOPMGR_TOOLS_GITHUB_TOKEN': token}):
+                with self.assertRaises(ValueError) as caught:
+                    self.helper.mise_environment(self.root, self.root / 'stage', ['github:mvdan/sh'], False)
+            self.assertNotIn(token, str(caught.exception))
+            self.assertIn('GOPMGR_TOOLS_GITHUB_TOKEN', str(caught.exception))
+
+    def test_bootstrap_never_sends_the_scoped_token(self):
+        _, artifact = self.archive()
+        artifact['url'] = 'https://unreachable.invalid/mise.tar.xz'
+        sent = []
+
+        def record(request, timeout):
+            sent.append(request)
+            raise OSError('network unavailable')
+        with mock.patch.dict(os.environ, {'GOPMGR_TOOLS_GITHUB_TOKEN': 'ghs_scoped123'}):
+            with mock.patch('urllib.request.urlopen', side_effect=record):
+                with self.assertRaises(OSError):
+                    self.helper.bootstrap(self.root, artifact, None)
+        self.assertEqual(sent, [artifact['url']])  # a bare URL: no headers, so no token
+
     def test_bootstrap_uses_supplied_verified_archive_without_network(self):
         archive, artifact = self.archive()
         with mock.patch('urllib.request.urlopen', side_effect=AssertionError('unexpected network')):

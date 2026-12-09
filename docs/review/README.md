@@ -33,6 +33,7 @@ as written; later decisions are new records, not edits.
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
 | DOC-0264 | [`owner-decisions-2026-12-05.md`](owner-decisions-2026-12-05.md) | decision | accepted | Owner decisions, 2026-12-05: CI gates, Go linters, G1 platforms and release provenance |
 | DOC-0267 | [`owner-decisions-2026-12-08.md`](owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: recording a refused first escrow key and refusing to drop a keyless standby (ADR-005) |
+| DOC-0270 | [`owner-decisions-2026-12-09.md`](owner-decisions-2026-12-09.md) | decision | accepted | Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1) |
 | DOC-0131 | [`ADR-010-G1-authorization-clarification-2026-10-28.md`](ADR-010-G1-authorization-clarification-2026-10-28.md) | review | historical | ADR-010 G1: authorization clarification, 2026-10-28 |
 | DOC-0134 | [`ADR-010-v2.2-integration-review.md`](ADR-010-v2.2-integration-review.md) | review | historical | ADR-010 v2.2 integration review |
 | DOC-0135 | [`ADR-010-v2.2-review-and-traceability.md`](ADR-010-v2.2-review-and-traceability.md) | review | historical | ADR-010 v2.2 — Critical independent review, decisions and traceability |
