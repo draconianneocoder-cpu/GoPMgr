@@ -472,7 +472,9 @@ func (m *Manager) scanUserFonts() []userFont {
 	}
 	byName := map[string]*userFont{}
 	for _, e := range entries {
-		if e.IsDir() {
+		// "._" + name is the AppleDouble companion macOS writes beside a
+		// file on a volume without extended attributes: metadata, not a font.
+		if e.IsDir() || strings.HasPrefix(e.Name(), "._") {
 			continue
 		}
 		if strings.ToLower(filepath.Ext(e.Name())) != ".ttf" {

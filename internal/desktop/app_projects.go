@@ -883,6 +883,11 @@ func isProjectFileName(name string) bool {
 // project extension directly in the folder (the flat layout), or a file
 // named exactly project.<ext> one or two folders below it. Sharing the rule
 // keeps every listed project openable and nothing else.
+//
+// A flat file named "._" + anything is excluded: it is the AppleDouble
+// companion macOS writes beside a file on a volume without extended
+// attributes (ExFAT, FAT, many network shares). It keeps the extension of
+// the file it describes but holds metadata, not a project.
 func isListedProjectPath(rel string) bool {
 	parts := strings.Split(rel, string(filepath.Separator))
 	if len(parts) > maxProjectDiscoveryDepth {
@@ -890,7 +895,7 @@ func isListedProjectPath(rel string) bool {
 	}
 	name := parts[len(parts)-1]
 	if len(parts) == 1 {
-		return isProjectExtension(filepath.Ext(name))
+		return !strings.HasPrefix(name, "._") && isProjectExtension(filepath.Ext(name))
 	}
 	return isProjectFileName(name)
 }
