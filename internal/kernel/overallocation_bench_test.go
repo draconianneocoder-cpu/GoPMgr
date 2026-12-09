@@ -136,4 +136,24 @@ func BenchmarkLevelResources(b *testing.B) {
 			})
 		}
 	}
+	// A chain of 8,000 one-day tasks on one resource (KRN-10): only one task
+	// is ready at a time, which made the pick loop scan every waiting task
+	// for each one it placed.
+	b.Run("chain/tasks=8000", func(b *testing.B) {
+		tasks := make(map[string]*Task, 8000)
+		for i := range 8000 {
+			task := &Task{ID: fmt.Sprintf("T%06d", i), Duration: 1, Assignments: []Assignment{{Resource: "R", Units: 1}}}
+			if i > 0 {
+				task.Precedents = []string{fmt.Sprintf("T%06d", i-1)}
+			}
+			tasks[task.ID] = task
+		}
+		plan := ResourceCapacityPlan{DefaultCapacity: 1}
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := LevelResourcesWithOptions(cloneTaskMap(tasks), plan, LevelingOptions{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

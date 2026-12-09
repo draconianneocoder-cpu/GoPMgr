@@ -13,8 +13,8 @@
 package kernel
 
 import (
+	"container/heap"
 	"math"
-	"sort"
 )
 
 // LinkType enumerates the four precedence-diagramming (PDM)
@@ -652,9 +652,11 @@ func (plan *cpmPlan) run() {
 // topoSort returns task IDs in dependency order (predecessors first).
 // Returns (nil, false) if the graph contains a cycle.
 //
-// Implementation: Kahn's algorithm with deterministic ordering. The
-// stable sort on `ready` keeps output reproducible across runs, which
-// matters for snapshot-style tests.
+// Implementation: Kahn's algorithm that always takes the smallest ready ID,
+// which keeps output reproducible across runs, as snapshot-style tests
+// need. The ready IDs are kept in a heap: re-sorting a list of them after
+// each one made a task with many successors cost time growing with the
+// square of their number (KRN-10).
 func topoSort(tasks map[string]*Task) ([]string, bool) {
 	indegree := make(map[string]int, len(tasks))
 	for id := range tasks {
@@ -678,27 +680,22 @@ func topoSort(tasks map[string]*Task) ([]string, bool) {
 		}
 	}
 
-	var ready []string
+	ready := &idHeap{}
 	for id, n := range indegree {
 		if n == 0 {
-			ready = append(ready, id)
+			*ready = append(*ready, id)
 		}
 	}
-	sort.Strings(ready)
+	heap.Init(ready)
 
 	order := make([]string, 0, len(tasks))
-	for len(ready) > 0 {
-		id := ready[0]
-		ready = ready[1:]
+	for ready.Len() > 0 {
+		id := heap.Pop(ready).(string)
 		order = append(order, id)
-
-		successors := out[id]
-		sort.Strings(successors)
-		for _, sID := range successors {
+		for _, sID := range out[id] {
 			indegree[sID]--
 			if indegree[sID] == 0 {
-				ready = append(ready, sID)
-				sort.Strings(ready)
+				heap.Push(ready, sID)
 			}
 		}
 	}
@@ -707,4 +704,18 @@ func topoSort(tasks map[string]*Task) ([]string, bool) {
 		return nil, false // cycle
 	}
 	return order, true
+}
+
+// idHeap is a min-heap of task IDs for container/heap.
+type idHeap []string
+
+func (h idHeap) Len() int           { return len(h) }
+func (h idHeap) Less(i, j int) bool { return h[i] < h[j] }
+func (h idHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *idHeap) Push(x any)        { *h = append(*h, x.(string)) }
+func (h *idHeap) Pop() any {
+	old := *h
+	id := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return id
 }
