@@ -426,7 +426,7 @@ this file's own row above for detail; this heading was missing from the
 ledger prior to 2026-08-24 despite the package existing since commit
 `a094d58` — added when `check-coverage-ledger-drift.sh` flagged it.
 
-## `internal/exportfs` — 67.6%
+## `internal/exportfs` — 62.7%
 
 Local-filesystem export publication: `0600`-permission new-file writes
 that never silently overwrite an existing artifact (`WriteNewPrivate`,
@@ -434,9 +434,12 @@ and the `WriteNewPrivateStream` variant factored out of it so a caller
 can stream large content — e.g. a ZIP archive — directly to the
 destination file instead of buffering it fully in memory first). See
 `app_export_destination_test.go`/`exportfs_test.go`'s row above for
-detail.
+detail. Down from 67.6% on 2026-12-08 (review R-13): the branch that
+sends an export to the exclusive-create fallback runs only on a drive
+without hard links, such as ExFAT or FAT, which the test temporary
+folder is not; it was verified on such volumes with a throwaway test.
 
-## `internal/db` — 79.8%
+## `internal/db` — 79.6%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
