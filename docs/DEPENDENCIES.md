@@ -11,7 +11,7 @@ posture, and validator coverage, so keep them intentional and verified.
 
 ## Toolchain
 
-- Go: 1.27.4 minimum from `go.mod`; CI and release workflows select that version.
+- Go: 1.27.5 minimum from `go.mod`; CI and release workflows select that version.
 - Wails: v3.1.0.
 - Node frontend: Node.js 26 in CI/release workflows, with Vite 8, Svelte 5,
   TypeScript 6, and npm scripts in `frontend/package.json`. Browser storage
@@ -82,6 +82,27 @@ supports exact-match rows and one final blank fallback row, and refuses a
 table that uses any other JDM feature. This also removes a 21 MB prebuilt
 third-party library per platform from the build.
 
+### Go security baseline, 2026-12-09
+
+Go 1.27.5 includes six standard-library security fixes:
+CVE-2026-97053 (`net/http` HTTPS proxy HTTP/2 connection pooling),
+CVE-2026-97044 (`net/http` IDNA label-length CPU exhaustion),
+CVE-2026-97050 (`encoding/json` legacy error-reporting memory/CPU exhaustion),
+CVE-2026-97048 and CVE-2026-97049 (`mime/multipart`, `net/http`,
+`net/http/httputil` header/parameter memory pinning), and
+CVE-2026-97047 (`net/http` server trailer deduplication).
+`go.mod` now requires 1.27.5 so CI and release workflows select it, and
+`debian/control` requires `golang-1.27-go (>= 1.27.5)` to match. CI's
+`golangci-lint` pin moves from v2.15.0 to v2.16.0 (built with Go 1.27.5).
+In the same update, direct and non-Wails `golang.org/x/*` and gRPC modules
+move to their newest stable releases (`golang.org/x/crypto` v0.61.0,
+`golang.org/x/mod` v0.44.0, `golang.org/x/sys` v0.51.0,
+`google.golang.org/grpc` v1.85.1, `golang.org/x/net` v0.65.0,
+`golang.org/x/term` v0.49.0, and `golang.org/x/text` v0.45.0), with
+`third_party/GO-MODULE-NOTICES.txt` regenerated and no new modules or
+license changes in the dependency graph. As with earlier toolchain updates,
+only rebuilt executables carry the fixes.
+
 ## Core Go Dependencies
 
 - `github.com/wailsapp/wails/v3` v3.1.0: desktop application/services runtime.
@@ -98,7 +119,7 @@ third-party library per platform from the build.
   see this C code; its advisories, LibTomCrypt's included since 2026-12-07,
   are reviewed with `tools/engine-advisories`
   ([procedure](engineering/engine-advisories.md)).
-- `golang.org/x/crypto` v0.60.0 (since 2026-12-07): Argon2id and PKCS#12 support. From
+- `golang.org/x/crypto` v0.61.0 (since 2026-12-09; v0.60.0 from 2026-12-07): Argon2id and PKCS#12 support. From
   2026-11-05 GoPMgr used the owner-approved upstream commit
   v0.58.1-0.20261009181718-2f1f834330b2, which separated the deprecated
   OpenPGP module and resolved GO-2026-5932, because no fixed stable tag
@@ -109,7 +130,9 @@ third-party library per platform from the build.
   are in packages GoPMgr does not link (mostly ssh). Checked 2026-11-16.
   v0.60.0 changes none of the packages GoPMgr imports (`argon2`, `pkcs12`):
   its changes are in `ssh`, `ssh/agent` and `nacl/box` (low-order public keys
-  now refused), which GoPMgr does not link.
+  now refused), which GoPMgr does not link. v0.61.0 changes only `go.mod` and
+  `go.sum` (bumping `x/net`, `x/sys`, and `x/term`); all Go source files in
+  `x/crypto` are byte-identical to v0.60.0.
 - `golang.org/x/sys`: Windows `MoveFileEx` with replace-existing and
   write-through flags for atomic canonical-path publication after SQLCipher
   migration.
@@ -165,13 +188,13 @@ macOS and Windows, untagged and with `duckdb`, `webkit2_41`,
 
 | Module | Version | License | Status |
 |---|---|---|---|
-| `google.golang.org/grpc` | v1.85.0 (reviewed at v1.84.0; raised 2026-11-02, same license and NOTICE, no new modules in the graph) | Apache-2.0, with `NOTICE.txt` | New direct |
+| `google.golang.org/grpc` | v1.85.1 (reviewed at v1.84.0; raised 2026-12-09, same license and NOTICE, no new modules in the graph) | Apache-2.0, with `NOTICE.txt` | New direct |
 | `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | New direct |
 | `github.com/Microsoft/go-winio` | v0.6.4 | MIT | New direct |
 | `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20260817212433-ac3dfec99bb1 (raised with grpc v1.85.0) | Apache-2.0 | New indirect (`google.rpc.Status`) |
-| `golang.org/x/net` | v0.63.0 (raised 2026-12-07 with x/crypto v0.60.0) | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
-| `golang.org/x/text` | v0.44.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
-| `golang.org/x/sys` | v0.50.0 | BSD-3-Clause | Existing |
+| `golang.org/x/net` | v0.65.0 (raised 2026-12-09 with x/crypto v0.61.0) | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
+| `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Existing |
 
 **Versions raised in the module graph.** These modules were already in
 GoPMgr's graph, declared by `arrow-go` (through DuckDB) and by Wails, but

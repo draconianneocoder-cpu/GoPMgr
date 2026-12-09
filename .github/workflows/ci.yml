@@ -341,8 +341,8 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-26.04
-    # Required gate: golangci-lint (v2.15.0) + npm run lint. The dependency graph
-    # currently resolves golang.org/x/tools v0.51.0, so this passes cleanly;
+    # Required gate: golangci-lint (v2.16.0) + npm run lint. The dependency graph
+    # currently resolves golang.org/x/tools v0.53.0, so this passes cleanly;
     # a lint regression now fails the workflow. golangci-lint's own pin must be built
     # with a Go toolchain >= go.mod's `go` directive -- it refuses to run otherwise
     # ("the Go language version used to build golangci-lint is lower than the
@@ -380,7 +380,7 @@ jobs:
       - name: "golangci-lint (scope: . ./internal/... ./tools/...)"
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: . ./internal/... ./tools/...
 
       - name: Install frontend dependencies

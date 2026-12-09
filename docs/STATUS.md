@@ -35,7 +35,7 @@ record or an evidence file. Adopted on 2026-11-11
 
 | Item | Status | Pointer |
 | --- | --- | --- |
-| Go 1.27.4 required | Implemented (PR 199) | [DEPENDENCIES.md](DEPENDENCIES.md) |
+| Go 1.27.5 required | Implemented (2026-12-09) | [DEPENDENCIES.md](DEPENDENCIES.md) |
 | Wails 3.1.0, Svelte 5, GTK 4 / WebKitGTK 6.0 on Linux | Implemented 2026-11-09 | [migration evidence](testing/wails-v3-migration-evidence.md) |
 | macOS 27 minimum (2026-12-08, was macOS 26) | Implemented: bundles require 27.0.0, the app builds with a 27.0 target, and the updater does not offer a build to an older Mac. Built and run on the qualification host, a Mac mini on macOS 27.2.1 (its window opened; contents not yet inspected) | [decision](review/macos-27-minimum-owner-decision-2026-12-08.md) |
 | macOS test floor stays 26.0 | Open follow-up: test binaries target macOS 26 so they run on GitHub's newest image, `macos-26`; raise to 27 when a macOS 27 image exists. Until then a macOS 27-only API builds in the app but not in the tests | [support policy](engineering/macos26-support-policy.md) |
