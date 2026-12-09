@@ -3,10 +3,12 @@
 
 package update
 
-import "golang.org/x/sys/unix"
+import "syscall"
 
 // osProductVersion reads the running macOS version, such as "27.2.1". It
 // is a variable so tests can stand in for an older or unreadable macOS.
+// The standard library's sysctl keeps this package's imports the same on
+// every platform, which the committed code map records.
 var osProductVersion = func() (string, error) {
-	return unix.Sysctl("kern.osproductversion")
+	return syscall.Sysctl("kern.osproductversion")
 }

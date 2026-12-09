@@ -605,8 +605,7 @@
         "gopmgr/internal/cli"
       ],
       "notable_external_deps": [
-        "golang.org/x/mod/semver",
-        "golang.org/x/sys/unix"
+        "golang.org/x/mod/semver"
       ]
     },
     "gopmgr/internal/users": {
