@@ -385,9 +385,12 @@ const (
 // parseLevelingDelay converts LevelingDelay and LevelingDelayFormat. The
 // value is in tenths of elapsed minutes, whatever the format, which only
 // says how Microsoft Project shows the delay (MPXJ reads it so; owner
-// decision 2026-11-23). A delay needs a format, as in MPXJ: a missing,
-// null (21, 53) or undocumented format, and a value that is not a finite,
-// non-negative number, are skipped.
+// decisions 2026-11-23 and 2026-12-08, which note that Microsoft's own
+// example shows the value in its display unit). A delay needs a format,
+// as Microsoft's reference requires ("A LevelingDelay requires the
+// LevelingDelayFormat to be specified"); MPXJ reads one without. So a
+// missing, null (21, 53) or undocumented format, and a value that is not
+// a finite, non-negative number, are skipped.
 func parseLevelingDelay(rawValue, rawFormat string) (kernel.LevelingDelay, delayStatus) {
 	text := strings.TrimSpace(rawValue)
 	if text == "" {

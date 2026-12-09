@@ -26,6 +26,7 @@ as written; later decisions are new records, not edits.
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
 | DOC-0148 | [`architecture-directive-2026-10-27.md`](architecture-directive-2026-10-27.md) | decision | historical | Maintainer architecture directive, 2026-10-27: addendum and baseline |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
+| DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |

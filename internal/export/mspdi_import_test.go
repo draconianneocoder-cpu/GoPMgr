@@ -354,9 +354,10 @@ func TestMSPDIRoundTrip(t *testing.T) {
 
 // LevelingDelay is read in tenths of elapsed minutes whatever its format,
 // which only says how Microsoft Project shows it (as MPXJ reads it; owner
-// decision 2026-11-23): 28800 is 2 elapsed days in any display unit. A
-// missing, null or undocumented format, or a value that is unreadable or
-// negative, is skipped and counted; zero is no delay.
+// decisions 2026-11-23 and 2026-12-08): 28800 is 2 elapsed days in any
+// display unit. A missing, null or undocumented format (Microsoft requires
+// one), or a value that is unreadable or negative, is skipped and counted;
+// zero is no delay.
 func TestFromMSPDILevelingDelays(t *testing.T) {
 	type delay = kernel.LevelingDelay
 	cases := []struct {

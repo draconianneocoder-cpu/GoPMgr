@@ -1,5 +1,5 @@
 {
-  "next_id": 268,
+  "next_id": 269,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2559,6 +2559,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-08.md",
       "summary": "Owner decisions, 2026-12-08: recording a refused first escrow key and refusing to drop a keyless standby (ADR-005)"
+    },
+    {
+      "id": "DOC-0268",
+      "path": "docs/review/levelling-delay-owner-decisions-2026-12-08.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/levelling-delay-owner-decisions-2026-12-08.md",
+      "summary": "Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file"
     }
   ],
   "planned": [

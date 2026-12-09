@@ -75,7 +75,7 @@ this session.
 | G1-2 to G1-9 with MR-2 | Not started | Holds. DEC-INTEROP authorizes G1 only, inactive behind a flag. |
 | ARC-04, DEC-FORMAT, DEC-AUDIT | Unresolved | Holds. DEC-FORMAT waits on the Amendment 2 walkthrough; DEC-AUDIT is implemented with it. "These block ADR-013 P7–P9" is wrong: P7–P9 are build-assurance steps with no storage dependency. |
 | ADR-011 hardening | In progress | Holds. |
-| Authorize ADR-014, ADR-015, MPXJ | Proposed | Holds. G2 and G3 (MPXJ import) were also deferred on 2026-11-30 until levelling-delay import is checked against a Microsoft Project file. |
+| Authorize ADR-014, ADR-015, MPXJ | Proposed | Holds. G2 and G3 (MPXJ import) were also deferred on 2026-11-30 until levelling-delay import is checked against a Microsoft Project file; on 2026-12-08 that check was met with published references instead ([decision](levelling-delay-owner-decisions-2026-12-08.md)). |
 
 One structural correction: the audit makes MR-0 and MR-1 gates on G1. The
 [resource contract](../design/resource-resilience.md) runs them in parallel:

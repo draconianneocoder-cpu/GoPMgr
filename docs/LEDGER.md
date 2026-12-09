@@ -280,6 +280,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0149 | [`evaluation-2026-11-10-response-plan.md`](review/evaluation-2026-11-10-response-plan.md) | review | historical | Response plan for the 2026-11-10 independent evaluation |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](review/evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](review/independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
+| DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](review/levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](review/owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](review/owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](review/owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |

@@ -39,9 +39,10 @@ type mspdiTask struct {
 	ConstraintType *int   `xml:"ConstraintType,omitempty"`
 	ConstraintDate string `xml:"ConstraintDate,omitempty"`
 	// LevelingDelay and LevelingDelayFormat follow ConstraintDate and
-	// come before PredecessorLink (schema order); the delay is in the
-	// format's units (8 = elapsed days, 4 = elapsed minutes). Left out
-	// when levelling did not delay the task.
+	// come before PredecessorLink (schema order). The delay is in tenths
+	// of elapsed minutes whatever the format, which only sets the unit it
+	// is shown in (mspdiLevelingDelay). Left out when levelling did not
+	// delay the task.
 	LevelingDelay       *int        `xml:"LevelingDelay,omitempty"`
 	LevelingDelayFormat *int        `xml:"LevelingDelayFormat,omitempty"`
 	Predecessors        []mspdiLink `xml:"PredecessorLink,omitempty"`
