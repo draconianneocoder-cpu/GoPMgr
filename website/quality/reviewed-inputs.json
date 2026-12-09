@@ -33,12 +33,12 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "abab2f3986d4828056fc7de810ebe077ffc87a7d6578c487c2aaa6a00800dcc6",
+      "sha256": "be7c63bdff0128258fd3278014d54167b5b07121c48956122ce252d12548a1f7",
       "size": 2188,
       "mode": "100644"
     },
     "content/community/_index.md": {
-      "sha256": "e76640f3b2ed194256cef06b4055dddc318037b55d7515138e45f96a697598ef",
+      "sha256": "9727a585f045f27cada6b52324d31e28369a49d2ee8b3076b382a7ad5f39dffc",
       "size": 1442,
       "mode": "100644"
     },
@@ -163,7 +163,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "753edf7d10b9f81b467ca24c80416739e8eb2b8349b6770521e99b6d1ea97f85",
+      "sha256": "b2ebc92e268820c18ae42dd0d084bd9d7b96d2c39e329d3b76c5a3661543eab9",
       "size": 9205,
       "mode": "100644"
     },
