@@ -79,6 +79,30 @@ func TestCheckLatestWithholdsABuildThisMacCannotOpen(t *testing.T) {
 	}
 }
 
+// The macOS version matters only when there is a build to offer: a Mac that
+// is already up to date is told so even if its version cannot be read.
+func TestCheckLatestSkipsTheOSCheckWhenNothingNewer(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("minimum_os_version applies to macOS builds")
+	}
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	old := CurrentVersion
+	CurrentVersion = "1.2.0"
+	t.Cleanup(func() { CurrentVersion = old })
+	srv, _ := selfHostedManifestServer(t, priv, "1.2.0", func(p *Payload) { p.MinimumOSVersion = "27.0.0" })
+	withTestTransport(t, srv)
+	withUpdateConfig(t, srv.URL, base64.StdEncoding.EncodeToString(pub))
+	withRunningOS(t, "", errors.New("sysctl failed"))
+
+	st, err := CheckLatest(context.Background())
+	if err != nil {
+		t.Fatalf("CheckLatest: %v", err)
+	}
+	if st.Error != "" || st.UpdateAvailable || st.RequiresOS != "" {
+		t.Fatalf("status = %+v, want up to date with no error", st)
+	}
+}
+
 // A malformed minimum is refused, as any other malformed signed field is,
 // rather than read as no minimum.
 func TestValidatePayloadRejectsAMalformedMinimumOSVersion(t *testing.T) {

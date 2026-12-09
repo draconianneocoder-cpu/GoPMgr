@@ -13,7 +13,8 @@ Bundles declare `LSMinimumSystemVersion` 27.0.0 and the app is built with a
 27.0 deployment target. Native test builds keep a 26.0 floor so they run on
 GitHub's newest hosted image, `macos-26`; the decision explains that split. The
 signed update manifest names each macOS build's minimum, and the updater does
-not offer a build to an older Mac. The qualification host is a Mac mini
+not offer a build to an older Mac. That protects against later raises: builds
+that carry the check already require macOS 27. The qualification host is a Mac mini
 running macOS 27.
 
 The rest of this document is the 2026-11-05 record of the macOS 26 policy it

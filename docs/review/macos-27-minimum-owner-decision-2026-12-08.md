@@ -10,7 +10,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 **How:** the maintainer chose one option from rated options for each question.
 **Replaces:** macOS 26 as the macOS minimum, adopted on 2026-11-05
 ([support policy](../engineering/macos26-support-policy.md)).
-**Repository state when decided:** `main` at `05f6c697` (PR 332).
+**Repository state when decided:** `main` at `850141e6` (PR 331) for the
+minimum, and at `05f6c697` (PR 332) for the updater check.
 
 ## Why
 
@@ -25,7 +26,7 @@ the version that host runs, so the gate can be verified on it.
 | Question | Chosen option | What it means |
 | --- | --- | --- |
 | How to make the macOS gate verifiable | **Raise the minimum to macOS 27** | New builds require macOS 27 or later; macOS 26 Macs cannot run them. The Mac mini runs the minimum, so it is the qualification host. Hosted CI keeps GitHub's newest macOS image, `macos-26` (no macOS 27 image exists), and test binaries are still built for macOS 26 so they run there |
-| A macOS 26 Mac offered an update it cannot open | **Add a minimum-OS check now** | The signed update manifest names the oldest macOS a build opens on, and the updater does not offer that build to an older Mac. Settings says which macOS it needs |
+| A Mac offered an update it cannot open | **Add a minimum-OS check now** | The signed update manifest names the oldest macOS a build opens on, and the updater does not offer that build to an older Mac. Settings says which macOS it needs. The question assumed this protects macOS 26 users from this raise; it does not (see below), but it protects them from every later one |
 
 ## What changes
 
@@ -46,8 +47,14 @@ the version that host runs, so the gate can be verified on it.
   withholds a build whose minimum is newer than the running macOS
   (`kern.osproductversion`), compares the versions as numbers, refuses a
   malformed minimum, and fails closed when the running version cannot be read.
-  No update channel is live yet (no keys are provisioned), so no existing user
-  has been offered a build they cannot open.
+  The check runs inside builds that already require macOS 27, so it cannot
+  help a macOS 26 Mac with this raise; it guards the next one. A macOS 26 Mac
+  can only run earlier builds, and none of them has an update channel: no
+  update key is provisioned, and v1.1.0-alpha.2 published no `update-*.json`
+  manifest (its assets are the `.dmg`, `.deb`, `.rpm` and `.exe` only). The
+  remaining risk is a release built from a commit before this change once a
+  key exists: such a release would offer itself to every Mac without a
+  minimum. Publish none.
 - **Documentation.** Current guidance names macOS 27. Dated records, release
   notes and past measurements keep their original wording.
 - **Unchanged.** Ubuntu 26.04 stays the Linux minimum, Windows remains an
@@ -73,8 +80,12 @@ clang 21.0.0, macOS SDK 27.2, pinned Wails 3.1.0. Built from commit
   from macOS 26.4 and 26.9.9, offer it on 27.0 and 27.2.1, compare 10.15 above
   9.0, and fail closed on an unreadable or malformed running version. Four
   seeded faults (no comparison, failing open, comparing as text, accepting a
-  malformed minimum) each made a test fail. `osProductVersion` read this Mac's
+  malformed minimum) each made a test fail. A Mac already up to date is told
+  so even when its version cannot be read. `osProductVersion` read this Mac's
   version through `kern.osproductversion`.
+- The release workflow's step that reads the minimum from
+  `build/darwin/Info.plist`, fed to `tools/update-manifest` with a throwaway
+  key, produced a signed manifest with `minimum_os_version` 27.0.0.
 
 This is not installer, upgrade, notarization or Developer ID evidence.
 

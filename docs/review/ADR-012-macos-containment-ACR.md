@@ -11,8 +11,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 > that tag. Raw records are in [adr-012-df0-records](../testing/adr-012-df0-records/).
 
 Current support-policy update (2026-11-05): the owner adopted macOS 26 Tahoe
-as the minimum. Earlier macOS 13 requirements and measurements below are
-historical; see [current policy](../engineering/macos26-support-policy.md).
+as the minimum; on 2026-12-08 the minimum became macOS 27. Earlier macOS 13
+requirements and measurements below are historical; see [current policy](../engineering/macos26-support-policy.md).
 
 **Status: proposed, NOT APPROVED.** No acceptance criterion changes here.
 **Owner approval:** resource-policy changes and production adoption pending.

@@ -220,7 +220,7 @@ ratchet applies.
 |---|---|---|---|
 | Windows 11 x64 desktop | Any Windows desktop claim (G1-Q4) | A hosted larger runner with the Windows 11 desktop image, a self-hosted runner, an Azure VM, or an owner device | **BLOCKED** |
 | Windows 10 x64 | Not a G1 target since 2026-12-05 ([DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md), superseding decision 5 below) | None | **WITHDRAWN** |
-| macOS 26 arm64 | GoPMgr's minimum since 2026-11 (formerly macOS 13 in this row). Non-GUI tests run on hosted `macos-26` once DEC-CI-PLATFORMS is implemented; native qualification still needs an owner device | Hosted runner for tests; an owner device for native checks | Tests: planned. Native: **BLOCKED** |
+| macOS 27 arm64 | GoPMgr's minimum since 2026-12-08 (macOS 26 from 2026-11, formerly macOS 13 in this row). Non-GUI tests run on hosted `macos-26`, built for a macOS 26 test floor, once DEC-CI-PLATFORMS is implemented; native qualification runs on the owner's Mac mini on macOS 27 | Hosted runner for tests; the owner's Mac mini for native checks | Tests: planned. Native: not started (host available since 2026-12-08) |
 | Developer-ID test signing | Team-ID library validation and notarization behavior | A test signing identity held in a signing service or CI secret store. **No private key in the repository, fixtures, logs or chat** | **BLOCKED** |
 | Authenticode test signing | Signed execution on Windows; WDAC behavior | A test signing service and a WDAC test VM | **BLOCKED** |
 | Approved hardware profiles (OWN-10) | Final G, K and M; design §4.1 | Owner decision after S0 | **BLOCKED** |

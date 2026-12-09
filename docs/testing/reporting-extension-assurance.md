@@ -39,7 +39,7 @@ The complete source proof contracts remain mandatory target requirements:
 | Q4 Presentation / parity | Extract values from actual exports; visual page inspection, bookmarks/links, accessible reading order and data table alternatives. |
 | Q5 Security / recovery | Authorization, hostile inputs, export injection, partial write/cancel/crash recovery, backup/restore. |
 | Q6 Usability / accessibility | Representative user tasks on installed apps; keyboard, screen-reader, zoom and error recovery. Record limitations. |
-| Q7 Scale / platforms | Approved hardware, representative 1k/10k/50k activities, 100k stress; no loss/truncation; native macOS 26 and Ubuntu 26.04; Windows only after approved qualification. |
+| Q7 Scale / platforms | Approved hardware, representative 1k/10k/50k activities, 100k stress; no loss/truncation; native macOS 27 and Ubuntu 26.04; Windows only after approved qualification. |
 | Q8 Independent sign-off | Reviewer not author of implementation/expected oracle; exact commit, build, dataset/hash, command, environment, observed results and residual findings. |
 
 

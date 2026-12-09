@@ -170,7 +170,8 @@ func CheckLatest(ctx context.Context) (Status, error) {
 	}
 
 	st.Latest = payload.LatestVersion
-	if payload.MinimumOSVersion != "" {
+	// Only a build that would be offered needs this Mac to be new enough.
+	if payload.MinimumOSVersion != "" && isNewer(payload.LatestVersion, CurrentVersion) {
 		running, err := osProductVersion()
 		if err == nil && !osVersionPattern.MatchString(running) {
 			err = fmt.Errorf("unexpected value %q", running)
