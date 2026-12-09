@@ -271,6 +271,25 @@ levelling delays, under the [development contract](../design/resource-resilience
 | MEM-T results | MEM-T02 and MEM-T12 NOT RUN as qualification cases; the unit, property and differential tests in the contract ran on linux/amd64, Go 1.27.4, at the commits named in the change. |
 | Prohibited effects | No approximation, cap or silent truncation: records, participants and levelled starts are exact against hand and independent oracles. |
 
+### KRN-10 ready heaps in sorting and levelling (2026-12-09)
+
+Changes the topological sort and the levelling pick loop in `internal/kernel`
+to keep their ready tasks in a heap, under the [development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+
+| Item | Record |
+| --- | --- |
+| Path and phase | Existing in-process host paths (every schedule pass, levelling, Monte Carlo); MR-0 inventory entry. Not a new heavy path; the change removes quadratic time. |
+| MEM IDs | MEM-02 (envelope: measured allocation below), MEM-12 (exactness: 4,000 random networks schedule and level byte-identically against `origin/main`). Others N/A for the same reason as the 2026-11-23 slice: nothing queues, isolates, retries or persists anew; independent reviewer agreement NOT obtained. |
+| Owners | Fix of a recorded finding (KRN-10); independent reviewer not assigned. |
+| Input and output bounds | As before. The sort keeps one heap of ready IDs; levelling keeps per task a position, a wait count, a successor list (one entry per link) and a heap of ready positions, all linear in tasks and links. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Peak and estimate | Allocation per call measured (Benchmarks, medians of six, macOS 27.2.1 arm64): levelling T1 whole day 17.5 MB to 18.4 MB and part day 20.1 MB to 21.0 MB; the 8,000-task chain 1.55 GB to 15.6 MB; one task with 39,999 successors 36.4 MB to 37.7 MB; CPM at 5,000 tasks and Monte Carlo unchanged. Peak RSS NOT RUN; no estimate made, so no estimation error. |
+| Admission, queue, cancellation | None, as before: synchronous calls on the caller's goroutine. Not changed. |
+| Cleanup and retry | Pure computation; nothing to clean up; a repeated call gives the same result. |
+| Identity and durability | Not changed. |
+| MEM-T results | MEM-T02 and MEM-T12 NOT RUN as qualification cases; the differential comparison and the kernel tests ran on macOS 27.2.1 arm64, Go 1.27.4, at the commit named in the change. |
+| Prohibited effects | No approximation, cap or reordering: the heaps take exactly the task the sort and the scan took. |
+
 ### KRN-05 resource histogram baseline
 
 MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.
