@@ -20,9 +20,11 @@ import (
 // these helpers convert for MSPDI export and import.
 
 // maxElapsedDelayMinutes bounds an elapsed delay read from a file: twice
-// the calendar span of the longest schedule the kernel allocates for, far
-// below time.Duration's limit.
-const maxElapsedDelayMinutes = float64(maxAllocationDays) * 2 * 24 * 60
+// the calendar span of the longest schedule the kernel allocates for, and
+// never more than time.Duration holds (about 153.7 million minutes, below
+// that span). A longer delay wrapped negative and was dropped without
+// being reported as skipped.
+const maxElapsedDelayMinutes = min(float64(maxAllocationDays)*2*24*60, float64(math.MaxInt64/int64(time.Minute)))
 
 // LevelingDelay is one task's delay read from a file, in elapsed minutes.
 type LevelingDelay struct {
