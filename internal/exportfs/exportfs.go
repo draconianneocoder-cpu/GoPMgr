@@ -98,9 +98,11 @@ func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) 
 
 // linkUnsupported reports a file system without hard links: ExFAT and FAT
 // answer ENOTSUP on macOS and EPERM on Linux, which for a file this process
-// just created means exactly that.
+// just created means exactly that. Windows answers FAT32 with
+// ERROR_NOT_SUPPORTED, which errors.ErrUnsupported matches, and exFAT with
+// ERROR_INVALID_FUNCTION (linkUnsupportedByPlatform).
 func linkUnsupported(err error) bool {
-	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, fs.ErrPermission)
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, fs.ErrPermission) || linkUnsupportedByPlatform(err)
 }
 
 // copyToNewFile publishes source's bytes at path on a file system without

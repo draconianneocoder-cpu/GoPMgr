@@ -28,6 +28,12 @@ const (
 // RestoreArchivalBundle validates a GoPMgr archive and publishes only its
 // project database at destPath. Certificates are integrity-checked but never
 // imported automatically because an archive may contain private key material.
+//
+// destPath's folder must be one the caller has just created for this
+// restore, readable only by the user: on a file system without a
+// no-replace rename or hard links (ExFAT, FAT), publication falls back to
+// a rename after checking the name is free, which another process writing
+// to the same folder could race (see publishRestoredFile).
 func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifest, err error) {
 	zr, err := zip.OpenReader(archivePath) // #nosec G304 -- selected by the signed-in user and parsed as an untrusted archive below.
 	if err != nil {
