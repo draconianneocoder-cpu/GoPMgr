@@ -126,7 +126,7 @@ One low privacy defect, R-6, and one hardening gap, R-7, were fixed in public by
 | R-16 | Low | A levelling delay between about 153.7 and 210.2 million minutes was dropped without being reported as skipped ([KRN-07](../STATUS.md)) | Fixed 2026-12-09 |
 | R-17 | Low | The schedule editor showed a defined SPI or CPI of 0 in neutral grey, not red ([EVM-01](../STATUS.md)) | Fixed 2026-12-09 |
 | R-18 | Medium (schedule correctness) | An as-late-as-possible task moves to its late dates regardless of its links: before its predecessor's finish when a later limit is violated, and past an ordinary successor's start ([KRN-08](../STATUS.md)) | Fixed 2026-12-09 by owner decision: as late as its successors allow, never before its links |
-| R-19 | Low (performance) | Constraint dates before the project start re-walk the calendar per task ([KRN-09](../STATUS.md)) | Fixed |
+| R-19 | Low (performance) | Constraint dates before the project start re-walk the calendar per task ([KRN-09](../STATUS.md)) | Fixed 2026-12-09 |
 | R-20 | Low (performance, predates alpha.2) | The topological sort and the levelling pick loop grow with the square of the task count ([KRN-10](../STATUS.md)) | Open |
 
 A code comment of 2026-08-18 above `Dashboard.close` said the ordering was safe
