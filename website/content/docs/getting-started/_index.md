@@ -12,7 +12,7 @@ label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/82655a8934c67d10d5393283f6219f4ccccb96ea/docs/user-guide.md"
 +++
 
 <!--
@@ -48,7 +48,7 @@ your encrypted projects.
 - If you make new codes, the old ones stop working only after you choose
   **Use the new codes**.
 
-Read the [recovery guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/58c1194d9b02f37b976a9aba9f812ae2da1ee326/docs/user-guide.md#recovery-codes-and-encryption) before relying on
+Read the [recovery guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/82655a8934c67d10d5393283f6219f4ccccb96ea/docs/user-guide.md#recovery-codes-and-encryption) before relying on
 them.
 
 ## Removing GoPMgr
