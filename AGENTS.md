@@ -48,7 +48,8 @@ with explicit Finder cleanup separate. P6-D requires
 [successful licensing at every release entry point](docs/engineering/adr-013-release-license-plan.md),
 with no skip mode. P6-C [pins the CI vulnerability scanner](docs/engineering/adr-013-govulncheck.md).
 P6-E [native Make environments](docs/engineering/adr-013-native-make-environment.md)
-align test/race and three coverage targets with macOS 26. The
+align test/race and three coverage targets with the macOS 26 test floor (the app
+itself requires macOS 27; see the [support policy](docs/engineering/macos26-support-policy.md)). The
 [standalone release/validator slice](docs/engineering/adr-013-release-native-environment.md)
 also guards release race execution, encrypted-database tests and PDF generators.
 The [memory-scanner repair](docs/engineering/memory-scan-integrity-plan.md)
@@ -202,9 +203,10 @@ selection; they do not waive existing required verification or release gates.
   `@wailsio/runtime` 3.1.0. Product metadata is `build/config.yml` `info.version`.
   CGO Linux builds use GTK 4 and WebKitGTK 6.0 without legacy backend tags.
 - The migration was approved on 2026-11-03; package/release qualification is
-  separate. macOS 26 Tahoe and Ubuntu 26.04 execution remain mandatory release gates
-  (Ubuntu 26.04 is the Linux minimum since 2026-11-09; the macOS 26 host is
-  currently unavailable). Windows NSIS qualification remains pending.
+  separate. macOS 27 and Ubuntu 26.04 execution remain mandatory release gates
+  (macOS 27 is the macOS minimum since 2026-12-08 and the Mac mini running it
+  is the qualification host; Ubuntu 26.04 is the Linux minimum since 2026-11-09).
+  Windows NSIS qualification remains pending.
   Run CI-equivalent checks on local macOS/local Ubuntu; do not launch hosted CI.
 - `system.db` stores local account metadata. Per-project `.gopmgr`
   databases hold project data and are SQLCipher-capable through

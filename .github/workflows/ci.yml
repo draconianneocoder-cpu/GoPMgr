@@ -179,10 +179,11 @@ jobs:
 
   assurance:
     name: Assurance checks (REUSE + coverage ledger)
-    # macOS 26 is the minimum supported macOS: `make coverage-ledger-drift`
-    # builds with a 26.0 deployment target (scripts/native-go-env.py), and
-    # macOS refuses to launch such binaries on an older runner. Pin the
-    # versioned label, not the moving macos-latest.
+    # GitHub's newest macOS image. The app requires macOS 27, but
+    # `make coverage-ledger-drift` builds tests with a 26.0 deployment target
+    # (scripts/native-go-env.py) so they launch here; macOS refuses to launch
+    # a binary built for a newer macOS. Pin the versioned label, not the
+    # moving macos-latest.
     runs-on: macos-26
     # These checks are intentionally separate from `make verify`: the
     # coverage ledger is a Darwin/macOS baseline. A job-level failure blocks the workflow; no step here may

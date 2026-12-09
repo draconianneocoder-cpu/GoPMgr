@@ -280,9 +280,10 @@ GOOS=darwin GOARCH=arm64 bash scripts/wails-build.sh
 Linux uses GTK 4 and WebKitGTK 6.0 (`libgtk-4-dev` and
 `libwebkitgtk-6.0-dev` on Debian/Ubuntu), with no legacy backend tag.
 The pinned npm `@wailsio/runtime` is 3.1.0. Source/build evidence is separate
-from package or release qualification: macOS 26 Tahoe and Ubuntu 26.04 execution
-remain mandatory release gates (Ubuntu 26.04 is the Linux minimum since
-2026-11-09; the macOS 26 host is currently unavailable), and Windows
+from package or release qualification: macOS 27 and Ubuntu 26.04 execution
+remain mandatory release gates (macOS 27 is the macOS minimum since 2026-12-08,
+qualified on a Mac mini running it; Ubuntu 26.04 is the Linux minimum since
+2026-11-09), and Windows
 NSIS remains unqualified.
 
 ### 2.5 A first verification pass
@@ -1850,9 +1851,9 @@ money, SQLCipher persistence/reopen, raw null versus explicit empty lists,
 and shutdown cleanup. The 61 migrated components retain their markup/styles;
 that source comparison is not screenshot or packaged visual evidence.
 
-Package/install/upgrade qualification remains separate. macOS 26 Tahoe and Ubuntu
-26.04 execution are mandatory release gates; the macOS 26 host is
-unavailable, and the Ubuntu 26.04 installed-package gate has not passed. Linux builds and packages target GTK 4 and WebKitGTK 6.0;
+Package/install/upgrade qualification remains separate. macOS 27 and Ubuntu
+26.04 execution are mandatory release gates; neither the macOS 27
+installed-app gate nor the Ubuntu 26.04 installed-package gate has passed. Linux builds and packages target GTK 4 and WebKitGTK 6.0;
 minimum-target dependency inspection and execution must qualify the result.
 The owned `scripts/package-windows.sh` stages the v3 macros and bootstrapper,
 then invokes NSIS around `build/bin/gopmgr.exe`. Source/macro fixtures and

@@ -31,7 +31,7 @@ The status file changes with most merged work. For today's version, read
 | --- | --- |
 | Latest release | v1.1.0-alpha.2, an unsigned evaluation build that predates most of the work below. Read the [evaluation release](../downloads/) page before installing it. |
 | Next release | v1.1.0-alpha.3, not ready yet. See the [roadmap](../roadmap/#next-prerelease-v110-alpha3). |
-| Platforms | macOS 26 and Ubuntu 26.04 are the targets but are not yet qualified. Windows is an unsupported preview. |
+| Platforms | macOS 27 and Ubuntu 26.04 are the targets but are not yet qualified. Windows is an unsupported preview. |
 | Open defects | KRN-05, listed below. Two confirmed security findings are tracked privately until they are fixed. |
 
 "Implemented" means the code is in the main branch. It does not mean the feature
@@ -60,7 +60,7 @@ has been qualified on your platform.
 ## Still open
 
 - **Native qualification.** Installation, upgrade, recovery, dialogs and
-  accessibility are not yet qualified on macOS 26 or Ubuntu 26.04.
+  accessibility are not yet qualified on macOS 27 or Ubuntu 26.04.
 - **Trusted distribution.** Signing, notarization and the live update channel
   are built but have no keys yet.
 - **Windows.** An unsupported preview: the installer is built, but no Windows

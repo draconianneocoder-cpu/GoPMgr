@@ -3,7 +3,23 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-# macOS 26 Tahoe minimum support policy
+# macOS minimum support policy
+
+## Current policy: macOS 27 (2026-12-08)
+
+GoPMgr requires **macOS 27 or later** on Apple silicon
+([owner decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
+Bundles declare `LSMinimumSystemVersion` 27.0.0 and the app is built with a
+27.0 deployment target. Native test builds keep a 26.0 floor so they run on
+GitHub's newest hosted image, `macos-26`; the decision explains that split. The
+signed update manifest names each macOS build's minimum, and the updater does
+not offer a build to an older Mac. The qualification host is a Mac mini
+running macOS 27.
+
+The rest of this document is the 2026-11-05 record of the macOS 26 policy it
+replaced. Its measurements and its gate are historical.
+
+## Previous policy: macOS 26 (2026-11-05)
 
 The owner explicitly adopted **macOS 26 Tahoe or later** on 2026-11-05.
 Earlier macOS versions are unsupported by current source builds. This is a
@@ -11,7 +27,7 @@ product support decision, not a new Go toolchain requirement. The Apple Silicon
 architecture policy and Linux/Windows support are unchanged. Previously published
 artifacts and dated validation reports retain their original requirements.
 
-## Implementation and acceptance
+### Implementation and acceptance
 
 This bounded slice updates the existing production/development bundle templates
 to `LSMinimumSystemVersion=26.0.0`, the Darwin Taskfile to deployment target 26.0,
@@ -35,7 +51,7 @@ commands remain outside that bounded change; no test run qualifies the current
 app artifact or minimum-OS execution by implication. Historical 13.0 characterization has not been rewritten as
 26.0 evidence.
 
-## Verification
+### Verification
 
 The build fixtures first failed against the old bundle/compiler floor, then
 against the old binding floor. Independent mid-review found that a failed
@@ -68,7 +84,7 @@ roadmap and dependency guidance now name 26. Historical migration, containment
 and blocked-host records carry a current-policy notice rather than altered
 old measurements.
 
-## Remaining qualification and follow-up
+### Remaining qualification and follow-up
 
 - **Native macOS 26 execution is not available on this host.** Current macOS 27.2
   build/header evidence cannot replace a run on the minimum supported release.

@@ -10,7 +10,8 @@ Characterization complete on the available macOS and Ubuntu hosts. These
 measurements predate the subsequent owner decision adopting macOS 26 Tahoe.
 See the [current support policy](macos26-support-policy.md). The 13.0 measurements
 below remain historical; the proposed Make correction now targets 26.0 and is
-not implemented by the support-version change. The subsequent
+not implemented by the support-version change. Since 2026-12-08 the app
+minimum is macOS 27 and 26.0 remains the native test floor. The subsequent
 [Make environment slice](adr-013-native-make-environment.md) implements five
 test/race/coverage paths; direct release/helper paths and full P6-E closure remain.
 
@@ -134,7 +135,7 @@ implied. REUSE 3.3 and whitespace checks pass.
 
 No hosted checks, full release, new tool installation, signing or minimum-OS
 qualification occurred. At characterization time macOS 13/Ubuntu 24.04 hosts
-were unavailable; the current minimum-OS gate is macOS 26. Windows
+were unavailable; the current minimum-OS gate is macOS 27 (since 2026-12-08). Windows
 is unmeasured. A 13.0 load command and current-host success do not establish
 that every dependency or code path runs on macOS 13. The full suite was not
 rerun for this documentation-only characterization; it remains required for

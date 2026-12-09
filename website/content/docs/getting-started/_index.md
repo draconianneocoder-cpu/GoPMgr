@@ -33,7 +33,7 @@ depend on.
 
 ## Supported systems
 
-The current source targets macOS 26 Tahoe or later on Apple Silicon and
+The current source targets macOS 27 or later on Apple Silicon and
 Ubuntu 26.04 or later. Windows is an unsupported preview. The evaluation release
 has its own, older requirements: see [downloads](../../downloads/).
 

@@ -1,5 +1,5 @@
 {
-  "next_id": 269,
+  "next_id": 270,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -1033,7 +1033,7 @@
       "kind": "reference",
       "status": "current",
       "status_evidence": "docs/design/docs-reorganization-inventory.md",
-      "summary": "macOS 26 Tahoe minimum support policy"
+      "summary": "macOS minimum support policy: macOS 27 since 2026-12-08, macOS 26 before"
     },
     {
       "id": "DOC-0116",
@@ -2567,6 +2567,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/levelling-delay-owner-decisions-2026-12-08.md",
       "summary": "Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file"
+    },
+    {
+      "id": "DOC-0269",
+      "path": "docs/review/macos-27-minimum-owner-decision-2026-12-08.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/macos-27-minimum-owner-decision-2026-12-08.md",
+      "summary": "Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check"
     }
   ],
   "planned": [
