@@ -30,7 +30,7 @@
     {
       "method": "AdminConfirmEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 301,
+      "line": 303,
       "params": "code string",
       "returns": "error",
       "uses_internal_packages": [
@@ -40,7 +40,7 @@
     {
       "method": "AdminCreateEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 276,
+      "line": 278,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -50,7 +50,7 @@
     {
       "method": "AdminCreateNewEscrowKey",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 348,
+      "line": 350,
       "params": "reason string",
       "returns": "int, error",
       "uses_internal_packages": [
@@ -102,7 +102,7 @@
     {
       "method": "AdminPrintEscrowRecoveryCode",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 437,
+      "line": 439,
       "params": "code string, printer string",
       "returns": "error",
       "uses_internal_packages": [
@@ -113,7 +113,7 @@
     {
       "method": "AdminPrinters",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 401,
+      "line": 403,
       "params": "",
       "returns": "[]AdminPrinterWire, error",
       "uses_internal_packages": [
@@ -133,7 +133,7 @@
     {
       "method": "AdminRecoverEscrowKey",
       "file": "internal/desktop/app_super_admin.go",
-      "line": 320,
+      "line": 322,
       "params": "code string",
       "returns": "error",
       "uses_internal_packages": [

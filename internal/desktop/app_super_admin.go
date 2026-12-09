@@ -249,6 +249,8 @@ func (a *App) AdminReplaceEscrowKey(keepStandby string) (AdminRotationWire, erro
 		return AdminRotationWire{}, errors.New("you don't hold a usable administrator key, so you can't replace it")
 	case errors.Is(err, users.ErrStandbyChanged):
 		return AdminRotationWire{}, errors.New("the standby has changed; reload the Admin panel and try again")
+	case errors.Is(err, users.ErrStandbyHasNoPersonalKey):
+		return AdminRotationWire{}, fmt.Errorf("%s has no account key, so the administrator key was not replaced. Ask them to sign in once, or change the standby first", keepStandby)
 	case err != nil:
 		return AdminRotationWire{}, err
 	}

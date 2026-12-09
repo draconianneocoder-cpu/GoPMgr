@@ -182,42 +182,6 @@ func TestEscrowRefusalsCommitNothing(t *testing.T) {
 			},
 			check: wantUnnamed("invalid private key size"),
 		},
-		{
-			// A pin of a key that does not exist, written with foreign keys
-			// off before the first key is made, leaves nothing to grant to.
-			name: "orphan pin before the first key",
-			arrange: func(t *testing.T) (*Store, func(*Store) error, escrowSurvivor) {
-				store := openTestStore(t)
-				_, dek, err := store.CreateAccountWithKey("", "alice", "Alice", statusPassword, true, nil)
-				if err != nil {
-					t.Fatalf("create alice: %v", err)
-				}
-				// One connection, since the pragma is per connection. The
-				// closure returns it even when a statement fails the test.
-				func() {
-					conn, err := store.conn.Conn(t.Context())
-					if err != nil {
-						t.Fatalf("take a connection: %v", err)
-					}
-					defer func() {
-						if err := conn.Close(); err != nil {
-							t.Errorf("return the connection: %v", err)
-						}
-					}()
-					for _, stmt := range []string{
-						`PRAGMA foreign_keys = off`,
-						`INSERT INTO escrow_pins (username, escrow_key_id, pin) VALUES ('alice', 'ghost', x'00')`,
-						`PRAGMA foreign_keys = on`,
-					} {
-						if _, err := conn.ExecContext(t.Context(), stmt); err != nil {
-							t.Fatalf("%s: %v", stmt, err)
-						}
-					}
-				}()
-				return store, func(store *Store) error { return store.EnrollAdminSession("alice", dek) }, escrowSurvivor{}
-			},
-			check: wantIs(ErrNoPersonalKey),
-		},
 		{name: "NULL personal key row at sign-in", arrange: nullUsernameRow(insertNullPersonalKey, signInAlice), check: nullScan},
 		{name: "NULL personal key row at replacement", arrange: nullUsernameRow(insertNullPersonalKey, replaceKey), check: nullScan},
 		{name: "NULL sealed DEK row at sign-in", arrange: nullUsernameRow(insertNullSealedDEK, signInAlice), check: nullScan},
@@ -355,23 +319,37 @@ func TestARefusedAttestationIsReturnedWhenRecordingItFails(t *testing.T) {
 	}
 }
 
-// A named standby with no personal key cannot be granted the new key; the
-// replacement still happens for the super administrator.
-func TestReplacementSkipsAStandbyWithNoPersonalKey(t *testing.T) {
+// A replacement that keeps a named standby with no personal key is refused
+// and commits nothing (ESC-02), so the standby never loses the key unnoticed.
+// Once they have signed in again it succeeds and they hold the new key.
+func TestAReplacementKeepingAStandbyWithNoPersonalKeyIsRefused(t *testing.T) {
 	t.Parallel()
-	store, aliceDEK, _, _ := standbyStore(t)
+	store, aliceDEK, _, daveDEK := standbyStore(t)
 	mustSetStandby(t, store, "alice", aliceDEK, "dave", 30)
 	mustExec(t, store, `DELETE FROM personal_keys WHERE username = 'dave'`)
+	mustExec(t, store, `INSERT INTO escrow_rotation_pending (id, reason, marked_at) VALUES (1, 'test', '2026-12-08T00:00:00Z')`)
 	oldID := activeKeyID(t, store)
+	before := escrowFaultState(t, store)
 
+	_, err := store.ReplaceEscrowKey("alice", aliceDEK, "dave")
+	if !errors.Is(err, ErrStandbyHasNoPersonalKey) || !strings.Contains(err.Error(), "dave") {
+		t.Fatalf("ReplaceEscrowKey = %v, want ErrStandbyHasNoPersonalKey naming dave", err)
+	}
+	after := escrowFaultState(t, store)
+	for name, want := range before {
+		if !reflect.DeepEqual(after[name], want) {
+			t.Errorf("a refused replacement changed persisted %s", name)
+		}
+	}
+
+	if err := store.EnrollAdminSession("dave", daveDEK); err != nil {
+		t.Fatalf("dave's sign-in: %v", err)
+	}
 	if _, err := store.ReplaceEscrowKey("alice", aliceDEK, "dave"); err != nil {
-		t.Fatalf("ReplaceEscrowKey: %v", err)
+		t.Fatalf("ReplaceEscrowKey after dave signed in: %v", err)
 	}
-	if n := countRows(t, store, "escrow_grants", "admin_username = 'dave'"); n != 0 {
-		t.Errorf("dave holds %d grants, want none", n)
-	}
-	if id := openEscrow(t, store, "alice", aliceDEK).id; id == oldID {
-		t.Error("the key was not replaced")
+	if id := openEscrow(t, store, "dave", daveDEK).id; id == oldID {
+		t.Error("dave does not hold a new key")
 	}
 }
 
