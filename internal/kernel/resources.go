@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"container/heap"
 	"errors"
 	"math"
 	"slices"
@@ -1034,15 +1035,47 @@ func LevelResourcesWithOptions(tasks map[string]*Task, plan ResourceCapacityPlan
 
 	order, _ := topoSort(tasks) // CalculateCPM already proved acyclicity
 
-	// Ready-queue serial scheduling: pick the ready task with the
-	// smallest (LS, ID).
-	levelled := make(map[string]bool, len(tasks))
+	// Ready-queue serial scheduling: place next the ready task (every
+	// predecessor placed) that higherPriority ranks first. That order is
+	// total over distinct IDs and reads nothing placing a task changes
+	// (criticality, LS, LF, ID), so the ready tasks are kept in a heap:
+	// scanning every waiting task for each one placed took time growing
+	// with the square of the task count (KRN-10). Topological position
+	// breaks a tie only if two entries carry the same ID, as the scan did.
+	position := make(map[string]int, len(order))
+	for i, id := range order {
+		position[id] = i
+	}
+	waiting := make([]int, len(order)) // links from predecessors not yet placed
+	successors := make([][]int, len(order))
+	for i, id := range order {
+		for _, l := range effectiveLinks(tasks[id]) {
+			if p, exists := position[l.Pred]; exists {
+				waiting[i]++
+				successors[p] = append(successors[p], i)
+			}
+		}
+	}
+	ready := &taskQueue{first: func(a, b int) bool {
+		ta, tb := tasks[order[a]], tasks[order[b]]
+		if higherPriority(ta, tb) {
+			return true
+		}
+		if higherPriority(tb, ta) {
+			return false
+		}
+		return a < b
+	}}
+	for i := range order {
+		if waiting[i] == 0 {
+			ready.items = append(ready.items, i)
+		}
+	}
+	heap.Init(ready)
+
 	booked := make(map[string]*resourceBookings)
 	var unplaced []string
 	var splitIDs []string
-
-	pending := make([]string, len(order))
-	copy(pending, order)
 
 	var check bookingCheck
 	// fitsWindow reports whether t's work over [lo, hi) within day d, on
@@ -1147,32 +1180,14 @@ func LevelResourcesWithOptions(tasks map[string]*Task, plan ResourceCapacityPlan
 		return slices.Compact(ends)
 	}
 
-	for len(pending) > 0 {
-		// Pick the ready task with the smallest (LS, ID).
-		pick := -1
-		for i, id := range pending {
-			t := tasks[id]
-			ready := true
-			for _, l := range effectiveLinks(t) {
-				if _, exists := tasks[l.Pred]; exists && !levelled[l.Pred] {
-					ready = false
-					break
-				}
-			}
-			if !ready {
-				continue
-			}
-			if pick == -1 || higherPriority(t, tasks[pending[pick]]) {
-				pick = i
-			}
-		}
-		if pick == -1 {
+	for range order {
+		if ready.Len() == 0 {
 			// Unreachable on an acyclic graph (CalculateCPM already
 			// proved acyclicity); defensive.
 			return LevelingResult{}, ErrSchedulingCycle
 		}
-		id := pending[pick]
-		pending = append(pending[:pick], pending[pick+1:]...)
+		next := heap.Pop(ready).(int)
+		id := order[next]
 		t := tasks[id]
 
 		// Precedence-earliest start against the LEVELLED predecessors,
@@ -1269,7 +1284,12 @@ func LevelResourcesWithOptions(tasks map[string]*Task, plan ResourceCapacityPlan
 			t.ES = start
 			t.EF = t.ES + t.Duration
 		}
-		levelled[id] = true
+		for _, s := range successors[next] {
+			waiting[s]--
+			if waiting[s] == 0 {
+				heap.Push(ready, s)
+			}
+		}
 	}
 
 	// Re-check the latest limits against the levelled dates: a delay can
@@ -1303,4 +1323,21 @@ func LevelResourcesWithOptions(tasks map[string]*Task, plan ResourceCapacityPlan
 		return res, ErrLevelingHorizonExceeded
 	}
 	return res, nil
+}
+
+// taskQueue is a heap of task positions for container/heap; first reports
+// whether the task at one position is placed before the task at another.
+type taskQueue struct {
+	items []int
+	first func(a, b int) bool
+}
+
+func (q *taskQueue) Len() int           { return len(q.items) }
+func (q *taskQueue) Less(i, j int) bool { return q.first(q.items[i], q.items[j]) }
+func (q *taskQueue) Swap(i, j int)      { q.items[i], q.items[j] = q.items[j], q.items[i] }
+func (q *taskQueue) Push(x any)         { q.items = append(q.items, x.(int)) }
+func (q *taskQueue) Pop() any {
+	last := q.items[len(q.items)-1]
+	q.items = q.items[:len(q.items)-1]
+	return last
 }

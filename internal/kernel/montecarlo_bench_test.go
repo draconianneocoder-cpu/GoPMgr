@@ -48,13 +48,33 @@ func BenchmarkRunMonteCarlo(b *testing.B) {
 	}
 }
 
+// benchmarkFanOutSchedule is one task with n-1 successors (KRN-10): every
+// successor becomes ready at once, which made the topological sort re-sort
+// a list of up to n-1 IDs once per successor.
+func benchmarkFanOutSchedule(n int) map[string]*Task {
+	tasks := map[string]*Task{"T000000": {ID: "T000000", Duration: 1}}
+	for i := 1; i < n; i++ {
+		id := fmt.Sprintf("T%06d", i)
+		tasks[id] = &Task{ID: id, Duration: 1, Precedents: []string{"T000000"}}
+	}
+	return tasks
+}
+
 // BenchmarkCalculateCPM measures one schedule pass, which every Gantt or
-// CPM edit runs. Durations are reset each loop so every pass does the
-// same work.
+// CPM edit runs. Each pass recomputes every date from the same inputs,
+// so every pass does the same work.
 func BenchmarkCalculateCPM(b *testing.B) {
-	for _, n := range []int{500, 5000} {
-		tasks := benchmarkMonteCarloSchedule(n)
-		b.Run(fmt.Sprintf("tasks=%d", n), func(b *testing.B) {
+	for _, fixture := range []struct {
+		name     string
+		tasks    int
+		schedule func(int) map[string]*Task
+	}{
+		{"tasks=500", 500, benchmarkMonteCarloSchedule},
+		{"tasks=5000", 5000, benchmarkMonteCarloSchedule},
+		{"fan_out/tasks=40000", 40_000, benchmarkFanOutSchedule},
+	} {
+		tasks := fixture.schedule(fixture.tasks)
+		b.Run(fixture.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if !CalculateCPM(tasks) {

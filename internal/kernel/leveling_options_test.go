@@ -48,6 +48,34 @@ func TestLevelResourcesWithOptions_CycleReturnsSentinel(t *testing.T) {
 	}
 }
 
+// TestLevelResourcesWithOptions_RepeatedPredecessorStillReleases proves a
+// task with two links from the same predecessor is placed once that
+// predecessor is (KRN-10). Levelling waits once per link, so it must also
+// release once per link; releasing once per predecessor would leave the task
+// waiting forever, reported as a scheduling cycle.
+//
+// B and C chain to three days, so B starts no later than day 0 and A no
+// later than day 1: B takes alice for days 0-2, A for days 2-4, and C starts
+// when B finishes, which satisfies its start-to-start link too.
+func TestLevelResourcesWithOptions_RepeatedPredecessorStillReleases(t *testing.T) {
+	tasks := map[string]*Task{
+		"A": {ID: "A", Duration: 2, Assignments: []Assignment{{Resource: "alice"}}},
+		"B": {ID: "B", Duration: 2, Assignments: []Assignment{{Resource: "alice"}}},
+		"C": {ID: "C", Duration: 1, Links: []Link{
+			{Pred: "B", Type: StartToStart, Lag: 1},
+			{Pred: "B", Type: FinishToStart},
+		}},
+	}
+	if _, err := LevelResourcesWithOptions(tasks, ResourceCapacityPlan{DefaultCapacity: 1}, LevelingOptions{}); err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	for id, want := range map[string]float64{"B": 0, "A": 2, "C": 2} {
+		if got := tasks[id].ES; got != want {
+			t.Errorf("%s.ES = %v, want %v", id, got, want)
+		}
+	}
+}
+
 // TestLevelResourcesWithOptions_CustomHorizonBounds proves the per-schedule
 // Horizon is honoured: the same contention that a too-small horizon cannot
 // resolve is placed cleanly once the horizon is large enough.
