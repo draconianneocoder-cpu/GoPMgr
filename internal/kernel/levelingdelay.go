@@ -38,8 +38,9 @@ type LevelingDelay struct {
 // time of day or zone. AnchorSchedule, WorkdayDates and the levelling-delay
 // helpers share it. before holds the working days before the start,
 // latest first (before[i] is working day -(i+1)), and is filled only when a
-// date before the start is converted (KRN-09). Each slice stops at
-// maxDayOffsetWorkdays entries, about 2.4 MB.
+// date before the start is converted (KRN-09); it stops at
+// maxDayOffsetWorkdays entries, about 2.4 MB, the range dayOffset keeps
+// dates to.
 type workdayTable struct {
 	isWorkday WorkdayFunc
 	dates     []time.Time

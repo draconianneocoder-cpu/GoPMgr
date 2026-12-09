@@ -317,7 +317,7 @@ func TestApplyConstraintDatesAsksEachDayOnce(t *testing.T) {
 	}
 	small, large := count(1_000), count(8_000)
 	// The table stops at 100,000 working days (the far constraint is beyond
-	// them): about 140,000 calendar days, plus the 3,683 days back to the
+	// them): about 140,000 calendar days, plus the 3,682 days back to the
 	// ten-year-old date. The walk asked about that span for every such task,
 	// and walked back to the old date for each task that has it (KRN-09).
 	const span = 140_100 + 3_700
