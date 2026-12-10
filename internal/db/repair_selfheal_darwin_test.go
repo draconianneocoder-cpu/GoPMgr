@@ -6,6 +6,7 @@
 package db
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,12 @@ func TestSwapInSnapshot_RollsBackLiveFileWhenFinalRenameFails(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "rollback live:") {
 		t.Fatalf("rollback itself failed: %v", err)
+	}
+	// An earlier live-to-corrupt error also lacks rollback text and leaves
+	// the original file readable. Require the failed snapshot-to-live rename.
+	var link *os.LinkError
+	if !errors.As(err, &link) || link.Op != "rename" || link.Old != livePath+".bak" || link.New != livePath {
+		t.Fatalf("SwapInSnapshot error = %v, want rename *os.LinkError from %q to %q", err, livePath+".bak", livePath)
 	}
 
 	// The rollback must have restored the ORIGINAL live file, not left
