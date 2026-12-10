@@ -531,6 +531,23 @@ unremovable temp directory — and has no precedent elsewhere in this
 repo's tests; a deliberate scope decision, not a gap awaiting a future
 pass.
 
+**2026-12-10 correction:** The historical sentences above, and the repair-file
+row's statement that the final rename is forced via `chflags(UF_IMMUTABLE)`,
+do not by themselves establish which rename failed. At baseline `72b1514b`,
+`TestSwapInSnapshot_RollsBackLiveFileWhenFinalRenameFails` and
+`TestSwapInEncryptedSnapshot_RollsBackLiveFileWhenFinalRenameFails` required
+only a non-nil error that did not contain `rollback live:`, a readable
+original project, and no `.corrupt` file. An earlier live-to-corrupt failure
+satisfied those checks. The historical text and the 21-test count are
+unchanged. The patch keeps those preservation checks and also requires a
+wrapped `*os.LinkError` whose `Op` is `rename`, whose `Old` is the snapshot
+path, and whose `New` is the live path. Disposable controls on this Darwin
+arm64 host moved the immutable flag to the live file: the old checks passed,
+and the snapshot-to-live check rejected `swap: rename live → corrupt` for both
+the plaintext and encrypted fixtures. Those controls were removed before the
+passing focused run. This is synchronous fixture evidence, not crash or
+power-loss recovery.
+
 **A CI-break correction**: the four `chflags`-based tests above initially
 referenced `syscall.Chflags` unconditionally in files with no build
 constraint. `syscall.Chflags` doesn't exist on linux at all, so this
