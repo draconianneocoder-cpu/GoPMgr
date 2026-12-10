@@ -547,7 +547,7 @@ dependents on every Windows runner. Evidence files:
 
 **How the offline runs were proved:**
 
-- Before each one, `scripts/NetCheck.java`, run by the worker's own
+- Before each one, `spikes/adr010-g0-transport/scripts/NetCheck.java`, run by the worker's own
   `java`, connected to `github.com:443` without the block, and failed with
   it.
 - Windows: `SocketException: Permission denied`. macOS:

@@ -28,8 +28,11 @@ Read it in this order:**
    what was verified and corrected when v2.2 entered the repository, and the
    baseline conformance report.
 
-Acceptance is architecture only: nothing is implemented yet, and only P00,
-P01/G0 and P02/S0 are authorized.
+Acceptance is architecture only: no production worker exists yet. The
+2026-10-24 record authorized only P00, P01/G0 and P02/S0. The
+[2026-10-28 clarification](../../review/ADR-010-G1-authorization-clarification-2026-10-28.md)
+later authorized bounded G1 engineering; it qualifies no dependency,
+implementation or release.
 
 ## Files in this folder
 

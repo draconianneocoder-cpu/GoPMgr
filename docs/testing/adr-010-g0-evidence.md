@@ -77,7 +77,7 @@ change transport code, and CI re-runs every platform on it.
 | protobuf-java | 3.25.9 | `worker/pom.xml` (grpc-java 1.85.1 needs 3.25.x) |
 | JDK on CI | Temurin 21.0.12+1 LTS | evidence `java_version` |
 | JDK in container | OpenJDK 21 (Ubuntu package) | local run |
-| Code generation | protoc 3.25.9 (libprotoc 25.9), protoc-gen-go v1.36.12, protoc-gen-go-grpc v1.6.2, protoc-gen-grpc-java 1.85.1 | `scripts/generate.sh` |
+| Code generation | protoc 3.25.9 (libprotoc 25.9), protoc-gen-go v1.36.12, protoc-gen-go-grpc v1.6.2, protoc-gen-grpc-java 1.85.1 | `spikes/adr010-g0-transport/scripts/generate.sh` |
 
 Netty native libraries shipped in the worker jar (SHA-256 of the bytes in
 the jar):
