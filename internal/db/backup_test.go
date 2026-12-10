@@ -266,7 +266,7 @@ func mustJSON(t *testing.T, value any) []byte {
 	return b
 }
 
-func TestCreateArchivalBundlePreservesEncryptedProjectBytes(t *testing.T) {
+func TestCreateArchivalBundleProjectEntryHeaderIsNotPlaintextSQLite(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "encrypted.pmforge")
 	d, err := InitEncryptedDB(dbPath, testDEK(t, 0x55))
 	if err != nil {
