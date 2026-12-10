@@ -266,9 +266,21 @@ func mustJSON(t *testing.T, value any) []byte {
 	return b
 }
 
-func TestCreateArchivalBundleProjectEntryHeaderIsNotPlaintextSQLite(t *testing.T) {
+// TestEncryptedArchivalBundleRestoresPreArchiveProjectAfterLiveChange checks
+// two contracts of one encrypted v2 archive. The project.gopmgr entry header
+// is not the plaintext SQLite signature, and restoring that archive after the
+// live project changes reopens the archived name and generated ID. The archive
+// is a database snapshot, so this does not require byte equality with the live
+// file, and it does not qualify power loss or hostile input.
+func TestEncryptedArchivalBundleRestoresPreArchiveProjectAfterLiveChange(t *testing.T) {
+	const (
+		archivedName = "Archived Historical Name"
+		liveName     = "Live Name After Archive"
+	)
+
 	dbPath := filepath.Join(t.TempDir(), "encrypted.pmforge")
-	d, err := InitEncryptedDB(dbPath, testDEK(t, 0x55))
+	dek := testDEK(t, 0x55)
+	d, err := InitEncryptedDB(dbPath, dek)
 	if err != nil {
 		t.Fatalf("InitEncryptedDB: %v", err)
 	}
@@ -277,41 +289,100 @@ func TestCreateArchivalBundleProjectEntryHeaderIsNotPlaintextSQLite(t *testing.T
 			t.Fatalf("close db: %v", err)
 		}
 	})
-	if _, err := d.UpsertProject(Project{Name: "Encrypted Backup"}); err != nil {
+	project, err := d.UpsertProject(Project{Name: archivedName})
+	if err != nil {
 		t.Fatalf("UpsertProject: %v", err)
+	}
+	projectID := project.ID
+	if projectID == "" {
+		t.Fatal("generated project id is empty")
 	}
 	requireEncryptedHeader(t, dbPath)
 
-	destPath := filepath.Join(t.TempDir(), "encrypted.pmba")
-	if err := d.CreateArchivalBundle(destPath, nil); err != nil {
+	archivePath := filepath.Join(t.TempDir(), "encrypted.pmba")
+	if err := d.CreateArchivalBundle(archivePath, nil); err != nil {
 		t.Fatalf("CreateArchivalBundle: %v", err)
 	}
 
-	zr, err := zip.OpenReader(destPath)
+	project.Name = liveName
+	updated, err := d.UpsertProject(project)
+	if err != nil {
+		t.Fatalf("update live project: %v", err)
+	}
+	if updated.ID != projectID || updated.Name != liveName {
+		t.Fatalf("live update = id %q name %q, want id %q name %q", updated.ID, updated.Name, projectID, liveName)
+	}
+
+	zr, err := zip.OpenReader(archivePath)
 	if err != nil {
 		t.Fatalf("open archive: %v", err)
 	}
-	defer zr.Close()
-
+	failArchive := func(format string, args ...any) {
+		t.Helper()
+		_ = zr.Close()
+		t.Fatalf(format, args...)
+	}
+	foundProject := false
 	for _, f := range zr.File {
 		if f.Name != "project.gopmgr" {
 			continue
 		}
-		rc, err := f.Open()
-		if err != nil {
-			t.Fatalf("open project.gopmgr entry: %v", err)
+		foundProject = true
+		rc, openErr := f.Open()
+		if openErr != nil {
+			failArchive("open project.gopmgr entry: %v", openErr)
 		}
-		defer rc.Close()
 		header := make([]byte, len(sqliteHeader))
-		if _, err := io.ReadFull(rc, header); err != nil {
-			t.Fatalf("read archived project header: %v", err)
+		_, readErr := io.ReadFull(rc, header)
+		closeErr := rc.Close()
+		if readErr != nil {
+			failArchive("read archived project header: %v", readErr)
+		}
+		if closeErr != nil {
+			failArchive("close project.gopmgr entry: %v", closeErr)
 		}
 		if string(header) == sqliteHeader {
-			t.Fatal("archived project.gopmgr exposes a plaintext SQLite header")
+			failArchive("archived project.gopmgr exposes a plaintext SQLite header")
 		}
-		return
 	}
-	t.Fatal("archive missing project.gopmgr")
+	if err := zr.Close(); err != nil {
+		t.Fatalf("close archive: %v", err)
+	}
+	if !foundProject {
+		t.Fatal("archive missing project.gopmgr")
+	}
+
+	restorePath := filepath.Join(t.TempDir(), "restored.gopmgr")
+	if restorePath == dbPath {
+		t.Fatal("restore path is the live database path")
+	}
+	if _, err := RestoreArchivalBundle(archivePath, restorePath); err != nil {
+		t.Fatalf("RestoreArchivalBundle: %v", err)
+	}
+	liveAfter, err := d.GetProject()
+	if err != nil {
+		t.Fatalf("read live project after restore: %v", err)
+	}
+	if liveAfter.ID != projectID || liveAfter.Name != liveName {
+		t.Fatalf("live project after restore = id %q name %q, want id %q name %q", liveAfter.ID, liveAfter.Name, projectID, liveName)
+	}
+
+	restored, err := OpenEncryptedReadOnly(restorePath, dek)
+	if err != nil {
+		t.Fatalf("open restored project: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := restored.Close(); err != nil {
+			t.Fatalf("close restored project: %v", err)
+		}
+	})
+	got, err := restored.GetProject()
+	if err != nil {
+		t.Fatalf("read restored project: %v", err)
+	}
+	if got.ID != projectID || got.Name != archivedName {
+		t.Fatalf("restored project = id %q name %q, want id %q name %q", got.ID, got.Name, projectID, archivedName)
+	}
 }
 
 func TestCreateArchivalBundleRejectsBlockedStaleTempBeforeCreatingArchive(t *testing.T) {
