@@ -310,3 +310,37 @@ execution, comparative startup/package measurements, Wayland/HiDPI/IME/
 accessibility and installed application trust. Native shell tests do not replace
 production editor/recovery workflow qualification. No hosted CI, push, PR,
 publication or release ran for this task.
+
+## 2026-12-11: macOS native Save refusal and keyboard retry
+
+NATIVE-02-FOCUS passed on macOS 27.2.1 (26B131), arm64, with
+`AppleKeyboardUIMode=0`. The Wails v3.1.0 executable SHA-256 was
+`b09bb9e2c746f4248e94f1670dd2626fcba3acc020e62c253faf6aef09fe6c36`.
+The build used source `1275ea814ad7933248f3bed22144ccb13bd4682c` plus the
+reviewed four-file diff with SHA-256
+`6a2c20244bc056b1e42b70477b340f98599e3af6bf7f42840adcb16ccb3c2f51`.
+The reviewed runbook SHA-256 was
+`ca1764d6505be35db3d159667bbb4c7f95199119af7aef2330a804284de67b4f`.
+
+The operator used a fresh sandboxed profile and one synthetic stakeholder in
+an encrypted project. Cmd+Q focused Cancel, and two plain Tabs reached Discard
+and Save and continue. With the writer lock confirmed, keyboard Save reported
+`Save failed: write stakeholder: database is locked`. The exact draft and
+quit prompt remained open. Tab and Shift+Tab cycled within the prompt, and
+the read-only JSON snapshot of the saved row matched the baseline byte for
+byte while the lock was held.
+
+Explicit release produced `released` and supervisor exit 0. The separate
+probe returned `lock-free`. Keyboard retry saved the edit and exited with
+status 0. After sandbox preflight and authenticated re-entry to the same
+retained profile, the saved name was exactly `First Tab Persisted`. The
+stakeholder ID, project ID, project owner, and unfiltered count of one matched
+the baseline.
+
+Independent Gate B accepted the bounded retest with no findings. The reviewer
+checked the artifact pins, launcher and supervisor results, locked snapshot,
+and re-entry comparison. Native keyboard and UI observations came from the
+operator. The operator report SHA-256 was
+`b141d6e5cb89a2128e43f84cfe5579afa534c1ebf724e9c59e17e2f6e95115b4`.
+This run covered one editor, one storage failure, and the stated macOS keyboard
+mode.
