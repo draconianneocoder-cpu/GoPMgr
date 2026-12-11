@@ -318,6 +318,35 @@ func auditMatchesTheApp(t *testing.T, start string) {
 	}
 }
 
+func TestAuditScheduleReportsSavedALAPFloat(t *testing.T) {
+	app, d, project := newAuditTestApp(t, "2026-06-01")
+	chart := auditChart(t, d, project.ID, "Plan", `{"nodes":[
+        {"id":"A","duration":2,"constraint":"ALAP"},
+        {"id":"B","duration":1},
+        {"id":"C","duration":60},
+        {"id":"D","duration":1,"constraint":"ALAP"}
+    ],"edges":[{"from":"A","to":"B"}]}`)
+	result, err := app.AuditSchedule(context.Background(), chart.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, finding := range result.Findings {
+		if finding.Rule == schedaudit.HighFloat {
+			if _, exists := got[finding.TaskID]; exists {
+				t.Fatalf("duplicate SQ-10 finding for %s", finding.TaskID)
+			}
+			got[finding.TaskID] = finding.Observed
+		}
+	}
+	// A stays at day 0 so B can start at day 2. Their late starts are
+	// days 57 and 59, respectively. D can move to day 59 with zero float.
+	want := map[string]string{"A": "float 57 working days", "B": "float 57 working days"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SQ-10 findings = %v, want %v", got, want)
+	}
+}
+
 // The audit takes the project start as the calendar date the app displays.
 // The oracle is the start date scheduleProjectTasks gives an unconstrained
 // first task, so it does not reuse the conversion under test. Every value
