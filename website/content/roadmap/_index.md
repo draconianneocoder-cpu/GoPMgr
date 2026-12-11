@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review 62c798ddd727"
-last_reviewed = "2026-12-08"
+applies_to = "Application snapshot 6090c342c049; planning review ccb2a0749daa"
+last_reviewed = "2026-12-11"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/ccb2a0749daa5e8ebb6c83540024882020da77a7/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -61,7 +61,7 @@ off. It is not ready to tag.
 | Update channel confirmed off in the candidate | Partly checked; no release binary inspected yet |
 | Review of the 730 changes since alpha.2 | Partly done: migrations, restore, the unsaved-change guard, the update channel and signing order are reviewed. The data-loss defect found is fixed and two low findings are open; most of the app is still to review |
 | Install, upgrade and removal on macOS and Linux | Not started; the macOS 27 test machine is available |
-| Windows installer | Blocked: the installer build fails on the build machine |
+| Windows installer | NSIS template compilation passed locally on macOS. Native Windows build, install, upgrade, and removal remain unverified. |
 | Target platforms, accepted risks and release operator | Awaiting the maintainer's decisions |
 
 ## Direction: professional scheduling
@@ -155,4 +155,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/ccb2a0749daa5e8ebb6c83540024882020da77a7/docs/ROADMAP.md).
