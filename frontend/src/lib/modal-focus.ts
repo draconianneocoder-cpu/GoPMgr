@@ -16,6 +16,8 @@ import { tick } from 'svelte';
 // Escape themselves leave it out.
 export interface ModalFocusOptions {
   onEscape?: () => void;
+  // For prompts whose buttons native WebKit may skip during default Tab traversal.
+  cycleTab?: boolean;
 }
 
 const focusableSelector =
@@ -50,6 +52,16 @@ export function modalFocus(node: HTMLElement, options: ModalFocusOptions = {}) {
     const first = controls[0];
     const last = controls[controls.length - 1];
     const active = document.activeElement;
+    if (current.cycleTab) {
+      const index = controls.findIndex((control) => control === active);
+      const direction = event.shiftKey ? -1 : 1;
+      const next = index === -1
+        ? (event.shiftKey ? last : first)
+        : controls[(index + direction + controls.length) % controls.length];
+      event.preventDefault();
+      next.focus();
+      return;
+    }
     if (event.shiftKey && (active === first || active === node)) {
       event.preventDefault();
       last.focus();
