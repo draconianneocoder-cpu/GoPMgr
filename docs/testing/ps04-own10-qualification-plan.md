@@ -125,10 +125,43 @@ from peak memory. The diagnostic covers one whole-day kernel fixture.
 SQA-024, native latency, peak memory, representative cohorts and
 numeric budgets remain open.
 
+### Proposed first-view calibration
+
+Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
+whether the harness can produce a reproducible action-to-visible-result
+record before adding cold launches, larger schedules or qualification
+sampling. The pilot requires approval and has no latency target.
+
+- Use one synthetic 500-task chart with stable IDs, a fixed project start
+  and a frozen fixture digest. Include a short dependency chain with a
+  hand-calculated visible date range and a milestone. Record the expected
+  first viewport, including task names, dates and the milestone position,
+  before capture. Separately check the fixture's full task count and data
+  identity. A visible viewport alone cannot establish completeness.
+- Use the macOS [isolated launch preflight](native-close-macos-2026-10-12.md)
+  with a disposable encrypted project. Record the executable digest, owned
+  PID, source revision, OS and WebView. Fix the viewport size, zoom and
+  initial editor state. Start with the app and project already open and
+  the Gantt unopened in that session. Record the exact first chart-selection
+  input. Verify the owned process and isolation before sending input.
+- Capture the operator action and presented result on the same clock.
+  Record the capture frame rate, timestamp resolution and uncertainty. Stop at the
+  first presented frame with the expected rows and bars. Check keyboard
+  access immediately afterward and classify an incorrect result or failed
+  keyboard check as a failed attempt. Record failures, timeouts and
+  unreadable captures separately from valid latencies.
+- Keep capture files and metadata local. Record the fixture digest and
+  method with each result, including whether the trace could be replayed.
+  The review criterion is one valid, independently checkable trace and a
+  demonstration that a wrong viewport is rejected. Cold startup, Linux,
+  T2 editing, peak memory and the §3 sampling plan are separate work.
+
 ## 6. Decisions requested
 
 1. Confirm the native platform and WebView matrix for qualification.
 2. Approve the sampling rule in §3, or set a different one.
 3. Approve fixture sources for the real-project cohort (DEC-07).
+4. Approve the synthetic T0 fixture and first-view calibration before
+   implementing or running the pilot.
 
 Budgets are set only after measurements on the chosen profiles exist.
