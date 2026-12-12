@@ -13,18 +13,18 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 **Source:** PS04-QUAL-005 §6–7 (the PS-04 unified acceptance matrix, received 2026-10-27, not in this repository; SHA-256 in [resource-overallocation-contract.md](resource-overallocation-contract.md)). Its measurement rules are adopted below unless marked otherwise.
 
-## 1. Hardware profiles to choose
+## 1. Hardware profiles
 
-The owner picks or amends these. Each chosen profile then needs exact models, OS builds and WebView versions recorded.
+The [2026-11-30 owner decision](../review/owner-decisions-2026-11-30.md)
+designates the development hosts for minimum and reference measurements.
+Record exact host, OS and WebView versions for native runs.
 
-| Profile | Candidate | Use |
+| Profile | Host | Use |
 | --- | --- | --- |
-| HW-MIN | 4-core current x64, or Apple M1; 8 GB RAM; SSD | Lowest supported machine: memory pressure and usability |
-| HW-REC | 8-core current x64, or Apple M2 or later; 16 GB RAM; NVMe | Where the interactive targets apply |
-| HW-STRESS | High-memory x64 or ARM64 runner; fast NVMe | T3 and pathological inputs only; never a user-facing claim |
-| HW-S0 | 4-vCPU, 16 GB Linux container | Historical S0 comparison only; not desktop evidence |
-
-Development machine used so far (not a candidate profile): Apple M4, 10 cores, 32 GB, macOS 27.0.1.
+| HW-MIN | 4-CPU x86-64 Linux development server | Minimum-profile measurements and budget setting |
+| HW-REC | Apple Silicon development Mac | Reference measurements |
+| HW-STRESS | High-memory x64 or ARM64 runner with fast NVMe (candidate) | T3 and pathological inputs |
+| HW-S0 | 4-vCPU, 16 GB Linux container | Historical S0 comparison |
 
 **Platforms:**
 - macOS (WKWebView), Windows x64 (WebView2) and Linux x64 (WebKitGTK), each only where the release officially supports it.
@@ -90,21 +90,78 @@ These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
 
 | Operation | Evidence today | Status |
 | --- | --- | --- |
-| PERF-OVERALLOC | Kernel benchmark after RES-A-1, on the development machine: T2 45.9 ms, T3 99.4 ms ([contract](resource-overallocation-contract.md)) | Diagnostic only; native end-to-end NOT RUN |
+| PERF-OVERALLOC | Kernel benchmark after RES-A-1, on the development machine: T2 45.9 ms, T3 99.4 ms ([contract](resource-overallocation-contract.md)) | Diagnostic only. See the current two-host kernel measurement below. Native end-to-end NOT RUN |
 | PERF-CPM | S0: 205 ms at T2 in the S0 container | Diagnostic only |
 | PERF-EDIT-TEXT, PERF-AUDIT | S0: 2.5 s p50 and 35.5 MB per edit at T2 | Diagnostic; the normalized store (ADR-011) is not built |
 | PERF-FIRSTVIEW, PERF-VP, PERF-PAN | None | NOT RUN; needs a native timing harness |
 | PERF-OPEN, PERF-BACKUP, PERF-WAL, PERF-IMPORT, PERF-EVM, PERF-EDIT-SCHED | None | NOT RUN |
 
 **Blocked until:**
-- the owner chooses hardware profiles (§1);
 - representative fixtures are approved (DEC-07);
 - a native timing harness exists, which is an implementation slice needing its own approval.
 
+### 50,000-task kernel diagnostic
+
+On 2026-12-11, both hosts ran the existing T2 whole-day overallocation
+benchmark from `0ca17b3e90dd53fb3c90be42dbbda91379ca6d9a`, using
+Go 1.27.5. The synthetic fixture uses 50,000 tasks, 1,250 possible
+resources, a 400-day horizon and PCG seeds 20261027 and 50000.
+
+```sh
+GOWORK=off GOTOOLCHAIN=go1.27.5 GOMAXPROCS=4 go test ./internal/kernel \
+  -run '^$' -bench '^BenchmarkDetectOverallocationsWithPlanLarge$/^T2_50000$' \
+  -benchmem -benchtime=1s -count=3 -cpu=4
+```
+
+| Host | ns/op by run | Iterations by run | B/op by run |
+| --- | --- | --- | --- |
+| HW-REC Apple M4, Mac16,10, 10 cores, 32 GiB, macOS 27.2.1 (26B131), arm64 | 62235162, 61135728, 57740206 | 19, 19, 20 | 51334362, 51334078, 51334080 |
+| HW-MIN Intel Core i5-4570S, 4 CPUs, 31754804 kB MemTotal, Linux 7.0.0-48-generic, amd64 | 133184363, 135218567, 137246134 | 8, 8, 8 | 51334094, 51334080, 51334078 |
+
+All six samples reported 444865 allocations/op. Each benchmark's
+untimed preflight counted 97759 breaches and 238540 task references.
+These counts are descriptive. Allocation volume per operation differs
+from peak memory. The diagnostic covers one whole-day kernel fixture.
+SQA-024, native latency, peak memory, representative cohorts and
+numeric budgets remain open.
+
+### Proposed first-view calibration
+
+Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
+whether the harness can produce a reproducible action-to-visible-result
+record before adding cold launches, larger schedules or qualification
+sampling. The pilot requires approval and has no latency target.
+
+- Use one synthetic 500-task chart with stable IDs, a fixed project start
+  and a frozen fixture digest. Include a short dependency chain with a
+  hand-calculated visible date range and a milestone. Record the expected
+  first viewport, including task names, dates and the milestone position,
+  before capture. Separately check the fixture's full task count and data
+  identity. A visible viewport alone cannot establish completeness.
+- Use the macOS [isolated launch preflight](native-close-macos-2026-10-12.md)
+  with a disposable encrypted project. Record the executable digest, owned
+  PID, source revision, OS and WebView. Fix the viewport size, zoom and
+  initial editor state. Start with the app and project already open and
+  the Gantt unopened in that session. Record the exact first chart-selection
+  input. Verify the owned process and isolation before sending input.
+- Capture the operator action and presented result on the same clock.
+  Record the capture frame rate, timestamp resolution and uncertainty. Stop at the
+  first presented frame with the expected rows and bars. Check keyboard
+  access immediately afterward and classify an incorrect result or failed
+  keyboard check as a failed attempt. Record failures, timeouts and
+  unreadable captures separately from valid latencies.
+- Keep capture files and metadata local. Record the fixture digest and
+  method with each result, including whether the trace could be replayed.
+  The review criterion is one valid, independently checkable trace and a
+  demonstration that a wrong viewport is rejected. Cold startup, Linux,
+  T2 editing, peak memory and the §3 sampling plan are separate work.
+
 ## 6. Decisions requested
 
-1. Choose or amend HW-MIN and HW-REC, and name the supported platforms and WebViews.
+1. Confirm the native platform and WebView matrix for qualification.
 2. Approve the sampling rule in §3, or set a different one.
 3. Approve fixture sources for the real-project cohort (DEC-07).
+4. Approve the synthetic T0 fixture and first-view calibration before
+   implementing or running the pilot.
 
 Budgets are set only after measurements on the chosen profiles exist.
