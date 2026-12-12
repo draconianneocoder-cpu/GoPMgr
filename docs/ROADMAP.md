@@ -66,7 +66,7 @@ update channel off. It is not ready to tag.
 | Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. On 2026-12-07 the repository had no Actions variables, so `GOPMGR_UPDATE_PUBLIC_KEY` is empty and both stay unset. No release binary has been built or inspected |
 | Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
 | macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 27 qualification host is available |
-| Windows installer: `makensis` exits 134 on the build host and the template is unverified | Blocked |
+| Windows installer | Local NSIS template compilation passed on macOS 27.2.1 arm64 with `makensis` 3.13 on 2026-12-11, at source `0ca17b3e` (`make windows-installer-scaffold`). Windows-native build, install, upgrade, and removal remain unverified. |
 | Target matrix, residual-risk acceptance, release operator | Owner decisions open |
 
 See the [release plan](next-alpha-release-plan.md) for the gates.
