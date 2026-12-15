@@ -152,7 +152,12 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, int64, er
 	if len(columns) == 0 {
 		return Dataset{}, 0, errors.New("analytics: the file's objects have no fields")
 	}
-	ds := Dataset{Columns: uniqueNames(columns), Rows: make([][]any, 0, len(rows)), Truncated: truncated}
+	// Keys were counted as read; count the names they become.
+	names := uniqueNames(columns)
+	if text += namesLen(names) - namesLen(columns); text > MaxImportBytes {
+		return Dataset{}, 0, &textLimitError{rows: len(rows)}
+	}
+	ds := Dataset{Columns: names, Rows: make([][]any, 0, len(rows)), Truncated: truncated}
 	for _, kvs := range rows {
 		row := make([]any, len(columns))
 		for _, c := range kvs {

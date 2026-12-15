@@ -95,11 +95,13 @@ func cellsOver(rows, columns int) bool {
 
 // MaxImportBytes caps the text ImportTabular keeps, column names included,
 // so up to MaxImportRows long rows cannot exhaust memory or the Wails bridge
-// (H1). Text is counted as JSON writes it, so each encoding of the result
-// stays within the cap plus quotes, commas and number formatting, a few
-// bytes per cell, which MaxImportCells bounds. CSV and TSV count each field's text before it is
-// typed; JSON and Parquet count each cell, and key=value folders the text
-// of each value on every row.
+// (H1). Text is counted as encoding/json writes it inside strings. CSV and
+// TSV count each field's text before it is typed; JSON and Parquet count
+// each cell; key=value folders count each value's text on every row. What
+// the count leaves out is at most about 20 bytes a cell (quotes, commas,
+// null for an empty CSV field or a missing JSON key, a CSV number that
+// JSON writes longer, as 1e20), so one encoding of a result is at most
+// about 21 MB over the cap at MaxImportCells.
 // A file over the cap is refused with no data; it is not truncated. It must
 // stay above maxRecordBytes, so one oversized row is reported as that.
 const MaxImportBytes = 64 << 20
@@ -116,9 +118,9 @@ type textLimitError struct {
 func (e *textLimitError) Is(target error) bool { return target == ErrTooMuchText }
 
 func (e *textLimitError) Error() string {
-	shape := "its first " + countText(e.rows, "row") + " hold more"
+	shape := "its first " + countText(e.rows, "row") + " already hold more than that"
 	if e.partitions {
-		shape = "its " + countText(e.rows, "row") + " hold more with the values from its folder names"
+		shape = "its " + countText(e.rows, "row") + " hold more than that with the values from its folder names"
 	}
 	return "analytics: this file needs more than " + groupDigits(MaxImportBytes>>20) +
 		" MiB of text to preview: " + shape + ". Split the file or shorten its values, and import it again."
@@ -146,7 +148,7 @@ func encodedLen(s string) int64 {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
 		case r == utf8.RuneError && size == 1:
-			n += 3 // written as U+FFFD
+			n += invalidUTF8Len
 		case r == '\u2028' || r == '\u2029':
 			n += 6
 		default:
@@ -157,6 +159,26 @@ func encodedLen(s string) int64 {
 	return n
 }
 
+// namesLen is the text of column names, as MaxImportBytes counts it.
+func namesLen(names []string) int64 {
+	var n int64
+	for _, s := range names {
+		n += encodedLen(s)
+	}
+	return n
+}
+
+// invalidUTF8Len is how many bytes encoding/json writes for one invalid
+// UTF-8 byte: U+FFFD as is (3) by default, escaped (6) under
+// GOEXPERIMENT=nojsonv2. The Wails bridge encodes with the same package.
+var invalidUTF8Len = func() int64 {
+	b, err := json.Marshal("\xff")
+	if err != nil {
+		panic(err)
+	}
+	return int64(len(b) - 2)
+}()
+
 // valueLen is the length of a result cell as encoding/json writes it,
 // without a string's quotes: the text it counts towards MaxImportBytes.
 func valueLen(v any) int64 {
@@ -166,20 +188,22 @@ func valueLen(v any) int64 {
 	case int64:
 		var buf [20]byte
 		return int64(len(strconv.AppendInt(buf[:0], v, 10)))
-	case float64:
-		// encoding/json's float format differs from strconv's; ask it.
-		b, err := json.Marshal(v)
-		if err != nil {
-			return 0 // unreachable: floatCell keeps only finite numbers
-		}
-		return int64(len(b))
 	case bool:
 		if v {
 			return 4
 		}
 		return 5
+	case nil:
+		return 4 // null
 	}
-	return 4 // null
+	// A float64 is counted as encoding/json formats it, which differs from
+	// strconv's. No reader returns another type today; count one as it
+	// would be sent.
+	b, err := json.Marshal(v)
+	if err != nil {
+		return MaxImportBytes + 1 // cannot be sent: refuse rather than undercount
+	}
+	return int64(len(b))
 }
 
 // maxRecordBytes caps one CSV record or one JSON row, so a single huge line

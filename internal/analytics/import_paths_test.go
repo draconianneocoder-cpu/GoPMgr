@@ -453,10 +453,11 @@ func TestImportTabularCellLimit(t *testing.T) {
 // built (R-21): each format's early check must stop it, not only an exact
 // count after the rows exist. Each shape could produce millions of cells.
 // TotalAlloc is measured around ImportTabular alone. Measured 2026-12-15,
-// Go 1.27.5 darwin/arm64, plain and -race (repeat runs were identical):
+// Go 1.27.5 darwin/arm64, plain and -race (repeat runs were identical;
+// keys.ndjson since JSON converts each value as it reads it):
 //
 //	shape         refused early   check moved after the rows exist
-//	keys.ndjson   1.7–2.1 MB      67.8 MB
+//	keys.ndjson   0.9–1.1 MB      67.8 MB
 //	wide.csv      19.7 MB         176.6 MB
 //	wide.parquet  2.9–3.0 MB      163.8 MB
 //

@@ -20,6 +20,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/memory"
 	"github.com/apache/arrow-go/v18/parquet"
 	"github.com/apache/arrow-go/v18/parquet/file"
+	"github.com/apache/arrow-go/v18/parquet/metadata"
 	"github.com/apache/arrow-go/v18/parquet/pqarrow"
 )
 
@@ -33,16 +34,21 @@ var parquetMemoryLimit int64 = 512 << 20
 var ErrParquetMemory = errors.New("analytics: reading the Parquet file needs more than 512 MiB of memory")
 
 // Arrow's cost to set up reading does not depend on the rows read. Measured
-// with arrow-go v18.9.0, it allocates about 22 bytes per footer byte, about
-// 23 KB per column chunk (one column of one row group), and 4 × columns² bytes
-// per row group, because it rebuilds a row-group reader for each column. Most
-// of it is Go heap the capped allocator never sees, so these limits bound it.
-// A forged or a merely unusual file costs no more than the largest file the
-// cell limit allows (1,000 × 1,000: about 110 MB peak).
+// with arrow-go v18.9.0, parsing the footer allocates up to about 80 bytes
+// per footer byte for a forged footer (footerCost bounds it before Arrow
+// parses), and about 10 for an honest one; decoding then
+// costs about 23 KB per column chunk (one column of one row group) and
+// 4 × columns² bytes per row group, because Arrow rebuilds a row-group reader
+// for each column; and a stored Arrow schema (ARROW:schema) is decoded twice.
+// Most of it is Go heap the capped allocator never sees, so these limits
+// bound it, each checked before the cost it bounds is paid.
 const (
 	maxParquetFooterBytes = 16 << 20
-	maxParquetColumns     = 3_000  // leaf columns: each nested field counts
-	maxParquetChunks      = 10_000 // row groups read × leaf columns
+	maxParquetColumns     = 3_000     // leaf columns: each nested field counts
+	maxParquetElements    = 12_000    // schema elements: leaves and the groups that nest them
+	maxParquetChunks      = 10_000    // row groups read × leaf columns
+	maxParquetMetadata    = 128 << 20 // footerCost: bounds Arrow's allocation to parse the footer
+	maxParquetArrowSchema = 1 << 20
 )
 
 // ErrParquetLayout reports a Parquet file whose metadata, columns or row
@@ -79,51 +85,54 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, text 
 	if size < 12 {
 		return Dataset{}, 0, errors.New("analytics: the file is too short to be Parquet")
 	}
-	// The footer is parsed whole before any other check can run.
+	// Nothing is parsed before the footer's size and counts are known.
 	var tail [8]byte
 	if _, err := f.ReadAt(tail[:], size-8); err != nil {
 		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
-	if n := binary.LittleEndian.Uint32(tail[:4]); n > maxParquetFooterBytes {
+	n := int64(binary.LittleEndian.Uint32(tail[:4]))
+	if n > maxParquetFooterBytes {
 		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file's metadata is %s bytes; a preview reads at most %d MiB of it. Write the file with fewer row groups or columns and import it again.", groupDigits(int(n)), maxParquetFooterBytes>>20)}
 	}
-	mem := &cappedAllocator{limit: parquetMemoryLimit}
-	// Column chunks are read whole (the default). The allocator cap bounds
-	// that memory. Buffered streaming in arrow-go v18.5.1 mis-read a
-	// multi-row-group file DuckDB wrote ("snappy: corrupt input"), which the
-	// many.parquet fixture covers.
-	props := parquet.NewReaderProperties(mem)
-	pf, err := file.NewParquetReader(readerAtOnly{f}, file.WithReadProps(props))
+	if string(tail[4:]) != "PAR1" || n+12 > size {
+		return Dataset{}, 0, errors.New("analytics: malformed Parquet file: its footer is missing or encrypted")
+	}
+	footer := make([]byte, n)
+	if _, err := f.ReadAt(footer, size-8-n); err != nil {
+		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+	}
+	tally, err := footerCounts(footer)
+	if err != nil {
+		return Dataset{}, 0, err
+	}
+	elements, cost := tally.elements, tally.cost()
+	if elements > maxParquetElements {
+		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file's schema has %s fields and nested groups; a preview reads at most %s. Write the file with fewer columns and import it again.", groupDigits(elements), groupDigits(maxParquetElements))}
+	}
+	if cost > maxParquetMetadata {
+		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file's metadata could need up to %s MiB of memory to read; a preview allows %s MiB. Write the file with fewer row groups or columns and import it again.", groupDigits(int((cost+1<<20-1)>>20)), groupDigits(maxParquetMetadata>>20))}
+	}
+	md, err := metadata.NewFileMetaData(footer, nil)
 	if err != nil {
 		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
-	defer func() { _ = pf.Close() }()
-	fr, err := pqarrow.NewFileReader(pf, pqarrow.ArrowReadProperties{BatchSize: 1024}, mem)
-	if err != nil {
-		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
-	}
-	// Everything up to the first decode is checked from metadata: the
-	// schema, row counts and row groups give the result's shape and Arrow's
-	// set-up cost. Top-level fields are the result's columns.
-	schema, err := fr.Schema()
-	if err != nil {
-		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
-	}
-	md := pf.MetaData()
+	// From here the metadata gives the result's shape and Arrow's set-up
+	// cost, checked before any reader is built. Top-level fields are the
+	// result's columns.
 	leaves := md.Schema.NumColumns()
 	if leaves > maxParquetColumns {
 		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file has %s columns, counting each nested field; a preview reads at most %s. Write the file with fewer columns and import it again.", groupDigits(leaves), groupDigits(maxParquetColumns))}
 	}
-	total := pf.NumRows()
+	total := md.NumRows
 	if total < 0 {
 		return Dataset{}, 0, errParquetRows
 	}
-	if rows, columns := int(min(total, MaxImportRows)), len(schema.Fields()); cellsOver(rows, columns) {
+	if rows, columns := int(min(total, MaxImportRows)), md.Schema.Root().NumFields(); cellsOver(rows, columns) {
 		return Dataset{}, 0, &cellLimitError{rows: rows, columns: columns, partial: total > MaxImportRows, fromMetadata: true}
 	}
 	// The reader trusts each row group's row count to size its reads: a
 	// count forged low makes it decode the group in tiny batches. So the
-	// counts must add up, and no group may return more rows than it lists.
+	// counts must add up, and each group read must return what it lists.
 	var listed int64
 	for _, rg := range md.RowGroups {
 		if rg.NumRows < 0 || rg.NumRows > total-listed {
@@ -137,63 +146,107 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, text 
 	want := min(total, MaxImportRows)
 	// Read only the leading row groups that list the rows a preview keeps.
 	var groups []int
-	var claimed int64
-	for claimed < want {
+	for claimed := int64(0); claimed < want; {
 		claimed += md.RowGroups[len(groups)].NumRows
 		groups = append(groups, len(groups))
 	}
 	if chunks := len(groups) * leaves; chunks > maxParquetChunks {
 		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file stores the rows a preview reads in %s row groups of %s columns, %s column chunks; a preview reads at most %s. Write the file with larger row groups and import it again.", groupDigits(len(groups)), groupDigits(leaves), groupDigits(chunks), groupDigits(maxParquetChunks))}
 	}
+	if stored := md.KeyValueMetadata().FindValue("ARROW:schema"); stored != nil && len(*stored) > maxParquetArrowSchema {
+		return Dataset{}, 0, &parquetLayoutError{fmt.Sprintf("this Parquet file's stored Arrow schema is %s bytes; a preview reads at most %d MiB of it. Write the file without it or with fewer columns and import it again.", groupDigits(len(*stored)), maxParquetArrowSchema>>20)}
+	}
+
+	md.SetSourceFileSize(size)
+	mem := &cappedAllocator{limit: parquetMemoryLimit}
+	// Column chunks are read whole (the default). The allocator cap bounds
+	// that memory. Buffered streaming in arrow-go v18.5.1 mis-read a
+	// multi-row-group file DuckDB wrote ("snappy: corrupt input"), which the
+	// many.parquet fixture covers.
+	// The checked metadata is handed over, so Arrow neither parses the
+	// footer again nor reads one the checks never saw. With no decryption
+	// properties, Arrow does nothing more for an encrypted file's plaintext
+	// footer.
+	pf, err := file.NewParquetReader(readerAtOnly{f}, file.WithReadProps(parquet.NewReaderProperties(mem)), file.WithMetadata(md))
+	if err != nil {
+		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+	}
+	defer func() { _ = pf.Close() }()
+	fr, err := pqarrow.NewFileReader(pf, pqarrow.ArrowReadProperties{BatchSize: 1024}, mem)
+	if err != nil {
+		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+	}
+	schema, err := fr.Schema()
+	if err != nil {
+		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+	}
 
 	fields := schema.Fields()
 	names := make([]string, len(fields))
 	for i, fl := range fields {
 		names[i] = fl.Name
-		text += encodedLen(fl.Name)
 	}
 	ds = Dataset{Columns: uniqueNames(names), Rows: [][]any{}, Truncated: total > MaxImportRows}
+	text = namesLen(ds.Columns)
 	if want == 0 {
 		return ds, text, nil
 	}
-	rr, err := fr.GetRecordReader(ctx, nil, groups)
+	// Each group is read on its own, so the rows it returns can be held to
+	// the count it lists; the last may stop early at want.
+	for _, g := range groups {
+		got, err := readParquetGroup(ctx, fr, g, md.RowGroups[g].NumRows, want, &ds, &text)
+		if err != nil {
+			return Dataset{}, 0, err
+		}
+		if int64(len(ds.Rows)) == want {
+			return ds, text, nil
+		}
+		if got < md.RowGroups[g].NumRows {
+			return Dataset{}, 0, errParquetRows
+		}
+	}
+	// The groups list at least want rows and each returned what it lists.
+	return ds, text, nil
+}
+
+// readParquetGroup appends row group g's rows to ds until it holds want,
+// counting their text, and returns how many it read. A row past the count
+// the group lists makes the file malformed.
+func readParquetGroup(ctx context.Context, fr *pqarrow.FileReader, g int, listed, want int64, ds *Dataset, text *int64) (int64, error) {
+	rr, err := fr.GetRecordReader(ctx, nil, []int{g})
 	if err != nil {
-		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+		return 0, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
 	defer rr.Release()
-	// The selected groups list at least want rows. When they list exactly
-	// want, a row after them means a group returned more than it lists.
-	exact := claimed == want
+	var got int64
 	for rr.Next() {
 		if err := ctx.Err(); err != nil {
-			return Dataset{}, 0, err
+			return 0, err
 		}
 		rec := rr.RecordBatch()
 		for row := range int(rec.NumRows()) {
+			if got == listed {
+				return 0, errParquetRows
+			}
 			if int64(len(ds.Rows)) == want {
-				if exact {
-					return Dataset{}, 0, errParquetRows
-				}
-				return ds, text, nil
+				return got, nil
 			}
 			cells := make([]any, rec.NumCols())
 			for c := range cells {
 				cells[c] = arrowCell(rec.Column(c), row)
-				text += valueLen(cells[c])
+				*text += valueLen(cells[c])
 			}
-			if text > MaxImportBytes {
-				return Dataset{}, 0, &textLimitError{rows: len(ds.Rows) + 1}
+			if *text > MaxImportBytes {
+				return 0, &textLimitError{rows: len(ds.Rows) + 1}
 			}
 			ds.Rows = append(ds.Rows, cells)
+			got++
 		}
 	}
 	if err := rr.Err(); err != nil && !errors.Is(err, io.EOF) {
-		return Dataset{}, 0, fmt.Errorf("analytics: read Parquet: %w", err)
+		return 0, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
-	if int64(len(ds.Rows)) < want {
-		return Dataset{}, 0, errParquetRows
-	}
-	return ds, text, nil
+	return got, nil
 }
 
 // readerAtOnly hides os.File's Close, so the Parquet reader's Close cannot

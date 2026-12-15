@@ -116,10 +116,12 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, int64, 
 	if cellsOver(len(data), len(names)) {
 		return Dataset{}, 0, &cellLimitError{rows: len(data), columns: len(names), partial: truncated}
 	}
-	if text > MaxImportBytes {
+	// The header's text was counted as read; count the names it becomes.
+	columns := uniqueNames(names)
+	if text += namesLen(columns) - namesLen(names); text > MaxImportBytes {
 		return Dataset{}, 0, &textLimitError{rows: len(rows)}
 	}
-	ds := Dataset{Columns: uniqueNames(names), Rows: [][]any{}, Truncated: truncated}
+	ds := Dataset{Columns: columns, Rows: [][]any{}, Truncated: truncated}
 	types := columnTypes(data, len(names))
 	for _, rec := range data {
 		row := make([]any, len(rec))

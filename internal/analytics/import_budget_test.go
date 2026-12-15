@@ -118,6 +118,20 @@ func headedDigits(header bool, rows, n int) []byte {
 	return []byte(b.String())
 }
 
+// floatLines is a headerless one-column CSV of rows decimals ("7.77…")
+// whose text totals total bytes.
+func floatLines(rows, total int) []byte {
+	var b strings.Builder
+	for i := range rows {
+		w := total / rows
+		if i < total%rows {
+			w++
+		}
+		b.WriteString("7." + strings.Repeat("7", w-2) + "\n")
+	}
+	return []byte(b.String())
+}
+
 // No format may keep more than MaxImportBytes of text, counted as JSON
 // writes it (H1). A file over the limit is refused with no data.
 func TestImportTabularTextLimit(t *testing.T) {
@@ -133,16 +147,19 @@ func TestImportTabularTextLimit(t *testing.T) {
 		message string
 	}{
 		"csv at the limit":     {path: "a.csv", body: csvLines(side, side, "x")},
-		"csv one byte over":    {path: "b.csv", body: append(csvLines(side, side, "x"), "x\n"...), refused: true, message: refusal("its first 8,193 rows hold more")},
-		"csv escaped over":     {path: "c.csv", body: csvLines(side/4, side, "<"), refused: true, message: refusal("its first 1,366 rows hold more")},
-		"csv header keeps row": {path: "d.csv", body: headedDigits(true, MaxImportRows, 6710), refused: true, message: refusal("its first 10,001 rows hold more")},
+		"csv one byte over":    {path: "b.csv", body: append(csvLines(side, side, "x"), "x\n"...), refused: true, message: refusal("its first 8,193 rows already hold more than that")},
+		"csv escaped over":     {path: "c.csv", body: csvLines(side/4, side, "<"), refused: true, message: refusal("its first 1,366 rows already hold more than that")},
+		"csv header keeps row": {path: "d.csv", body: headedDigits(true, MaxImportRows, 6710), refused: true, message: refusal("its first 10,001 rows already hold more than that")},
 		"csv cap drops row":    {path: "e.csv", body: headedDigits(false, MaxImportRows+1, 6710)},
+		// A headerless file's columns are named column0, …: 7 bytes here.
+		"csv named at the limit": {path: "f.csv", body: floatLines(side, side*side-7)},
+		"csv name pushes over":   {path: "g.csv", body: floatLines(side, side*side-6), refused: true, message: refusal("its first 8,192 rows already hold more than that")},
 		// The key "a" counts once, as the column name.
 		"ndjson at the limit":      {path: "a.ndjson", body: ndjsonText(side, side*side-1)},
-		"ndjson one byte over":     {path: "b.ndjson", body: ndjsonText(side, side*side), refused: true, message: refusal("its first 8,192 rows hold more")},
+		"ndjson one byte over":     {path: "b.ndjson", body: ndjsonText(side, side*side), refused: true, message: refusal("its first 8,192 rows already hold more than that")},
 		"parquet at the limit":     {path: "a.parquet", body: parquetText(t, side, side*side-1)},
-		"parquet one byte over":    {path: "b.parquet", body: parquetText(t, side, side*side), refused: true, message: refusal("its first 8,192 rows hold more")},
-		"partition pushes over":    {path: "p=1/a.ndjson", body: ndjsonText(side, side*side-side), refused: true, message: refusal("its 8,192 rows hold more with the values from its folder names")},
+		"parquet one byte over":    {path: "b.parquet", body: parquetText(t, side, side*side), refused: true, message: refusal("its first 8,192 rows already hold more than that")},
+		"partition pushes over":    {path: "p=1/a.ndjson", body: ndjsonText(side, side*side-side), refused: true, message: refusal("its 8,192 rows hold more than that with the values from its folder names")},
 		"partition stays at limit": {path: "p=1/b.ndjson", body: ndjsonText(side, side*side-side-2)},
 	}
 	for name, c := range cases {
@@ -234,9 +251,9 @@ func stringGrid(t *testing.T, rows, cols int, group int64) []byte {
 	return buf.Bytes()
 }
 
-// forgeRows rewrites a Parquet footer so the file lists total rows and every
-// row group lists group rows, while the pages keep every row.
-func forgeRows(t *testing.T, body []byte, total, group int64) []byte {
+// forgeRows rewrites a file's row counts: the file's, then each row
+// group's in turn, the last count repeating for the rest.
+func forgeRows(t *testing.T, body []byte, total int64, groups ...int64) []byte {
 	t.Helper()
 	n := len(body)
 	size := int(binary.LittleEndian.Uint32(body[n-8 : n-4]))
@@ -245,8 +262,8 @@ func forgeRows(t *testing.T, body []byte, total, group int64) []byte {
 		t.Fatal(err)
 	}
 	md.NumRows = total
-	for _, rg := range md.RowGroups {
-		rg.NumRows = group
+	for i, rg := range md.RowGroups {
+		rg.NumRows = groups[min(i, len(groups)-1)]
 	}
 	footer, err := md.Serialize(context.Background())
 	if err != nil {
@@ -257,9 +274,89 @@ func forgeRows(t *testing.T, body []byte, total, group int64) []byte {
 	return append(out, "PAR1"...)
 }
 
+// storeSchema rewrites a file's stored Arrow schema (ARROW:schema) as value.
+func storeSchema(t *testing.T, body []byte, value string) []byte {
+	t.Helper()
+	n := len(body)
+	size := int(binary.LittleEndian.Uint32(body[n-8 : n-4]))
+	md, err := metadata.NewFileMetaData(body[n-8-size:n-8], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kv := md.KeyValueMetadata()
+	if err := kv.Append("ARROW:schema", value); err != nil {
+		t.Fatal(err)
+	}
+	md.FileMetaData.KeyValueMetadata = kv
+	footer, err := md.Serialize(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := append(append([]byte{}, body[:n-8-size]...), footer...)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(footer)))
+	return append(out, "PAR1"...)
+}
+
+// emptyGrid is a Parquet file of cols int32 columns and no rows.
+func emptyGrid(t *testing.T, cols int) []byte {
+	t.Helper()
+	return emptyGridProps(t, cols, pqarrow.DefaultWriterProps())
+}
+
+// arrowSchemaOf is the ARROW:schema value Arrow stores for emptyGrid(cols).
+func arrowSchemaOf(t *testing.T, cols int) string {
+	t.Helper()
+	body := emptyGridProps(t, cols, pqarrow.NewArrowWriterProperties(pqarrow.WithStoreSchema()))
+	n := len(body)
+	size := int(binary.LittleEndian.Uint32(body[n-8 : n-4]))
+	md, err := metadata.NewFileMetaData(body[n-8-size:n-8], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := md.KeyValueMetadata().FindValue("ARROW:schema")
+	if v == nil {
+		t.Fatal("no stored Arrow schema")
+	}
+	return *v
+}
+
+func emptyGridProps(t *testing.T, cols int, props pqarrow.ArrowWriterProperties) []byte {
+	t.Helper()
+	fields := make([]arrow.Field, cols)
+	for c := range fields {
+		fields[c] = arrow.Field{Name: fmt.Sprint(c), Type: arrow.PrimitiveTypes.Int32, Nullable: true}
+	}
+	var buf bytes.Buffer
+	w, err := pqarrow.NewFileWriter(arrow.NewSchema(fields, nil), &buf, parquet.NewWriterProperties(), props)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 // A Parquet file's metadata must not make the reader do more set-up work
 // than the largest file the cell limit allows, nor return rows it does not
 // list. Each case is just past (or at) one limit.
+// ordersWithin returns the most column orders a columnOrdersFile can hold
+// with its footer's cost within limit: 2 schema elements, 3 + n structs,
+// 12 + n values and the path "r.a", counted by hand (see columnOrdersFile).
+func ordersWithin(limit int64) int {
+	cost := func(n int) int64 {
+		return footerTally{elements: 2, structs: n + 3, values: n + 12, bytes: len(columnOrdersFile(n)) - 12, pathBytes: 3, pathParts: 2}.cost()
+	}
+	n := int(limit / (footerStructCost + footerValueCost + footerByteCost))
+	for cost(n) > limit {
+		n--
+	}
+	for cost(n+1) <= limit {
+		n++
+	}
+	return n
+}
+
 func TestImportParquetMetadataLimits(t *testing.T) {
 	// The footer length is read before Arrow parses anything: a file that is
 	// only zeros and a tail naming a 17 MiB footer must stop there.
@@ -272,8 +369,22 @@ func TestImportParquetMetadataLimits(t *testing.T) {
 		want    error // nil: accepted
 		message string
 		empty   bool // accepted with no rows
+		// notLayout: the layout limits accept the file; Arrow may still
+		// find it malformed.
+		notLayout bool
 	}{
-		"footer too large":     {body: hugeFooter, want: ErrParquetLayout, message: "analytics: this Parquet file's metadata is 17,825,792 bytes; a preview reads at most 16 MiB of it. Write the file with fewer row groups or columns and import it again."},
+		"footer too large": {body: hugeFooter, want: ErrParquetLayout, message: "analytics: this Parquet file's metadata is 17,825,792 bytes; a preview reads at most 16 MiB of it. Write the file with fewer row groups or columns and import it again."},
+		// Schema elements are counted before Arrow parses the footer; the
+		// leaf-column limit applies once it has.
+		"elements at the limit":       {body: emptyGrid(t, maxParquetElements-1), want: ErrParquetLayout, message: "analytics: this Parquet file has 11,999 columns, counting each nested field; a preview reads at most 3,000. Write the file with fewer columns and import it again."},
+		"one element over":            {body: emptyGrid(t, maxParquetElements), want: ErrParquetLayout, message: "analytics: this Parquet file's schema has 12,001 fields and nested groups; a preview reads at most 12,000. Write the file with fewer columns and import it again."},
+		"stored schema at the limit":  {body: storeSchema(t, parquetGrid(t, 1, 1), strings.Repeat("A", maxParquetArrowSchema)), notLayout: true},
+		"stored schema one byte over": {body: storeSchema(t, parquetGrid(t, 1, 1), strings.Repeat("A", maxParquetArrowSchema+1)), want: ErrParquetLayout, message: "analytics: this Parquet file's stored Arrow schema is 1,048,577 bytes; a preview reads at most 1 MiB of it. Write the file without it or with fewer columns and import it again."},
+		"metadata at the limit":       {body: columnOrdersFile(ordersWithin(maxParquetMetadata)), empty: true},
+		"metadata over":               {body: columnOrdersFile(ordersWithin(maxParquetMetadata) + 1), want: ErrParquetLayout, message: "analytics: this Parquet file's metadata could need up to 129 MiB of memory to read; a preview allows 128 MiB. Write the file with fewer row groups or columns and import it again."},
+		// 5,000 row groups of 10 columns, with statistics, of which the
+		// preview reads 500: honest metadata a preview must still read.
+		"many row groups":      {body: stringGrid(t, 100_000, 10, 20)},
 		"columns at the limit": {body: stringGrid(t, 1, maxParquetColumns, 1)},
 		"one column over":      {body: stringGrid(t, 1, maxParquetColumns+1, 1), want: ErrParquetLayout, message: "analytics: this Parquet file has 3,001 columns, counting each nested field; a preview reads at most 3,000. Write the file with fewer columns and import it again."},
 		"chunks at the limit":  {body: stringGrid(t, MaxImportRows, 100, 100)},
@@ -282,6 +393,10 @@ func TestImportParquetMetadataLimits(t *testing.T) {
 		"counts do not add up": {body: forgeRows(t, parquetGrid(t, 100, 10), 100, 1), want: errParquetRows},
 		"groups list too few":  {body: forgeRows(t, parquetGrid(t, 1000, 1000), 1, 1), want: errParquetRows},
 		"groups list too many": {body: forgeRows(t, parquetGrid(t, 10, 100), 5000, 5000), want: errParquetRows},
+		// Each group read must return the rows it lists, even when the
+		// counts add up and the groups read list more than a preview keeps.
+		"a group holds more":  {body: forgeRows(t, stringGrid(t, 2*MaxImportRows, 1, MaxImportRows), 2*MaxImportRows, 1, 2*MaxImportRows-1), want: errParquetRows},
+		"a group holds fewer": {body: forgeRows(t, stringGrid(t, 15_000, 1, 5_000), 15_000, 6_000, 4_000, 5_000), want: errParquetRows},
 		// Nothing is decoded for a file that lists no rows.
 		"no rows listed": {body: forgeRows(t, parquetGrid(t, 10, 10), 0, 0), empty: true},
 	}
@@ -290,6 +405,12 @@ func TestImportParquetMetadataLimits(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "f.parquet")
 			writeFile(t, path, c.body)
 			ds, err := ImportTabular(context.Background(), path)
+			if c.notLayout {
+				if errors.Is(err, ErrParquetLayout) {
+					t.Fatalf("refused by a layout limit: %v", err)
+				}
+				return
+			}
 			if c.want == nil {
 				if err != nil {
 					t.Fatalf("refused: %v", err)
@@ -316,6 +437,18 @@ func TestImportParquetMetadataLimitsStopEarly(t *testing.T) {
 		"forged.parquet": forgeRows(t, parquetGrid(t, 1000, 1000), 1, 1),
 		"groups.parquet": stringGrid(t, MaxImportRows, 100, 50),
 		"wide.parquet":   stringGrid(t, 1, 3*maxParquetColumns, 1),
+		// 100,001 schema elements in a 2.4 MB footer: Arrow parsing it
+		// allocated about 170 MB before any check could run.
+		"schema.parquet": emptyGrid(t, 100_000),
+		// A 1-column file storing the 4.2 MB Arrow schema of 60,000
+		// columns: without the limit it was accepted after 79 MB.
+		"stored.parquet": storeSchema(t, parquetGrid(t, 1, 1), arrowSchemaOf(t, 60_000)),
+		// 15 million empty column orders in a 15 MB footer: Arrow parsing
+		// them allocated about 1.1 GB and the file was accepted.
+		"orders.parquet": columnOrdersFile(15_000_000),
+		// Three nested groups each declaring 10 million children: Arrow
+		// made room for them, 480 MB, before finding the elements missing.
+		"children.parquet": parquetFile(childrenFooter(3, 10_000_000)),
 	} {
 		path := filepath.Join(t.TempDir(), name)
 		writeFile(t, path, body)
