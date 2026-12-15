@@ -57,6 +57,21 @@ runner, the maintainer chose the first of three rated options:
 | Target operating systems | Linux, FreeBSD and macOS 27 | Linux and macOS 27 keep their existing minimums and evidence. FreeBSD is a **planned intended target**: it is not supported, built, tested, qualified or release-ready, and no artifact is produced for it. |
 | Extensions and plugins | Plugins, preferably written in Go, are an important intended feature. Any high-quality, safe reason for an extension will be considered | This is direction, not authorization. [ADR-015](../design/ADR-015-secure-extension-platform.md) stays proposed and its EX0–EX6 gates stay unauthorized. Go can target the WebAssembly runner ADR-015 proposes. |
 
+## Analytics import limits and reviews (2026-12-15)
+
+Decided in the session that took over PR #353 and opened PR #354
+(see the [change review](alpha3-change-review.md), R-21, R-23 and H1).
+
+| Item | Decision |
+| --- | --- |
+| R-21 cell limit | A tabular import may hold at most 1,000,000 cells (rows × columns); a larger file is refused, not truncated. |
+| R-23 partition values | A `key=value` folder value is typed exactly as the same text in a file cell, booleans included. |
+| H1 total size | Blocks `v1.1.0-alpha.3`: a limit on the text an import keeps comes before the release. Implemented as 64 MiB (`MaxImportBytes`); the value awaits owner confirmation. |
+| Forged Parquet metadata | Residual cost accepted under H5, with the instruction to reduce it and remove it where possible. The decision was taken on a description later found wrong: such a file was accepted, not refused, at 2.7 GB of allocation, and honest layouts cost up to 26 GB (R-24). The follow-up refuses forged counts and bounds the layout cost; its 16 MiB footer, 128 MiB footer-parse, 12,000-element, 3,000-column, 10,000-chunk and 1 MiB stored-schema values await owner confirmation. |
+| Review of PR #353 at `8ea77ea0` | The review by the session that took over the work is accepted as its independent review. |
+| Review of PR #354 at `b29cf65c` | The separate-agent code review is accepted. Later commits need their own review. |
+| `.agents/skills` copy of `cornucopia-risk-cards` | Replace it with a symlink to `.claude/skills/cornucopia-risk-cards`, in its own pull request. |
+
 ## Open questions FreeBSD raises
 
 Recorded so they are not lost. None is decided here.

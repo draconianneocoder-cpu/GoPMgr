@@ -19,17 +19,17 @@ import (
 // columns, in the order they first appear. A file of non-object values has
 // one column named "json", as the DuckDB engine had. Rows are decoded one at
 // a time, so a large file is read only as far as the row cap.
-func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
+func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, int64, error) {
 	br := bufio.NewReader(r)
 	if b, _ := br.Peek(len(utf8BOM)); bytes.Equal(b, utf8BOM) {
 		_, _ = br.Discard(len(utf8BOM))
 	}
 	first, err := firstNonSpace(br)
 	if errors.Is(err, io.EOF) {
-		return Dataset{}, errors.New("analytics: the file is empty")
+		return Dataset{}, 0, errors.New("analytics: the file is empty")
 	}
 	if err != nil {
-		return Dataset{}, fmt.Errorf("analytics: read file: %w", err)
+		return Dataset{}, 0, fmt.Errorf("analytics: read file: %w", err)
 	}
 	var rowStart int64 // where the value being decoded began
 	limiter := &recordLimiter{r: br, rowStart: func() int64 { return rowStart }}
@@ -38,16 +38,26 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 	array := first == '[' && !ndjson
 	if array {
 		if _, err := dec.Token(); err != nil {
-			return Dataset{}, jsonError(err)
+			return Dataset{}, 0, jsonError(err)
 		}
 	}
 
-	var raws []json.RawMessage
+	// Each value is converted as it is read, so the cell and text limits stop
+	// the file early and a row's raw bytes and repeated keys are not kept.
+	type cellAt struct {
+		col  int
+		cell any
+	}
+	var rows [][]cellAt
+	var columns []string
+	index := map[string]int{}
+	var text int64
+	objects := false
 	truncated := false
 	for {
-		if len(raws)%1024 == 0 {
+		if len(rows)%1024 == 0 {
 			if err := ctx.Err(); err != nil {
-				return Dataset{}, err
+				return Dataset{}, 0, err
 			}
 		}
 		if array && !dec.More() {
@@ -59,25 +69,60 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 		if err := dec.Decode(&raw); errors.Is(err, io.EOF) && !array {
 			break
 		} else if err != nil {
-			return Dataset{}, jsonError(err)
+			return Dataset{}, 0, jsonError(err)
 		}
 		// The decoder drops a read error when the value it is reading ends in
 		// the same read, so the limiter alone can miss a row that crosses the
 		// cap; measure the row as well.
 		if dec.InputOffset()-start > maxRecordBytes {
-			return Dataset{}, ErrRecordTooLarge
+			return Dataset{}, 0, ErrRecordTooLarge
 		}
-		if len(raws) == MaxImportRows {
+		if len(rows) == MaxImportRows {
 			truncated = true
 			break
 		}
-		raws = append(raws, raw)
+		if len(rows) == 0 {
+			objects = raw[0] == '{'
+		} else if (raw[0] == '{') != objects {
+			return Dataset{}, 0, fmt.Errorf("analytics: row %d mixes objects with other JSON values", len(rows)+1)
+		}
+		kvs := []keyValue{{"json", raw}}
+		if objects {
+			if kvs, err = orderedObject(raw); err != nil {
+				return Dataset{}, 0, jsonError(err)
+			}
+		}
+		row := make([]cellAt, len(kvs))
+		for k, kv := range kvs {
+			col, ok := index[kv.key]
+			if !ok {
+				col = len(columns)
+				index[kv.key] = col
+				columns = append(columns, kv.key)
+				text += encodedLen(kv.key)
+			}
+			cell, err := jsonCell(kv.value)
+			if err != nil {
+				return Dataset{}, 0, jsonError(err)
+			}
+			text += valueLen(cell)
+			row[k] = cellAt{col, cell}
+		}
+		rows = append(rows, row)
+		// Every row gets every column, so the rows read times the columns
+		// seen so far bound the result: a dense key union (R-21) stops here.
+		if cellsOver(len(rows), len(columns)) {
+			return Dataset{}, 0, &cellLimitError{rows: len(rows), columns: len(columns), partial: true}
+		}
+		if text > MaxImportBytes {
+			return Dataset{}, 0, &textLimitError{rows: len(rows)}
+		}
 	}
 	// dec.More reports false on a read error as well as at the end, so an
 	// array must be seen to close.
 	if array && !truncated {
 		if _, err := dec.Token(); err != nil {
-			return Dataset{}, jsonError(err)
+			return Dataset{}, 0, jsonError(err)
 		}
 		// The decoder may have read beyond the closing bracket. Inspect its
 		// buffered bytes before the underlying reader so trailing values
@@ -86,7 +131,7 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 		for n := 0; ; n++ {
 			if n%4096 == 0 {
 				if err := ctx.Err(); err != nil {
-					return Dataset{}, err
+					return Dataset{}, 0, err
 				}
 			}
 			b, err := tail.ReadByte()
@@ -94,59 +139,33 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 				break
 			}
 			if err != nil {
-				return Dataset{}, jsonError(err)
+				return Dataset{}, 0, jsonError(err)
 			}
 			if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
-				return Dataset{}, errors.New("analytics: unexpected data after JSON array")
+				return Dataset{}, 0, errors.New("analytics: unexpected data after JSON array")
 			}
 		}
 	}
-	if len(raws) == 0 {
-		return Dataset{}, errors.New("analytics: the file contains no rows")
-	}
-
-	objects := raws[0][0] == '{'
-	var columns []string
-	index := map[string]int{}
-	var rows [][]keyValue
-	for i, raw := range raws {
-		if (raw[0] == '{') != objects {
-			return Dataset{}, fmt.Errorf("analytics: row %d mixes objects with other JSON values", i+1)
-		}
-		if !objects {
-			rows = append(rows, []keyValue{{"json", raw}})
-			continue
-		}
-		kvs, err := orderedObject(raw)
-		if err != nil {
-			return Dataset{}, jsonError(err)
-		}
-		rows = append(rows, kvs)
-	}
-	for _, kvs := range rows {
-		for _, kv := range kvs {
-			if _, ok := index[kv.key]; !ok {
-				index[kv.key] = len(columns)
-				columns = append(columns, kv.key)
-			}
-		}
+	if len(rows) == 0 {
+		return Dataset{}, 0, errors.New("analytics: the file contains no rows")
 	}
 	if len(columns) == 0 {
-		return Dataset{}, errors.New("analytics: the file's objects have no fields")
+		return Dataset{}, 0, errors.New("analytics: the file's objects have no fields")
 	}
-	ds := Dataset{Columns: uniqueNames(columns), Rows: make([][]any, 0, len(rows)), Truncated: truncated}
+	// Keys were counted as read; count the names they become.
+	names := uniqueNames(columns)
+	if text += namesLen(names) - namesLen(columns); text > MaxImportBytes {
+		return Dataset{}, 0, &textLimitError{rows: len(rows)}
+	}
+	ds := Dataset{Columns: names, Rows: make([][]any, 0, len(rows)), Truncated: truncated}
 	for _, kvs := range rows {
 		row := make([]any, len(columns))
-		for _, kv := range kvs {
-			cell, err := jsonCell(kv.value)
-			if err != nil {
-				return Dataset{}, jsonError(err)
-			}
-			row[index[kv.key]] = cell
+		for _, c := range kvs {
+			row[c.col] = c.cell
 		}
 		ds.Rows = append(ds.Rows, row)
 	}
-	return ds, nil
+	return ds, text, nil
 }
 
 func jsonError(err error) error {

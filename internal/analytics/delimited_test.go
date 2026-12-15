@@ -19,7 +19,7 @@ import (
 // A candidate delimiter that cannot parse the sample must lose, even when it
 // splits the header into more fields.
 func TestSniffDelimiterRejectsCandidatesThatFailToParse(t *testing.T) {
-	ds, err := readDelimited(context.Background(), strings.NewReader("id,name|type|unit\n1,\"Alpha\"\n2,\"Beta\"\n"), false)
+	ds, _, err := readDelimited(context.Background(), strings.NewReader("id,name|type|unit\n1,\"Alpha\"\n2,\"Beta\"\n"), false)
 	if err != nil {
 		t.Fatalf("import failed: %v", err)
 	}
@@ -51,10 +51,12 @@ func TestRecordCapBoundsBytesRead(t *testing.T) {
 		line []byte
 	}{
 		{"csv multi-line quoted field", func(r io.Reader) (Dataset, error) {
-			return readDelimited(context.Background(), r, false)
+			ds, _, err := readDelimited(context.Background(), r, false)
+			return ds, err
 		}, "a\n\"", line},
 		{"json value over many lines", func(r io.Reader) (Dataset, error) {
-			return readJSON(context.Background(), r, false)
+			ds, _, err := readJSON(context.Background(), r, false)
+			return ds, err
 		}, "[[", []byte("1,\n")},
 	}
 	for _, c := range cases {

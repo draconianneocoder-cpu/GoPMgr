@@ -67,9 +67,21 @@ existing float semantics; this is not an exact-decimal arithmetic guarantee.
   a UTF-8 byte-order mark ignored, a `json` column for an array of scalars,
   Hive-style `key=value` partition columns from the selected path, symlinks
   read through to their target, and the 10,000-row cap.
-- **New limits:** one CSV record or JSON row may not exceed 16 MiB
-  (`ErrRecordTooLarge`), and reading a Parquet file may not need more than
-  512 MiB (`ErrParquetMemory`). A FIFO, device or directory is refused without
+- **Partition values (2026-12-15, R-23):** typed exactly as the same text in a
+  file cell, so `zip=001` stays the text `001` and `flag=true` is a boolean.
+  `null`, `NULL` and `__HIVE_DEFAULT_PARTITION__` stay text, as before.
+  DuckDB's own partition typing was not verified.
+- **New limits:** a result may not exceed 1,000,000 cells, rows × columns
+  (`ErrTooManyCells`; 2026-12-15, R-21), nor 64 MiB of text as JSON writes
+  it (`ErrTooMuchText`; H1), one CSV record or JSON row may not
+  exceed 16 MiB (`ErrRecordTooLarge`), and reading a Parquet file may not need more than
+  512 MiB (`ErrParquetMemory`), nor have a footer over 16 MiB or one that
+  could cost more than 128 MiB to parse (about 6,900 row groups of 10
+  columns with statistics), more than 12,000
+  schema elements or 3,000 leaf columns, more than 10,000 column chunks in
+  the rows a preview reads, or a stored Arrow schema over 1 MiB
+  (`ErrParquetLayout`; R-24). Parquet row counts that disagree with each other
+  or with the rows each row group holds make it malformed. A FIFO, device or directory is refused without
   blocking. DuckDB had none of these limits.
 - **Portfolio rollup:** the same sums and indices as DuckDB, from exact
   minor units. Like DuckDB's HUGEINT sum, the Go engine adds in 128 bits, so

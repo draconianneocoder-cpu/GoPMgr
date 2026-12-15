@@ -21,18 +21,19 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // readDelimited reads CSV, TSV or delimited TXT. The delimiter is sniffed
 // from the start of the file among comma, tab, semicolon and pipe (tab is
 // preferred for .tsv). A first row that does not fit the types of the rows
-// below it is the header; an all-text file is taken to have a header.
-func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) {
+// below it is the header; an all-text file is taken to have a header. It also
+// returns the text it kept, as MaxImportBytes counts it.
+func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, int64, error) {
 	br := bufio.NewReaderSize(r, sniffBytes)
 	if b, _ := br.Peek(len(utf8BOM)); bytes.Equal(b, utf8BOM) {
 		_, _ = br.Discard(len(utf8BOM))
 	}
 	sample, err := br.Peek(sniffBytes)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
-		return Dataset{}, fmt.Errorf("analytics: read file: %w", err)
+		return Dataset{}, 0, fmt.Errorf("analytics: read file: %w", err)
 	}
 	if len(bytes.TrimSpace(sample)) == 0 {
-		return Dataset{}, errors.New("analytics: the file is empty")
+		return Dataset{}, 0, errors.New("analytics: the file is empty")
 	}
 	delim := sniffDelimiter(sample, tsv, len(sample) < sniffBytes)
 
@@ -44,10 +45,14 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 	cr := csv.NewReader(limiter)
 	cr.Comma = delim
 	var rows [][]string
+	// The first MaxImportRows records are kept whether or not the first is
+	// a header, so their text is a lower bound of the result's. The record
+	// after them is kept only as data below a header.
+	var text, nextText int64
 	for len(rows) < MaxImportRows+2 { // a header, the cap, and one more to detect truncation
 		if len(rows)%1024 == 0 {
 			if err := ctx.Err(); err != nil {
-				return Dataset{}, err
+				return Dataset{}, 0, err
 			}
 		}
 		recStart = cr.InputOffset()
@@ -56,22 +61,41 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 			break
 		}
 		if cr.InputOffset()-recStart > maxRecordBytes {
-			return Dataset{}, ErrRecordTooLarge
+			return Dataset{}, 0, ErrRecordTooLarge
 		}
 		if err != nil {
 			var pe *csv.ParseError
 			if errors.As(err, &pe) && errors.Is(pe.Err, csv.ErrFieldCount) {
-				return Dataset{}, fmt.Errorf("analytics: line %d has %d fields, but the first line has %d", pe.StartLine, len(rec), len(rows[0]))
+				return Dataset{}, 0, fmt.Errorf("analytics: line %d has %d fields, but the first line has %d", pe.StartLine, len(rec), len(rows[0]))
 			}
 			if errors.Is(err, ErrRecordTooLarge) {
-				return Dataset{}, err
+				return Dataset{}, 0, err
 			}
-			return Dataset{}, fmt.Errorf("analytics: read %s: %w", delimiterName(delim), err)
+			return Dataset{}, 0, fmt.Errorf("analytics: read %s: %w", delimiterName(delim), err)
 		}
 		rows = append(rows, rec)
+		// At most one record is a header, so this lower bound of the
+		// result's cells lets a wide file stop early, before the rest of it
+		// is held in memory.
+		if data := min(len(rows)-1, MaxImportRows); cellsOver(data, len(rows[0])) {
+			return Dataset{}, 0, &cellLimitError{rows: data, rowsAtLeast: data > 0, columns: len(rows[0])}
+		}
+		var n int64
+		for _, field := range rec {
+			n += encodedLen(field)
+		}
+		if len(rows) > MaxImportRows {
+			if len(rows) == MaxImportRows+1 {
+				nextText = n
+			}
+			continue
+		}
+		if text += n; text > MaxImportBytes {
+			return Dataset{}, 0, &textLimitError{rows: len(rows)}
+		}
 	}
 	if len(rows) == 0 {
-		return Dataset{}, errors.New("analytics: the file is empty")
+		return Dataset{}, 0, errors.New("analytics: the file is empty")
 	}
 
 	header := hasHeader(rows)
@@ -79,14 +103,25 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 	data := rows
 	if header {
 		names, data = rows[0], rows[1:]
+		if len(data) >= MaxImportRows {
+			text += nextText
+		}
 	} else {
 		names = make([]string, len(rows[0]))
 	}
-	ds := Dataset{Columns: uniqueNames(names), Rows: [][]any{}}
-	if len(data) > MaxImportRows {
-		ds.Truncated = true
+	truncated := len(data) > MaxImportRows
+	if truncated {
 		data = data[:MaxImportRows]
 	}
+	if cellsOver(len(data), len(names)) {
+		return Dataset{}, 0, &cellLimitError{rows: len(data), columns: len(names), partial: truncated}
+	}
+	// The header's text was counted as read; count the names it becomes.
+	columns := uniqueNames(names)
+	if text += namesLen(columns) - namesLen(names); text > MaxImportBytes {
+		return Dataset{}, 0, &textLimitError{rows: len(rows)}
+	}
+	ds := Dataset{Columns: columns, Rows: [][]any{}, Truncated: truncated}
 	types := columnTypes(data, len(names))
 	for _, rec := range data {
 		row := make([]any, len(rec))
@@ -95,7 +130,7 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 		}
 		ds.Rows = append(ds.Rows, row)
 	}
-	return ds, nil
+	return ds, text, nil
 }
 
 func delimiterName(d rune) string {
