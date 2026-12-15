@@ -10,7 +10,7 @@ record changes no code, check, threshold or architecture decision.
 **How:** the maintainer chose from rated options, except where a statement is
 quoted.
 **Repository state when decided:** the 2026-12-14 decisions (owner's local
-date; 00:09–00:18 UTC on 2026-12-15) were made while `main` was `8599671f`
+date; 00:09–00:11 UTC on 2026-12-15) were made while `main` was `8599671f`
 (PR 349, merged 2026-12-12), before PR 350 merged at 00:31 UTC. The
 2026-12-15 decisions were made on `main` at `8881de5b` (PR 351).
 

@@ -62,7 +62,7 @@ off. It is not ready to tag.
 | Review of the 730 changes since alpha.2 | Partly done: migrations, restore, the unsaved-change guard, the update channel and signing order are reviewed. The data-loss defect found is fixed and two low findings are open; most of the app is still to review |
 | Install, upgrade and removal on macOS and Linux | Not started; the macOS 27 test machine is available |
 | Windows installer | NSIS template compilation passed locally on macOS. Native Windows build, install, upgrade, and removal remain unverified. |
-| Target platforms, accepted risks and release operator | Awaiting the maintainer's decisions |
+| Target platforms, accepted risks and release operator | Decided: only the macOS 27 Apple silicon installers will be offered. The release waits until a failed save is shown to keep your work, and until upgrading from alpha.2 is shown to keep your data. Other accepted risks and the release operator still await the maintainer |
 
 ## Direction: professional scheduling
 

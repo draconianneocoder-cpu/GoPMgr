@@ -67,7 +67,7 @@ update channel off. It is not ready to tag.
 | Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
 | macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 27 qualification host is available |
 | Windows installer | Local NSIS template compilation passed on macOS 27.2.1 arm64 with `makensis` 3.13 on 2026-12-11, at source `0ca17b3e` (`make windows-installer-scaffold`). Windows-native build, install, upgrade, and removal remain unverified. |
-| Target matrix, residual-risk acceptance, release operator | Owner decisions open |
+| Target matrix, residual-risk acceptance, release operator | Target matrix decided 2026-12-14: macOS 27 arm64 `.dmg` and `.pkg` only. Silent editor data loss and the alpha.2 upgrade path block the tag ([decisions](review/owner-decisions-2026-12-15.md)). Other residual-risk dispositions, the SEC-04 private findings and the release operator are open |
 
 See the [release plan](next-alpha-release-plan.md) for the gates.
 
