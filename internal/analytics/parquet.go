@@ -74,7 +74,7 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, err e
 		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
 	if rows, columns := int(max(0, min(pf.NumRows(), MaxImportRows))), len(schema.Fields()); cellsOver(rows, columns) {
-		return Dataset{}, &cellLimitError{rows: rows, columns: columns, truncated: pf.NumRows() > MaxImportRows}
+		return Dataset{}, &cellLimitError{rows: rows, columns: columns, truncated: pf.NumRows() > MaxImportRows, fromMetadata: true}
 	}
 	rr, err := fr.GetRecordReader(ctx, nil, nil)
 	if err != nil {
@@ -94,8 +94,9 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, err e
 		}
 		rec := rr.RecordBatch()
 		for row := 0; row < int(rec.NumRows()) && len(ds.Rows) < MaxImportRows; row++ {
-			// The footer's file-level row count is not checked against the
-			// row groups the reader walks, so it cannot bound the result.
+			// Metadata does not bound the rows read: with the file's and every
+			// row group's row count forged to one, the reader still returns
+			// every row its pages hold. This check is the bound.
 			if cellsOver(len(ds.Rows)+1, int(rec.NumCols())) {
 				return Dataset{}, &cellLimitError{rows: len(ds.Rows) + 1, rowsAtLeast: true, columns: int(rec.NumCols())}
 			}

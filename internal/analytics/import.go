@@ -37,6 +37,8 @@ type cellLimitError struct {
 	rows, columns               int
 	rowsAtLeast, columnsAtLeast bool
 	truncated                   bool // rows is the row cap; the file has more
+	fromMetadata                bool // rows come from file metadata, not rows read
+	partitionColumns            int  // columns added from key=value folder names
 }
 
 func (e *cellLimitError) Is(target error) bool { return target == ErrTooManyCells }
@@ -49,6 +51,9 @@ func (e *cellLimitError) Error() string {
 	if e.columnsAtLeast && e.rows > 0 {
 		columns = "more than " + countText(MaxImportCells/e.rows, "column")
 	}
+	if e.partitionColumns > 0 {
+		columns += ", including " + groupDigits(e.partitionColumns) + " from its folder names"
+	}
 	var shape string
 	switch {
 	case e.rows == 0 && !e.rowsAtLeast:
@@ -57,6 +62,9 @@ func (e *cellLimitError) Error() string {
 		shape = "its first " + rows + " have " + columns
 	default:
 		shape = "it has " + rows + " and " + columns
+	}
+	if e.fromMetadata {
+		shape = "by its metadata, " + shape
 	}
 	return "analytics: this file needs more than " + groupDigits(MaxImportCells) +
 		" cells (rows × columns) to preview: " + shape +
@@ -204,7 +212,7 @@ func addPartitions(ds *Dataset, path string) error {
 		return nil
 	}
 	if columns := len(ds.Columns) + len(keys); cellsOver(len(ds.Rows), columns) {
-		return &cellLimitError{rows: len(ds.Rows), columns: columns, truncated: ds.Truncated}
+		return &cellLimitError{rows: len(ds.Rows), columns: columns, truncated: ds.Truncated, partitionColumns: len(keys)}
 	}
 	ds.Columns = append(ds.Columns, keys...)
 	for i := range ds.Rows {

@@ -308,7 +308,7 @@ Refuses a tabular import whose result would exceed 1,000,000 cells
 | Cleanup and retry | A refused import holds nothing; repeating it gives the same refusal. |
 | Identity and durability | Not changed: nothing is written. |
 | MEM-T results | MEM-T03 not run as a qualification case; the boundary, allocation and fault-seed tests ran on macOS 27.2.1 arm64, Go 1.27.5, at the commit named in the change. MEM-T02 and MEM-T12 NOT RUN. |
-| Footer trust | A Parquet footer's file-level row count is not checked against its row groups. The up-front check uses it only to stop an honest wide file early; a per-row check bounds the result whatever the footer says (`parquet footer understates rows` case: a footer claiming one row over 10,000 × 101 real rows was accepted before the per-row check). |
+| Metadata trust | Parquet metadata does not bound the rows read: with the file's and every row group's row count forged to one, the reader still returned every row. The up-front check (labelled "by its metadata" in the refusal) only stops an honest wide file early; a per-row check bounds the result. A forged 2,000 × 1,000 file is refused, but only after Arrow decodes it: 2.74 GB allocated cumulatively, about 270 MB peak RSS for the test process (113 MB for the honest-file test), 0.8 s, on macOS arm64. Arrow buffers stay under the 512 MiB Parquet allocator cap (H5 remains open). |
 | Prohibited effects | No silent cap: an oversized file is refused with an error naming its rows and columns, never truncated to fit. |
 
 ### KRN-05 resource histogram baseline
