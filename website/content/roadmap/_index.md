@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review ccb2a0749daa"
+applies_to = "Application snapshot 6090c342c049; planning review a3c0b0812543"
 last_reviewed = "2026-12-11"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/ccb2a0749daa5e8ebb6c83540024882020da77a7/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/a3c0b0812543c2ae05e8436e1a923efed9903693/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -155,4 +155,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/ccb2a0749daa5e8ebb6c83540024882020da77a7/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/a3c0b0812543c2ae05e8436e1a923efed9903693/docs/ROADMAP.md).
