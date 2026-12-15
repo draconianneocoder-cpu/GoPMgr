@@ -87,6 +87,10 @@ installed-app and screen-reader qualification remain unverified.
 | WBS v2 aggregate | 10,000 nodes | `internal/wbs` |
 | Editable schedule activities | Target 50,000, stress 100,000. **Not qualified.** | [OWN-10 plan](testing/ps04-own10-qualification-plan.md) |
 
+A row limit does not bound tabular result memory: a small NDJSON file with
+many distinct keys can create a dense rows-by-columns result. This remains
+open and blocks alpha.3; see R-21 in the [change review](review/alpha3-change-review.md).
+
 ## Security findings
 
 From the [2026-11-09 audit](engineering/code-health-audit-2026-11-09.md) and

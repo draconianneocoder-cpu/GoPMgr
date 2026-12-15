@@ -53,6 +53,45 @@ repeating them:
 | Scheduling kernel (`internal/kernel`: `evm.go`, `montecarlo.go`, `scheduler.go`, `anchor.go`, `levelingdelay.go`, `levelpersist.go`, `limits.go`, `resources.go`) | Read on 2026-12-09 at `05f6c697` by two independent reviewers, each finding reproduced with a throwaway test against hand-computed values. Earned value (formulas, exact minor-unit money, status day, milestones, split fractions), Monte Carlo (identical results for 1 and 8 workers, percentiles, split finishes), the forward and backward passes for all four link types with lag, the arming of all six date constraints and `DayOffset` matched hand values. Findings R-15 to R-20: a hang from saved split days and a dropped levelling delay, fixed; a colour fault in the schedule editor, fixed; the ALAP move (R-18), fixed after an owner decision; two slow paths, R-19 and R-20, both fixed. `go test -race ./internal/kernel/` passed |
 | Session and administrator boundaries | Not re-read. Covered by `app_session_boundary_test.go` and `app_admin_boundary_test.go`, which classify every bound App method ([STATUS](../STATUS.md), security findings) |
 
+### Analytics review at `ed55235f`
+
+This review is not a tag or merge clearance, or a review of the complete
+candidate diff. It read the current `internal/analytics` files `analytics.go`,
+`import.go`, `delimited.go`, `jsonimport.go`, `parquet.go`, `rollup.go`,
+`open_unix.go` and `open_other.go`, and the deleted alpha.2 `duckdb.go` and
+`stub.go`. It also read `App.ImportDatasetForAnalysis`,
+`App.RunPortfolioAnalytics`, `portfolioProjectMetrics`, `portfolioScheduleEVM`,
+`portfolioSummaryWire`, and the Portfolio import notice and its test.
+
+| Question | Evidence and limit |
+| --- | --- |
+| H1, total size | R-21 demonstrates dense key-union amplification; the 10,000-row and 16 MiB per-record caps do not bound total result memory. No new limit is implemented here. |
+| H2, fidelity | LD-1–LD-10 and `TestImportTabularFixtures` cover exact integer, null, BOM, NaN and malformed-file cases. `TestImportTabularTruncationIsExact` and `Portfolio.test.ts` cover row-limit disclosure. R-22 fixes an uncovered malformed array case; data beyond a deliberately truncated preview is not validated. |
+| H3, path | `TestImportTabularReadsLiteralNames`, `TestImportTabularSymlinksKeepSourceIdentity` and `TestImportTabularPreservesSelectedPathPartitions` cover literal selected names, symlinks and partition paths. R-23 records `zip=001` becoming numeric `1`; the owner chose option 1 only if it is the "highest quality and most stable permanent solution"; a separately reviewed design remains necessary. `open_other.go` was read only; Unix FIFO evidence is not a Windows named-pipe claim. |
+| H4, failure | `TestImportTabularFailures` passes an already-cancelled context to CSV, JSON and Parquet; the added cancellation test covers the new array-tail scan. A disposable malformed CSV and JSON containing `SECRET-MARKER` returned errors without that marker; this does not establish complete redaction. Mid-read cancellation elsewhere is unverified. CSV and JSON have no panic recovery. |
+| H5, Parquet | `TestImportTabularParquetMemoryCap` passes with a 1 MiB test allocator cap and a compressed fixture. It does not demonstrate a cap on codec allocations, which may fall outside the allocator, or recover from runtime-fatal failures such as out-of-memory. Parquet fuzz was not run without process memory containment. |
+| H6, rollup | `TestPortfolioRollupOverflow` checks both final overflow and an intermediate overflow returning to range; `TestPortfolioRollupPrefersMinorUnits` checks exact-field precedence. The rollup does not group by key, so key collisions do not apply. Floating index behavior was not changed. |
+
+Delimited fuzz used Go 1.27.5 on macOS arm64: `go test
+./.tmp/analytics-fuzz-csv -run '^$' -fuzz '^FuzzDelimited$' -fuzztime=1000x
+-parallel=1`. The two seed inputs were `name,value\nalpha,1\n` and
+`a,b\n"x\ny",2\n`; each input was limited to 128 bytes. The run completed
+1,014 executions without a crasher. Its six generated corpus entries and
+harness were retained in the worktree's ignored `.tmp/analytics-fuzz-csv`.
+The generated corpus, in Go fuzz syntax, was `[]byte(",\nA,")`,
+`[]byte(",\n00\n")`, `[]byte(",\n\"x\",x")`,
+`[]byte(",\xab\n\"x\",0")`, `[]byte(",\n,l")` and
+`[]byte(",\n\"x\",2\x0e")`. The harness limits input to 128 bytes,
+writes it to a disposable `.csv`, calls `ImportTabular`, and checks the
+row cap and row widths on success. The mutation sequence was not fixed.
+JSON/NDJSON and Parquet fuzz were not
+run because process memory containment was unavailable. Proposed commands
+`go test ./internal/analytics -run '^$' -fuzz '^FuzzJSON$' -fuzztime=1000x`
+and `go test ./internal/analytics -run '^$' -fuzz '^FuzzParquet$' -fuzztime=1000x`
+were not run; those targets were not created. No fuzz seed or corpus exists
+for those unrun sessions. The Go version was 1.27.5. These results do not
+establish parser fidelity or resource-resilience qualification.
+
 ## Gate checklist
 
 | Gate item from the release plan | State | Evidence |
@@ -128,6 +167,9 @@ One low privacy defect, R-6, and one hardening gap, R-7, were fixed in public by
 | R-18 | Medium (schedule correctness) | An as-late-as-possible task moves to its late dates regardless of its links: before its predecessor's finish when a later limit is violated, and past an ordinary successor's start ([KRN-08](../STATUS.md)) | Fixed 2026-12-09 by owner decision: as late as its successors allow, never before its links |
 | R-19 | Low (performance) | Constraint dates before the project start re-walk the calendar per task ([KRN-09](../STATUS.md)) | Fixed 2026-12-09 |
 | R-20 | Low (performance, predates alpha.2) | The topological sort and the levelling pick loop grow with the square of the task count ([KRN-10](../STATUS.md)) | Fixed 2026-12-09 |
+| R-21 | High (resource exhaustion risk) | A small selected NDJSON file can expand into a dense rows-by-columns result. At `ed55235f`, 10,890 bytes with 1,000 distinct one-key rows produced 1,000,000 cells. Independent reproduction: 1,089,192 bytes produced 101 × 100,000 cells and about 223 MiB allocated, excluding bridge encoding. Neither result was marked truncated. Larger cases can exhaust the app; a crash was not tested. Whether alpha.2's DuckDB engine behaved similarly is unknown. | **Open; blocks alpha.3 by owner decision.** A budget or representation change needs a separately reviewed owner decision. The row cap is not an aggregate memory bound. Parquet can have the same dense shape by inspection; that has not been reproduced. |
+| R-22 | Low (preview fidelity) | A completed `.json` array followed by garbage or another array returned its first rows without an error. Reproduced at `ed55235f`: `[{"a":1}][{"a":2}]` returned one row. This violates LD-5's malformed JSON error-and-no-data contract. | When an array closes within the preview, the reader rejects trailing non-whitespace and returns no data. The two cases in `TestImportTabularFailures` fail on the base; JSON object sequences and NDJSON remain accepted. A deliberately truncated array is not read to its end. |
+| R-23 | Low (partition-value fidelity) | At `ed55235f`, selecting `zip=001/data.csv` produced a numeric partition value `1`; leading zeros inside data cells are kept. The parity record lists leading-zero text and Hive partitions without specifying their combination. DuckDB's partition inference is unverified. | **Open.** The owner chose "keep partition values exactly as written, like file cells" only if it is the "highest quality and most stable permanent solution". The Principal Engineer proposes using file-cell typing (`internal/analytics/delimited.go`) for partition values, preserving leading zeros while keeping canonical numbers numeric; that refinement needs owner confirmation and independent review before a change. |
 
 A code comment of 2026-08-18 above `Dashboard.close` said the ordering was safe
 because the Dashboard registered no unsaved state. That stopped being true when the
@@ -139,8 +181,8 @@ These carry most of the changed code and remain to be reviewed before the tag:
 
 - `frontend/src`, about 10,500 lines, apart from the guard paths above:
   editors, charts, the account and administrator screens, settings
-- `internal/charts`, `internal/schedaudit`, `internal/analytics`,
-  `internal/agile`: the chart adapters, the audit rules, analytics and agile boards
+- `internal/charts`, `internal/schedaudit`, `internal/agile`: the chart
+  adapters, the audit rules and agile boards
 - `internal/desktop` App methods beyond the signing, restore and project-file paths
 - `internal/export` beyond signing, `internal/pdfmeta`, `internal/pdfdoc`, `internal/printing`, `internal/fonts`
 - `.github/workflows` beyond the update-channel lines, and the release scripts
