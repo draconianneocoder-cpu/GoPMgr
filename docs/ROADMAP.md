@@ -67,7 +67,7 @@ update channel off. It is not ready to tag.
 | Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
 | macOS `.dmg`/`.pkg` and Linux `.deb`/`.rpm` install, upgrade and removal on the candidate | Not started; the macOS 27 qualification host is available |
 | Windows installer | Local NSIS template compilation passed on macOS 27.2.1 arm64 with `makensis` 3.13 on 2026-12-11, at source `0ca17b3e` (`make windows-installer-scaffold`). Windows-native build, install, upgrade, and removal remain unverified. |
-| Target matrix, residual-risk acceptance, release operator | Owner decisions open |
+| Target matrix, residual-risk acceptance, release operator | Target matrix decided 2026-12-14: macOS 27 arm64 `.dmg` and `.pkg` only. Silent editor data loss and the alpha.2 upgrade path block the tag ([decisions](review/owner-decisions-2026-12-15.md)). Other residual-risk dispositions, the SEC-04 private findings and the release operator are open |
 
 See the [release plan](next-alpha-release-plan.md) for the gates.
 
@@ -307,12 +307,18 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | --- | --- | --- |
 | 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
 | 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
-| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the rest not started |
+| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the macOS 26 test job is met by the existing Assurance job ([2026-12-15](review/owner-decisions-2026-12-15.md)); the Windows job and G1-2 onward not started |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
 | 3. Storage gates | DEC-FORMAT walkthrough and ratification, DEC-AUDIT, ARC-02 to ARC-04, MR-3 | Waiting on the owner |
 | 4. Interop and extensions | MPXJ G2 and G3 (after the Microsoft Project levelling check), ADR-014, ADR-015 EX0–EX6 | Not authorized |
 
 Layer 2 does not wait for layer 3; extensions that write project data do.
+
+Target operating systems are Linux, FreeBSD (planned, not yet supported) and
+macOS 27; Windows stays an unsupported preview. High-quality plugins,
+preferably written in Go, are an intended feature; extensions remain
+unauthorized until a specific safe proposal is approved
+([2026-12-15 decisions](review/owner-decisions-2026-12-15.md)).
 
 Use the qualified name **RILD evidence E0–E4** for report evidence and **EXT profile
 E0–E3** for execution trust. Preserve one host authority, offline core operation,
