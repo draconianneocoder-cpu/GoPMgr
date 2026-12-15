@@ -89,8 +89,9 @@ installed-app and screen-reader qualification remain unverified.
 
 The cell limit stops a small file with many columns or distinct JSON keys
 from expanding into a dense result (R-21). It does not bound total bytes: up to
-10,000 rows of up to 16 MiB each can still be read. See R-21 and H1 in the
-[change review](review/alpha3-change-review.md).
+10,000 rows of up to 16 MiB each can still be read. R-21 blocked alpha.3;
+whether the remaining total-size gap (H1) also blocks it is an open owner
+decision. See R-21 and H1 in the [change review](review/alpha3-change-review.md).
 
 ## Security findings
 

@@ -67,7 +67,8 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, err e
 		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
 	// The schema and the footer's row count give the result's shape before
-	// any column is decoded. Top-level fields are the result's columns.
+	// any column is decoded, so an honest wide file stops here. Top-level
+	// fields are the result's columns. The loop below checks again.
 	schema, err := fr.Schema()
 	if err != nil {
 		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)
@@ -93,6 +94,11 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, err e
 		}
 		rec := rr.RecordBatch()
 		for row := 0; row < int(rec.NumRows()) && len(ds.Rows) < MaxImportRows; row++ {
+			// The footer's file-level row count is not checked against the
+			// row groups the reader walks, so it cannot bound the result.
+			if cellsOver(len(ds.Rows)+1, int(rec.NumCols())) {
+				return Dataset{}, &cellLimitError{rows: len(ds.Rows) + 1, rowsAtLeast: true, columns: int(rec.NumCols())}
+			}
 			cells := make([]any, rec.NumCols())
 			for c := range cells {
 				cells[c] = arrowCell(rec.Column(c), row)

@@ -30,7 +30,9 @@ const MaxImportCells = 1_000_000
 var ErrTooManyCells = errors.New("analytics: too many cells")
 
 // cellLimitError says what is known about a refused result. A count found
-// before the whole file was read is a lower bound (AtLeast).
+// before the whole file was read is a lower bound (AtLeast); the message
+// then states the largest count that would fit beside the exact one, which
+// tells the user how far to trim rather than where the reader stopped.
 type cellLimitError struct {
 	rows, columns               int
 	rowsAtLeast, columnsAtLeast bool
@@ -40,28 +42,31 @@ type cellLimitError struct {
 func (e *cellLimitError) Is(target error) bool { return target == ErrTooManyCells }
 
 func (e *cellLimitError) Error() string {
-	cols := countText(e.columns, e.columnsAtLeast, "column")
+	rows, columns := countText(e.rows, "row"), countText(e.columns, "column")
+	if e.rowsAtLeast && e.columns > 0 {
+		rows = "more than " + countText(MaxImportCells/e.columns, "row")
+	}
+	if e.columnsAtLeast && e.rows > 0 {
+		columns = "more than " + countText(MaxImportCells/e.rows, "column")
+	}
 	var shape string
 	switch {
 	case e.rows == 0 && !e.rowsAtLeast:
-		shape = "it has " + cols
+		shape = "it has " + columns
 	case e.truncated:
-		shape = "its first " + countText(e.rows, false, "row") + " have " + cols
+		shape = "its first " + rows + " have " + columns
 	default:
-		shape = "it has " + countText(e.rows, e.rowsAtLeast, "row") + " and " + cols
+		shape = "it has " + rows + " and " + columns
 	}
 	return "analytics: this file needs more than " + groupDigits(MaxImportCells) +
 		" cells (rows × columns) to preview: " + shape +
 		". Remove columns or rows and import it again."
 }
 
-func countText(n int, atLeast bool, noun string) string {
+func countText(n int, noun string) string {
 	s := groupDigits(n) + " " + noun
 	if n != 1 {
 		s += "s"
-	}
-	if atLeast {
-		s = "at least " + s
 	}
 	return s
 }
