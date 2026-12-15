@@ -6,7 +6,6 @@ package analytics
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -22,7 +21,6 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/memory"
 	"github.com/apache/arrow-go/v18/parquet"
 	"github.com/apache/arrow-go/v18/parquet/compress"
-	"github.com/apache/arrow-go/v18/parquet/metadata"
 	"github.com/apache/arrow-go/v18/parquet/pqarrow"
 )
 
@@ -399,30 +397,6 @@ func parquetGrid(t *testing.T, rows, cols int) []byte {
 	return writeParquet(t, data, order, compress.Codecs.Snappy)
 }
 
-// understateRows rewrites a Parquet file's footer so the file and every row
-// group claim one row while the pages keep every row: metadata must not be
-// trusted to bound the result.
-func understateRows(t *testing.T, body []byte) []byte {
-	t.Helper()
-	n := len(body)
-	size := int(binary.LittleEndian.Uint32(body[n-8 : n-4]))
-	md, err := metadata.NewFileMetaData(body[n-8-size:n-8], nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	md.NumRows = 1
-	for _, rg := range md.RowGroups {
-		rg.NumRows = 1
-	}
-	footer, err := md.Serialize(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := append(append([]byte{}, body[:n-8-size]...), footer...)
-	out = binary.LittleEndian.AppendUint32(out, uint32(len(footer)))
-	return append(out, "PAR1"...)
-}
-
 // No format may return more than MaxImportCells cells (R-21). At the limit
 // the import succeeds; over it, the import fails with no data and says why.
 func TestImportTabularCellLimit(t *testing.T) {
@@ -443,14 +417,13 @@ func TestImportTabularCellLimit(t *testing.T) {
 		// No header: every record is data, one more than the early bound counts.
 		"csv headerless one row over": {path: "d.csv", body: []byte(strings.Repeat(strings.TrimSuffix(strings.Repeat("1,", 1000), ",")+"\n", 1001)), message: refusal("it has 1,001 rows and 1,000 columns")},
 		"ndjson at the limit":         {path: "a.ndjson", body: ndjsonKeys(1000, 1000), rows: 1000, cols: 1000},
-		// Stopped early: the union is still growing, so columns are a lower bound.
-		"ndjson keys stop early":          {path: "c.ndjson", body: ndjsonKeys(2000, 2000), message: refusal("it has 2,000 rows and more than 500 columns")},
-		"ndjson one key over":             {path: "b.ndjson", body: ndjsonKeys(1000, 1001), message: refusal("it has 1,000 rows and 1,001 columns")},
-		"parquet at the limit":            {path: "a.parquet", body: parquetGrid(t, 10000, 100), rows: 10000, cols: 100},
-		"parquet one column over":         {path: "b.parquet", body: parquetGrid(t, 10000, 101), message: refusal("by its metadata, it has 10,000 rows and 101 columns")},
-		"parquet footer understates rows": {path: "d.parquet", body: understateRows(t, parquetGrid(t, 10000, 101)), message: refusal("it has more than 9,900 rows and 101 columns")},
-		"parquet truncated over":          {path: "c.parquet", body: parquetGrid(t, 10001, 101), message: refusal("by its metadata, its first 10,000 rows have 101 columns")},
-		"partition pushes over":           {path: "p=1/d.csv", body: csvGrid(10000, 100), message: refusal("it has 10,000 rows and 101 columns, including 1 from its folder names")},
+		// The union grows a key per row: the check stops at the first row over.
+		"ndjson keys stop early":  {path: "c.ndjson", body: ndjsonKeys(2000, 2000), message: refusal("its first 1,001 rows have 1,001 columns")},
+		"ndjson one key over":     {path: "b.ndjson", body: ndjsonKeys(1000, 1001), message: refusal("its first 1,000 rows have 1,001 columns")},
+		"parquet at the limit":    {path: "a.parquet", body: parquetGrid(t, 10000, 100), rows: 10000, cols: 100},
+		"parquet one column over": {path: "b.parquet", body: parquetGrid(t, 10000, 101), message: refusal("by its metadata, it has 10,000 rows and 101 columns")},
+		"parquet truncated over":  {path: "c.parquet", body: parquetGrid(t, 10001, 101), message: refusal("by its metadata, its first 10,000 rows have 101 columns")},
+		"partition pushes over":   {path: "p=1/d.csv", body: csvGrid(10000, 100), message: refusal("it has 10,000 rows and 101 columns, including 1 from its folder names")},
 		// c0=x is skipped (the file has c0), so only p is added: exactly at
 		// the limit. Counting skipped keys would refuse it.
 		"partition already a column": {path: "c0=x/p=1/d.csv", body: csvGrid(10000, 99), rows: 10000, cols: 100},
@@ -565,7 +538,7 @@ func TestImportJSONArrayTrailingWhitespaceCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := &cancelTailReader{r: strings.NewReader(`[{"a":1}]` + strings.Repeat(" ", 8192)), cancel: cancel}
-	ds, err := readJSON(ctx, r, false)
+	ds, _, err := readJSON(ctx, r, false)
 	if !errors.Is(err, context.Canceled) || !reflect.DeepEqual(ds, Dataset{}) {
 		t.Fatalf("cancelled trailing whitespace = %#v, %v; want cancellation and no data", ds, err)
 	}

@@ -5,6 +5,7 @@ package analytics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxImportRows caps the rows ImportTabular returns, so a large file cannot
@@ -34,11 +36,11 @@ var ErrTooManyCells = errors.New("analytics: too many cells")
 // then states the largest count that would fit beside the exact one, which
 // tells the user how far to trim rather than where the reader stopped.
 type cellLimitError struct {
-	rows, columns               int
-	rowsAtLeast, columnsAtLeast bool
-	truncated                   bool // rows is the row cap; the file has more
-	fromMetadata                bool // rows come from file metadata, not rows read
-	partitionColumns            int  // columns added from key=value folder names
+	rows, columns    int
+	rowsAtLeast      bool
+	partial          bool // rows counts only the first rows; the file may have more
+	fromMetadata     bool // rows come from file metadata, not rows read
+	partitionColumns int  // columns added from key=value folder names
 }
 
 func (e *cellLimitError) Is(target error) bool { return target == ErrTooManyCells }
@@ -48,9 +50,6 @@ func (e *cellLimitError) Error() string {
 	if e.rowsAtLeast && e.columns > 0 {
 		rows = "more than " + countText(MaxImportCells/e.columns, "row")
 	}
-	if e.columnsAtLeast && e.rows > 0 {
-		columns = "more than " + countText(MaxImportCells/e.rows, "column")
-	}
 	if e.partitionColumns > 0 {
 		columns += ", including " + groupDigits(e.partitionColumns) + " from its folder names"
 	}
@@ -58,7 +57,7 @@ func (e *cellLimitError) Error() string {
 	switch {
 	case e.rows == 0 && !e.rowsAtLeast:
 		shape = "it has " + columns
-	case e.truncated:
+	case e.partial:
 		shape = "its first " + rows + " have " + columns
 	default:
 		shape = "it has " + rows + " and " + columns
@@ -92,6 +91,95 @@ func groupDigits(n int) string {
 // exceeds MaxImportCells.
 func cellsOver(rows, columns int) bool {
 	return max(rows, 1)*columns > MaxImportCells
+}
+
+// MaxImportBytes caps the text ImportTabular keeps, column names included,
+// so up to MaxImportRows long rows cannot exhaust memory or the Wails bridge
+// (H1). Text is counted as JSON writes it, so each encoding of the result
+// stays within the cap plus quotes, commas and number formatting, a few
+// bytes per cell, which MaxImportCells bounds. CSV and TSV count each field's text before it is
+// typed; JSON and Parquet count each cell, and key=value folders the text
+// of each value on every row.
+// A file over the cap is refused with no data; it is not truncated. It must
+// stay above maxRecordBytes, so one oversized row is reported as that.
+const MaxImportBytes = 64 << 20
+
+// ErrTooMuchText reports a result above MaxImportBytes.
+var ErrTooMuchText = errors.New("analytics: too much text")
+
+// textLimitError reports the rows read when MaxImportBytes was passed.
+type textLimitError struct {
+	rows       int
+	partitions bool // values from key=value folder names were counted
+}
+
+func (e *textLimitError) Is(target error) bool { return target == ErrTooMuchText }
+
+func (e *textLimitError) Error() string {
+	shape := "its first " + countText(e.rows, "row") + " hold more"
+	if e.partitions {
+		shape = "its " + countText(e.rows, "row") + " hold more with the values from its folder names"
+	}
+	return "analytics: this file needs more than " + groupDigits(MaxImportBytes>>20) +
+		" MiB of text to preview: " + shape + ". Split the file or shorten its values, and import it again."
+}
+
+// encodedLen is the length of s as encoding/json writes it inside a string,
+// without the quotes: Wails sends results through encoding/json, which
+// escapes HTML characters, controls, U+2028 and U+2029, and writes each
+// invalid UTF-8 byte as U+FFFD.
+func encodedLen(s string) int64 {
+	var n int64
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			switch {
+			case b == '"' || b == '\\' || b == '\b' || b == '\f' || b == '\n' || b == '\r' || b == '\t':
+				n += 2
+			case b < 0x20 || b == '<' || b == '>' || b == '&':
+				n += 6
+			default:
+				n++
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			n += 3 // written as U+FFFD
+		case r == '\u2028' || r == '\u2029':
+			n += 6
+		default:
+			n += int64(size)
+		}
+		i += size
+	}
+	return n
+}
+
+// valueLen is the length of a result cell as encoding/json writes it,
+// without a string's quotes: the text it counts towards MaxImportBytes.
+func valueLen(v any) int64 {
+	switch v := v.(type) {
+	case string:
+		return encodedLen(v)
+	case int64:
+		var buf [20]byte
+		return int64(len(strconv.AppendInt(buf[:0], v, 10)))
+	case float64:
+		// encoding/json's float format differs from strconv's; ask it.
+		b, err := json.Marshal(v)
+		if err != nil {
+			return 0 // unreachable: floatCell keeps only finite numbers
+		}
+		return int64(len(b))
+	case bool:
+		if v {
+			return 4
+		}
+		return 5
+	}
+	return 4 // null
 }
 
 // maxRecordBytes caps one CSV record or one JSON row, so a single huge line
@@ -150,18 +238,19 @@ func ImportTabular(ctx context.Context, path string) (Dataset, error) {
 	defer func() { _ = file.Close() }() // read-only: a close error loses nothing
 
 	var ds Dataset
+	var text int64
 	switch f {
 	case formatDelimited:
-		ds, err = readDelimited(ctx, file, strings.EqualFold(filepath.Ext(path), ".tsv"))
+		ds, text, err = readDelimited(ctx, file, strings.EqualFold(filepath.Ext(path), ".tsv"))
 	case formatJSON:
-		ds, err = readJSON(ctx, file, strings.EqualFold(filepath.Ext(path), ".ndjson"))
+		ds, text, err = readJSON(ctx, file, strings.EqualFold(filepath.Ext(path), ".ndjson"))
 	case formatParquet:
-		ds, err = readParquet(ctx, file, info.Size())
+		ds, text, err = readParquet(ctx, file, info.Size())
 	}
 	if err != nil {
 		return Dataset{}, err
 	}
-	if err := addPartitions(&ds, partitionPath(path, info)); err != nil {
+	if err := addPartitions(&ds, text, partitionPath(path, info)); err != nil {
 		return Dataset{}, err
 	}
 	return ds, nil
@@ -188,8 +277,10 @@ func partitionPath(selected string, info os.FileInfo) string {
 // addPartitions appends a column for each key=value directory on path, in
 // path order, unless the file already has a column of that name. A value is
 // typed exactly as the same text in a file cell (R-23). The added columns
-// count towards MaxImportCells and are checked before any row grows.
-func addPartitions(ds *Dataset, path string) error {
+// count towards MaxImportCells, and their names and every row's copy of
+// their values towards MaxImportBytes on top of text, the text the reader
+// kept. Both are checked before any row grows.
+func addPartitions(ds *Dataset, text int64, path string) error {
 	if path == "" {
 		return nil
 	}
@@ -199,6 +290,7 @@ func addPartitions(ds *Dataset, path string) error {
 	}
 	var keys []string
 	var cells []any
+	var names, values int64
 	for _, dir := range strings.Split(filepath.ToSlash(filepath.Dir(path)), "/") {
 		key, value, ok := strings.Cut(dir, "=")
 		if !ok || key == "" || strings.Contains(value, "=") || have[key] {
@@ -207,12 +299,17 @@ func addPartitions(ds *Dataset, path string) error {
 		have[key] = true
 		keys = append(keys, key)
 		cells = append(cells, textCell(value, classify(value)))
+		names += encodedLen(key)
+		values += encodedLen(value)
 	}
 	if len(keys) == 0 {
 		return nil
 	}
 	if columns := len(ds.Columns) + len(keys); cellsOver(len(ds.Rows), columns) {
-		return &cellLimitError{rows: len(ds.Rows), columns: columns, truncated: ds.Truncated, partitionColumns: len(keys)}
+		return &cellLimitError{rows: len(ds.Rows), columns: columns, partial: ds.Truncated, partitionColumns: len(keys)}
+	}
+	if text+names+int64(len(ds.Rows))*values > MaxImportBytes {
+		return &textLimitError{rows: len(ds.Rows), partitions: true}
 	}
 	ds.Columns = append(ds.Columns, keys...)
 	for i := range ds.Rows {
