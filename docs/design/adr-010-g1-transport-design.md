@@ -440,13 +440,13 @@ Recorded in [ADR-010-G1-open-questions-decision.md](../review/ADR-010-G1-open-qu
 | Q1 | May the supervisor fall back from one native transport to another at run time? | **APPROVED:** no. Exactly one explicitly selected, validated transport per platform and release. No fallback to another native transport, loopback TCP or stdio | §4 |
 | Q2 | Is the Unix `setsid` escape an accepted residual for G1? | **CONDITIONALLY APPROVED** for the trusted bundled worker, with no containment claim. cgroup v2 and stronger controls in later security work. Third-party workers need their own gates | §6 |
 | Q3 | Netty native (epoll, kqueue) or JDK NIO on Linux and macOS? | **APPROVED DIRECTION:** prefer JDK NIO. Final selection after a correctness, security and performance comparison on target hardware | §4, §4.1 |
-| Q4 | Which machines and signing identities serve as validation profiles? | **APPROVED TEST POLICY; RESOURCES PENDING.** Windows 11 x64 desktop required; Windows 10 x64 while supported; Windows 11 arm64 where advertised. Missing coverage is BLOCKED. Controlled test-signing for development | §8 |
+| Q4 | Which machines and signing identities serve as validation profiles? | **APPROVED TEST POLICY; RESOURCES PENDING.** Windows 11 x64 desktop required; Windows 10 x64 while supported (*superseded 2026-12-05 by [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md): no longer a G1 target*); Windows 11 arm64 where advertised. Missing coverage is BLOCKED. Controlled test-signing for development | §8 |
 | Q5 | Grace period G before the tree kill? | **APPROVED DIRECTION:** bounded, provisional minimum 1 s, final value from p99 on approved hardware, with an escalation policy and a maximum shutdown bound | §5.1 |
 
 **Answered on 2026-10-26** ([P04 authorization](../review/ADR-010-G1-P04-authorization-decision.md)):
 
 - K and M, and the §4.1 budgets: provisionally approved;
-- Windows 10 x64: retained;
+- Windows 10 x64: retained (*superseded 2026-12-05 by [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md)*);
 - P04 and OWN-11: approved, with conditions;
 - rules 6 and 7: mandatory.
 

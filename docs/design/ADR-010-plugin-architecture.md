@@ -305,6 +305,7 @@ decision applies.
     desktop claim.
   - Windows 11 arm64 is validated wherever arm64 is advertised.
   - Windows 10 x64 is validated while it stays in the support matrix.
+    *Superseded 2026-12-05 by [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md): no longer a G1 target.*
   - Unavailable coverage is reported as BLOCKED, and no supported platform
     is removed silently.
   - Development uses controlled test-signing. Production signing and
@@ -352,7 +353,9 @@ is authoritative; this section summarizes it.
   20 % comparison threshold is provisional, and results above it are
   investigated.
 - **Platforms:** Windows 10 x64 stays in the support target, and its
-  unrun tests stay BLOCKED. Test resources are pending
+  unrun tests stay BLOCKED. *Superseded 2026-12-05 by
+  [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md): no longer a G1
+  target.* Test resources are pending
   ([BLOCKED list](../testing/adr-010-g1-blocked.md)). No key or secret
   goes into repositories, prompts, logs or fixtures.
 - **Tests:**

@@ -46,7 +46,7 @@ this session.
 | --- | --- | --- | --- |
 | G-1 | ADR-013 checks are opt-in only | Holds, and confirmed | `shellcheck`, `shfmt-check`, `workflow-lint` and `workflow-security` are absent from `make verify` and `ci.yml`; ADR-013 makes adoption wait for maintainer acceptance (P9). Run on `ff778d1`, the workflow checks pass, but `make shellcheck` reports three SC2016 findings (literal `$` in single-quoted grep patterns, added 2026-11-19 in `7ea9a90`) and `make shfmt-check` reports one unformatted script (`release-update-ldflags_test.sh`, `0969bea`). Both P2 and P3 had recorded zero. The audit's risk has already happened. |
 | G-2 | Gitleaks has no Make target or CI job | Partly | No target or job runs it. `.gitleaks.toml` is not unreferenced: `tools/config-check` validates it. `gitleaks/gitleaks-action` is not a GitHub-owned action, so the 2026-11-30 Actions allow-list rules it out; a pinned binary through mise fits. Whether GitHub secret scanning and push protection are on could not be read from this session. |
-| G-3 | No Windows and thin macOS PR CI | Holds | Go tests run only on `ubuntu-26.04`. The `macos-26` job runs REUSE and the coverage ledger only. |
+| G-3 | No Windows and thin macOS PR CI | Holds | Go tests run only on `ubuntu-26.04`. The `macos-26` job runs REUSE and the coverage ledger only. *Corrected 2026-12-15: the coverage-ledger check runs `go test -cover . ./internal/... ./tools/...`, so the non-GUI Go suite already runs on `macos-26` ([decisions](owner-decisions-2026-12-15.md)). No Windows CI remains true.* |
 | G-4 | Security job fails open | Holds | `security` has `continue-on-error: true`. It passed on `ff778d1`, so it can be made blocking now. Branch-protection settings are not readable from this session, so "4 required checks" is unverified. |
 | G-5 | No npm audit; narrow Dependabot | Partly | No Make or CI step runs `npm audit`; audits are run by hand ([DEPENDENCIES.md](../DEPENDENCIES.md)). Dependabot omits `/website`, whose `go.mod` pins Hextra, so adding it is cheap. Adding `/third_party/go-sqlcipher` would track nothing useful: its `go.mod` lists only test modules, and the C engine is outside Dependabot. `make engine-advisories` covers SQLite and SQLCipher, but not the vendored LibTomCrypt 1.18.2 (see N-1). |
 | G-6 | `.golangci.yml` under-enforces AGENTS.md | Holds | Defaults plus `rowserrcheck`. gosec was run once and adjudicated ([gosec-adjudication.md](../engineering/gosec-adjudication.md)) but is not enforced. |
@@ -88,7 +88,7 @@ MR-2 depends on G1, not the reverse."
 | --- | --- | --- |
 | N-1 | The vendored LibTomCrypt (1.18.2-develop) supplies SQLCipher's AES, SHA, HMAC and PBKDF2 but is not in the release-gate advisory scan, which covers SQLite and SQLCipher only. | `third_party/go-sqlcipher/tomcrypt.h`; `tools/engine-advisories/reviewed.json` |
 | N-2 | The G1 plan's platform table still lists macOS 13 arm64 as "GoPMgr's stated minimum" and Windows 10 x64 as retained. Both conflict with later decisions. | [G1 plan](../design/adr-010-g1-implementation-plan.md) §7 |
-| N-3 | Hosted `macos-26` runners already run in CI, but the Go test suite does not run on them. That is the cheapest partial relief for the missing macOS 26 host: non-GUI tests, not native qualification. | `ci.yml` assurance job |
+| N-3 | Hosted `macos-26` runners already run in CI, but the Go test suite does not run on them. That is the cheapest partial relief for the missing macOS 26 host: non-GUI tests, not native qualification. *Corrected 2026-12-15: the suite does run there, in the Assurance job's coverage pass; the owner accepted that as D2 ([decisions](owner-decisions-2026-12-15.md)).* | `ci.yml` assurance job |
 | N-4 | CodeQL runs on every commit (Go, JavaScript, Python, Java, Actions). The audit did not count it, and it overlaps part of G-6. | Check runs on `ff778d1` |
 
 ## 4. Order of work
@@ -171,7 +171,7 @@ Removing `rows.Close()` in `internal/db/cost_control.go` and `stmt.Close()` in
 
 1. Windows 10 is no longer a G1 target (decided 2026-12-05); the G1 plan's
    blocked-items table now shows macOS 26 as the minimum.
-2. Run `go test` for non-GUI packages on hosted `macos-26` (N-3).
+2. Run `go test` for non-GUI packages on hosted `macos-26` (N-3). *Met 2026-12-15 by the existing Assurance job ([decisions](owner-decisions-2026-12-15.md)).*
 3. Add a `windows-latest` job before G1-4: compile everything, then test the
    packages G1 touches. This is G1-8's "every reachable platform" requirement,
    brought forward so the named-pipe work is not written blind.

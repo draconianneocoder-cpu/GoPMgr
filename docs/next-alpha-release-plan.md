@@ -48,8 +48,18 @@ document.
 | Trust posture | Explicitly unsigned, with the in-app update channel off. No platform signing, notarization, signed-update keypair or trusted-certificate PAdES evidence is claimed. Confirm on the candidate that the update channel is unconfigured. |
 | `system.db` downgrade | A reader-level gate is required before the tag (see [security notes](SECURITY.md)). It cannot protect `v1.1.0-alpha.2`; the release notes must say that going back is unsupported and untested. |
 
-Target matrix, residual-risk acceptance and release operator remain open. These
-records do not authorize a tag, push, hosted run or publication.
+### Owner decisions recorded on 2026-12-14
+
+| Decision | Record |
+| --- | --- |
+| Target matrix | macOS 27 arm64 `.dmg` and `.pkg` only. Linux and Windows artifacts may be attached as unverified engineering builds. |
+| Silent editor data loss | Blocks the tag until ALPHA3-NATIVE-02 passes on the candidate on the advertised macOS target. Crash and power loss stay unverified and are named in the notes. |
+| macOS upgrade path | Blocks the tag until an upgrade from `v1.1.0-alpha.2` preserves user data on the downloaded hosted artifact. |
+
+See the [decision record](review/owner-decisions-2026-12-15.md). The other
+residual-risk dispositions, the SEC-04 private findings and the release
+operator remain open. These records do not authorize a tag, push, hosted run
+or publication.
 
 ### Behaviour changes the release notes must state
 

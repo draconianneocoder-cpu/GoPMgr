@@ -1,5 +1,5 @@
 {
-  "next_id": 271,
+  "next_id": 272,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2583,6 +2583,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-09.md",
       "summary": "Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1)"
+    },
+    {
+      "id": "DOC-0271",
+      "path": "docs/review/owner-decisions-2026-12-15.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-15.md",
+      "summary": "Owner decisions, 2026-12-14 and 2026-12-15: alpha.3 blocks, target platforms and plugin direction"
     }
   ],
   "planned": [
