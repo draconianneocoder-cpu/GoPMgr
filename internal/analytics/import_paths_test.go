@@ -194,13 +194,15 @@ func TestImportTabularFailures(t *testing.T) {
 		}
 	}
 	for name, body := range map[string][]byte{
-		"broken.parquet":  []byte("not parquet"),
-		"garbage.parquet": append(append([]byte("PAR1"), bytes.Repeat([]byte{0xff}, 64)...), []byte("\x10\x00\x00\x00PAR1")...),
-		"broken.json":     []byte(`[{"a":1},`),
-		"trailing.json":   []byte(`[{"a":1},]`),
-		"mixed.json":      []byte(`[{"a":1}, 2]`),
-		"empty.json":      []byte(`[]`),
-		"noquote.csv":     []byte("a,b\n\"x,1\n"),
+		"broken.parquet":           []byte("not parquet"),
+		"garbage.parquet":          append(append([]byte("PAR1"), bytes.Repeat([]byte{0xff}, 64)...), []byte("\x10\x00\x00\x00PAR1")...),
+		"broken.json":              []byte(`[{"a":1},`),
+		"trailing.json":            []byte(`[{"a":1},]`),
+		"after-array-garbage.json": []byte(`[{"a":1}] garbage`),
+		"after-array-value.json":   []byte(`[{"a":1}][{"a":2}]`),
+		"mixed.json":               []byte(`[{"a":1}, 2]`),
+		"empty.json":               []byte(`[]`),
+		"noquote.csv":              []byte("a,b\n\"x,1\n"),
 	} {
 		p := filepath.Join(dir, name)
 		writeFile(t, p, body)
@@ -221,6 +223,24 @@ func TestImportTabularFailures(t *testing.T) {
 		t.Errorf("a directory was accepted: %v", err)
 	}
 	assertImport(t, valid, selectedRow) // nothing above left state behind
+}
+
+func TestImportJSONSequencesAndArrayWhitespace(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name, body string
+		want       Dataset
+	}{
+		{"array.json", "[{\"a\":1}] \t\r\n", Dataset{Columns: []string{"a"}, Rows: [][]any{{int64(1)}}}},
+		{"sequence.json", "{\"a\":1} {\"a\":2}", Dataset{Columns: []string{"a"}, Rows: [][]any{{int64(1)}, {int64(2)}}}},
+		{"sequence.ndjson", "[1]\n[2]\n", Dataset{Columns: []string{"json"}, Rows: [][]any{{"[1]"}, {"[2]"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, tc.name)
+			writeFile(t, path, []byte(tc.body))
+			assertImport(t, path, tc.want)
+		})
+	}
 }
 
 func TestImportTabularRefusesFIFOWithoutBlocking(t *testing.T) {
@@ -310,5 +330,35 @@ func TestImportTabularParquetMemoryCap(t *testing.T) {
 	ds, err := ImportTabular(context.Background(), p)
 	if err != nil || len(ds.Rows) != 1 || ds.Rows[0][0] != big {
 		t.Fatalf("under the normal cap: rows=%d err=%v", len(ds.Rows), err)
+	}
+}
+
+// cancelTailReader cancels after the decoder has consumed the array and is
+// reading the following whitespace, without relying on timing.
+type cancelTailReader struct {
+	r      *strings.Reader
+	cancel context.CancelFunc
+	read   int
+}
+
+func (r *cancelTailReader) Read(p []byte) (int, error) {
+	if len(p) > 32 {
+		p = p[:32]
+	}
+	n, err := r.r.Read(p)
+	r.read += n
+	if r.read >= 1024 {
+		r.cancel()
+	}
+	return n, err
+}
+
+func TestImportJSONArrayTrailingWhitespaceCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := &cancelTailReader{r: strings.NewReader(`[{"a":1}]` + strings.Repeat(" ", 8192)), cancel: cancel}
+	ds, err := readJSON(ctx, r, false)
+	if !errors.Is(err, context.Canceled) || !reflect.DeepEqual(ds, Dataset{}) {
+		t.Fatalf("cancelled trailing whitespace = %#v, %v; want cancellation and no data", ds, err)
 	}
 }

@@ -79,6 +79,27 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 		if _, err := dec.Token(); err != nil {
 			return Dataset{}, jsonError(err)
 		}
+		// The decoder may have read beyond the closing bracket. Inspect its
+		// buffered bytes before the underlying reader so trailing values
+		// cannot be silently discarded.
+		tail := bufio.NewReader(io.MultiReader(dec.Buffered(), br))
+		for n := 0; ; n++ {
+			if n%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return Dataset{}, err
+				}
+			}
+			b, err := tail.ReadByte()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return Dataset{}, jsonError(err)
+			}
+			if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
+				return Dataset{}, errors.New("analytics: unexpected data after JSON array")
+			}
+		}
 	}
 	if len(raws) == 0 {
 		return Dataset{}, errors.New("analytics: the file contains no rows")
