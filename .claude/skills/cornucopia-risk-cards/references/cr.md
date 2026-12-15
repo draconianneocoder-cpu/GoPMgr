@@ -100,4 +100,3 @@ You have invented a new attack against Cryptography
 - ASVS: -
 - STRIDE: —
 - CAPEC: -
-

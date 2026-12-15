@@ -101,4 +101,3 @@ You have identified an attack that misuses inherent Agentic AI functionality or 
 - OWASP AISVS: —
 - OWASP Top 10 for LLM Apps: —
 - MITRE ATLAS: —
-

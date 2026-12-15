@@ -100,4 +100,3 @@ You have invented a new attack against Data Validation and Encoding
 - ASVS: -
 - STRIDE: —
 - CAPEC: -
-
