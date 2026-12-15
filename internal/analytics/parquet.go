@@ -66,6 +66,15 @@ func readParquet(ctx context.Context, f *os.File, size int64) (ds Dataset, err e
 	if err != nil {
 		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)
 	}
+	// The schema and the footer's row count give the result's shape before
+	// any column is decoded. Top-level fields are the result's columns.
+	schema, err := fr.Schema()
+	if err != nil {
+		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)
+	}
+	if rows, columns := int(max(0, min(pf.NumRows(), MaxImportRows))), len(schema.Fields()); cellsOver(rows, columns) {
+		return Dataset{}, &cellLimitError{rows: rows, columns: columns, truncated: pf.NumRows() > MaxImportRows}
+	}
 	rr, err := fr.GetRecordReader(ctx, nil, nil)
 	if err != nil {
 		return Dataset{}, fmt.Errorf("analytics: read Parquet: %w", err)

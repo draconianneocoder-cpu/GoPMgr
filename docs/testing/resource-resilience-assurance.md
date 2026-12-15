@@ -290,6 +290,26 @@ to keep their ready tasks in a heap, under the [development contract](../design/
 | MEM-T results | MEM-T02 and MEM-T12 NOT RUN as qualification cases; the differential comparison and the kernel tests ran on macOS 27.2.1 arm64, Go 1.27.4, at the commit named in the change. |
 | Prohibited effects | No approximation, cap or reordering: the heaps take exactly the task the sort and the scan took. |
 
+### Tabular import cell limit (R-21, 2026-12-15)
+
+Refuses a tabular import whose result would exceed 1,000,000 cells
+(`analytics.MaxImportCells`, owner decision 2026-12-15), under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+
+| Item | Record |
+| --- | --- |
+| Path and phase | Existing in-process host path `ImportTabular`, called by `App.ImportDatasetForAnalysis`; MR-0 inventory entry. Not a new heavy path. |
+| MEM IDs | MEM-03 (early expansion: each format stops before its dense result is built), MEM-02 (envelope: measured allocation below), MEM-12 (exactness: an accepted import is unchanged; a refused one returns no data). Others N/A: nothing queues, isolates, retries or persists anew. |
+| Owners | Fix of recorded finding R-21 ([change review](../review/alpha3-change-review.md)). Plan reviewed by a separate agent 2026-12-15; independent code review pending. |
+| Input and output bounds | Result cells, counting a result with no rows as one row, at most 1,000,000; rows at most 10,000 and one record or row at most 16 MiB, as before. **Total bytes are not bounded:** up to 10,000 rows of up to 16 MiB each are still read and copied about three times (raw row, parsed row, cell). H1 remains open. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Peak and estimate | Allocation per refused import (`TestImportTabularCellLimitStopsEarly`, macOS 27.2.1 arm64, Go 1.27.5): 2,000-row NDJSON with 2,000 distinct keys 1.7 MB (67.8 MB if checked after the rows are built); 2,500 × 4,000 CSV 19.7 MB (176.6 MB); 2,000 × 1,000 Parquet 2.9 MB (163.8 MB). An accepted 1,000,000-cell result allocated about 17 MiB (sparse NDJSON) to 50 MiB (dense CSV) to import, plus about 30 to 54 MiB to encode for the bridge. Before refusal, `csv.Reader` still builds one record of up to 16 MiB, and the Parquet footer and reader allocate per column before the check. Peak RSS and webview memory NOT RUN; no estimate made. |
+| Admission, queue, cancellation | None, as before: a synchronous call on the caller's goroutine with the app-lifetime context. Not changed. |
+| Cleanup and retry | A refused import holds nothing; repeating it gives the same refusal. |
+| Identity and durability | Not changed: nothing is written. |
+| MEM-T results | MEM-T03 not run as a qualification case; the boundary, allocation and fault-seed tests ran on macOS 27.2.1 arm64, Go 1.27.5, at the commit named in the change. MEM-T02 and MEM-T12 NOT RUN. |
+| Prohibited effects | No silent cap: an oversized file is refused with an error naming its rows and columns, never truncated to fit. |
+
 ### KRN-05 resource histogram baseline
 
 MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.

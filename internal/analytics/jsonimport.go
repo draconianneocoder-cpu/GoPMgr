@@ -123,12 +123,18 @@ func readJSON(ctx context.Context, r io.Reader, ndjson bool) (Dataset, error) {
 		}
 		rows = append(rows, kvs)
 	}
-	for _, kvs := range rows {
+	// Every row gets every column, so the row count times the columns seen
+	// so far bounds the result: a dense key union (R-21) stops here, before
+	// the rows are built.
+	for i, kvs := range rows {
 		for _, kv := range kvs {
 			if _, ok := index[kv.key]; !ok {
 				index[kv.key] = len(columns)
 				columns = append(columns, kv.key)
 			}
+		}
+		if cellsOver(len(rows), len(columns)) {
+			return Dataset{}, &cellLimitError{rows: len(rows), columns: len(columns), columnsAtLeast: i < len(rows)-1, truncated: truncated}
 		}
 	}
 	if len(columns) == 0 {

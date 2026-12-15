@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,6 +180,29 @@ func TestImportTabularPreservesSelectedPathPartitions(t *testing.T) {
 		writeFile(t, p, []byte("marker,tag\nselected,ok\n"))
 		assertImport(t, p, selectedRow)
 	})
+	// A partition value is typed as the same text in a file cell would be
+	// (R-23): leading zeros and integers beyond int64 stay text, booleans
+	// become booleans, and canonical numbers stay numbers.
+	for dir, want := range map[string]any{
+		"zip=001":                 "001",
+		"n=-007":                  "-007",
+		"id=99999999999999999999": "99999999999999999999",
+		"big=9007199254740993":    "9007199254740993",
+		"flag=true":               true,
+		"flag=TRUE":               true,
+		"year=2025":               int64(2025),
+		"rate=1.5":                1.5,
+		"day=2026-01-01":          "2026-01-01",
+		"v=null":                  "null",
+		"k=":                      nil,
+	} {
+		t.Run("typed like a cell/"+dir, func(t *testing.T) {
+			key, _, _ := strings.Cut(dir, "=")
+			p := filepath.Join(t.TempDir(), dir, "data.csv")
+			writeFile(t, p, []byte("marker,tag\nselected,ok\n"))
+			assertImport(t, p, Dataset{Columns: []string{"marker", "tag", key}, Rows: [][]any{{"selected", "ok", want}}})
+		})
+	}
 }
 
 func TestImportTabularFailures(t *testing.T) {
@@ -200,6 +224,7 @@ func TestImportTabularFailures(t *testing.T) {
 		"trailing.json":            []byte(`[{"a":1},]`),
 		"after-array-garbage.json": []byte(`[{"a":1}] garbage`),
 		"after-array-value.json":   []byte(`[{"a":1}][{"a":2}]`),
+		"after-array-far.json":     []byte(`[{"a":1}]` + strings.Repeat(" ", 64<<10) + "x"), // beyond the decoder's buffer
 		"mixed.json":               []byte(`[{"a":1}, 2]`),
 		"empty.json":               []byte(`[]`),
 		"noquote.csv":              []byte("a,b\n\"x,1\n"),
@@ -290,22 +315,176 @@ func TestImportTabularCapsOneRecordNotTheFile(t *testing.T) {
 }
 
 func TestImportTabularTruncationIsExact(t *testing.T) {
+	// 100 columns: at the row cap the result is exactly MaxImportCells, so a
+	// longer file is truncated, not refused.
 	dir := t.TempDir()
+	var header, line, object strings.Builder
+	for c := range 100 {
+		if c > 0 {
+			header.WriteByte(',')
+			line.WriteByte(',')
+			object.WriteByte(',')
+		}
+		fmt.Fprintf(&header, "c%d", c)
+		line.WriteByte('1')
+		fmt.Fprintf(&object, `"c%d":1`, c)
+	}
 	for rows, want := range map[int]bool{MaxImportRows: false, MaxImportRows + 1: true} {
 		var csvBody, ndjson strings.Builder
-		csvBody.WriteString("n\n")
+		csvBody.WriteString(header.String() + "\n")
 		for i := 0; i < rows; i++ {
-			csvBody.WriteString("1\n")
-			ndjson.WriteString(`{"n":1}` + "\n")
+			csvBody.WriteString(line.String() + "\n")
+			ndjson.WriteString("{" + object.String() + "}\n")
 		}
 		array := "[" + strings.TrimSuffix(strings.ReplaceAll(ndjson.String(), "\n", ","), ",") + "]"
 		for name, body := range map[string]string{"t.csv": csvBody.String(), "t.ndjson": ndjson.String(), "t.json": array} {
 			p := filepath.Join(dir, name)
 			writeFile(t, p, []byte(body))
 			ds, err := ImportTabular(context.Background(), p)
-			if err != nil || ds.Truncated != want || len(ds.Rows) != MaxImportRows {
-				t.Errorf("%s with %d rows: truncated=%t rows=%d err=%v; want truncated=%t", name, rows, ds.Truncated, len(ds.Rows), err, want)
+			if err != nil || ds.Truncated != want || len(ds.Rows) != MaxImportRows || len(ds.Columns) != 100 {
+				t.Errorf("%s with %d rows: truncated=%t rows=%d columns=%d err=%v; want truncated=%t", name, rows, ds.Truncated, len(ds.Rows), len(ds.Columns), err, want)
 			}
+		}
+	}
+}
+
+// csvGrid is a header c0..c(cols-1) and rows lines of "1".
+func csvGrid(rows, cols int) []byte {
+	var b strings.Builder
+	for c := range cols {
+		if c > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, "c%d", c)
+	}
+	b.WriteByte('\n')
+	line := strings.TrimSuffix(strings.Repeat("1,", cols), ",") + "\n"
+	for range rows {
+		b.WriteString(line)
+	}
+	return []byte(b.String())
+}
+
+// ndjsonKeys is rows objects whose keys, taken together, are keys distinct
+// names: row i holds key k<i>, and the last row also holds the remainder.
+// This is the R-21 shape: a small file with a dense key union.
+func ndjsonKeys(rows, keys int) []byte {
+	var b strings.Builder
+	for i := range rows {
+		fmt.Fprintf(&b, `{"k%d":1`, i)
+		if i == rows-1 {
+			for k := rows; k < keys; k++ {
+				fmt.Fprintf(&b, `,"k%d":1`, k)
+			}
+		}
+		b.WriteString("}\n")
+	}
+	return []byte(b.String())
+}
+
+func parquetGrid(t *testing.T, rows, cols int) []byte {
+	t.Helper()
+	values := make([]string, rows)
+	for i := range values {
+		values[i] = "1"
+	}
+	data := map[string][]string{}
+	order := make([]string, cols)
+	for c := range order {
+		order[c] = fmt.Sprintf("c%d", c)
+		data[order[c]] = values
+	}
+	return writeParquet(t, data, order, compress.Codecs.Snappy)
+}
+
+// No format may return more than MaxImportCells cells (R-21). At the limit
+// the import succeeds; over it, the import fails with no data and says why.
+func TestImportTabularCellLimit(t *testing.T) {
+	dir := t.TempDir()
+	type tc struct {
+		path       string
+		body       []byte
+		rows, cols int    // accepted shape; 0 rows means refused
+		message    string // exact refusal text, when the case pins it
+	}
+	refusal := func(shape string) string {
+		return "analytics: this file needs more than 1,000,000 cells (rows × columns) to preview: " + shape + ". Remove columns or rows and import it again."
+	}
+	cases := map[string]tc{
+		"csv at the limit":    {path: "a.csv", body: csvGrid(10000, 100), rows: 10000, cols: 100},
+		"csv one column over": {path: "b.csv", body: csvGrid(10000, 101)},
+		"csv header only":     {path: "c.csv", body: []byte(strings.Repeat(",", 1_000_000) + "\n"), message: refusal("it has 1,000,001 columns")},
+		// No header: every record is data, one more than the early bound counts.
+		"csv headerless one row over": {path: "d.csv", body: []byte(strings.Repeat(strings.TrimSuffix(strings.Repeat("1,", 1000), ",")+"\n", 1001)), message: refusal("it has 1,001 rows and 1,000 columns")},
+		"ndjson at the limit":         {path: "a.ndjson", body: ndjsonKeys(1000, 1000), rows: 1000, cols: 1000},
+		"ndjson one key over":         {path: "b.ndjson", body: ndjsonKeys(1000, 1001), message: refusal("it has 1,000 rows and 1,001 columns")},
+		"parquet at the limit":        {path: "a.parquet", body: parquetGrid(t, 10000, 100), rows: 10000, cols: 100},
+		"parquet one column over":     {path: "b.parquet", body: parquetGrid(t, 10000, 101), message: refusal("it has 10,000 rows and 101 columns")},
+		"parquet truncated over":      {path: "c.parquet", body: parquetGrid(t, 10001, 101), message: refusal("its first 10,000 rows have 101 columns")},
+		"partition pushes over":       {path: "p=1/d.csv", body: csvGrid(10000, 100), message: refusal("it has 10,000 rows and 101 columns")},
+		// c0=x is skipped (the file has c0), so only p is added: exactly at
+		// the limit. Counting skipped keys would refuse it.
+		"partition already a column": {path: "c0=x/p=1/d.csv", body: csvGrid(10000, 99), rows: 10000, cols: 100},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(dir, name, c.path)
+			writeFile(t, p, c.body)
+			ds, err := ImportTabular(context.Background(), p)
+			if c.rows > 0 {
+				if err != nil || len(ds.Rows) != c.rows || len(ds.Columns) != c.cols {
+					t.Fatalf("rows=%d columns=%d err=%v; want %d×%d", len(ds.Rows), len(ds.Columns), err, c.rows, c.cols)
+				}
+				return
+			}
+			if !errors.Is(err, ErrTooManyCells) || !reflect.DeepEqual(ds, Dataset{}) {
+				t.Fatalf("got %d×%d, %v; want ErrTooManyCells and no data", len(ds.Rows), len(ds.Columns), err)
+			}
+			if c.message != "" && err.Error() != c.message {
+				t.Fatalf("message:\n got %q\nwant %q", err.Error(), c.message)
+			}
+		})
+	}
+}
+
+// A file far over MaxImportCells is refused before its dense result is
+// built (R-21): each format's early check must stop it, not only an exact
+// count after the rows exist. Each shape could produce millions of cells.
+// TotalAlloc is measured around ImportTabular alone. Measured 2026-12-15,
+// Go 1.27.5 darwin/arm64, plain and -race (repeat runs were identical):
+//
+//	shape         refused early   check moved after the rows exist
+//	keys.ndjson   1.7–2.1 MB      67.8 MB
+//	wide.csv      19.7 MB         176.6 MB
+//	wide.parquet  2.9–3.0 MB      163.8 MB
+//
+// Each limit is at most a quarter of the late figure. Not parallel:
+// TotalAlloc is process-wide.
+func TestImportTabularCellLimitStopsEarly(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name  string
+		body  []byte
+		limit uint64
+	}{
+		{"keys.ndjson", ndjsonKeys(2000, 2000), 16 << 20},
+		{"wide.csv", csvGrid(2500, 4000), 40 << 20},
+		{"wide.parquet", parquetGrid(t, 2000, 1000), 32 << 20},
+	} {
+		p := filepath.Join(dir, c.name)
+		writeFile(t, p, c.body)
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		_, err := ImportTabular(context.Background(), p)
+		runtime.ReadMemStats(&after)
+		used := after.TotalAlloc - before.TotalAlloc
+		t.Logf("%s: allocated %d bytes", c.name, used)
+		if !errors.Is(err, ErrTooManyCells) {
+			t.Fatalf("%s: err = %v, want ErrTooManyCells", c.name, err)
+		}
+		if used > c.limit {
+			t.Errorf("%s: allocated %d bytes before refusing, want at most %d", c.name, used, c.limit)
 		}
 	}
 }

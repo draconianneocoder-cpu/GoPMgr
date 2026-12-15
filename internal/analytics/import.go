@@ -19,6 +19,68 @@ import (
 // exhaust memory or the Wails bridge. Dataset.Truncated reports a larger file.
 const MaxImportRows = 10000
 
+// MaxImportCells caps the cells (rows × columns) ImportTabular returns, so a
+// small file with many columns or distinct JSON keys cannot expand into a
+// result that exhausts memory or the Wails bridge (R-21). A result with no
+// rows counts as one row: its column names cost as much as a row of cells.
+// A file over the cap is refused with no data; it is not truncated.
+const MaxImportCells = 1_000_000
+
+// ErrTooManyCells reports a result above MaxImportCells.
+var ErrTooManyCells = errors.New("analytics: too many cells")
+
+// cellLimitError says what is known about a refused result. A count found
+// before the whole file was read is a lower bound (AtLeast).
+type cellLimitError struct {
+	rows, columns               int
+	rowsAtLeast, columnsAtLeast bool
+	truncated                   bool // rows is the row cap; the file has more
+}
+
+func (e *cellLimitError) Is(target error) bool { return target == ErrTooManyCells }
+
+func (e *cellLimitError) Error() string {
+	cols := countText(e.columns, e.columnsAtLeast, "column")
+	var shape string
+	switch {
+	case e.rows == 0 && !e.rowsAtLeast:
+		shape = "it has " + cols
+	case e.truncated:
+		shape = "its first " + countText(e.rows, false, "row") + " have " + cols
+	default:
+		shape = "it has " + countText(e.rows, e.rowsAtLeast, "row") + " and " + cols
+	}
+	return "analytics: this file needs more than " + groupDigits(MaxImportCells) +
+		" cells (rows × columns) to preview: " + shape +
+		". Remove columns or rows and import it again."
+}
+
+func countText(n int, atLeast bool, noun string) string {
+	s := groupDigits(n) + " " + noun
+	if n != 1 {
+		s += "s"
+	}
+	if atLeast {
+		s = "at least " + s
+	}
+	return s
+}
+
+// groupDigits writes a non-negative count with thousands separators.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// cellsOver reports whether rows × columns, with no rows counting as one,
+// exceeds MaxImportCells.
+func cellsOver(rows, columns int) bool {
+	return max(rows, 1)*columns > MaxImportCells
+}
+
 // maxRecordBytes caps one CSV record or one JSON row, so a single huge line
 // cannot exhaust memory. It does not cap the file.
 const maxRecordBytes = 16 << 20
@@ -86,7 +148,9 @@ func ImportTabular(ctx context.Context, path string) (Dataset, error) {
 	if err != nil {
 		return Dataset{}, err
 	}
-	addPartitions(&ds, partitionPath(path, info))
+	if err := addPartitions(&ds, partitionPath(path, info)); err != nil {
+		return Dataset{}, err
+	}
 	return ds, nil
 }
 
@@ -109,40 +173,39 @@ func partitionPath(selected string, info os.FileInfo) string {
 }
 
 // addPartitions appends a column for each key=value directory on path, in
-// path order, unless the file already has a column of that name.
-func addPartitions(ds *Dataset, path string) {
+// path order, unless the file already has a column of that name. A value is
+// typed exactly as the same text in a file cell (R-23). The added columns
+// count towards MaxImportCells and are checked before any row grows.
+func addPartitions(ds *Dataset, path string) error {
 	if path == "" {
-		return
+		return nil
 	}
 	have := map[string]bool{}
 	for _, c := range ds.Columns {
 		have[c] = true
 	}
+	var keys []string
+	var cells []any
 	for _, dir := range strings.Split(filepath.ToSlash(filepath.Dir(path)), "/") {
 		key, value, ok := strings.Cut(dir, "=")
 		if !ok || key == "" || strings.Contains(value, "=") || have[key] {
 			continue
 		}
 		have[key] = true
-		ds.Columns = append(ds.Columns, key)
-		cell := partitionValue(value)
-		for i := range ds.Rows {
-			ds.Rows[i] = append(ds.Rows[i], cell)
-		}
+		keys = append(keys, key)
+		cells = append(cells, textCell(value, classify(value)))
 	}
-}
-
-func partitionValue(s string) any {
-	if s == "" {
+	if len(keys) == 0 {
 		return nil
 	}
-	if v, ok := parseInt(s); ok {
-		return intCell(v)
+	if columns := len(ds.Columns) + len(keys); cellsOver(len(ds.Rows), columns) {
+		return &cellLimitError{rows: len(ds.Rows), columns: columns, truncated: ds.Truncated}
 	}
-	if v, ok := parseFloat(s); ok {
-		return v
+	ds.Columns = append(ds.Columns, keys...)
+	for i := range ds.Rows {
+		ds.Rows[i] = append(ds.Rows[i], cells...)
 	}
-	return s
+	return nil
 }
 
 // uniqueNames gives empty names a positional name (column0, column1, ...)

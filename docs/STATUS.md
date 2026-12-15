@@ -83,13 +83,14 @@ installed-app and screen-reader qualification remain unverified.
 | --- | --- | --- |
 | Schedule length | 18,250 **working days** per schedule. At least 50 years on any calendar: about 70 on Monday to Friday, exactly 50 if every day is worked. | `kernel.MaxScheduleDays` |
 | MSPDI import file | 64 MiB, and 100,000 tasks by default; assignments follow the task limit at two per task, resources one to one, and links at four per task (owner decisions 2026-12-01). Settings offers manual steps of 50,000 up to 2,500,000 and can also offer choices based on a measurement. Either path requires confirmation of the safety warning above the default. | `maxMSPDIImportSize`, `export.DefaultMSPDITaskLimit`. [Measurement](testing/mspdi-import-limits.md) |
-| Tabular import result | 10,000 rows | `internal/analytics` |
+| Tabular import result | 10,000 rows and 1,000,000 cells (rows × columns); a file over the cell limit is refused, not truncated | `analytics.MaxImportRows`, `analytics.MaxImportCells` |
 | WBS v2 aggregate | 10,000 nodes | `internal/wbs` |
 | Editable schedule activities | Target 50,000, stress 100,000. **Not qualified.** | [OWN-10 plan](testing/ps04-own10-qualification-plan.md) |
 
-A row limit does not bound tabular result memory: a small NDJSON file with
-many distinct keys can create a dense rows-by-columns result. This remains
-open and blocks alpha.3; see R-21 in the [change review](review/alpha3-change-review.md).
+The cell limit stops a small file with many columns or distinct JSON keys
+from expanding into a dense result (R-21). It does not bound total bytes: up to
+10,000 rows of up to 16 MiB each can still be read. See R-21 and H1 in the
+[change review](review/alpha3-change-review.md).
 
 ## Security findings
 

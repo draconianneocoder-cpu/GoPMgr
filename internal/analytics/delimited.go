@@ -69,6 +69,12 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 			return Dataset{}, fmt.Errorf("analytics: read %s: %w", delimiterName(delim), err)
 		}
 		rows = append(rows, rec)
+		// At most one record is a header, so this lower bound of the
+		// result's cells lets a wide file stop early, before the rest of it
+		// is held in memory.
+		if data := min(len(rows)-1, MaxImportRows); cellsOver(data, len(rows[0])) {
+			return Dataset{}, &cellLimitError{rows: data, rowsAtLeast: data > 0, columns: len(rows[0])}
+		}
 	}
 	if len(rows) == 0 {
 		return Dataset{}, errors.New("analytics: the file is empty")
@@ -82,11 +88,14 @@ func readDelimited(ctx context.Context, r io.Reader, tsv bool) (Dataset, error) 
 	} else {
 		names = make([]string, len(rows[0]))
 	}
-	ds := Dataset{Columns: uniqueNames(names), Rows: [][]any{}}
-	if len(data) > MaxImportRows {
-		ds.Truncated = true
+	truncated := len(data) > MaxImportRows
+	if truncated {
 		data = data[:MaxImportRows]
 	}
+	if cellsOver(len(data), len(names)) {
+		return Dataset{}, &cellLimitError{rows: len(data), columns: len(names), truncated: truncated}
+	}
+	ds := Dataset{Columns: uniqueNames(names), Rows: [][]any{}, Truncated: truncated}
 	types := columnTypes(data, len(names))
 	for _, rec := range data {
 		row := make([]any, len(rec))
