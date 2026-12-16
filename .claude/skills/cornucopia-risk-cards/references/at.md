@@ -11,7 +11,7 @@ Source: OWASP Cornucopia, Website App edition v3.0. Card text CC-BY-SA-4.0, OWAS
 This is a snapshot of the deck's questions as prompts for eliciting requirements — not a coverage claim. A card listed here is a question to ask about the code being touched, not evidence the question was already answered.
 
 ## AT2 (value 2)
-James can undertake authentication functions without the real user ever being aware this has occurred (e.g. attempt to log in, log in with stolen credentials, reset the password) 
+James can undertake authentication functions without the real user ever being aware this has occurred (e.g. attempt to log in, log in with stolen credentials, reset the password)
 
 - ASVS: 6.3.5, 6.3.7, 7.5.2, 16.1.1, 16.2.1-5, 16.3.1-4, 16.4.3, 16.5.1-4
 - STRIDE: Repudiation
@@ -100,4 +100,3 @@ You have invented a new attack against Authentication
 - ASVS: -
 - STRIDE: —
 - CAPEC: -
-

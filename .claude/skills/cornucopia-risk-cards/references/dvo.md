@@ -100,4 +100,3 @@ You have invented a new attack against DevOps
 - ASVS: —
 - STRIDE: —
 - CWE: —
-

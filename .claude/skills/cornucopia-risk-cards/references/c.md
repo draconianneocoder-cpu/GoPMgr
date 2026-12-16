@@ -100,4 +100,3 @@ You have invented a new attack of any type
 - ASVS: -
 - STRIDE: —
 - CAPEC: -
-

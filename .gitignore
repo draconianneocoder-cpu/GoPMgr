@@ -152,8 +152,10 @@ temp_snapshot.db
 
 # Claude Code project directory (machine-specific state, local settings,
 # worktrees, session data). Not for public consumption. Exception:
-# .claude/skills/ holds portable, repo-relevant reference material (not
-# machine state) and is tracked deliberately.
+# .claude/skills/ is tracked deliberately: it is the generated mirror of
+# .agents/skills/ (the one place agent skills are written), because Claude
+# Code discovers project skills only there. Regenerate it with
+# `make agents-skills-sync`; never edit it directly.
 /.claude/*
 !/.claude/skills/
 
