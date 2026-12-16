@@ -98,8 +98,8 @@ These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
 | PERF-OVERALLOC | Kernel benchmark after RES-A-1, on the development machine: T2 45.9 ms, T3 99.4 ms ([contract](resource-overallocation-contract.md)) | Diagnostic only. See the current two-host kernel measurement below. Native end-to-end NOT RUN |
 | PERF-CPM | S0: 205 ms at T2 in the S0 container | Diagnostic only |
 | PERF-EDIT-TEXT, PERF-AUDIT | S0: 2.5 s p50 and 35.5 MB per edit at T2 | Diagnostic; the normalized store (ADR-011) is not built |
-| PERF-FIRSTVIEW | Backend `LayoutChart` only, oracle-checked, in a development container ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. Native first view NOT RUN; needs a native timing harness |
-| SQA-024 (PS-02 audit at T2) | `AuditSchedule`, oracle-checked, in a development container ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. HW-MIN and HW-REC runs NOT RUN |
+| PERF-FIRSTVIEW | Backend `LayoutChart` only, oracle-checked, in a development container and on HW-MIN and HW-REC ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. Native first view NOT RUN; needs a native timing harness |
+| SQA-024 (PS-02 audit at T2) | `AuditSchedule`, oracle-checked, in a development container and on HW-MIN and HW-REC ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. No budget is set, so there is no pass or fail |
 | PERF-VP, PERF-PAN | None | NOT RUN; needs a native timing harness |
 | PERF-OPEN, PERF-BACKUP, PERF-WAL, PERF-IMPORT, PERF-EVM, PERF-EDIT-SCHED | None | NOT RUN |
 
@@ -173,8 +173,56 @@ samples matched the oracle
   for HW-REC, so this is a warning, not a result.
 - The original S0 generator cannot be laid out at T2: its chain exceeds
   the kernel's 18,250-working-day limit. That is why cohort 1 is S0-v2.
-- Still open: runs on HW-MIN and HW-REC, the split and resource-calendar
-  part of cohort 4, the other cohorts, and native timing (Layer B).
+- Still open: the split and resource-calendar part of cohort 4, the
+  other cohorts, native timing (Layer B) and budgets. The designated-host
+  runs are below.
+
+#### Designated hosts, 2026-12-16
+
+Both hosts ran a binary built from a clean checkout of `main` at
+`b28ceb13`, with Go 1.27.5 and `GOMAXPROCS=4`, using the README's
+commands. Every record embeds that revision with `build_vcs_modified`
+false. The fixture digests match the container run for every cohort and
+tier, so all three runs measured the same schedules. On each host all
+1,200 samples matched the oracle and all 40 sessions completed.
+
+- HW-MIN: Intel Core i5-4570S, 4 CPUs, 32 GB, Ubuntu 26.04.1, Linux
+  7.0.0-48-generic, otherwise idle (load average 0.1 before the run)
+  ([evidence](../../spikes/adr010-s0-baseline/evidence/hw-min-linux-amd64-ps00.jsonl)).
+- HW-REC: Apple M4, Mac16,10, 10 cores, 32 GiB, macOS 27.3 (26C62)
+  ([evidence](../../spikes/adr010-s0-baseline/evidence/hw-rec-darwin-arm64-ps00.jsonl)).
+  Desktop applications kept running and used about one core; the load
+  average was 3.3 before the run and 6.4 at its end. That likely
+  explains the wider intervals and larger maxima on this host, such as
+  the 1,135 ms maximum for S0-v2 Gantt layout at T2.
+
+| Host | Cohort | Tasks | Operation | p50 ms | p95 ms (95% interval) | Max ms | Session peak RSS |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HW-MIN | S0-v2 | 500 | Gantt layout | 15.6 | 17.4 (17.2–17.5) | 19.0 | 198 MiB |
+| HW-MIN | S0-v2 | 500 | Schedule audit | 5.7 | 7.4 (7.1–7.5) | 8.3 | 198 MiB |
+| HW-MIN | S0-v2 | 50,000 | Gantt layout | 1,244 | 1,280 (1,267–1,290) | 1,335 | 460 MiB |
+| HW-MIN | S0-v2 | 50,000 | Schedule audit | 1,206 | 1,245 (1,238–1,250) | 1,271 | 582 MiB |
+| HW-MIN | S0-v2 part-day | 500 | Gantt layout | 16.0 | 17.9 (17.6–18.2) | 18.6 | 198 MiB |
+| HW-MIN | S0-v2 part-day | 500 | Schedule audit | 5.9 | 8.0 (7.9–8.3) | 10.1 | 198 MiB |
+| HW-MIN | S0-v2 part-day | 50,000 | Gantt layout | 1,453 | 1,482 (1,475–1,488) | 1,520 | 502 MiB |
+| HW-MIN | S0-v2 part-day | 50,000 | Schedule audit | 1,396 | 1,442 (1,435–1,451) | 1,493 | 588 MiB |
+| HW-REC | S0-v2 | 500 | Gantt layout | 7.0 | 9.2 (7.5–10.8) | 13.7 | 163 MiB |
+| HW-REC | S0-v2 | 500 | Schedule audit | 2.4 | 3.0 (2.7–3.8) | 4.3 | 163 MiB |
+| HW-REC | S0-v2 | 50,000 | Gantt layout | 567 | 645 (611–773) | 1,135 | 484 MiB |
+| HW-REC | S0-v2 | 50,000 | Schedule audit | 506 | 670 (557–725) | 838 | 593 MiB |
+| HW-REC | S0-v2 part-day | 500 | Gantt layout | 6.5 | 9.0 (8.6–10.1) | 16.1 | 163 MiB |
+| HW-REC | S0-v2 part-day | 500 | Schedule audit | 2.3 | 4.3 (3.4–4.7) | 6.5 | 163 MiB |
+| HW-REC | S0-v2 part-day | 50,000 | Gantt layout | 611 | 741 (684–785) | 945 | 536 MiB |
+| HW-REC | S0-v2 part-day | 50,000 | Schedule audit | 600 | 620 (610–620) | 718 | 595 MiB |
+
+- These are designated-host baselines, not qualification results: no
+  budget is set, so nothing here passes or fails.
+- On HW-REC the backend alone uses 645–741 ms of the §4 PERF-FIRSTVIEW
+  candidate (p95 ≤ 1 s) at T2. That leaves about 260–355 ms for the
+  bridge, parse and paint, which Layer A does not measure. On HW-MIN the
+  backend alone is above 1 s.
+- Peak memory is similar on all three hosts: about 160–200 MiB at T0,
+  which is mostly account and project setup, and 460–595 MiB at T2.
 
 ### Proposed first-view calibration
 
