@@ -290,13 +290,13 @@ func main() {
 		// MSPDI round trip through the current importer.
 		rec = newRec("mspdi")
 		var xml []byte
-		ds, err = timeIt(3, func() error { xml, err = export.ToMSPDI("S0", tasks); return err })
+		ds, err = timeIt(3, func() error { xml, err = export.ToMSPDI("S0", tasks, nil); return err })
 		rec.Metrics["export"] = dist(ds)
 		rec.Metrics["mspdi_bytes"] = len(xml)
 		rec.Metrics["over_64MiB_import_cap"] = len(xml) > 64<<20
 		var imported export.ImportedProject
 		ds, err = timeIt(3, func() error {
-			imported, err = export.FromMSPDIWithOptions(xml, export.MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true})
+			imported, err = export.FromMSPDIWithOptions(xml, export.MSPDIImportOptions{IncludeDependencies: true, IncludeProgress: true, IncludeAssignments: true}, export.MSPDILimits{})
 			return err
 		})
 		rec.Metrics["import"] = dist(ds)
