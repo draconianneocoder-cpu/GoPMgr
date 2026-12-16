@@ -146,9 +146,12 @@ the denominator, nearest-rank p95 with a session-resampled 95% interval.
 It does not measure the WebView, painting or cold launch, so it is not
 PERF-FIRSTVIEW.
 
-On 2026-12-16 it ran from `806c5ec` with Go 1.27.5 and `GOMAXPROCS=4`
-in a 4-vCPU, 16 GB Linux development container (Intel Xeon @ 2.30 GHz,
-kernel 6.18.44). **This is neither HW-MIN nor HW-REC.** All 1,200
+On 2026-12-16 it ran the harness committed as `806c5ec`, with Go 1.27.5
+and `GOMAXPROCS=4`. The binary was built from the working tree just
+before that commit, so it embeds `c4f38c1` marked modified; the harness
+sources were committed unchanged. Later runs record the binary's own
+embedded revision. It ran in a 4-vCPU, 16 GB Linux development
+container (Intel Xeon @ 2.30 GHz, kernel 6.18.44). **This is neither HW-MIN nor HW-REC.** All 1,200
 samples matched the oracle
 ([evidence](../../spikes/adr010-s0-baseline/evidence/linux-amd64-container-ps00.jsonl)).
 

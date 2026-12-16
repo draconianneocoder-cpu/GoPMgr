@@ -27,8 +27,8 @@ from a user action to a correct result, with peak memory.
 
 | Decision | Chosen option | Effect |
 | --- | --- | --- |
-| Fixture cohort 1 | **S0-v2** | Cohort 1 becomes S0-v2: S0's seed, duration mix, milestone rate, link types, lags and resource pool, arranged as independent 100-task streams. Stream 0 is a serial spine of 25-day tasks that sets the horizon (2,500 days at T2) and is the only critical path. Every tier stays inside the kernel limit and has an answer that can be computed independently. |
-| Part-day variant | **S0-v2 part-day** | The same shape with durations in eighths of a day and half-time assignments, so the part-day overallocation path runs at T2. It is the first part of cohort 4. Splits and resource calendars remain to be added. |
+| Fixture cohort 1 | **S0-v2** | Cohort 1 becomes S0-v2: S0's seed, duration mix, milestone rate, link types, lags and resource pool, arranged as independent 100-task streams. Stream 0 is a serial spine of 25-day tasks that sets the horizon (2,500 working days at every tier) and is the only critical path. Every tier stays inside the kernel limit and has an answer that can be computed independently. |
+| Part-day variant | **S0-v2 part-day** | The same shape with durations in eighths of a day and each assignment at half or full units, so the part-day overallocation path runs at T2. It is the first part of cohort 4. Splits and resource calendars remain to be added. |
 | Layer A | **Build it in the spike module, as a draft PR** | An automated harness in `spikes/adr010-s0-baseline` drives the real desktop `App` without a window, five independently launched sessions of 30 operations each, and rejects any result that differs from an independent oracle. It measures `LayoutChart` (Gantt) and `AuditSchedule`, with peak memory per session. |
 
 ## What this does not authorize

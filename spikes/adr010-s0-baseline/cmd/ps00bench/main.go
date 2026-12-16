@@ -32,6 +32,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -71,7 +72,7 @@ type Record struct {
 func main() {
 	child := flag.Bool("child", false, "internal: run one session and write samples to stdout")
 	out := flag.String("out", "", "evidence file to append JSON Lines to (required)")
-	head := flag.String("head", gitHead(), "source commit the run was built from")
+	head := flag.String("head", "", "source commit the binary was built from (default: its embedded VCS revision)")
 	tiersFlag := flag.String("tiers", "500,50000", "comma-separated task counts (multiples of 100)")
 	cohortsFlag := flag.String("cohorts", "s0v2,s0v2-partday", "comma-separated fixture cohorts")
 	opsFlag := flag.String("ops", "layout,audit", "comma-separated operations")
@@ -95,7 +96,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "ps00bench: -out is required")
 		os.Exit(2)
 	}
-	cfg := runConfig{out: *out, head: *head, sessions: *sessions, perSession: *perSession, timeout: *timeout}
+	if *sessions < 1 || *perSession < 1 {
+		fmt.Fprintln(os.Stderr, "ps00bench: -sessions and -per-session must be at least 1")
+		os.Exit(2)
+	}
+	build := buildInfo()
+	if *head == "" {
+		*head = build["vcs_revision"]
+	}
+	if *head == "" {
+		fmt.Fprintln(os.Stderr, "ps00bench: the binary has no VCS revision; build it inside the repository or pass -head")
+		os.Exit(2)
+	}
+	cfg := runConfig{out: *out, head: *head, build: build, sessions: *sessions, perSession: *perSession, timeout: *timeout}
 	var err error
 	if cfg.tiers, err = parseInts(*tiersFlag); err == nil {
 		cfg.cohorts, cfg.ops = splitList(*cohortsFlag), splitList(*opsFlag)
@@ -109,6 +122,7 @@ func main() {
 
 type runConfig struct {
 	out, head            string
+	build                map[string]string
 	tiers                []int
 	cohorts, ops         []string
 	sessions, perSession int
@@ -132,6 +146,12 @@ func run(cfg runConfig) error {
 	}
 	host := hostInfo()
 	host["gomaxprocs"] = runtime.GOMAXPROCS(0)
+	for k, v := range cfg.build {
+		host["build_"+k] = v
+	}
+	if cfg.build["vcs_modified"] == "true" {
+		fmt.Fprintln(os.Stderr, "ps00bench: warning: built from a modified worktree; source_head alone does not identify the code")
+	}
 	runID := time.Now().UTC().Format("20060102T150405Z")
 	emit := func(r Record) error {
 		r.RunID, r.Head, r.Host = runID, cfg.head, host
@@ -159,12 +179,11 @@ func run(cfg runConfig) error {
 				var peaks []float64
 				planned := cfg.sessions * cfg.perSession
 				for s := 1; s <= cfg.sessions; s++ {
+					// runChild records the session's outcome itself; an error
+					// here is a failure to write evidence, which ends the run.
 					got, peak, err := runChild(self, cfg, fx, op, s, emit)
 					if err != nil {
-						if werr := emit(Record{Kind: "session", Cohort: c, Tasks: n, Op: op, Session: s,
-							Status: "failed", Error: err.Error(), Fixture: fx.Digest}); werr != nil {
-							return werr
-						}
+						return err
 					}
 					samples = append(samples, got)
 					if peak > 0 {
@@ -200,11 +219,30 @@ func num(v any, unit string) string {
 }
 
 // runChild runs one session and returns its valid sample times in
-// milliseconds and its peak resident memory in MiB.
+// milliseconds and its peak resident memory in MiB. It writes exactly one
+// "session" record whatever the outcome; the returned error is only a
+// failure to write evidence. A session that fails, times out, reports a
+// malformed line or fewer samples than planned is recorded as failed, and
+// its missing samples stay in the summary's denominator.
 func runChild(self string, cfg runConfig, fx ps00.Fixture, op string, session int, emit func(Record) error) ([]float64, float64, error) {
+	setup := Record{Kind: "session", Metrics: map[string]any{}}
+	finish := func(valid []float64, peak float64, failure error) ([]float64, float64, error) {
+		setup.Kind, setup.Cohort, setup.Tasks, setup.Op, setup.Session, setup.Fixture = "session", string(fx.Cohort), len(fx.Tasks), op, session, fx.Digest
+		if setup.Metrics == nil {
+			setup.Metrics = map[string]any{}
+		}
+		setup.Metrics["session_peak_rss_mib"] = round3(peak)
+		setup.Metrics["samples_reported"] = len(valid)
+		setup.Status, setup.Error = "ok", ""
+		if failure != nil {
+			setup.Status, setup.Error = "failed", failure.Error()
+			fmt.Fprintf(os.Stderr, "ps00bench: %s %d %s session %d failed: %v\n", fx.Cohort, len(fx.Tasks), op, session, failure)
+		}
+		return valid, peak, emit(setup)
+	}
 	root, err := os.MkdirTemp("", "ps00bench-")
 	if err != nil {
-		return nil, 0, err
+		return finish(nil, 0, err)
 	}
 	defer os.RemoveAll(root)
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.timeout)
@@ -215,18 +253,26 @@ func runChild(self string, cfg runConfig, fx ps00.Fixture, op string, session in
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, 0, err
+		return finish(nil, 0, err)
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, 0, err
+		return finish(nil, 0, err)
 	}
-	var valid []float64
-	var setup Record
+	var (
+		valid    []float64
+		reported int
+		problem  error
+	)
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
 	for sc.Scan() {
 		var r Record
-		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+		if err := json.Unmarshal(sc.Bytes(), &r); err != nil || (r.Kind != "session" && r.Kind != "sample") {
+			// The child writes only records to stdout; anything else means
+			// its output can no longer be trusted to be complete.
+			if problem == nil {
+				problem = fmt.Errorf("unexpected child output %.120q", sc.Text())
+			}
 			continue
 		}
 		r.Cohort, r.Tasks, r.Op, r.Session, r.Fixture = string(fx.Cohort), len(fx.Tasks), op, session, fx.Digest
@@ -234,35 +280,38 @@ func runChild(self string, cfg runConfig, fx ps00.Fixture, op string, session in
 			setup = r
 			continue
 		}
+		reported++
 		if r.Status == "ok" {
-			valid = append(valid, r.Metrics["ms"].(float64))
+			v, ok := r.Metrics["ms"].(float64)
+			if !ok {
+				r.Status, r.Error = "failed", "sample has no time"
+			} else {
+				valid = append(valid, v)
+			}
 		}
 		if err := emit(r); err != nil {
 			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
 			return valid, 0, err
 		}
+	}
+	if err := sc.Err(); err != nil && problem == nil {
+		problem = fmt.Errorf("read child output: %w", err)
 	}
 	waitErr := cmd.Wait()
 	peak := 0.0
 	if ru, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
 		peak = maxRSSMiB(ru)
 	}
-	if setup.Metrics == nil {
-		setup.Metrics = map[string]any{}
+	switch {
+	case ctx.Err() != nil:
+		problem = fmt.Errorf("timed out after %s", cfg.timeout)
+	case waitErr != nil:
+		problem = waitErr
+	case problem == nil && reported != cfg.perSession:
+		problem = fmt.Errorf("child reported %d of %d samples", reported, cfg.perSession)
 	}
-	setup.Kind, setup.Cohort, setup.Tasks, setup.Op, setup.Session, setup.Fixture = "session", string(fx.Cohort), len(fx.Tasks), op, session, fx.Digest
-	setup.Metrics["session_peak_rss_mib"] = round3(peak)
-	setup.Status = "ok"
-	if waitErr != nil {
-		setup.Status, setup.Error = "failed", waitErr.Error()
-	}
-	if err := emit(setup); err != nil {
-		return valid, peak, err
-	}
-	if waitErr != nil {
-		return valid, peak, fmt.Errorf("session %d: %w", session, waitErr)
-	}
-	return valid, peak, nil
+	return finish(valid, peak, problem)
 }
 
 // isolatedEnv is the parent's environment without anything that points a
@@ -418,10 +467,22 @@ func parseInts(s string) ([]int, error) {
 	return out, nil
 }
 
-func gitHead() string {
-	b, err := exec.Command("git", "rev-parse", "HEAD").Output()
-	if err != nil {
-		return "unknown"
+// buildInfo is the VCS revision and modified flag Go embedded when the
+// binary was built, so evidence names the code that ran rather than
+// whatever the checkout holds when it runs.
+func buildInfo() map[string]string {
+	out := map[string]string{}
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return out
 	}
-	return strings.TrimSpace(string(b))
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			out["vcs_revision"] = s.Value
+		case "vcs.modified":
+			out["vcs_modified"] = s.Value
+		}
+	}
+	return out
 }

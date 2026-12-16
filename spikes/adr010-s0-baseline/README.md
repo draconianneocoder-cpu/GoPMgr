@@ -58,6 +58,14 @@ GOWORK=off go build -o /tmp/ps00bench ./cmd/ps00bench
 GOMAXPROCS=4 /tmp/ps00bench -out evidence/<host>-ps00.jsonl
 ```
 
+- Build from a clean, committed checkout. Each record names the
+  revision Go embedded in the binary (`source_head`, and
+  `build_vcs_revision` and `build_vcs_modified` under `host`), not the
+  checkout's HEAD at run time. A binary built from a modified worktree
+  prints a warning, because its revision alone does not identify the
+  code. `-head` overrides the revision only for a binary built without
+  VCS information.
+
 - Defaults: tiers 500 and 50,000; cohorts `s0v2` and `s0v2-partday`;
   operations `layout` and `audit`; 5 sessions of 30 operations each.
 - Each session is a fresh child process with its own temporary `HOME`,
