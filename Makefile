@@ -31,7 +31,7 @@ export CC
         installer-tool-pins windows-installer-scaffold required-font-assets reset-clean-test clean-test-reset-tests native-isolation-launch-tests macos-installer-tests \
         code-map code-map-current docs-ledger docs-ledger-check docs-ledger-history brand-assets coverage-ledger-current coverage-ledger-drift coverage-ratchet \
         coverage-ratchet-update coverage-go-cleanup-tests workspace-hygiene workspace-hygiene-tests cache-maintenance \
-        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check \
+        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check agents-skills-sync \
         module-notices module-notices-check sbom-check engine-advisories engine-advisories-check module-notices-tests package-tarball-tests \
         frontend-notices frontend-notices-check frontend-notices-tests wails-build-tests native-go-env-tests release-native-env-tests \
         tools-bootstrap tools-install tools-check tools-tests tools-qualify \
@@ -208,9 +208,12 @@ no-text-timestamp-ordering: ## Fail if internal/db ORDER BYs on a bare created_a
 pr-text-tests: ## Fail if pull request text can contain the copyright personal name from AGENTS.md.
 	@bash scripts/check-pr-text_test.sh
 
-agents-skills-check: ## Fail if a skill copied under .agents/skills differs from its .claude/skills source.
+agents-skills-check: ## Fail if the .claude/skills mirror differs from the .agents/skills source, or a skill exists only under .claude/skills.
 	@bash scripts/check-agents-skills_test.sh
 	@bash scripts/check-agents-skills.sh
+
+agents-skills-sync: ## Regenerate the .claude/skills mirror from .agents/skills, where agent skills are written.
+	@bash scripts/sync-agents-skills.sh
 
 no-raw-import-in-tests: ## Fail if a frontend *.test.ts/*.spec.ts file imports another file via Vite's ?raw query, which silently shadows that file's coverage.all statement count to a false 0/0.
 	@bash scripts/check-no-raw-import-in-tests_test.sh

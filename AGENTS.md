@@ -88,6 +88,11 @@ Do not infer new runtime, hosted-CI or release authority from this direction.
   `make verify` (and so CI) runs `make docs-ledger-check`; before a PR, also
   run `make docs-ledger-history`, which needs full history. CI's Verify job
   runs it too.
+- Agent skills are written once, under `.agents/skills/`, where agents that
+  follow the shared `.agents` convention read them. Claude Code discovers
+  project skills only under `.claude/skills/`, so that tree is a generated
+  mirror: edit the source, run `make agents-skills-sync`, and stage both.
+  `make verify` fails if the mirror drifts or a skill exists only there.
 - Preserve REUSE/SPDX compliance. New tracked files need SPDX metadata
   directly or a `REUSE.toml` annotation when inline metadata is not
   possible.
