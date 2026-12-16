@@ -52,10 +52,15 @@ Each operation has one clock, from the user's action to the correct, complete re
 **Workloads:**
 - Task tiers T0 (500), T1 (10,000), T2 (50,000) and T3 (100,000).
 - Fixture cohorts:
-  - the S0 synthetic generator (seed 20261024);
+  - S0-v2, the S0 synthetic generator's mix (seed 20261024) in parallel
+    streams under a dominant serial spine, so that T2 stays inside the
+    kernel's 18,250-working-day limit
+    ([2026-12-16 decision](../review/ps00-s0v2-owner-decision-2026-12-16.md));
   - a balanced parallel schedule;
   - a long, sparse horizon;
-  - a split- and calendar-heavy schedule;
+  - a split- and calendar-heavy schedule (started: the S0-v2 part-day
+    variant covers part-day durations and assignments; splits and
+    resource calendars remain);
   - licensed real projects. The real-project cohort is BLOCKED on fixture provenance (DEC-07).
 
 ## 3. Sampling and statistics
@@ -93,7 +98,9 @@ These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
 | PERF-OVERALLOC | Kernel benchmark after RES-A-1, on the development machine: T2 45.9 ms, T3 99.4 ms ([contract](resource-overallocation-contract.md)) | Diagnostic only. See the current two-host kernel measurement below. Native end-to-end NOT RUN |
 | PERF-CPM | S0: 205 ms at T2 in the S0 container | Diagnostic only |
 | PERF-EDIT-TEXT, PERF-AUDIT | S0: 2.5 s p50 and 35.5 MB per edit at T2 | Diagnostic; the normalized store (ADR-011) is not built |
-| PERF-FIRSTVIEW, PERF-VP, PERF-PAN | None | NOT RUN; needs a native timing harness |
+| PERF-FIRSTVIEW | Backend `LayoutChart` only, oracle-checked, in a development container ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. Native first view NOT RUN; needs a native timing harness |
+| SQA-024 (PS-02 audit at T2) | `AuditSchedule`, oracle-checked, in a development container ([Layer A](#layer-a-backend-baseline)) | Diagnostic only. HW-MIN and HW-REC runs NOT RUN |
+| PERF-VP, PERF-PAN | None | NOT RUN; needs a native timing harness |
 | PERF-OPEN, PERF-BACKUP, PERF-WAL, PERF-IMPORT, PERF-EVM, PERF-EDIT-SCHED | None | NOT RUN |
 
 **Blocked until:**
@@ -124,6 +131,50 @@ These counts are descriptive. Allocation volume per operation differs
 from peak memory. The diagnostic covers one whole-day kernel fixture.
 SQA-024, native latency, peak memory, representative cohorts and
 numeric budgets remain open.
+
+### Layer A backend baseline
+
+Layer A is an automated harness that needs no operator
+([`ps00bench`](../../spikes/adr010-s0-baseline/README.md#ps-00-layer-a-ps00bench)).
+It drives the real desktop `App` without a window: it creates an
+account and an encrypted project, saves the chart, then times
+`LayoutChart` (Gantt) or `AuditSchedule` from the call to the returned
+result. Each result is compared with an independent oracle (a separate
+forward pass and resource overload sweep) before it counts. It follows
+§3: 5 independently launched sessions × 30 operations, failures kept in
+the denominator, nearest-rank p95 with a session-resampled 95% interval.
+It does not measure the WebView, painting or cold launch, so it is not
+PERF-FIRSTVIEW.
+
+On 2026-12-16 it ran the harness committed as `806c5ec`, with Go 1.27.5
+and `GOMAXPROCS=4`. The binary was built from the working tree just
+before that commit, so it embeds `c4f38c1` marked modified; the harness
+sources were committed unchanged. Later runs record the binary's own
+embedded revision. It ran in a 4-vCPU, 16 GB Linux development
+container (Intel Xeon @ 2.30 GHz, kernel 6.18.44). **This is neither HW-MIN nor HW-REC.** All 1,200
+samples matched the oracle
+([evidence](../../spikes/adr010-s0-baseline/evidence/linux-amd64-container-ps00.jsonl)).
+
+| Cohort | Tasks | Operation | Valid | p50 ms | p95 ms (95% interval) | Session peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| S0-v2 | 500 | Gantt layout | 150/150 | 7.8 | 10.8 (10.3–12.1) | 207 MiB |
+| S0-v2 | 500 | Schedule audit | 150/150 | 4.1 | 6.3 (5.9–6.6) | 207 MiB |
+| S0-v2 | 50,000 | Gantt layout | 150/150 | 1,039 | 1,194 (1,148–1,206) | 476 MiB |
+| S0-v2 | 50,000 | Schedule audit | 150/150 | 1,034 | 1,194 (1,178–1,220) | 576 MiB |
+| S0-v2 part-day | 500 | Gantt layout | 150/150 | 8.0 | 11.5 (10.5–12.9) | 207 MiB |
+| S0-v2 part-day | 500 | Schedule audit | 150/150 | 4.4 | 6.6 (6.1–6.8) | 207 MiB |
+| S0-v2 part-day | 50,000 | Gantt layout | 150/150 | 1,222 | 1,417 (1,364–1,438) | 521 MiB |
+| S0-v2 part-day | 50,000 | Schedule audit | 150/150 | 1,154 | 1,314 (1,260–1,337) | 589 MiB |
+
+- Peak RSS is the whole session process. Account creation and project
+  setup alone reach about 205 MiB, as the T0 rows show.
+- At T2 the backend alone is above the §4 PERF-FIRSTVIEW candidate
+  (p95 ≤ 1 s) before any bridge, parse or paint time. That candidate is
+  for HW-REC, so this is a warning, not a result.
+- The original S0 generator cannot be laid out at T2: its chain exceeds
+  the kernel's 18,250-working-day limit. That is why cohort 1 is S0-v2.
+- Still open: runs on HW-MIN and HW-REC, the split and resource-calendar
+  part of cohort 4, the other cohorts, and native timing (Layer B).
 
 ### Proposed first-view calibration
 

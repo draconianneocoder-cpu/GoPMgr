@@ -1,5 +1,5 @@
 {
-  "next_id": 272,
+  "next_id": 273,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2591,6 +2591,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-15.md",
       "summary": "Owner decisions, 2026-12-14 and 2026-12-15: alpha.3 blocks, target platforms and plugin direction"
+    },
+    {
+      "id": "DOC-0272",
+      "path": "docs/review/ps00-s0v2-owner-decision-2026-12-16.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/ps00-s0v2-owner-decision-2026-12-16.md",
+      "summary": "PS-00 owner decision, 2026-12-16: S0-v2 fixture and Layer A harness"
     }
   ],
   "planned": [

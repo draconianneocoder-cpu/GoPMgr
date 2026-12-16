@@ -292,6 +292,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0263 | [`pre-plugin-audit-response-plan-2026-12-05.md`](review/pre-plugin-audit-response-plan-2026-12-05.md) | review | proposed | Response plan for the 2026-12-04 pre-plugin readiness audit |
 | DOC-0262 | [`pre-plugin-readiness-audit-2026-12-04.md`](review/pre-plugin-readiness-audit-2026-12-04.md) | review | historical | GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04) |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](review/provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |
+| DOC-0272 | [`ps00-s0v2-owner-decision-2026-12-16.md`](review/ps00-s0v2-owner-decision-2026-12-16.md) | decision | accepted | PS-00 owner decision, 2026-12-16: S0-v2 fixture and Layer A harness |
 | DOC-0152 | [`reporting-extension-integration.md`](review/reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](review/security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
