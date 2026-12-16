@@ -191,10 +191,12 @@ tier, so all three runs measured the same schedules. On each host all
   ([evidence](../../spikes/adr010-s0-baseline/evidence/hw-min-linux-amd64-ps00.jsonl)).
 - HW-REC: Apple M4, Mac16,10, 10 cores, 32 GiB, macOS 27.3 (26C62)
   ([evidence](../../spikes/adr010-s0-baseline/evidence/hw-rec-darwin-arm64-ps00.jsonl)).
-  Desktop applications kept running and used about one core; the load
-  average was 3.3 before the run and 6.4 at its end. That likely
-  explains the wider intervals and larger maxima on this host, such as
-  the 1,135 ms maximum for S0-v2 Gantt layout at T2.
+  The host was not idle. macOS Spotlight and media-analysis indexing,
+  a virtual machine and the Claude desktop app kept running, with a
+  load average of 3.9 at the start and 3.6 at the end. A first run was
+  discarded because it overlapped heavy git work on the same Mac: three
+  of its four T2 p95 intervals were 100–170 ms wide, against 8–19 ms in
+  this run.
 
 | Host | Cohort | Tasks | Operation | p50 ms | p95 ms (95% interval) | Max ms | Session peak RSS |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -206,23 +208,24 @@ tier, so all three runs measured the same schedules. On each host all
 | HW-MIN | S0-v2 part-day | 500 | Schedule audit | 5.9 | 8.0 (7.9–8.3) | 10.1 | 198 MiB |
 | HW-MIN | S0-v2 part-day | 50,000 | Gantt layout | 1,453 | 1,482 (1,475–1,488) | 1,520 | 502 MiB |
 | HW-MIN | S0-v2 part-day | 50,000 | Schedule audit | 1,396 | 1,442 (1,435–1,451) | 1,493 | 588 MiB |
-| HW-REC | S0-v2 | 500 | Gantt layout | 7.0 | 9.2 (7.5–10.8) | 13.7 | 163 MiB |
-| HW-REC | S0-v2 | 500 | Schedule audit | 2.4 | 3.0 (2.7–3.8) | 4.3 | 163 MiB |
-| HW-REC | S0-v2 | 50,000 | Gantt layout | 567 | 645 (611–773) | 1,135 | 484 MiB |
-| HW-REC | S0-v2 | 50,000 | Schedule audit | 506 | 670 (557–725) | 838 | 593 MiB |
-| HW-REC | S0-v2 part-day | 500 | Gantt layout | 6.5 | 9.0 (8.6–10.1) | 16.1 | 163 MiB |
-| HW-REC | S0-v2 part-day | 500 | Schedule audit | 2.3 | 4.3 (3.4–4.7) | 6.5 | 163 MiB |
-| HW-REC | S0-v2 part-day | 50,000 | Gantt layout | 611 | 741 (684–785) | 945 | 536 MiB |
-| HW-REC | S0-v2 part-day | 50,000 | Schedule audit | 600 | 620 (610–620) | 718 | 595 MiB |
+| HW-REC | S0-v2 | 500 | Gantt layout | 6.6 | 7.4 (7.1–7.6) | 9.2 | 163 MiB |
+| HW-REC | S0-v2 | 500 | Schedule audit | 2.3 | 3.1 (2.7–3.7) | 4.5 | 163 MiB |
+| HW-REC | S0-v2 | 50,000 | Gantt layout | 522 | 546 (541–552) | 561 | 486 MiB |
+| HW-REC | S0-v2 | 50,000 | Schedule audit | 491 | 520 (510–529) | 538 | 616 MiB |
+| HW-REC | S0-v2 part-day | 500 | Gantt layout | 6.8 | 7.2 (7.2–7.3) | 7.7 | 163 MiB |
+| HW-REC | S0-v2 part-day | 500 | Schedule audit | 2.4 | 2.8 (2.7–2.8) | 3.1 | 163 MiB |
+| HW-REC | S0-v2 part-day | 50,000 | Gantt layout | 609 | 622 (620–627) | 634 | 530 MiB |
+| HW-REC | S0-v2 part-day | 50,000 | Schedule audit | 583 | 609 (603–612) | 646 | 594 MiB |
 
 - These are designated-host baselines, not qualification results: no
   budget is set, so nothing here passes or fails.
-- On HW-REC the backend alone uses 645–741 ms of the §4 PERF-FIRSTVIEW
-  candidate (p95 ≤ 1 s) at T2. That leaves about 260–355 ms for the
+- On HW-REC the backend alone uses 546–622 ms of the §4 PERF-FIRSTVIEW
+  candidate (p95 ≤ 1 s) for Gantt layout at T2. That leaves about
+  380–455 ms for the
   bridge, parse and paint, which Layer A does not measure. On HW-MIN the
   backend alone is above 1 s.
 - Peak memory is similar on all three hosts: about 160–200 MiB at T0,
-  which is mostly account and project setup, and 460–595 MiB at T2.
+  which is mostly account and project setup, and 460–616 MiB at T2.
 
 ### Proposed first-view calibration
 
