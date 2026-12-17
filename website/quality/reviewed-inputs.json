@@ -63,7 +63,7 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "84acfb95fc59ec1a27f9c1d92b34a6627b3df5184b17f18fa6449b6c489147cc",
+      "sha256": "e4f24a1459d4d631b534c955e20993c954e90179c989e9fc176a329da41f235e",
       "size": 7060,
       "mode": "100644"
     },
@@ -73,8 +73,8 @@
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
-      "sha256": "0e71f3c60053c6b4175550fd355b5a589e1275eff6a4fa094cdbe3c98f643451",
-      "size": 8535,
+      "sha256": "de61bd57fd33ad1260f36069db29fe88ae63979c023ebd962d1bd9a4d58cc13b",
+      "size": 8570,
       "mode": "100644"
     },
     "content/security/_index.md": {
@@ -163,7 +163,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "3331e1093440fc9e2fa70dc37ef9dd1fbd6865c923059c49493facdb2b89853f",
+      "sha256": "04bf220162cd0a18cca6c9b4494d11214b7aeab997adffa342e7771c8db78e8c",
       "size": 9205,
       "mode": "100644"
     },
