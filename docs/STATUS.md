@@ -6,10 +6,12 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # GoPMgr current status
 
 **Last reviewed:** 2026-12-16, against `main` at `2a8847d` (PR 358): the
-platform and toolchain versions, required checks, limits, website, build
-assurance, known-defect and work-package rows were checked against the code,
-the repository settings and CI run 49918784500; links are checked by
-`make docs-ledger-check`. Every file path and count was last checked on
+platform and toolchain, website, limits and build-assurance rows, known
+defects KRN-02 to KRN-04 and CI-02, and packages PS-00, PS-02, PS-03 and PS-08
+were checked against the code, the repository settings and CI run
+49918784500. Every file path and test name this file cites exists, and
+`make docs-ledger-check` checks its links. Other rows were not re-verified;
+each stands on the evidence it cites. The previous full review was on
 2026-11-24 at `1846474` (PR 253). Unmerged work is named below.
 
 This file says what is true now. Where it disagrees with an older document,
