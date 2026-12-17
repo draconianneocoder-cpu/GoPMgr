@@ -35,6 +35,7 @@ Build-assurance and tooling records. The `adr-013-*` records implement
 | DOC-0101 | [`adr-013-release-license-plan.md`](adr-013-release-license-plan.md) | plan | accepted (owner-approved on 2026-11-05; implemented and locally…) | ADR-013 P6-D: mandatory release licensing contract |
 | DOC-0105 | [`adr-013-shfmt-plan.md`](adr-013-shfmt-plan.md) | plan | accepted (maintainer approved on 2026-11-05.) | ADR-013 P3: approved shfmt contract |
 | DOC-0107 | [`adr-013-zizmor-plan.md`](adr-013-zizmor-plan.md) | plan | accepted (maintainer approved on 2026-11-05 after independent plan…) | ADR-013 P5: approved local security policy |
+| DOC-0273 | [`codebase-quality-audit.md`](codebase-quality-audit.md) | plan | current | Incremental codebase quality audit plan and remediation evidence |
 | DOC-0113 | [`gnupg-private-staging-plan.md`](gnupg-private-staging-plan.md) | plan | accepted (owner approved Option 1; implemented and locally qualified.) | GnuPG signature staging repair plan |
 | DOC-0114 | [`gosec-adjudication.md`](gosec-adjudication.md) | plan | accepted (owner approved native no-replace publication…) | Gosec findings: adjudication and restore repair plan |
 | DOC-0116 | [`memory-scan-integrity-plan.md`](memory-scan-integrity-plan.md) | plan | accepted (Option 1 accepted by owner; implemented and locally…) | Memory-safety scanner integrity repair plan |

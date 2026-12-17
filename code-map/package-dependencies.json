@@ -222,6 +222,7 @@
         "gopmgr/internal/cli",
         "gopmgr/internal/crypto",
         "gopmgr/internal/debug",
+        "gopmgr/internal/exportfs",
         "gopmgr/internal/exportsafe",
         "gopmgr/internal/money",
         "gopmgr/internal/sigma/domain",
@@ -359,6 +360,7 @@
     "gopmgr/internal/exportfs": {
       "dir": "internal/exportfs",
       "imported_by_internal": [
+        "gopmgr/internal/db",
         "gopmgr/internal/desktop",
         "gopmgr/internal/reporting"
       ],

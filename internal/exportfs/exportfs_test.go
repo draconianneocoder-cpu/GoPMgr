@@ -102,3 +102,30 @@ func TestCopyToNewFileNeverReplacesAnEntry(t *testing.T) {
 		t.Fatalf("copy followed the symlink: %v", err)
 	}
 }
+
+func TestWriteNewPrivateUsesResolvedDestinationParent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix symlink-parent traversal")
+	}
+	dir := t.TempDir()
+	child := filepath.Join(dir, "real", "child")
+	exports := filepath.Join(dir, "real", "exports")
+	for _, path := range []string{child, exports} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(child, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	// Join would collapse link/.. before the filesystem follows link.
+	path := dir + "/link/../exports/report.csv"
+	const report = "complete report"
+	if err := WriteNewPrivate(path, []byte(report)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(exports, "report.csv"))
+	if err != nil || string(got) != report {
+		t.Fatalf("resolved destination = %q, %v; want %q", got, err, report)
+	}
+}

@@ -417,7 +417,7 @@
     {
       "method": "CompleteNativeClose",
       "file": "internal/desktop/app.go",
-      "line": 181,
+      "line": 182,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -670,7 +670,7 @@
     {
       "method": "EnableNativeCloseGuard",
       "file": "internal/desktop/app.go",
-      "line": 172,
+      "line": 173,
       "params": "",
       "returns": "",
       "uses_internal_packages": []

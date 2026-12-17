@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"gopmgr/internal/agile"
 	"gopmgr/internal/cli"
 	"gopmgr/internal/db"
+	"gopmgr/internal/exportfs"
 )
 
 func TestHeadlessPlaintextReadsPreserveLegacyFile(t *testing.T) {
@@ -462,8 +464,11 @@ func TestHeadlessExportsCannotOverwriteProjectFiles(t *testing.T) {
 				if err := os.Symlink(control, controlLink); err != nil {
 					t.Fatal(err)
 				}
-				if err := export(controlLink); err != nil {
-					t.Fatalf("legitimate output alias: %v", err)
+				if err := export(controlLink); !errors.Is(err, exportfs.ErrDestinationExists) {
+					t.Fatalf("occupied output alias: %v, want destination exists", err)
+				}
+				if got, err := os.ReadFile(controlLink); err != nil || string(got) != "old export" {
+					t.Fatalf("aliased destination = %q, %v; want original bytes", got, err)
 				}
 				danglingDir := t.TempDir()
 				goodDangling := filepath.Join(danglingDir, "export-link")

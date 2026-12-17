@@ -56,7 +56,13 @@ func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) 
 	if err := EnsureAvailable(path); err != nil {
 		return err
 	}
-	temporary, err := os.CreateTemp(filepath.Dir(path), ".gopmgr-export-*")
+	// Split preserves filesystem traversal through symlink/.. components.
+	dir, _ := filepath.Split(path)
+	if len(dir) == len(filepath.VolumeName(dir)) {
+		// A bare Windows volume prefix is drive-relative (for example C:.).
+		dir = filepath.Dir(path)
+	}
+	temporary, err := os.CreateTemp(dir, ".gopmgr-export-*")
 	if err != nil {
 		return fmt.Errorf("create export temporary file: %w", err)
 	}

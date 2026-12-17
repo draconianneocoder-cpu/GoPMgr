@@ -453,3 +453,32 @@ func TestRunHeadlessReturnsExitStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestRunHeadlessExportsPreserveExistingDestination(t *testing.T) {
+	t.Parallel()
+	path := seedHeadlessProjectFile(t)
+	for _, name := range []string{"schedule", "audit"} {
+		t.Run(name, func(t *testing.T) {
+			destination := filepath.Join(t.TempDir(), name+".csv")
+			const original = "existing export"
+			if err := os.WriteFile(destination, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := &cli.Config{ProjectPath: path}
+			if name == "audit" {
+				cfg.ExportAuditPath = destination
+			} else {
+				cfg.ExportPath = destination
+				cfg.ExportFormat = "csv"
+			}
+
+			if status := runHeadless(cfg); status != 1 {
+				t.Errorf("exit status = %d, want 1", status)
+			}
+			got, err := os.ReadFile(destination)
+			if err != nil || string(got) != original {
+				t.Fatalf("destination = %q, %v; want original bytes", got, err)
+			}
+		})
+	}
+}

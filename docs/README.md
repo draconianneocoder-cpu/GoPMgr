@@ -81,7 +81,7 @@ a kind and a status. The rules that keep it organized are in section 6 of the
 | --- | ---: |
 | [`agent/`](agent/) | 5 |
 | [`design/`](design/) | 68 |
-| [`engineering/`](engineering/) | 28 |
+| [`engineering/`](engineering/) | 29 |
 | [`interoperability/`](interoperability/) | 5 |
 | [`release-notes/`](release-notes/) | 2 |
 | [`releases/`](releases/) | 2 |
