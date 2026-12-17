@@ -75,7 +75,7 @@ func ParseFlags() *Config {
 	flag.StringVar(&cfg.PasswordEnv, "password-env", "", "Environment variable containing the password for encrypted headless maintenance")
 
 	// Export
-	flag.StringVar(&cfg.ExportFormat, "format", "pdf", "Format for headless export (pdf, odt, docx, xlsx, mspdi)")
+	flag.StringVar(&cfg.ExportFormat, "format", "pdf", "Format for headless export (pdf, docx, odt, xlsx, csv, html, mspdi)")
 	flag.StringVar(&cfg.ExportPath, "export", "", "Destination path for headless export")
 	flag.BoolVar(&cfg.EncryptExport, "encrypt", false, "Encrypt the exported file with the user's default password")
 

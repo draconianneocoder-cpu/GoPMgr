@@ -170,7 +170,7 @@ SBOM says it is unsigned, and the workflow prints a warning.
 
 ## How the release workflow builds them
 
-1. After `wails build`, and before the macOS job clears its Go caches,
+1. After `scripts/wails-build.sh`, and before the macOS job clears its Go caches,
    `tools/sbom generate -inventory-out` records the inventory. It also
    records a fingerprint of the executable's build information.
 2. After packaging, `tools/sbom render` writes both SBOMs for each package.

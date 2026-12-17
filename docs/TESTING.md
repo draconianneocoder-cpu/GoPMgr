@@ -56,7 +56,8 @@ Repeat only the suspected package or test with a bounded `-count`; do not add
 suite retries or loosen assertions to hide an intermittent failure. For
 date-sensitive logging tests, run the focused package under both `TZ=UTC` and
 the supported local timezone. The PAdES harness serializes shared evidence
-with a directory lock and now fails closed after a bounded wait (30 seconds by
+with a lock file (created by bash with `noclobber`, not `mkdir`, which is not
+exclusive on Ubuntu 25.10+; see `scripts/pades-lock.sh`) and fails closed after a bounded wait (30 seconds by
 default). Set `GOPMGR_PADES_LOCK_TIMEOUT_SECONDS` or
 `GOPMGR_PADES_TRUSTED_LOCK_TIMEOUT_SECONDS` only for an explicit diagnostic;
 the lock is never reclaimed automatically, so confirm no owner remains before
@@ -111,8 +112,9 @@ bridge result reaches the status DOM. `make frontend-stability` runs the Vitest 
 is part of `make verify` and `make check-release`. Test files
 (`*.test.ts` / `*.spec.ts`) are excluded from the app `svelte-check`.
 
-`make build` runs `wails build`, which builds the frontend into
-`frontend/dist` and embeds it via the root `main.go` `go:embed` directive.
+`make build` runs `scripts/wails-build.sh` (the pinned `wails3` CLI and the
+reviewed v3 Taskfiles), which builds the frontend into `frontend/dist` and
+embeds it via the root `main.go` `go:embed` directive.
 When running the Go gates directly (`go test . ...`), build the frontend
 first (`make frontend-build-budget` or `npm --prefix frontend run build`)
 so `frontend/dist` exists for the embed to compile.

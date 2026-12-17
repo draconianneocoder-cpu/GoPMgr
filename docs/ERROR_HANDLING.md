@@ -56,14 +56,16 @@ Recoverable paths that the UI needs to introspect (not just display) use
 `internal/debug.Wrap(err, "CONTEXT_TAG")`, which captures a timestamp,
 call-site `file:line`, and a stack trace into an `ErrorReport`, then
 `.ToError()` converts it back into a plain `error` for normal plumbing.
-The frontend recovers the structured report via `errors.As` on the Go side
-before it crosses the Wails bridge (the `ErrorReport` struct has `json`
-tags for direct serialization). `context` is a short upper-case tag
-(`BACKUP_SNAPSHOT_FAILED`, `CERT_BUNDLING_FAILED`, ...) the UI can match on to
-show a specific recovery hint rather than a generic failure message.
-Every `Wrap` call with a non-nil error also logs one line to the persistent
-log file, so a self-heal failure is diagnosable from `logs/` even without
-reproducing it in the UI.
+`context` is a short upper-case tag (`BACKUP_SNAPSHOT_FAILED`,
+`CERT_BUNDLING_FAILED`, ...). Every `Wrap` call with a non-nil error logs one
+line, with the tag and call site, to the persistent log file, so a self-heal
+failure is diagnosable from `logs/` without reproducing it.
+
+The structured report does not reach the UI: Wails passes the plain error
+message, and no frontend code matches a tag. Its one user-facing route is
+`debug.Capture`, which keeps recent reports in memory for
+`App.GenerateBugReport` (`internal/desktop/app_projects.go`). The
+`ErrorReport` struct has `json` tags, but no App method returns one.
 
 Use `debug.Wrap` for: database repair/snapshot paths, anything the user
 might need to send a log excerpt about. Use plain `fmt.Errorf` wrapping for

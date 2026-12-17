@@ -84,8 +84,10 @@ signing, minimum-OS and native Windows gates remain separate.
 - Real-scanner cases use the pinned binary. Only malformed-output and zero-exit
   boundary cases replace the scanner subprocess; the rest of the wrapper and
   integrity check remain real. The zero-exit case uses hand-written valid JSON.
-- The target failed on the real 23-finding baseline before mitigation and now
-  reports three workflows with zero findings. Both hosts pass the live scan.
+- The target failed on the real 23-finding baseline before mitigation and then
+  reported three workflows with zero findings. Both hosts passed the live scan.
+  On 2026-12-16 CI's scan (run 49918784500) covered four workflows, with zero
+  findings.
 - A disposable missing-finding-exit mutation is rejected by four intended
   injection/permission/zero-exit/Make assertions. No mutant remains.
 - The first credential fixtures incorrectly expected regular-mode detection of
