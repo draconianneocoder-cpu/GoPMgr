@@ -372,7 +372,9 @@ func (db *Database) ExportAuditCSV(path string) error {
 			if err != nil {
 				return err
 			}
-			defer rows.Close()
+			// Rows.Err reports errors at EOF. On an early return, preserve
+			// the scan or write error while releasing the cursor.
+			defer func() { _ = rows.Close() }()
 		}
 
 		w := csv.NewWriter(f)
