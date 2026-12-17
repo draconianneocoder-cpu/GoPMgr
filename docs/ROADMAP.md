@@ -108,23 +108,26 @@ platform lock, isolated installs and Make-only recovery. See the
 [P1 setup and qualification record](engineering/adr-013-provisioning.md), including
 the safe-mode URL limitation and its enforced wrapper mitigation. Maintainer
 acceptance precedes mandatory lint adoption. P2's
-[ShellCheck inventory and adjudication](engineering/adr-013-shellcheck.md) covers
+[ShellCheck inventory and adjudication](engineering/adr-013-shellcheck.md) covered
 90 tracked scripts with zero findings and approved, statement-scoped literal
 exceptions. P3's [shfmt style and read-only check](engineering/adr-013-shfmt.md)
-is implemented; 48 scripts were normalized separately, with all 90 now clean.
+is implemented; 48 scripts were normalized separately, with all 90 then clean
+(94 tracked scripts, all clean, on `main` on 2026-12-16).
 P4's [local actionlint inventory and adjudication](engineering/adr-013-actionlint.md)
-is implemented for all three workflows. Eight stale-label findings are resolved
+is implemented for all tracked workflows (four since `pages.yml` was added on
+2026-12-04). Eight stale-label findings are resolved
 by an exact verified label entry; the owner-approved retired G0 macOS 14 row is
 removed. P5's [local zizmor policy and mitigations](engineering/adr-013-zizmor.md) are
-implemented: all three workflows have zero reported regular-persona findings.
+implemented: all tracked workflows, four on 2026-12-16, have zero reported
+regular-persona findings.
 P6's separately approved [checkout guard](engineering/adr-013-checkout-guard-plan.md)
 closes the explicit-true detection gap through the existing configuration gate.
 P6-B's [licensing check repair](engineering/adr-013-license-check.md) separates
 read-only validation from explicit Finder cleanup. P6-D
 [mandatory release licensing](engineering/adr-013-release-license-plan.md) requires
 successful validation at every entry point and removes implicit cleanup.
-P6-C [freezes govulncheck installation](engineering/adr-013-govulncheck.md) at the
-verified stable v1.9.0 release and tests text-mode failure propagation. Other
+P6-C [freezes govulncheck installation](engineering/adr-013-govulncheck.md) at a
+verified stable release (v1.9.0, then v1.10.0 since 2026-12-07) and tests text-mode failure propagation. Other
 P6 repairs and P7–P9 remain. The separately owner-approved
 [x/crypto dependency repair](engineering/xcrypto-advisory-plan.md) removes the
 module-only OpenPGP advisory while preserving existing crypto implementations.
@@ -148,7 +151,7 @@ errors (2026-11-09). Optional scanner policy remains unchanged; standalone
 coverage alignment remains separate.
 No finding is suppressed.
 [PDF/A validator qualification](engineering/verapdf-provenance.md) now checks
-the selected 1.30.2 engine before sample generation, preserves external tools
+the selected pinned engine (1.30.2, then 1.30.4 since 2026-12-07) before sample generation, preserves external tools
 and propagates validator execution errors. P6-E [native compiler characterization](engineering/adr-013-compiler-policy.md)
 confirms a macOS test/app deployment-setting mismatch. Make
 [test/race/coverage alignment](engineering/adr-013-native-make-environment.md)
@@ -223,12 +226,13 @@ The [modernization plan](design/professional-scheduling-modernization-plan.md)
 is the canonical plan. It keeps the accepted architecture (ADR-010, ADR-011's
 reserved decisions, ADR-012's gates) and changes none of it.
 
-Approved priority order, with today's status from the
-[capability matrix](review/PS-capability-matrix.md):
+Approved priority order, with status summarized from the 2026-10-26
+[capability matrix](review/PS-capability-matrix.md) and later work;
+[STATUS.md](STATUS.md) has the current detail:
 
 | Work package | Priority | Status |
 | --- | --- | --- |
-| PS-00 Verified baseline | Immediate | Partial: budgets (OWN-10) open; MR-0 resource profile and MEM acceptance required before affected slices |
+| PS-00 Verified baseline | Immediate | Partial: S0-v2 Layer A baselines recorded on both designated hosts (2026-12-16); budgets (OWN-10) open; MR-0 resource profile and MEM acceptance required before affected slices |
 | PS-01 Normalized connected model (ADR-011, ADR-010 S1–S4) | Critical, foundational | Proposed |
 | PS-02 Schedule-quality audit | High, early parallel | Slice 1 authorized 2026-11-11 and implemented: rules, read-only `App.AuditSchedule`, the findings panel and the combined-report section: [specification](testing/PS-02-schedule-quality-audit-spec.md) |
 | PS-03 File inspection and interoperability (ADR-010 G1–G4) | Critical | Partial |
@@ -290,7 +294,7 @@ Follow the [shared dependency sequence](design/reporting-extension/implementatio
 
 | Path | Sequence and boundary |
 | --- | --- |
-| PS-09 / RILD-0–1 | Establish definitions, independent fixtures, source lineage and truthful findings; retain the KRN-01 regressions (fixed 2026-11-18) and the KRN-02 calendar-date regressions fixed in PR #213. Existing PS-02 rules/App method are implemented; the findings UI remains open. |
+| PS-09 / RILD-0–1 | Establish definitions, independent fixtures, source lineage and truthful findings; retain the KRN-01 regressions (fixed 2026-11-18) and the KRN-02 calendar-date regressions fixed in PR #213. Existing PS-02 rules, App method, findings panel and report section are implemented (findings panel 2026-11-18). |
 | RILD-2a / RILD-4 | Consistent read-only snapshots and typed report IR, then core reports on qualified existing domains; no Wasm or marketplace prerequisite. |
 | RILD-2b / RILD-3 / dependent RILD-5 | Immutable issue/approval/recovery and connected domain expansion require applicable format/audit/retention/financial/authority decisions and ADR-011 gates. No silent data-model or imported-fact change. |
 | RILD-6–7 | Catalog, user workflows and accessibility accompany each family; per-format/platform/workload qualification precedes corresponding release claims. |

@@ -91,7 +91,7 @@ packaged-release or remote-signing qualification is claimed.
 
 ## Recovery and follow-up
 
-For an identity failure, supply the exact 1.30.2 CLI on PATH or use the pinned
+For an identity failure, supply the exact pinned CLI (1.30.4 since 2026-12-07) on PATH or use the pinned
 Docker image. Correct PATH explicitly to allow the repository-managed installer
 when no CLI is present. An unusable managed cache needs deliberate repair; the
 gate does not delete it or a system tool. Retained samples are not new validation

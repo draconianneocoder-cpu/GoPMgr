@@ -22,7 +22,7 @@ Use package-scoped variants while developing a narrow slice:
 ```sh
 go test -count=1 ./internal/db
 go test -count=1 ./internal/users ./internal/crypto
-go test -count=1 .                 # root main package (App methods, CLI dispatch)
+go test -count=1 ./internal/desktop  # Wails-bound App methods, CLI dispatch
 ```
 
 ## Race and Runtime Checks
