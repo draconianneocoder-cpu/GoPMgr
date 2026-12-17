@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review 4c65a1ca3aae"
-last_reviewed = "2026-12-11"
+applies_to = "Application snapshot 6090c342c049; planning review 80177ca00503"
+last_reviewed = "2026-12-16"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/4c65a1ca3aaef62750f1adf5ff51d7e05342cc56/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/80177ca005031f0d7341fbd263d3627130e68eaa/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -73,7 +73,7 @@ packages, in this priority order:
 
 | Work package | Priority | Where it stands |
 | --- | --- | --- |
-| Verified performance baseline | Immediate | Partial: hardware profiles and budgets are open |
+| Verified performance baseline | Immediate | Partial: first baselines recorded on the minimum and reference computers; budgets are open |
 | Connected project model (new storage design) | Critical, foundational | Proposed |
 | Schedule-quality audit | High | First slice implemented |
 | File inspection and interoperability | Critical | Partial |
@@ -155,4 +155,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/4c65a1ca3aaef62750f1adf5ff51d7e05342cc56/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/80177ca005031f0d7341fbd263d3627130e68eaa/docs/ROADMAP.md).

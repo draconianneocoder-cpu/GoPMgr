@@ -46,8 +46,8 @@
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "77c5e43a000c1fef85bd87cc221ba3598270773bb46bdf0b01d666a24aef527e",
-          "reviewed_commit": "4c65a1ca3aaef62750f1adf5ff51d7e05342cc56"
+          "sha256": "494ef50493cac5cecbf2445cc4e857fb73a264287e939ff6a4c5d2c961f7ac38",
+          "reviewed_commit": "80177ca005031f0d7341fbd263d3627130e68eaa"
         },
         {
           "path": "docs/user-guide.md",
@@ -156,13 +156,13 @@
         "page.roadmap"
       ],
       "status": "planned",
-      "last_reviewed": "2026-12-11",
+      "last_reviewed": "2026-12-16",
       "reviewer": "GoPMgr resource-resilience planning source review",
       "dependencies": [
         {
           "path": "docs/ROADMAP.md",
-          "sha256": "77c5e43a000c1fef85bd87cc221ba3598270773bb46bdf0b01d666a24aef527e",
-          "reviewed_commit": "4c65a1ca3aaef62750f1adf5ff51d7e05342cc56"
+          "sha256": "494ef50493cac5cecbf2445cc4e857fb73a264287e939ff6a4c5d2c961f7ac38",
+          "reviewed_commit": "80177ca005031f0d7341fbd263d3627130e68eaa"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",
