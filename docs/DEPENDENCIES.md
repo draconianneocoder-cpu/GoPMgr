@@ -427,6 +427,16 @@ both accept it. `@typescript-eslint/parser`'s floor now matches the plugin's.
 After the update, `npm audit` and `make frontend-audit` reported zero
 vulnerabilities (macOS 27.2.1, npm 12.0.2).
 
+### Advisory review, 2026-12-16
+
+The development-only semver package, which the ESLint and Svelte lint
+parsers use, moved from 7.8.5 to 7.8.6 for
+[GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), a
+regular-expression denial of service in range parsing. Its dependents declare
+`^7.6.3` or later, so only the lockfile entry changed. Afterwards `npm audit`
+and `make frontend-audit` reported zero vulnerabilities (macOS 27.3, npm
+12.0.2).
+
 ## External Tools
 
 Some gates use optional or required tools outside Go/npm:
