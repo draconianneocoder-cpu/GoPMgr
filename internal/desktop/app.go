@@ -25,6 +25,7 @@ import (
 	"gopmgr/internal/cli"
 	"gopmgr/internal/db"
 	"gopmgr/internal/export"
+	"gopmgr/internal/exportfs"
 	"gopmgr/internal/sigma/service"
 	"gopmgr/internal/templates"
 	"gopmgr/internal/update"
@@ -634,10 +635,11 @@ func runHeadlessExport(cfg *cli.Config, d *db.Database) error {
 	if err != nil {
 		return err
 	}
-	if err := d.CheckExportDestination(cfg.ExportPath); err != nil {
+	destination, err := d.ResolveExportDestination(cfg.ExportPath)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(cfg.ExportPath, raw, 0o600); err != nil { // #nosec G306 -- exports are owner-private.
+	if err := exportfs.WriteNewPrivate(destination, raw); err != nil {
 		return err
 	}
 	fmt.Printf("export written to %s\n", cfg.ExportPath)

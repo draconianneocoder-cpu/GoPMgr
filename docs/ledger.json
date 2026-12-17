@@ -1,5 +1,5 @@
 {
-  "next_id": 273,
+  "next_id": 274,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2599,6 +2599,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/ps00-s0v2-owner-decision-2026-12-16.md",
       "summary": "PS-00 owner decision, 2026-12-16: S0-v2 fixture and Layer A harness"
+    },
+    {
+      "id": "DOC-0273",
+      "path": "docs/engineering/codebase-quality-audit.md",
+      "kind": "plan",
+      "status": "current",
+      "status_evidence": "docs/engineering/codebase-quality-audit.md",
+      "summary": "Incremental codebase quality audit plan and remediation evidence"
     }
   ],
   "planned": [

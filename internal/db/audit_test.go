@@ -162,21 +162,12 @@ func TestExportAuditCSVWritesHeaderOnlyForEmptyLog(t *testing.T) {
 	}
 }
 
-// TestExportAuditCSVFailsCleanlyWhenDestinationCannotBeOpened covers the
-// os.OpenFile failure path: the query against audit_log has already
-// succeeded and opened a *sql.Rows cursor by the time OpenFile is
-// attempted, so this also proves that cursor is not leaked on the
-// early-return error path (via db.Conn.Stats().InUse, confirmed by a
-// throwaway probe to actually discriminate a leaked cursor -- InUse
-// went 0 -> 1 while a cursor was held open and unclosed, then back to 0
-// after Close -- not assumed from reading database/sql's docs).
 func TestExportAuditCSVFailsCleanlyWhenDestinationCannotBeOpened(t *testing.T) {
 	d := newBackupTestDB(t)
 	if err := d.LogAction("owner", "export", "target-1", "irrelevant"); err != nil {
 		t.Fatalf("LogAction: %v", err)
 	}
 
-	before := d.Conn.Stats().InUse
 	outPath := filepath.Join(t.TempDir(), "no-such-subdir", "audit.csv")
 
 	if err := d.ExportAuditCSV(outPath); err == nil {
@@ -188,9 +179,29 @@ func TestExportAuditCSVFailsCleanlyWhenDestinationCannotBeOpened(t *testing.T) {
 	if _, statErr := os.Stat(outPath); !errors.Is(statErr, fs.ErrNotExist) {
 		t.Errorf("stat(%s) = %v, want the file to not exist", outPath, statErr)
 	}
+}
 
-	after := d.Conn.Stats().InUse
-	if after != before {
-		t.Errorf("Conn.Stats().InUse = %d after a failed export, want %d (the audit_log query cursor must be closed, not leaked, on the OpenFile error path)", after, before)
+func TestExportAuditCSVDoesNotPublishOnScanFailure(t *testing.T) {
+	d := newBackupTestDB(t)
+	// Simulate a legacy audit table that permits NULL actors.
+	if _, err := d.Conn.Exec(`
+		ALTER TABLE audit_log RENAME TO original_audit_log;
+		CREATE TABLE audit_log (id INTEGER, ts TEXT, actor TEXT, action TEXT, target_id TEXT, details TEXT);
+		INSERT INTO audit_log VALUES
+			(1, '2026-12-16T00:00:00Z', 'owner', 'export', 'project', ''),
+			(2, '2026-12-16T00:00:01Z', NULL, 'export', 'project', '');`); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	before := d.Conn.Stats().InUse
+	if err := d.ExportAuditCSV(filepath.Join(dir, "audit.csv")); err == nil {
+		t.Error("export succeeded despite an unreadable audit row")
+	}
+	if after := d.Conn.Stats().InUse; after != before {
+		t.Errorf("checked-out connections after failed export = %d, want %d", after, before)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("destination directory = %v, %v; want no export or temporary file", entries, err)
 	}
 }

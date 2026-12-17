@@ -67,7 +67,7 @@ func ParseFlags() *Config {
 	flag.BoolVar(&cfg.CheckOnly, "check", false, "Run integrity check and exit")
 	flag.BoolVar(&cfg.Repair, "repair", false, "Run self-healing repair workflow")
 	flag.BoolVar(&cfg.UpdateCheck, "update", false, "Check for updates")
-	flag.StringVar(&cfg.ExportAuditPath, "export-audit", "", "Export audit log to CSV at the given path")
+	flag.StringVar(&cfg.ExportAuditPath, "export-audit", "", "Export audit log to a new CSV file")
 	flag.BoolVar(&cfg.SchemaDump, "schema-dump", false, "Dump SQL schema to stdout")
 	flag.BoolVar(&cfg.ShowStats, "stats", false, "Show project statistics")
 	flag.BoolVar(&cfg.Vacuum, "vacuum", false, "Optimize database (VACUUM)")
@@ -76,7 +76,7 @@ func ParseFlags() *Config {
 
 	// Export
 	flag.StringVar(&cfg.ExportFormat, "format", "pdf", "Format for headless export (pdf, docx, odt, xlsx, csv, html, mspdi)")
-	flag.StringVar(&cfg.ExportPath, "export", "", "Destination path for headless export")
+	flag.StringVar(&cfg.ExportPath, "export", "", "New destination file for headless export")
 	flag.BoolVar(&cfg.EncryptExport, "encrypt", false, "Encrypt the exported file with the user's default password")
 
 	// Debug

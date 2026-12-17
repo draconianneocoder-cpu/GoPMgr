@@ -119,68 +119,71 @@ func isReadOnlyURIChar(c byte) bool {
 		(c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
 }
 
-// CheckExportDestination prevents report output from replacing this project's
-// database or SQLite journals. Existing file aliases and symlinked parent
-// directories are resolved before the caller opens the output for writing.
-func (db *Database) CheckExportDestination(path string) error {
-	if db.Path == "" {
-		return nil // An in-memory handle has no project file to protect.
-	}
-	source, err := filepath.EvalSymlinks(db.Path)
-	if err != nil {
-		return fmt.Errorf("resolve export source: %w", err)
-	}
-	source, err = filepath.Abs(source)
-	if err != nil {
-		return err
+// ResolveExportDestination returns the path to publish after checking that it
+// names neither this project's database nor its SQLite journals. Callers must
+// publish to the returned path so they do not follow the output alias again.
+func (db *Database) ResolveExportDestination(path string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("export destination is required")
 	}
 	destination, err := resolveExportDestination(path)
 	if err != nil {
-		return fmt.Errorf("resolve export destination: %w", err)
+		return "", fmt.Errorf("resolve export destination: %w", err)
+	}
+	if db.Path == "" {
+		return destination, nil // An in-memory handle has no project file to protect.
+	}
+	source, err := filepath.EvalSymlinks(db.Path)
+	if err != nil {
+		return "", fmt.Errorf("resolve export source: %w", err)
+	}
+	source, err = filepath.Abs(source)
+	if err != nil {
+		return "", err
 	}
 	sourceInfo, err := os.Stat(source)
 	if err != nil {
-		return err
+		return "", err
 	}
 	destinationInfo, statErr := os.Stat(destination)
 	if statErr != nil && !os.IsNotExist(statErr) {
-		return statErr
+		return "", statErr
 	}
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		protected := source + suffix
 		if destination == protected {
-			return fmt.Errorf("db: export destination is project storage")
+			return "", fmt.Errorf("db: export destination is project storage")
 		}
 		if destinationInfo != nil {
 			info, err := os.Stat(protected)
 			if err != nil && !os.IsNotExist(err) {
-				return err
+				return "", err
 			}
 			if info != nil && os.SameFile(info, destinationInfo) {
-				return fmt.Errorf("db: export destination aliases project storage")
+				return "", fmt.Errorf("db: export destination aliases project storage")
 			}
 		}
 		if suffix != "" && strings.HasSuffix(strings.ToLower(destination), suffix) {
 			prefix := destination[:len(destination)-len(suffix)]
 			info, err := os.Stat(prefix)
 			if err != nil && !os.IsNotExist(err) {
-				return err
+				return "", err
 			}
 			if info != nil && os.SameFile(info, sourceInfo) {
 				if strings.HasSuffix(destination, suffix) {
-					return fmt.Errorf("db: export destination aliases a project journal")
+					return "", fmt.Errorf("db: export destination aliases a project journal")
 				}
 				foldsCase, err := exportDirectoryFoldsCase(source, sourceInfo)
 				if err != nil {
-					return err
+					return "", err
 				}
 				if foldsCase {
-					return fmt.Errorf("db: export destination aliases a project journal")
+					return "", fmt.Errorf("db: export destination aliases a project journal")
 				}
 			}
 		}
 	}
-	return nil
+	return destination, nil
 }
 
 // Follow dangling output links as OpenFile would, without creating their
@@ -204,6 +207,11 @@ func resolveExportDestination(path string) (string, error) {
 				return "", err
 			}
 			if !filepath.IsAbs(target) {
+				// Windows can spell a target relative to a volume root or
+				// drive working directory. Neither is relative to the link's parent.
+				if filepath.VolumeName(target) != "" || (target != "" && os.IsPathSeparator(target[0])) {
+					return "", fmt.Errorf("export destination link must name a fully qualified or directory-relative target")
+				}
 				target = dir + target
 			}
 			path = target

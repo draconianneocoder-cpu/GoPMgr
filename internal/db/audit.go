@@ -13,6 +13,7 @@ import (
 	"os"
 
 	"gopmgr/internal/debug"
+	"gopmgr/internal/exportfs"
 	"gopmgr/internal/exportsafe"
 )
 
@@ -355,70 +356,58 @@ func eventHash(event AuditEvent) string {
 
 // ExportAuditCSV dumps the audit_log table to a CSV file at the given
 // path. Used by the `--export-audit` CLI flag.
-func (db *Database) ExportAuditCSV(path string) (err error) {
-	present, err := db.tableExists("audit_log")
+func (db *Database) ExportAuditCSV(path string) error {
+	destination, err := db.ResolveExportDestination(path)
 	if err != nil {
 		return err
 	}
-	var rows *sql.Rows
-	if present {
-		rows, err = db.Conn.Query(`SELECT id, ts, actor, action, target_id, details FROM audit_log ORDER BY id ASC`)
+	return exportfs.WriteNewPrivateStream(destination, func(f *os.File) error {
+		present, err := db.tableExists("audit_log")
 		if err != nil {
 			return err
 		}
-		defer func() {
-			if closeErr := rows.Close(); err == nil && closeErr != nil {
-				err = closeErr
+		var rows *sql.Rows
+		if present {
+			rows, err = db.Conn.Query(`SELECT id, ts, actor, action, target_id, details FROM audit_log ORDER BY id ASC`)
+			if err != nil {
+				return err
 			}
-		}()
-	}
-
-	if err := db.CheckExportDestination(path); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- CLI/user-selected audit export destination.
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if closeErr := f.Close(); err == nil && closeErr != nil {
-			err = closeErr
+			// Rows.Err reports errors at EOF. On an early return, preserve
+			// the scan or write error while releasing the cursor.
+			defer func() { _ = rows.Close() }()
 		}
-	}()
 
-	w := csv.NewWriter(f)
+		w := csv.NewWriter(f)
 
-	if err := w.Write([]string{"id", "ts", "actor", "action", "target_id", "details"}); err != nil {
-		return err
-	}
-
-	for rows != nil && rows.Next() {
-		var (
-			id                                 int64
-			ts, actor, action, target, details string
-		)
-		if err := rows.Scan(&id, &ts, &actor, &action, &target, &details); err != nil {
+		if err := w.Write([]string{"id", "ts", "actor", "action", "target_id", "details"}); err != nil {
 			return err
 		}
-		// actor/action/target/details carry user-controlled text (usernames,
-		// project and document names), so neutralize them against formula
-		// injection (CWE-1236). id and ts are app-generated.
-		if err := w.Write([]string{
-			fmt.Sprintf("%d", id), ts,
-			exportsafe.Cell(actor), exportsafe.Cell(action),
-			exportsafe.Cell(target), exportsafe.Cell(details),
-		}); err != nil {
-			return err
+
+		for rows != nil && rows.Next() {
+			var (
+				id                                 int64
+				ts, actor, action, target, details string
+			)
+			if err := rows.Scan(&id, &ts, &actor, &action, &target, &details); err != nil {
+				return err
+			}
+			// actor/action/target/details carry user-controlled text (usernames,
+			// project and document names), so neutralize them against formula
+			// injection (CWE-1236). id and ts are app-generated.
+			if err := w.Write([]string{
+				fmt.Sprintf("%d", id), ts,
+				exportsafe.Cell(actor), exportsafe.Cell(action),
+				exportsafe.Cell(target), exportsafe.Cell(details),
+			}); err != nil {
+				return err
+			}
 		}
-	}
-	if rows != nil {
-		if err := rows.Err(); err != nil {
-			return err
+		if rows != nil {
+			if err := rows.Err(); err != nil {
+				return err
+			}
 		}
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return err
-	}
-	return nil
+		w.Flush()
+		return w.Error()
+	})
 }

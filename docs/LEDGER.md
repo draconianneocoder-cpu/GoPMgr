@@ -217,6 +217,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0107 | [`adr-013-zizmor-plan.md`](engineering/adr-013-zizmor-plan.md) | plan | accepted | ADR-013 P5: approved local security policy |
 | DOC-0108 | [`adr-013-zizmor.md`](engineering/adr-013-zizmor.md) | reference | current | ADR-013 P5: local workflow security policy |
 | DOC-0109 | [`code-health-audit-2026-11-09.md`](engineering/code-health-audit-2026-11-09.md) | review | historical | Dead and inefficient code audit, 2026-11-09 |
+| DOC-0273 | [`codebase-quality-audit.md`](engineering/codebase-quality-audit.md) | plan | current | Incremental codebase quality audit plan and remediation evidence |
 | DOC-0110 | [`decompression-advisory-repair.md`](engineering/decompression-advisory-repair.md) | reference | current | Decompression dependency repair |
 | DOC-0111 | [`engine-advisories.md`](engineering/engine-advisories.md) | reference | current | Vendored engine advisories (SEC-06) |
 | DOC-0112 | [`escrow-field-length.md`](engineering/escrow-field-length.md) | reference | current | Escrow context field-length repair |
