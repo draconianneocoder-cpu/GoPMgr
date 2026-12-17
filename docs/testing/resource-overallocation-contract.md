@@ -25,7 +25,7 @@ below passes against it unmodified.
   move with the code under change.
 - **Authorization:** the maintainer's 2026-10-26 professional-scheduling
   decision ([PR #152](https://github.com/draconianneocoder-cpu/GoPMgr/pull/152),
-  not yet merged) approves "developing independent fixtures, reference
+  unmerged when this was written; merged 2026-10-30) approves "developing independent fixtures, reference
   oracles, benchmarks and isolated feasibility prototypes". The maintainer
   approved the RES-A-1 production change on 2026-10-27 (DEC-09, carrying
   DEC-02; [owner decisions](../review/PS-04-owner-decisions-2026-10-27.md)),

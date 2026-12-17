@@ -338,33 +338,27 @@ They are unsigned until the SBOM signing key is published.
 
 ### Known upstream advisories
 
-- [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932)
-  (`golang.org/x/crypto`): affects a code path GoPMgr does not call
-  (`govulncheck` reports 0 reachable symbols). No fixed release exists,
-  and none is expected: the advisory records that `x/crypto/openpgp` is
-  unmaintained and unsafe by design, so its OSV entry carries no fixed
-  version at all rather than a fix that has yet to ship (`govulncheck`
-  reports `Fixed in: N/A`). It leaves this list only if GoPMgr's
-  dependency tree stops reaching the package. The dependency tracks
-  current upstream regardless. No version is named here on purpose: the
-  next sentence licenses exactly the bumps that would falsify one, so
-  `go.mod` is the only accurate source for the version in force. Routine
-  version bumps that don't fix this advisory may be skipped without
-  updating this note.
+None is open. On 2026-12-16 the CI-pinned `govulncheck` v1.10.0
+(`-show verbose ./...`) reported no vulnerabilities, including module-level
+ones, against Go 1.27.5 and the 40 modules it scanned.
 
-  A 2026-08-28 documentation-drift pass found `govulncheck` additionally
-  reporting three advisories not previously tracked here — all likewise
-  0 reachable, but each already had a fix available:
-  [GO-2026-6303](https://pkg.go.dev/vuln/GO-2026-6303) (`x/crypto/ssh`,
-  fixed in v0.55.0) and [GO-2026-6180](https://pkg.go.dev/vuln/GO-2026-6180)/
-  [GO-2026-6179](https://pkg.go.dev/vuln/GO-2026-6179) (`x/mod/sumdb`, fixed
-  in v0.40.0). Rather than document them as accepted risk, `x/crypto` was
-  bumped to v0.55.0 and `x/mod` to v0.40.0 in the same pass, closing all
-  three; `go build ./...`, `go vet ./...`, `go test ./...`, and
-  `go test -race` on `internal/crypto`/`internal/db`/`internal/auth` all
-  passed clean afterward. This is the mechanism by which advisories should
-  keep leaving this list going forward: fix when a fix exists and nothing
-  else breaks, document as accepted risk only when it doesn't.
+- [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932), the unmaintained
+  `x/crypto/openpgp`, which GoPMgr never called, was resolved on 2026-11-05.
+  That day `x/crypto` moved to the upstream commit that separates OpenPGP into
+  its own module; v0.59.0 later shipped it as a stable tag
+  ([plan](engineering/xcrypto-advisory-plan.md),
+  [dependencies](DEPENDENCIES.md#core-go-dependencies)).
+- [GO-2026-6303](https://pkg.go.dev/vuln/GO-2026-6303) (`x/crypto/ssh`) and
+  [GO-2026-6180](https://pkg.go.dev/vuln/GO-2026-6180)/
+  [GO-2026-6179](https://pkg.go.dev/vuln/GO-2026-6179) (`x/mod/sumdb`), none
+  reachable, were closed on 2026-08-28 by moving to `x/crypto` v0.55.0 and
+  `x/mod` v0.40.0.
+
+Fix an advisory when a fixed version exists and nothing else breaks. List one
+here as accepted risk only when no fix exists, with the reason it does not
+affect GoPMgr. The SQLCipher and SQLite C engine is outside `govulncheck`'s
+view; its advisories are reviewed with `tools/engine-advisories`
+([procedure](engineering/engine-advisories.md)).
 
 ## Reporting
 

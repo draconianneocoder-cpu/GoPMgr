@@ -21,8 +21,8 @@ changed.
 
 - Keep domain logic in `internal/...` packages and Wails orchestration in
   `internal/desktop` (the bound `App`). The root `main.go` only embeds the
-  frontend and calls `desktop.Main`; the main package must live at the repo
-  root for `wails build`.
+  frontend and calls `desktop.Main`; the main package stays at the repo
+  root, which the reviewed `build/*/Taskfile.yml` steps build (`go build .`).
 - Return contextual errors with `%w` where callers can use wrapping.
 - Keep database writes transactional when multiple records or files must
   change together.

@@ -157,7 +157,9 @@ is a new dependency decision, not a fallback.
 1. `go mod tidy` with no unrelated changes. The `go.mod` diff is reviewed
    line by line.
 2. govulncheck on the default build and the DuckDB build (existing CI
-   job), plus `GOOS=windows` and `GOOS=darwin`.
+   job), plus `GOOS=windows` and `GOOS=darwin`. (Note, 2026-12-16: DuckDB
+   was retired on 2026-11-02, so only the default build remains; see
+   [the retirement decision](../review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md).)
 3. OSV query for every bundled Maven artifact, recorded with the date.
 4. License inventory regenerated, and notices added to the release
    bundle (G0 L2). SBOM generation is decided in the packaging slice

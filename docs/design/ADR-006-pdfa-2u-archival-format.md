@@ -116,7 +116,9 @@ optional signing.ApplyPAdES      final incremental update; keeps /ID
 
 - `make check-pdfa` validates six samples against veraPDF's PDF/A-2u profile,
   including a PAdES-signed document and one with Greek, Cyrillic, Vietnamese,
-  symbols, and emoji.
+  symbols, and emoji. (Note, 2026-12-16: the gate gained Japanese, Korean
+  and Chinese samples the same day, `85f9ae8d`, and validates nine; the list
+  is `SAMPLES` in `scripts/validate-pdfa.sh`.)
 - `internal/pdfmeta` tests check every repaired CMap against ISO 32000-1
   9.10.3 and the PDF/A-2 forbidden values, the font names, idempotence, and
   the signed trailer's `/ID`; each fails when its fix is reverted.

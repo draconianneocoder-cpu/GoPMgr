@@ -347,15 +347,15 @@ focused package under `internal/`.
 
 ### 3.3 Important internal packages
 
-`internal/` currently holds 30 top-level packages (directories; `internal/sigma`
-counts once here despite holding five subpackages — see its own note below).
-The table groups them by concern; regenerate this list from `ls internal/` and
-`code-map/package-dependencies.json` if it drifts.
+`internal/` holds 38 top-level directories. `internal/desktop` is described
+above; `internal/sigma` counts once here although it holds five subpackages
+(see its note below). The tables group the rest by concern; regenerate this
+list from `ls internal/` and `code-map/package-dependencies.json` if it drifts.
 
 **Accounts, security, and persistence**
 
 | Package | Responsibility |
-| — | — |
+| --- | --- |
 | `internal/users` | Local multi-user accounts, per-user data directories, recovery-code metadata, wrapped DEKs |
 | `internal/auth` | Argon2id password hashing and constant-time verification |
 | `internal/db` | Project schema, migrations, CRUD, backup, repair, audit, SQLCipher migration helpers |
@@ -368,8 +368,9 @@ The table groups them by concern; regenerate this list from `ls internal/` and
 **Documents, charts, and export**
 
 | Package | Responsibility |
-| — | — |
+| --- | --- |
 | `internal/pdfmeta` | Byte-level PDF metadata: XMP packet construction, incremental updates, PAdES embedding |
+| `internal/pdfdoc` | The drawing surface for GoPMgr's PDF renderers: wraps go-pdf/fpdf so every string reaches it in a form the embedded fonts can draw |
 | `internal/documents` | Document taxonomy (25 kinds), schemas, templates, validation, bespoke PDF/DOCX/ODT renderers |
 | `internal/charts` | Taxonomy and dispatch for 22 chart/diagram types, layout engines, vector PDF renderers |
 | `internal/export` | Converts internal data models to PDF/A, DOCX, ODT, XLSX, CSV, iCal, MSPDI, risk-report output |
@@ -382,8 +383,10 @@ The table groups them by concern; regenerate this list from `ls internal/` and
 **Scheduling, cost, and analytics**
 
 | Package | Responsibility |
-| — | — |
+| --- | --- |
 | `internal/kernel` | CPM, dependencies, constraints, baselines, EVM, resources, Monte Carlo schedule risk |
+| `internal/schedaudit` | Schedule-quality audit (PS-02): missing logic, cycles, leads and lags, hard and violated constraints, float and progress checks |
+| `internal/wbs` | The proposed unified scope model; not registered as a chart kind and does not change existing project data |
 | `internal/calendar` | Thin wrapper over `rickar/cal/v2` for holiday lookups and working-day math |
 | `internal/money` | Exact monetary arithmetic (integer minor units plus `math/big.Rat`) |
 | `internal/budget` | Cost-rollup engine spanning vendor contract values and agile work-item cost |
@@ -395,12 +398,15 @@ The table groups them by concern; regenerate this list from `ls internal/` and
 **Feature packs and platform**
 
 | Package | Responsibility |
-| — | — |
+| --- | --- |
 | `internal/templates` | Project Launchpad seeding of starter artifacts from a rule table in JDM (JSON Decision Model) layout, evaluated in Go |
 | `internal/agile` | Software-Dev Pack: Kanban boards, sprints, work items, DORA metrics |
 | `internal/sigma` | Namespace directory (not itself a package) for the Six Sigma/DMAIC feature pack — see `sigma/domain`, `sigma/service`, `sigma/stats`, `sigma/tollgate`, `sigma/charts` |
 | `internal/applog` | Process-level diagnostic logging and fatal-startup handling for the Wails GUI |
 | `internal/cli` | GNU-style command-line flag parsing for the headless/CLI entry points |
+| `internal/printing` | Sends a short plain-text page (the administrator-key recovery code) to a printer through CUPS `lp` or PowerShell |
+| `internal/sysmem` | Reads the computer's physical memory for the MSPDI import-capacity measurement; reports `Supported` false on Windows |
+| `internal/interop` | Root of the ADR-010 worker-interop packages; today only pins the approved G1 dependencies behind the never-set `interop_deps_pin` tag |
 | `internal/update` | Fetches the signed release manifest over HTTPS and checks for a newer version (Ed25519-pinned); on request, downloads and SHA-256-verifies the matching artifact and hands it to the OS's own installer UX |
 
 `internal/sigma` has no `package sigma` declaration at its root — treat
@@ -972,7 +978,8 @@ The established sequence is:
 3. export with `sqlcipher_export` into a temporary encrypted sibling;
 4. verify encrypted integrity;
 5. keep the plaintext source as `<project>.pre-encryption.bak`, until the
-   user deletes it from Project Settings (`db.RemovePlaintextBackup`);
+   user deletes it from Project Settings (`db.RemovePlaintextBackup`) or
+   deletes the project;
 6. publish the encrypted database only after validation;
 7. tighten permissions where supported.
 
@@ -1111,7 +1118,7 @@ Examples:
 ``` sh
 go test -count=1 ./internal/db
 go test -count=1 ./internal/users ./internal/crypto
-go test -count=1 .
+go test -count=1 ./internal/desktop
 ```
 
 Then broaden verification according to risk.
@@ -1603,9 +1610,11 @@ Use:
 make check-pdfa
 ```
 
-The gate is strict by default. It validates six samples against the
-PDF/A-2u profile, including a PAdES-signed document and one with text in
-several scripts and emoji. Without Docker it installs veraPDF from a
+The gate is strict by default. It validates nine samples against the
+PDF/A-2u profile (`SAMPLES` in `scripts/validate-pdfa.sh`): a schedule, a
+charter, documents in several scripts with emoji and in Japanese, Korean and
+Chinese, a combined report, a Monte Carlo risk report and a PAdES-signed
+document. Without Docker it installs veraPDF from a
 SHA-256-pinned installer, which needs Java.
 
 If the required validator is unavailable, install it for release
@@ -2077,7 +2086,7 @@ reason.
 # Appendix A — Command Reference
 
 | Command | Purpose |
-| — | — |
+| --- | --- |
 | `make tidy` | `go mod tidy` + `npm --prefix frontend install`; the real onboarding step |
 | `make dev` | Run Wails development mode |
 | `make build` | Production Wails build with repository build wrapper |
@@ -2113,8 +2122,8 @@ reason.
 | `make coverage-ratchet` | Check recorded coverage high-water marks (not in `verify`; it runs the full coverage pass) |
 | `make coverage-ratchet-update` | Record legitimate improved coverage marks |
 
-Run `make help` for the live Makefile target list — it has 56
-targets; this table curates the ones a developer needs most often.
+Run `make help` for the live Makefile target list (108 targets on
+2026-12-16); this table curates the ones a developer needs most often.
 
 ------------------------------------------------------------------------
 
@@ -2234,7 +2243,7 @@ These are high-value rules that should remain easy to find.
 # Appendix D — Troubleshooting Matrix
 
 | Symptom | First checks |
-| — | — |
+| --- | --- |
 | Root Go package will not compile after clean checkout | Confirm `frontend/dist` exists; build the frontend |
 | Svelte checks pass but runtime mount fails | `make frontend-smoke` |
 | Race detector fails | State ownership, project switching, goroutine lifetime, locks |
@@ -2247,7 +2256,7 @@ These are high-value rules that should remain easy to find.
 | Frontend types disagree with backend behavior | Regenerate actual `frontend/bindings/`, compare the Go method and editor normalization (4.3), and resolve the explicit DTO mismatch |
 | `make verify` fails on generated map/ledger | Regenerate only through the repository-owned target; inspect the diff before committing |
 | Release documentation claims fail the scope gate | Reduce/correct the claim or supply the required gate-backed evidence |
-| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) runs Linux-only; macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
+| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux; its only macOS job (`assurance`) runs the license and coverage-ledger checks. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
 | Shell gate fails only on Linux CI, intermittently | Ubuntu 26.04's uutils coreutils differ from macOS; `mkdir` is not a lock (15.8) |
 
 ------------------------------------------------------------------------

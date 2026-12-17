@@ -350,12 +350,12 @@ of earlier reports are unchanged.
   - counts, rules not evaluated, and `result_sha256` (sha256 of
     encoding/json's encoding of the result).
 
-**Signed reports.** The PAdES and GnuPG exports refuse a report with a
-schedule audit before doing anything ("Signed reports cannot include a
-schedule audit yet; export the report unsigned"), and the composer disables
-signing while one is included. A signature attests content, and the PAdES path
-builds reports outside `reporting.Service`, with no preflight or manifest.
-Follow-up: build signed reports through the service, then lift the refusal.
+**Signed reports.** Since 2026-11-18 (`7344f757`) the PAdES and GnuPG
+exports accept a schedule audit. The PAdES export goes through
+`reporting.Service` like the unsigned and GnuPG exports, so it gets the same
+preflight, audit sections and provenance manifest, and the signature is applied
+as the service's Finalize step, the final PDF mutation. Until then, both
+signed exports refused an audit section and the composer disabled signing.
 
 **Limits.**
 
@@ -387,7 +387,7 @@ Follow-up: build signed reports through the service, then lift the refusal.
 | Test | Contract |
 | --- | --- |
 | `TestCombinedReportRecordsTheScheduleAuditItRan` | Encrypted project, real audit; the manifest names the chart, its stored revision, digest, start date and app version. Hand-computed: 3 errors |
-| `TestSignedReportsRefuseAScheduleAudit` | PAdES and GnuPG refuse an audit section and write nothing |
+| `TestSignedReportsIncludeAScheduleAudit` | PAdES and GnuPG exports include an audit section and record it in the manifest; the PAdES signature's ByteRange reaches the last byte |
 | `TestExportRunsEachAuditOnceAndRecordsThatRun` | A fake returns a different audit on each call; the issues and the manifest come from the single first run |
 | `TestExportWritesNothingWhenAnAuditCannotRun`, `TestReportSectionNeedsExactlyOneSource`, `TestCertifiedReportRefusesAScheduleAudit` | Preflight issues and refusals |
 | `TestDocumentSectionEncodingIsUnchanged` | A document section's JSON, as an exact literal |
@@ -395,6 +395,6 @@ Follow-up: build signed reports through the service, then lift the refusal.
 | `autosave.test.ts`, `saveRegisteredIfDirty` cases | No write when unchanged; waits for a save in progress; reports failure |
 | `CPMEditor.audit.test.ts` | The editor's real shell and auto-save: no write when unchanged or just saved by hand, an unrecorded rename saved before the audit, findings dropped on a chart switch |
 | `ScheduleAuditPanel.test.ts` | No audit after a failed save; text severities; announcements; not-checked rules; no stale result after a failed re-run; every rule named |
-| `ReportComposer.test.ts` | The audit section's payload; signing disabled |
+| `ReportComposer.test.ts` | The audit section's payload; signing allowed |
 
 Each test was seen to fail with its defect seeded.

@@ -35,6 +35,12 @@ and golangci-lint-action. Actions are not downloaded or executed by this check.
 | [Release](../../.github/workflows/release.yml) | Push tags `v*`; `preflight`, `build`, `publish` | `preflight` then `build` then `publish`; contents read by default and write only for publishing. Package matrix remains Ubuntu 24.04, macos-latest and windows-latest; preflight remains Ubuntu 26.04. |
 | [G0 spike](../../.github/workflows/adr010-g0-spike.yml) | PR path filter for isolated spike and its workflow; `evidence` | contents read; matrix now six rows: Ubuntu 26.04/x64, Ubuntu 24.04/arm64, macOS 15/arm64, Windows 2025/x64, Windows 2022/x64 and Windows 11/arm64. This remains evidence, not a production gate. |
 
+Since that baseline: `pages.yml` was added on 2026-12-04, so there are four
+tracked workflows; CI gained the `website` and `shell-workflow` jobs; CI's
+`assurance` job and the release package matrix moved to `macos-26`, and the
+release Linux package row to `ubuntu-26.04`. The check covers every tracked
+workflow, so none of this changes the gate.
+
 On 2026-12-05 the security job's `continue-on-error` was removed (DEC-CI-GATES
 step B1). The job fails when `make memory-scan` fails. `make config-check`
 rejects putting that flag back on the job or the scan step, a command that
@@ -54,8 +60,9 @@ action references and canonical Make calls were preserved. GitHub
 branch-protection settings were not inspected; source-level preservation is
 not remote required-check qualification. The only workflow edit in that change
 was the owner-approved removal of G0's retired `macos-14` row and its obsolete
-comment. macOS 13/Ubuntu 24.04 minimum-version release execution remains
-mandatory on separate hosts.
+comment. Minimum-version release execution remains mandatory on separate
+hosts: macOS 27 and Ubuntu 26.04 today (macOS 13 and Ubuntu 24.04 when this was
+written).
 
 ## Finding adjudication and configuration
 

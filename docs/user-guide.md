@@ -955,6 +955,7 @@ Shortcuts use Ctrl on Windows/Linux and Cmd on macOS:
 | Ctrl/Cmd+W | Close the current project |
 | Ctrl/Cmd+Q | Quit |
 | Ctrl/Cmd+S | Save the open chart or document editor |
+| F11 (Windows and Linux) | Maximize or restore the window |
 | Tab / Shift+Tab | Move between diagram nodes; cycle inside dialogs |
 | Enter or Space | Select the focused diagram node |
 | Esc | Close/cancel the open dialog from anywhere inside it |
