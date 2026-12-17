@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review 4c65a1ca3aae"
-last_reviewed = "2026-12-11"
+applies_to = "Application snapshot 6090c342c049; planning review a343ed5c5a75"
+last_reviewed = "2026-12-16"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/4c65a1ca3aaef62750f1adf5ff51d7e05342cc56/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/a343ed5c5a750ad3f60c0f44143e3536fdffe7ca/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -60,7 +60,7 @@ off. It is not ready to tag.
 | Release notes say going back to alpha.2 is unsupported, and to copy your data before installing | Done; the first is enforced by the release checks |
 | Update channel confirmed off in the candidate | Partly checked; no release binary inspected yet |
 | Review of the 730 changes since alpha.2 | Partly done: migrations, restore, the unsaved-change guard, the update channel and signing order are reviewed. The data-loss defect found is fixed and two low findings are open; most of the app is still to review |
-| Install, upgrade and removal on macOS and Linux | Not started; the macOS 27 test machine is available |
+| Install, upgrade and removal on macOS (Linux packages may be attached, unverified) | Not started; the macOS 27 test machine is available |
 | Windows installer | NSIS template compilation passed locally on macOS. Native Windows build, install, upgrade, and removal remain unverified. |
 | Target platforms, accepted risks and release operator | Decided: only the macOS 27 Apple silicon installers will be offered. The release waits until a failed save is shown to keep your work, and until upgrading from alpha.2 is shown to keep your data. Other accepted risks and the release operator still await the maintainer |
 
@@ -73,7 +73,7 @@ packages, in this priority order:
 
 | Work package | Priority | Where it stands |
 | --- | --- | --- |
-| Verified performance baseline | Immediate | Partial: hardware profiles and budgets are open |
+| Verified performance baseline | Immediate | Partial: first baselines recorded on the minimum and reference computers; budgets are open |
 | Connected project model (new storage design) | Critical, foundational | Proposed |
 | Schedule-quality audit | High | First slice implemented |
 | File inspection and interoperability | Critical | Partial |
@@ -155,4 +155,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/4c65a1ca3aaef62750f1adf5ff51d7e05342cc56/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/a343ed5c5a750ad3f60c0f44143e3536fdffe7ca/docs/ROADMAP.md).
