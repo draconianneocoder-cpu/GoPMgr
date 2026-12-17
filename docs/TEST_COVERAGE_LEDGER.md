@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 80.9%
+## `internal/desktop` — 81.0%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 as `window.go.desktop.App`), its window, menu and lifecycle, and CLI/headless
@@ -428,7 +428,7 @@ this file's own row above for detail; this heading was missing from the
 ledger prior to 2026-08-24 despite the package existing since commit
 `a094d58` — added when `check-coverage-ledger-drift.sh` flagged it.
 
-## `internal/exportfs` — 61.7%
+## `internal/exportfs` — 61.9%
 
 Local-filesystem export publication: `0600`-permission new-file writes
 that never silently overwrite an existing artifact (`WriteNewPrivate`,
@@ -442,7 +442,7 @@ which errors mean a drive has no hard links, run only on such a drive,
 such as ExFAT or FAT, which the test temporary folder is not; it was
 verified on such volumes on macOS with a throwaway test.
 
-## `internal/db` — 79.6%
+## `internal/db` — 79.7%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
