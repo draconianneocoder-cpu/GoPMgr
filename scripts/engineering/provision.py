@@ -114,8 +114,15 @@ def sha256(path):
         return hashlib.file_digest(source, 'sha256').hexdigest()
 
 
+# A package-manager build of the right version (Homebrew's, for example) has a
+# different hash and is refused on purpose, so say where the pinned build is.
+PINNED_HINT = ('use the pinned build: run make tools-bootstrap tools-install, then put '
+               '.tmp/engineering/bin first on PATH')
+
+
 def check_binary(path, digest, version, flag):
-    require(sha256(path) == digest, f'{path}: executable checksum differs; refusing execution')
+    require(sha256(path) == digest,
+            f'{path}: executable checksum differs; refusing execution; {PINNED_HINT}')
     result = subprocess.run([str(path.resolve()), flag], capture_output=True, text=True,
                             timeout=15, env={'PATH': '/usr/bin:/bin', 'LANG': 'C'})
     require(result.returncode == 0 and re.search(r'(?<![0-9.])v?' + re.escape(version)
@@ -216,7 +223,7 @@ def mise_environment(state, stage, backends, safe):
 def check_tools(inventory, platform_name):
     for name, tool in inventory['tools'].items():
         path = shutil.which(name)
-        require(path is not None, f'{name}: missing on PATH; explicitly install approved tools first')
+        require(path is not None, f'{name}: missing on PATH; {PINNED_HINT}')
         check_binary(pathlib.Path(path), tool['platforms'][platform_name]['executable_sha256'],
                      tool['version'], VERSION_FLAGS[name])
         print(f'tools: {name} {tool["version"]} verified: {path}')
