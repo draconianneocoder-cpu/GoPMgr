@@ -365,6 +365,47 @@ setup and the oracle. The sample size does not qualify p95, and these hosts do
 not establish a designated HW-STRESS profile. Native first-view, concurrent
 save headroom, OWN-10 budgets and SQA-024 remain open.
 
+### Provisional ceiling comparison, 2026-12-18
+
+Both designated hosts reran the original T1 executables, built from
+`4e293a850301e45863ed582654142ca06da61f01` with Go 1.27.5 and
+`GOMAXPROCS=4`. Run `ps00bench -tiers 10000,50000 -sessions 5
+-per-session 30 -out <new-scratch-file>.jsonl`. The two Mac repeats used
+one tier each with the same session and operation counts.
+
+Each tier row covers four independent workload results (two cohorts by
+two operations) and 600 oracle-matching samples. Readback matched
+fixture digests to the prior baselines and reconstructed sample counts,
+p95, maximum and peak RSS. Exhaustively resampling the five sessions
+gave the same ceiling classifications as the harness intervals. The p95
+range below summarizes the four individual estimates. Scoring uses each
+workload's own session-clustered 95% interval.
+
+| Run | Tasks | p95 range (ms) | Highest interval endpoint (ms) | Ceiling (ms) | Within | Above | Inconclusive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HW-MIN comparison | 10,000 | 210.3–258.4 | 260.6 | 300 | 4 | 0 | 0 |
+| HW-MIN comparison | 50,000 | 1,259.8–1,488.7 | 1,496.4 | 1,750 | 4 | 0 | 0 |
+| HW-REC comparison | 10,000 | 95.9–204.5 | 215.8 | 100 | 0 | 3 | 1 |
+| HW-REC comparison | 50,000 | 532.3–1,177.4 | 1,241.3 | 750 | 1 | 1 | 2 |
+| HW-REC lower-load T1 repeat | 10,000 | 72.0–90.7 | 91.3 | 100 | 4 | 0 | 0 |
+| HW-REC lower-load T2 repeat | 50,000 | 471.0–633.8 | 642.0 | 750 | 4 | 0 | 0 |
+
+HW-MIN's one-minute load average was 0.49 before the comparison and
+1.14 afterward. HW-REC started at 5.12 and concurrent background
+compilation was observed. The Mac repeats started at 3.17 and 3.27
+respectively after the compilation process exited. The unchanged binary
+and the different repeat results show sensitivity to run conditions.
+Keep the initial rows when interpreting that variability. These are
+synthetic backend measurements. Automated enforcement, native timing and
+SQA-024 remain separate.
+
+| Raw evidence run (UTC) | SHA-256 |
+| --- | --- |
+| HW-MIN comparison `20261218T133724Z` | `b2ad4be2d7d9591308f272d152dca435b6577d10f533b9cf8d514b0a8859d24a` |
+| HW-REC comparison `20261218T133731Z` | `3f3ae244d64571a9651860595e8d04652c60d94be29fe0067bbe814e146229dd` |
+| HW-REC T1 repeat `20261218T135119Z` | `853015bc91973c3cf0540f86a718647bf5205e79ffa7657cf46b24db9dcbecb2` |
+| HW-REC T2 repeat `20261218T135251Z` | `3873d5832b66a5769059e1b95e7c0d36ecb0cbc997e7640711439e4bcb4b7357` |
+
 ### Approved first-view calibration
 
 Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
