@@ -412,8 +412,7 @@ Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
 whether the harness can produce a reproducible action-to-visible-result
 record before adding cold launches, larger schedules or qualification
 sampling. The maintainer approved this single calibration (option 3B).
-Its acceptance criteria concern capture and scoring. The live trial is
-pending.
+Its acceptance criteria concern capture and scoring. The result is below.
 
 - Use one synthetic 500-task chart with stable IDs, a fixed project start
   and a frozen fixture digest. Include a short dependency chain with a
@@ -438,6 +437,24 @@ pending.
   The review criterion is one valid, independently checkable trace and a
   demonstration that a wrong viewport is rejected. Cold startup, Linux,
   T2 editing, peak memory and the §3 sampling plan are separate work.
+
+#### Reference Mac first-view calibration, 2026-12-18
+
+The single warm T0 trace used an isolated synthetic encrypted project
+with 500 independently checked task IDs and date ranges. The Apple M4
+Mac ran macOS 27.3 (26C62) and WebKit 22626.1.17.11.6. The app executable
+was built from `355f2db2489deff97538774d48c1a97df2c46ecb` and had SHA-256
+`084836a8ed533af53c605e64d5b214dc0fe5f01f0450314c78b0a9edc773e4c4`.
+
+Independent review attributed the physical mouse-up to the Warm Gantt
+card using the target process and callback-time window bounds. The
+retained frame at about 85.4 ms showed an empty chart shell and failed
+the viewport check. The first retained frame with the expected rows,
+dates and July 16 milestone scored **248.9 ms** from mouse-up. A later
+frame shows visible focus on **01 Design**. The recorder completed
+successfully and the private trace manifest verified. This one trace
+validates the capture and scoring method. Population p95, assistive
+technology behavior and native qualification remain open.
 
 ## 6. Decisions requested
 

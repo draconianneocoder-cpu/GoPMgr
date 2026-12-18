@@ -456,7 +456,9 @@ The legacy file continues to use the SQL current GoPMgr already writes.
 
 ### Compact audit bridge
 
-DEC-AUDIT approves this design. It does not approve implementation.
+DEC-AUDIT approves this design. The maintainer separately authorized the
+[disposable-project proof](professional-scheduling-modernization-plan.md#11-first-format-implementation-slice)
+on 2026-12-18. Normal project writers require their own approval.
 
 New schedule events and the migration event append through the existing `appendAuditEventTx`. They are rows in `audit_events`. `eventHash` in `internal/db/audit.go` is unchanged. This design adds no column to that table and no field to that function. The compact body sits in `after_canonical_json`. When the command has a before image, that image sits in `before_canonical_json`. An empty before image stays the existing canonical null.
 

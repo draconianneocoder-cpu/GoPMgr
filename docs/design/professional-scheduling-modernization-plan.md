@@ -287,7 +287,7 @@ route available on its own path.
 G2 stops after inspection and evidence review. Import mapping for
 publication, project creation, merge and export are separate gates.
 
-## 11. First format implementation slice for approval
+## 11. First format implementation slice
 
 Start with the DEC-AUDIT bridge proof on a disposable encrypted project.
 Reuse the existing audit append and verification path. Keep the proof
@@ -300,9 +300,9 @@ evidence. Review entry-point gating and activation separately.
 | Later format gate, version refusal and older-writer exclusion (MT-001–007, DB-001–002) | Exercise desktop, CLI, restore and repair open paths on disposable encrypted files. Refuse an unsupported format before schema work. Compare main-file bytes, permissions and journal mode. Prove exclusion for the final directory and extension with the selected pre-gate builds, including explicit-path operations, before enabling activation. |
 | Later activation and commands, authority and recovery (MT-008–020, DB-003, ST-001–014) | Fault before commit and after durable commit before acknowledgement. Reopen independently and reconcile pointer, stamp, audit tip and receipt. Require legacy authority after rollback and a single receipt after retry. Retain the encrypted recovery copy and frozen source digest. |
 
-This is a proposal for separate approval. Candidate DDL, migration and
-user-facing activation remain gated. Later workspace, import and writer
-slices are reviewed separately.
+The maintainer authorized the disposable-project proof on 2026-12-18.
+Candidate DDL, migration, normal writer integration and user-facing
+activation require separate approval.
 
 An isolated SQLCipher baseline probe on 2026-12-18 exercised the current
 append, close, read-only reopen and chain verification paths. A bare
@@ -310,3 +310,21 @@ JSON number `9007199254740993` persisted as `9007199254740992`, while the
 decimal string `"9007199254740993"` survived exactly. Both events linked
 and verified. This demonstrates the existing encoding limit that the
 bridge's decimal-string fields must handle.
+
+`TestCompactAuditBridgeOnEncryptedLegacyCopy` verified the first slice
+on the current SQLCipher engine. The pre-slice writer generated two
+synthetic events. After closing the database, the test froze the main-file
+bytes and verified that the WAL sidecars were absent. It appended one
+compact event to a copy and reopened it read-only. Both legacy rows and
+the frozen source bytes were identical. The compact event matched an
+independent literal with version `"1"` and revision `"9007199254740993"`
+and extended the verified legacy tip.
+
+A simulated insert failure left the persisted legacy rows and tip intact.
+Changing the second legacy row made the mixed-chain verifier identify
+sequence 2 and its event ID. A numeric-revision mutation failed the
+reopened-payload assertion with the rounded value `9007199254740992`.
+This evidence covers the mixed chain and exact values (DB-016/017) on
+synthetic data from the current legacy writer. Historical release
+interoperability, command and receipt atomicity, and activation have
+their own gates.

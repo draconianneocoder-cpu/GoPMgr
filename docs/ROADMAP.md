@@ -232,8 +232,8 @@ Approved priority order, with status summarized from the 2026-10-26
 
 | Work package | Priority | Status |
 | --- | --- | --- |
-| PS-00 Verified baseline | Immediate | Partial: S0-v2 Layer A baselines recorded on both designated hosts (2026-12-16); budgets (OWN-10) open; MR-0 resource profile and MEM acceptance required before affected slices |
-| PS-01 Normalized connected model (ADR-011, ADR-010 S1–S4) | Critical, foundational | Proposed |
+| PS-00 Verified baseline | Immediate | Partial: Layer A baselines and provisional ceiling comparison recorded on both hosts. One warm 500-task Mac Gantt calibration recorded the first correct retained frame 248.9 ms after mouse-up, with visible Design focus afterward. Native population qualification and resource limits remain open. [Evidence](testing/ps04-own10-qualification-plan.md#reference-mac-first-view-calibration-2026-12-18) |
+| PS-01 Normalized connected model (ADR-011, ADR-010 S1–S4) | Critical, foundational | Design ratified. Storage and activation need separate implementation approvals |
 | PS-02 Schedule-quality audit | High, early parallel | Slice 1 authorized 2026-11-11 and implemented: rules, read-only `App.AuditSchedule`, the findings panel and the combined-report section: [specification](testing/PS-02-schedule-quality-audit-spec.md) |
 | PS-03 File inspection and interoperability (ADR-010 G1–G4) | Critical | Partial |
 | PS-04 Large-schedule storage, audit and Gantt | Critical | Blocked by architecture (S0 F1, F2); F3 fixed by RES-A-1 |
@@ -313,7 +313,7 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
 | 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done. The existing macOS 26 Assurance job counts for D2. The Windows D3 workflow is prepared locally and needs a qualifying result on `main` before G1-2 |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
-| 3. Storage gates | DEC-FORMAT ratified. DEC-AUDIT, ARC-02 to ARC-04 and MR-3 still have separate gates | First format implementation slice awaits approval |
+| 3. Storage gates | DEC-FORMAT ratified. DEC-AUDIT, ARC-02 to ARC-04 and MR-3 still have separate gates | DEC-AUDIT disposable encrypted proof verified. [Later format gates](design/professional-scheduling-modernization-plan.md#11-first-format-implementation-slice) require separate approval |
 | 4. Interop and extensions | MPXJ G2 and G3, ADR-014, ADR-015 EX0–EX6 | G2 inspection scope endorsed for review after G1. Implementation needs separate approval |
 
 Layer 2 does not wait for layer 3; extensions that write project data do.
