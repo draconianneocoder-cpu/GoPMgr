@@ -268,10 +268,67 @@ the raw rows, allowing for the three-place rounding of per-session RSS.
   [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-rec-ps00-t1-4e293a85.jsonl)
   SHA-256 `aef89a56cc09a1cfe54ca56282a6491ca0ff98b04aa732bf6d5e178eda201c0f`.
 
-These runs establish a T1 backend baseline. T3 stress evidence, the remaining
-cohorts, native first-view qualification and numeric acceptance stay open.
+These runs establish a T1 backend baseline. The bounded T3 diagnostic below
+extends the same work. Full stress qualification, the remaining cohorts,
+native first-view qualification and numeric acceptance stay open.
 SQA-024 still depends on OWN-10. The recorded peaks include process setup
 and do not establish interactive or save headroom.
+
+### T3 diagnostic stress on the designated hosts, 2026-12-17
+
+The T1 binaries ran the same two approved fixture families at 100,000 tasks
+on HW-MIN and HW-REC. Both executables embed clean revision
+`4e293a850301e45863ed582654142ca06da61f01` and use Go 1.27.5.
+
+```sh
+GOMAXPROCS=4 <saved-ps00bench> -tiers 100000 -sessions 3 -per-session 5 \
+  -session-timeout 2m -out <new-scratch-file>.jsonl
+```
+
+For each workload, three fresh child processes each used a disposable
+encrypted project and attempted five operations. The 2-minute timeout
+applied to each child, including setup. All 12 children per host completed,
+and all 60 planned samples per host matched the applicable oracle checks.
+Readback checked sample and session indices, counts, statuses, fixture digests
+and revisions, then recomputed the median, maximum and peak memory from the rows. The two hosts'
+cohort digests matched. This reduced sample is descriptive. The harness
+includes p95 estimates in raw output, but those estimates are outside this
+diagnostic's conclusions.
+
+| Host | Cohort | Operation | Valid / planned | Min / median / max ms | Peak RSS MiB |
+| --- | --- | --- | --- | --- | --- |
+| HW-MIN | S0-v2 | Gantt layout | 15/15 | 2494.3 / 2553.8 / 2603.5 | 798.2 |
+| HW-MIN | S0-v2 | Schedule audit | 15/15 | 2456.9 / 2536.7 / 2628.9 | 1087.4 |
+| HW-MIN | S0-v2 part-day | Gantt layout | 15/15 | 3034.4 / 3079.1 / 3174.8 | 899.4 |
+| HW-MIN | S0-v2 part-day | Schedule audit | 15/15 | 2979.5 / 3052.3 / 3158.7 | 1080.4 |
+| HW-REC | S0-v2 | Gantt layout | 15/15 | 851.8 / 868.4 / 881.1 | 891.0 |
+| HW-REC | S0-v2 | Schedule audit | 15/15 | 869.9 / 892.6 / 905.6 | 1099.1 |
+| HW-REC | S0-v2 part-day | Gantt layout | 15/15 | 1104.5 / 1114.2 / 1144.0 | 978.6 |
+| HW-REC | S0-v2 part-day | Schedule audit | 15/15 | 1096.9 / 1118.6 / 1128.1 | 1068.5 |
+
+- HW-MIN, four-core Intel i5-4570S on Ubuntu 26.04.1, had launch load
+  averages 0.04/0.87/0.77. UTC run `20261218T042505Z`. Binary SHA-256
+  `52191485f509fca497e8c0127b7dbc6e90abb33188308fbfd3cc9a497a5480ba`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-min-ps00-t3-4e293a85.jsonl)
+  SHA-256 `0e6a28965af754f226503cb7432fe55904150a7ad5e6c986ea6f4f57fa69fbb0`.
+- HW-REC, Apple M4 Mac16,10 on macOS 27.3 (26C62), had launch load
+  averages 1.50/1.84/1.72. UTC run `20261218T042504Z`. Binary SHA-256
+  `2a36fee539971748855c8d5a79c32991a35558bc625978dafcbd2c5ee840f580`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-rec-ps00-t3-4e293a85.jsonl)
+  SHA-256 `91efbdc929865f1ee25c3ca4df251ff0765a5191702d7bf352ea79905326b709`.
+
+On each host the existing in-process Gantt result body was 62,981,108 bytes
+for S0-v2 and 65,737,265 bytes for the part-day variant. The audit returned
+212,043 and 212,128 findings respectively. The layout oracle checks schedule
+rows, and the audit oracle checks selected rules. The finding counts describe
+the returned results. The body sizes are a concrete baseline for the
+response-bounding work under DB-010. The run did not transfer or render either
+result in a WebView.
+
+Peak RSS covers the whole child, including account creation, encrypted database
+setup and the oracle. The sample size does not qualify p95, and these hosts do
+not establish a designated HW-STRESS profile. Native first-view, concurrent
+save headroom, OWN-10 budgets and SQA-024 remain open.
 
 ### Proposed first-view calibration
 
