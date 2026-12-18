@@ -242,12 +242,16 @@ func (a *App) SecureArchive(projectPath string, includeSigningCert bool) (string
 	a.mu.RLock()
 	svc := a.adminSvc
 	changed := a.epoch != s.epoch
+	matchesOpen := samePath(a.dbPath, clean)
 	a.mu.RUnlock()
 	if changed {
 		return "", errSessionChanged
 	}
 	if svc == nil {
 		return "", errors.New("no project open")
+	}
+	if !matchesOpen {
+		return "", errors.New("project to back up is not the open project")
 	}
 	path, err := svc.SecureArchive(clean, includeSigningCert)
 	// Capture the structured report (if any) for GenerateBugReport before

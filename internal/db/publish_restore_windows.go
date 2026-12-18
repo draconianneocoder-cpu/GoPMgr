@@ -18,3 +18,7 @@ func publishRestoredFile(source, destination string) error {
 	}
 	return windows.MoveFileEx(sourcePath, destinationPath, windows.MOVEFILE_WRITE_THROUGH)
 }
+
+func publishBackupFile(source, destination string) error {
+	return publishRestoredFile(source, destination)
+}

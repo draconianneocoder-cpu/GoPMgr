@@ -523,3 +523,30 @@ func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestSecureArchiveRejectsAProjectThatIsNotOpen(t *testing.T) {
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
+		t.Fatal(err)
+	}
+	acceptNoRecoveryCodes(t, app)
+	open, err := app.CreateProject("Open Project", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := app.CreateProject("Other Project", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.OpenProject(open.Path); err != nil {
+		t.Fatal(err)
+	}
+
+	if path, err := app.SecureArchive(other.Path, false); err == nil || path != "" {
+		t.Errorf("SecureArchive for the other project = %q, %v; want refusal", path, err)
+	}
+	entries, err := filepath.Glob(filepath.Join(filepath.Dir(other.Path), "*.pmba"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("backups beside the other project = %v, %v; want none", entries, err)
+	}
+}

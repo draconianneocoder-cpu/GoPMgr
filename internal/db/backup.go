@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -47,8 +49,30 @@ type BackupManifest struct {
 // It refuses to back up a corrupt database — there is no point in
 // preserving bad state. Run InformativeSelfHeal first if integrity
 // fails.
-func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) (err error) {
-	// 1. Integrity gate.
+func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) error {
+	if _, err := os.Lstat(destPath); err == nil {
+		return fmt.Errorf("backup destination already exists: %w", fs.ErrExist)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("inspect backup destination: %w", err)
+	}
+	dir, name := filepath.Split(destPath)
+	if name == "" {
+		return errors.New("backup destination must name a file")
+	}
+	if len(dir) == len(filepath.VolumeName(dir)) {
+		dir = filepath.Dir(destPath)
+	}
+	parent, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("resolve backup directory: %w", err)
+	}
+	// Validate storage aliases, then publish to the requested directory
+	// entry. A link created at the destination must count as occupied.
+	destination := filepath.Join(parent, name)
+	if _, err := db.ResolveExportDestination(destination); err != nil {
+		return err
+	}
+
 	ok, err := db.CheckIntegrity()
 	if err != nil {
 		return debug.Wrap(err, "BACKUP_INTEGRITY_CHECK_ERROR").ToError()
@@ -60,59 +84,54 @@ func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) (e
 		).ToError()
 	}
 
-	// 2. Snapshot the database into a temp file before creating the
-	// destination archive. A snapshot failure must not publish an empty
-	// or partial backup bundle.
-	tempDB := destPath + ".tmp.snapshot"
-	// VACUUM INTO refuses to overwrite, so clear any stale temp first.
-	if err := removeIfExists(tempDB); err != nil {
-		return debug.Wrap(err, "BACKUP_STALE_SNAPSHOT_REMOVE_FAILED").ToError()
-	}
-	if err := db.CreateSnapshot(tempDB); err != nil {
-		return debug.Wrap(err, "BACKUP_SNAPSHOT_FAILED").ToError()
+	staging, err := os.MkdirTemp(parent, ".gopmgr-backup-*")
+	if err != nil {
+		return fmt.Errorf("create private backup staging directory: %w", err)
 	}
 	defer func() {
-		if cleanupErr := removeIfExists(tempDB); err == nil && cleanupErr != nil {
-			err = debug.Wrap(cleanupErr, "BACKUP_SNAPSHOT_CLEANUP_FAILED").ToError()
+		if cleanupErr := os.RemoveAll(staging); cleanupErr != nil {
+			log.Printf("backup staging cleanup failed: %v", cleanupErr)
 		}
 	}()
 
-	// 3. Write into a side-by-side temp archive, then publish with a
-	// rename only after the zip central directory and file close succeed.
-	tempArchive := destPath + ".tmp.archive"
-	if err := removeIfExists(tempArchive); err != nil {
-		return debug.Wrap(err, "BACKUP_STALE_ARCHIVE_REMOVE_FAILED").ToError()
+	// Staging names must not be discoverable as projects or backups.
+	snapshot := filepath.Join(staging, "snapshot")
+	if err := db.CreateSnapshot(snapshot); err != nil {
+		return debug.Wrap(err, "BACKUP_SNAPSHOT_FAILED").ToError()
 	}
-	archiveFile, err := os.OpenFile(tempArchive, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- user-selected backup destination path-derived temp file.
+	archive := filepath.Join(staging, "archive")
+	if err := db.writeArchivalBundle(archive, snapshot, certPaths); err != nil {
+		return err
+	}
+	if err := os.Remove(snapshot); err != nil {
+		return debug.Wrap(err, "BACKUP_SNAPSHOT_CLEANUP_FAILED").ToError()
+	}
+	if err := publishBackupFile(archive, destination); err != nil {
+		return fmt.Errorf("publish backup: %w", err)
+	}
+	return nil
+}
+
+func (db *Database) writeArchivalBundle(archive, snapshot string, certPaths []string) (err error) {
+	file, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- file inside this attempt's private staging directory.
 	if err != nil {
 		return debug.Wrap(err, "BACKUP_FILE_CREATION_FAILED").ToError()
 	}
-
-	zipWriter := zip.NewWriter(archiveFile)
-	archiveClosed := false
 	defer func() {
-		if !archiveClosed {
-			if closeErr := closeZipArchive(zipWriter, archiveFile); err == nil && closeErr != nil {
-				err = closeErr
-			}
-		}
-		if err != nil {
-			// Preserve the primary backup failure; temp cleanup is best-effort
-			// once the user-facing operation has already failed.
-			if cleanupErr := removeIfExists(tempArchive); cleanupErr != nil {
-				return
-			}
+		if closeErr := file.Close(); err == nil && closeErr != nil {
+			err = debug.Wrap(closeErr, "BACKUP_FILE_CLOSE_FAILED").ToError()
 		}
 	}()
-
-	if err := addFileToZip(zipWriter, tempDB, "project.gopmgr"); err != nil {
+	zipWriter := zip.NewWriter(file)
+	projectHash, err := addSnapshotToZip(zipWriter, snapshot)
+	if err != nil {
 		return debug.Wrap(err, "BACKUP_SNAPSHOT_BUNDLE_FAILED").ToError()
 	}
 
-	// 4. Bundle certificates that actually exist on disk. Each is read once,
+	// Bundle certificates that actually exist on disk. Each is read once,
 	// and the same bytes are stored and hashed.
 	var backedUpCerts []string
-	entryHashes := map[string]string{}
+	entryHashes := map[string]string{"project.gopmgr": projectHash}
 	for _, certPath := range certPaths {
 		if certPath == "" {
 			continue
@@ -138,18 +157,13 @@ func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) (e
 		backedUpCerts = append(backedUpCerts, fileName)
 	}
 
-	// 5. Manifest.
+	// Manifest.
 	databaseID := ""
 	if project, projectErr := db.GetProject(); projectErr == nil {
 		databaseID = project.ID
 	} else if !errors.Is(projectErr, ErrNoProject) {
 		return debug.Wrap(projectErr, "BACKUP_PROJECT_ID_FAILED").ToError()
 	}
-	projectHash, err := fileSHA256(tempDB)
-	if err != nil {
-		return debug.Wrap(err, "BACKUP_PROJECT_HASH_FAILED").ToError()
-	}
-	entryHashes["project.gopmgr"] = projectHash
 	manifest := BackupManifest{
 		SchemaVersion: 2,
 		CreatedAt:     time.Now().UTC(),
@@ -170,59 +184,32 @@ func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) (e
 		return debug.Wrap(err, "MANIFEST_WRITE_FAILED").ToError()
 	}
 
-	if err := closeZipArchive(zipWriter, archiveFile); err != nil {
-		return err
-	}
-	archiveClosed = true
-	if err := os.Rename(tempArchive, destPath); err != nil {
-		return debug.Wrap(err, "BACKUP_ARCHIVE_PUBLISH_FAILED").ToError()
-	}
-
-	return nil
-}
-
-func fileSHA256(path string) (digest string, err error) {
-	f, err := os.Open(path) // #nosec G304 -- caller supplies an already validated project snapshot or certificate path.
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		if closeErr := f.Close(); err == nil && closeErr != nil {
-			err = closeErr
-		}
-	}()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func closeZipArchive(zw *zip.Writer, file *os.File) error {
-	if err := zw.Close(); err != nil {
+	if err := zipWriter.Close(); err != nil {
 		return debug.Wrap(err, "BACKUP_ZIP_CLOSE_FAILED").ToError()
 	}
-	if err := file.Close(); err != nil {
-		return debug.Wrap(err, "BACKUP_FILE_CLOSE_FAILED").ToError()
+	if err := file.Sync(); err != nil {
+		return debug.Wrap(err, "BACKUP_FILE_SYNC_FAILED").ToError()
 	}
 	return nil
 }
 
-func addFileToZip(zw *zip.Writer, srcPath, destName string) (err error) {
-	src, err := os.Open(srcPath) // #nosec G304 -- backup sources are GoPMgr snapshots or user-selected certificate files.
+func addSnapshotToZip(zw *zip.Writer, path string) (digest string, err error) {
+	src, err := os.Open(path) // #nosec G304 -- snapshot in this attempt's private staging directory.
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() {
 		if closeErr := src.Close(); err == nil && closeErr != nil {
 			err = closeErr
 		}
 	}()
-
-	dst, err := zw.Create(destName)
+	dst, err := zw.Create("project.gopmgr")
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = io.Copy(dst, src)
-	return err
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(dst, h), src); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

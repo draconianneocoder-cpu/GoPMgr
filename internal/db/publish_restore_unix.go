@@ -35,6 +35,24 @@ func publishRestoredFile(source, destination string) error {
 	return publishByCheckedRename(source, destination)
 }
 
+// publishBackupFile publishes a complete archive in a shared project
+// directory. The caller owns the private staging directory and its cleanup.
+func publishBackupFile(source, destination string) error {
+	err := renameNoReplace(source, destination)
+	if err == nil || !renameNoReplaceUnsupported(err) {
+		return err
+	}
+	err = os.Link(source, destination)
+	// Network filesystems can report EEXIST on a retried successful link.
+	if errors.Is(err, fs.ErrExist) && sameFile(source, destination) {
+		return nil
+	}
+	if linkUnsupported(err) {
+		return fmt.Errorf("backup volume does not support atomic publication: %w", err)
+	}
+	return err
+}
+
 // linkUnsupported reports a file system without hard links. Linux's vfat
 // answers EPERM, which for a file this process just created means exactly
 // that; ExFAT and FAT on macOS answer ENOTSUP.
