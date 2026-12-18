@@ -227,6 +227,52 @@ tier, so all three runs measured the same schedules. On each host all
 - Peak memory is similar on all three hosts: about 160–200 MiB at T0,
   which is mostly account and project setup, and 460–616 MiB at T2.
 
+### T1 on the designated hosts, 2026-12-17
+
+The same approved S0-v2 fixtures and unchanged Layer A harness filled the
+10,000-task tier between the earlier T0 and T2 measurements. Both binaries
+were built from clean revision `4e293a850301e45863ed582654142ca06da61f01`
+with Go 1.27.5. From `spikes/adr010-s0-baseline`:
+
+```sh
+GOWORK=off go test ./ps00 ./cmd/ps00bench
+GOWORK=off go build -o <scratch>/ps00bench ./cmd/ps00bench
+GOMAXPROCS=4 <scratch>/ps00bench -tiers 10000 -out <new-scratch-file>.jsonl
+```
+
+The two hosts each recorded 20 completed sessions and 600 oracle-matching
+samples. All child sessions reported an encrypted project and all 30 planned
+samples. The cohort digests matched across hosts. Readback reconstructed
+sample counts, nearest-rank p50/p95, maxima and session peak memory from
+the raw rows, allowing for the three-place rounding of per-session RSS.
+
+| Host | Cohort | Operation | Valid | p50 ms | p95 ms (95% interval) | Max ms | Peak RSS MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HW-MIN | S0-v2 | Gantt layout | 150/150 | 231.7 | 240.5 (239.2–242.0) | 245.4 | 212.5 |
+| HW-MIN | S0-v2 | Schedule audit | 150/150 | 199.0 | 210.2 (204.3–217.3) | 240.7 | 212.9 |
+| HW-MIN | S0-v2 part-day | Gantt layout | 150/150 | 248.4 | 257.0 (256.7–258.8) | 266.5 | 212.8 |
+| HW-MIN | S0-v2 part-day | Schedule audit | 150/150 | 215.1 | 225.4 (220.5–236.6) | 241.1 | 213.9 |
+| HW-REC | S0-v2 | Gantt layout | 150/150 | 75.9 | 77.6 (77.2–78.4) | 83.7 | 190.1 |
+| HW-REC | S0-v2 | Schedule audit | 150/150 | 65.0 | 67.1 (66.5–67.6) | 72.1 | 188.3 |
+| HW-REC | S0-v2 part-day | Gantt layout | 150/150 | 84.9 | 87.2 (86.1–87.9) | 89.4 | 189.2 |
+| HW-REC | S0-v2 part-day | Schedule audit | 150/150 | 72.1 | 74.7 (74.4–75.4) | 78.6 | 189.5 |
+
+- HW-MIN was the four-core Intel i5-4570S server on Ubuntu 26.04.1. Load
+  averages were 0.16/0.09/0.13 at preflight and 5.44/2.12/0.86
+  immediately after the build, before launch. The run is baseline evidence
+  with that load, with no idle-target claim. UTC run ID `20261218T041820Z`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-min-ps00-t1-4e293a85.jsonl)
+  SHA-256 `f820fed7c93160c65e935be105c4d53708e85bdd78ee0e542a4d467d8ae6987a`.
+- HW-REC was the Apple M4 Mac16,10 on macOS 27.3 (26C62). Preflight
+  load averages were 1.66/1.60/1.51. UTC run ID `20261218T041615Z`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-rec-ps00-t1-4e293a85.jsonl)
+  SHA-256 `aef89a56cc09a1cfe54ca56282a6491ca0ff98b04aa732bf6d5e178eda201c0f`.
+
+These runs establish a T1 backend baseline. T3 stress evidence, the remaining
+cohorts, native first-view qualification and numeric acceptance stay open.
+SQA-024 still depends on OWN-10. The recorded peaks include process setup
+and do not establish interactive or save headroom.
+
 ### Proposed first-view calibration
 
 Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
