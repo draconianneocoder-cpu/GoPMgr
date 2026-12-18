@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review a343ed5c5a75"
-last_reviewed = "2026-12-16"
+applies_to = "Application snapshot 6090c342c049; planning review da6bd6f95758"
+last_reviewed = "2026-12-18"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/a343ed5c5a750ad3f60c0f44143e3536fdffe7ca/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/da6bd6f957588b1841406d30a2d1d4ef5fc053a3/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -73,11 +73,11 @@ packages, in this priority order:
 
 | Work package | Priority | Where it stands |
 | --- | --- | --- |
-| Verified performance baseline | Immediate | Partial: first baselines recorded on the minimum and reference computers; budgets are open |
-| Connected project model (new storage design) | Critical, foundational | Proposed |
+| Verified performance baseline | Immediate | Partial: backend baselines and a provisional ceiling comparison recorded on both computers. One warm 500-task Mac Gantt trace reached the first correct retained frame 248.9 ms after mouse-up |
+| Connected project model (new storage design) | Critical, foundational | Design ratified. Storage and activation await separate implementation approvals |
 | Schedule-quality audit | High | First slice implemented |
 | File inspection and interoperability | Critical | Partial |
-| Large-schedule storage, audit and Gantt | Critical | Waits for the new storage design |
+| Large-schedule storage, audit and Gantt | Critical | Compact audit proof verified on a disposable encrypted project. Format gating and activation remain open |
 | Connected scheduling workspace | High | Proposed |
 | Task and resource usage views | High | Proposed |
 | Resource and financial planning | High | Partial |
@@ -111,17 +111,19 @@ These are approved in principle or proposed. None is scheduled.
 
 ## Later: plugins, reporting and extensions
 
-Plugins come in separate stages, and each needs the one before it:
+The worker foundation and storage design have separate approval gates:
 
 1. **A dependable application.** The current work above.
 2. **A worker foundation.** Heavy jobs, such as reading other tools' project
    files, would run in separate processes that GoPMgr starts, checks and
-   stops, so a failure there cannot take your open project with it. This
-   stage is approved and will stay switched off until it is proven. Work is
-   planned to begin once its supported platforms are settled.
+   stops. The dependency slice is complete. The next slice waits for the
+   Windows preview check to pass on main. File inspection also needs its
+   own approval after the worker foundation.
 3. **A new storage design.** Plugins that change project data need a
    storage format with typed, checked changes and a compact audit trail.
-   The design is written and waits for the maintainer's review.
+   The design is ratified and the compact audit proof passed on a
+   disposable encrypted project. Format gating and activation still need
+   separate approval.
 4. **Extensions and richer reporting.** Third-party extensions, wider file
    import, and reports that are issued once and never change. These are
    design proposals with no approval to build, and each would get its own
@@ -155,4 +157,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/a343ed5c5a750ad3f60c0f44143e3536fdffe7ca/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/da6bd6f957588b1841406d30a2d1d4ef5fc053a3/docs/ROADMAP.md).
