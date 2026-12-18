@@ -54,6 +54,41 @@ func TestStatusDayCountsThroughTheEndOfTheDay(t *testing.T) {
 	}
 }
 
+func TestStatusDayCountsCivilDatesAcrossClockChanges(t *testing.T) {
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		start  time.Time
+		status time.Time
+		want   float64
+	}{
+		{
+			name:   "spring forward",
+			start:  day("2026-03-07"),
+			status: time.Date(2026, time.March, 7, 23, 30, 0, 0, zone),
+			want:   1, // March 7 only. Adding 24 hours would land on March 9.
+		},
+		{
+			name:   "fall back",
+			start:  day("2026-10-31"),
+			status: time.Date(2026, time.November, 1, 0, 30, 0, 0, zone),
+			want:   2, // October 31 and November 1. Adding 24 hours stays on November 1.
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Count every civil date to isolate the clock change.
+			got, ok := StatusDay(c.start, c.status, nil)
+			if !ok || got != c.want {
+				t.Fatalf("StatusDay(%s) = (%v, %v), want (%v, true)", c.status.Format(time.RFC3339), got, ok, c.want)
+			}
+		})
+	}
+}
+
 // With no entered date, the status date is the previous working day.
 func TestDefaultStatusDateIsThePreviousWorkingDay(t *testing.T) {
 	cases := []struct {

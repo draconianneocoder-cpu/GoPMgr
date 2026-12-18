@@ -156,3 +156,175 @@ PS-02, so PS-02 slice 1 is next.
 4. The ProjectLibre hands-on comparison needs a documented ProjectLibre
    version and representative workflows (QG-06).
 5. Authorization for PS-02 slice 1.
+
+## 8. Execution checkpoint, 2026-12-17
+
+Use [current work-package status](../STATUS.md#professional-scheduling-work-packages)
+and the dated owner decisions when applying this plan's original sequencing.
+
+| Package | Work that can proceed independently | Gate for the next product change |
+|---|---|---|
+| PS-00 | The [T1 Layer A baseline](../testing/ps04-own10-qualification-plan.md#t1-on-the-designated-hosts-2026-12-17) is recorded on both hosts. A [bounded T3 stress run](../testing/ps04-own10-qualification-plan.md#t3-diagnostic-stress-on-the-designated-hosts-2026-12-17) records correctness, response size and memory on both hosts. | OWN-10 numbers and MEM acceptance, new fixture approvals where required, and separately authorized native timing. Real projects need DEC-07 provenance. |
+| PS-01 | Prepare a walkthrough of Amendment 2 with concrete migration, rollback, audit-byte and revision examples. | DEC-FORMAT ratification with the maintainer, followed by approval of an implementation slice. |
+| PS-02 | Preserve and rerun the approved slice 1 audit regressions. Reconcile the SQA evidence with the existing Layer A runs. | SQA-024 needs the OWN-10 budget. Mid-operation cancellation still lacks full evidence. Later audit slices and new anchor semantics require their own authority. |
+| PS-03 | Preserve current MSPDI fidelity fixtures. Prepare the next ordered G1 slice against its existing conditions and validate prerequisites that are available locally. | G1 retains conditional authority. DEC-INTEROP and separate scope approval govern G2/G3 and subsequent product capability. |
+| PS-04 | Use Layer A to characterize existing backend layout and audit. Retain the RES-A-1 evidence. | Ratified Amendment 2, ARC-01 through ARC-05 and the relevant resource budgets. Native layout evidence is separate. |
+| PS-05 | Trace existing selection, editing and focus contracts for the future workspace. | Ratified format and S3 query contracts, then a workspace slice. |
+| PS-06 | Inventory usage and calendar oracles against the accepted domain principles. | PS-01 and PS-05 dependencies, with authoritative assignments, sparse timephasing and query contracts. |
+| PS-07 | Preserve exact-money and source-lineage fixtures for current cost reporting. | PS-01 and PS-06, then a rate-table and financial-authority decision. |
+| PS-08 | Strengthen QG-01 against gaps in approved existing behavior. The initial fixture map and status-day cases are below. | New scheduling semantics require their own approval and independent reference tests. |
+| PS-09 | Trace implemented report and schedule-audit evidence against the requirements register. | New RILD runtime slices and S6/S7 comparison, merge and replay depend on their approvals and relevant architecture gates. The Go-native analytics decision remains controlling. |
+| PS-10 | Retain candidate prerequisites and evidence requirements. | Separate approval, with identity, locking and reconciliation evidence for cross-project work. |
+
+### QG-01 reference coverage
+
+The following tests are independently specified checks for existing behavior.
+The frozen CPM and levelling comparisons also detect drift but do not establish
+the correctness of the reference implementation.
+
+| Area | Existing evidence | Open boundary |
+|---|---|---|
+| Dependencies, float and milestones | `TestCPM_FSWithLag`, the three other link-type fixtures in `links_test.go`, the negative-lead fixture and `TestCalculateCPMZeroDurationMilestones` | New finish-anchored and progress-driven scheduling semantics |
+| Date constraints and calendar anchors | `TestApplyConstraintDatesArmsEveryDateConstraint`, `TestFNLTViolationAndNegativeFloat`, `TestApplyConstraintDatesReadsAWeekendDateBothWays` and the hand-dated `TestAnchorScheduleSkipsWeekends` | Project calendar exceptions and overtime beyond the present contract |
+| Capacity, levelling and splits | `TestLevelResourcesWithAssignmentCalendarID`, `TestLevelResourcesSplittingSpreadsWork` and the independent eighth-day usage and overlap oracles in `overallocation_differential_test.go` | Full-scale, combined split and resource-calendar fixture for PS-00 |
+| Baselines and partial completion | `TestCompareSchedulesCarriesBaselineDates`, `TestComputeEVM_Totals` and `TestComputeEVM_SplitTaskPVPausesDuringGaps` | Cross-schedule and revision-consistent comparison |
+| Inclusive status dates | `TestStatusDayCountsThroughTheEndOfTheDay` and `TestStatusDayCountsCivilDatesAcrossClockChanges` use literal expected counts. The two clock-change cases add divergence in opposite directions when 24 elapsed hours replace a calendar-day step. | The new cases exercise the entered-date kernel calculation. Project time-zone selection and native UI behavior are outside their evidence. |
+
+On the unchanged source, the spring case counts one day and the fall case
+counts two. A local Go overlay replacing the calendar-day step with
+`statusDate.Add(24*time.Hour)` produced two and one respectively and failed
+both subtests. The tracked scheduler source was untouched.
+
+The focused kernel, calendar and schedule-audit suites and `make verify`
+passed on macOS. On the designated Ubuntu server, the focused `TestStatusDay`
+suite passed using an overlay of the new test on the same clean baseline.
+The plan and finished diff received independent review.
+
+## 9. DEC-FORMAT walkthrough preparation, 2026-12-17
+
+The [November 30 decisions](../review/owner-decisions-2026-11-30.md)
+require a walkthrough with the maintainer before ratifying or returning
+[ADR-011 Amendment 2](ADR-011-normalized-schedule-store.md#amendment-2-2026-11-18-design-for-ratification).
+The examples below give that walkthrough a concrete path through the design.
+They describe expected behavior for later acceptance tests. They have not been
+run against a normalized store.
+
+| Walkthrough scenario | Expected result under Amendment 2 | Evidence required in the implementation slice |
+| --- | --- | --- |
+| A legacy project becomes a candidate | Reopen the encrypted backup before starting. Keep the legacy file authoritative while the isolated encrypted candidate builds and verifies. Reconcile source facts, identities, references and stored units against the frozen legacy digest. | Disposable encrypted project, field dispositions, audited row-level readback, wrong-key refusal, interruption between batches, and changed-source refusal. MT-008–020 and DB-003. |
+| The candidate activation loses its response | Reopen through the gate and read the active pointer, format stamp and receipt. An unsuccessful activation leaves the legacy authority intact. A committed activation ties the stamp, pointer, audit event and receipt to one transaction. | Faults before commit, after durable commit, and before acknowledgement. Verify that reconnect reports the committed state without repeating the operation. MT-008–020 recovery cases. |
+| An older application tries to write the project | It cannot discover or write the active candidate under the final directory and extension. A gate-enabled reader refuses a newer format before schema work. The read-only probe leaves the main file bytes, journal mode and permissions intact. SQLite may create WAL sidecars on a WAL-mode file. | Older-writer runs with final names, file-system and explicit-path checks, and GUI, CLI, restore, admin and repair gate coverage. MT-001–007, DB-001 and DB-002. The illustrative names in the ADR are still provisional. |
+| Two editors submit writes against the same revision | One successful command advances the generation. The stale command changes neither data nor audit. A same-fingerprint retry returns the original receipt, and a reused ID with another fingerprint is refused. | Independent connections on a disposable encrypted database. Inject an audit append failure to prove rollback of rows, revision and receipt. Verify the persisted audit-tip binding after reopening. ST-001–014 and relevant receipt cases in AT-001–016. |
+| A compact event follows a legacy event | Preserve the old byte sequence, sequence number and hash. The new event links to the old tip and uses decimal strings for exact values. A meaningful fixture uses a revision above the exact integer range of a JavaScript number. | Mixed-chain verification, byte-for-byte legacy event comparison, altered-old-row refusal and exact string round-trip. AT-001–016, DB-016 and DB-017. |
+| An operator needs the legacy recovery copy | A supported build reads the retained legacy copy. The active normalized file is not rewritten as a legacy file and edits are not merged back. | Interrupted and completed activation recovery trials that verify the chosen authority, file contents, audit history, and explicit completion status. |
+
+For the units discussion, carry a 1.25-day duration, a negative half-day
+lead, a source work value without a declared unit, and an absent cost
+through the same example. Check the literals `1250000`, `-500000`, the
+opaque work disposition, and SQL NULL respectively. The general rule says
+absent references are SQL NULL. The root activity and external-predecessor
+descriptions use the word “empty.” Confirm the stored value and how read
+views represent absence before drafting DDL.
+
+Current source anchors include `OpenEncryptedReadOnly`,
+`appendAuditEventTx`, `VerifyAuditChain` and `commitWBS`. These are
+existing patterns for read-only opens, chain verification and ambiguous
+transaction handling. The account reader level in `internal/users/schema_gate.go`
+belongs to `system.db`. For the older-writer test, inspect the explicit-path
+maintenance route as well as discovery. Today's `inferHeadlessRootDir`
+checks the `projects` directory component for encrypted maintenance.
+Only the necessary historical access paths and final names can establish
+older-writer refusal.
+
+Record any requested changes against the amendment during the walkthrough.
+Ratification and approval to implement the first format slice are separate.
+DEC-AUDIT governs the compact bridge in that first slice. OWN-10 budgets,
+native qualification, and the remaining workspace and interoperability
+approvals remain open.
+
+### Ratified resolution for absent references
+
+Use SQL `NULL` for the root activity's `parent_id` and for an unresolved
+link's `predecessor_id`. Use explicit JSON `null` for those fields on
+normalized read views. Keep the original external predecessor token in
+`external_predecessor`, retain the link and skip it in CPM while unresolved.
+A view can display a root without a parent and an unresolved link with its
+source token. It must preserve the distinction between the two cases on
+readback.
+
+Test a root, a child with a valid parent, a dangling predecessor with its
+source token, and a resolved link. Assert the raw stored values, the read
+view, and the scheduler's treatment of the dangling link. A non-null
+`schedule_activities.parent_id` that names a missing activity must fail at
+commit. Other constraints follow the ratified schema. The maintainer
+accepted this resolution and ratified Amendment 2 on 2026-12-18 (option 1A).
+
+## 10. PS-03 G2 inspection proposal
+
+The [levelling-delay decision](../review/levelling-delay-owner-decisions-2026-12-08.md)
+accepts the published reference evidence. The maintainer endorsed this
+inspection scope for review after G1 on 2026-12-18 (option 4A). Implementation
+requires the applicable G1 foundation and separate G2 approval. The
+[G2 specification](adr-010-implementation-plan.md#4-g2-mpxj-inspect-only-bridge-and-fidelity-instrument)
+defines the candidate readers, mapping evidence and packaging work.
+
+The first review checkpoint should be a signed, inspect-only reader that
+opens a user-selected local schedule through the host and displays the
+detected format and confidence, verified counts, estimates and any
+inspection warnings. Keep the source chooser and results usable by
+keyboard. Announce progress, completion and failures, and return focus to
+the initiating control on cancellation. Mark unverified format versions
+and unreadable fields explicitly. Keep the existing MSPDI quick-import
+route available on its own path.
+
+| Acceptance evidence | Expected observable result |
+| --- | --- |
+| Versioned real and synthetic reader fixtures with independently checked counts and fields | The view distinguishes verified formats, partial results and unsupported inputs. The support matrix lists only tested versions and directions. |
+| Host-mediated source reads and before/after source and project inventory | Inspection leaves the source and project files unchanged and creates no project. A seek-required format waits for an approved scratch policy and limits. |
+| Bounded parse, cancellation and worker-exit trials | A cap or failed reader produces a typed outcome and releases its owned resources. Partial results are clearly marked. Diagnostics omit file paths and schedule contents. |
+| Installed keyboard and screen-reader walkthroughs and signed bundle checks | The user can select, inspect, cancel and recover on the approved target matrix. Evidence identifies the tested OS, bundle, MPXJ and Java runtime. |
+
+G2 stops after inspection and evidence review. Import mapping for
+publication, project creation, merge and export are separate gates.
+
+## 11. First format implementation slice
+
+Start with the DEC-AUDIT bridge proof on a disposable encrypted project.
+Reuse the existing audit append and verification path. Keep the proof
+outside normal project writers and stop for review after the mixed-chain
+evidence. Review entry-point gating and activation separately.
+
+| Scope | Acceptance evidence |
+| --- | --- |
+| First slice, mixed history and exact values (AT-001–016, DB-016–017 where applicable) | Freeze a synthetic encrypted legacy chain produced by the pre-slice writer. Append one compact event to a copy, reopen it, and compare every legacy event's stored bytes, sequence and hash against the frozen fixture. Verify linkage and a decimal string independently using `9007199254740993`. Change one stored legacy field in a disposable copy and require verifier rejection. Prove an append failure leaves the legacy tip intact. |
+| Later format gate, version refusal and older-writer exclusion (MT-001–007, DB-001–002) | Exercise desktop, CLI, restore and repair open paths on disposable encrypted files. Refuse an unsupported format before schema work. Compare main-file bytes, permissions and journal mode. Prove exclusion for the final directory and extension with the selected pre-gate builds, including explicit-path operations, before enabling activation. |
+| Later activation and commands, authority and recovery (MT-008–020, DB-003, ST-001–014) | Fault before commit and after durable commit before acknowledgement. Reopen independently and reconcile pointer, stamp, audit tip and receipt. Require legacy authority after rollback and a single receipt after retry. Retain the encrypted recovery copy and frozen source digest. |
+
+The maintainer authorized the disposable-project proof on 2026-12-18.
+Candidate DDL, migration, normal writer integration and user-facing
+activation require separate approval.
+
+An isolated SQLCipher baseline probe on 2026-12-18 exercised the current
+append, close, read-only reopen and chain verification paths. A bare
+JSON number `9007199254740993` persisted as `9007199254740992`, while the
+decimal string `"9007199254740993"` survived exactly. Both events linked
+and verified. This demonstrates the existing encoding limit that the
+bridge's decimal-string fields must handle.
+
+`TestCompactAuditBridgeOnEncryptedLegacyCopy` verified the first slice
+on the current SQLCipher engine. The pre-slice writer generated two
+synthetic events. After closing the database, the test froze the main-file
+bytes and verified that the WAL sidecars were absent. It appended one
+compact event to a copy and reopened it read-only. Both legacy rows and
+the frozen source bytes were identical. The compact event matched an
+independent literal with version `"1"` and revision `"9007199254740993"`
+and extended the verified legacy tip.
+
+A simulated insert failure left the persisted legacy rows and tip intact.
+Changing the second legacy row made the mixed-chain verifier identify
+sequence 2 and its event ID. A numeric-revision mutation failed the
+reopened-payload assertion with the rounded value `9007199254740992`.
+This evidence covers the mixed chain and exact values (DB-016/017) on
+synthetic data from the current legacy writer. Historical release
+interoperability, command and receipt atomicity, and activation have
+their own gates.

@@ -79,7 +79,8 @@ Each operation has one clock, from the user's action to the correct, complete re
 
 ## 4. Provisional targets
 
-These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
+The end-to-end engineering candidates below come from PS04-QUAL-005 §6.4
+and remain provisional.
 
 | Operation (T2, HW-REC) | Candidate |
 | --- | --- |
@@ -90,6 +91,40 @@ These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
 | PERF-OVERALLOC | Under a second on realistic schedules; huge outputs budgeted separately |
 | PERF-AUDIT | Bytes per edit grow with the change, not with the schedule |
 | PERF-CPM | No regression against the verified baseline |
+
+### Provisional backend regression budgets
+
+The maintainer accepted these ceilings for the next comparison run on
+2026-12-18 (option 2A). They were rounded above the largest observed
+nearest-rank p95 across the two approved synthetic cohorts and both
+operations for each host and tier. Score each cohort and operation
+separately so pooling cannot hide a slow workload.
+
+| Tier | HW-REC observed p95 up to | HW-MIN observed p95 up to | Provisional ceiling for HW-REC / HW-MIN |
+| --- | ---: | ---: | ---: |
+| T1 (10,000 tasks) | 87.2 ms | 257.0 ms | 100 / 300 ms |
+| T2 (50,000 tasks) | 622.15 ms | 1,482.1 ms | 750 / 1,750 ms |
+
+These ceilings apply to the next two-host Layer A comparison. Any
+enforcement change requires its own review.
+Retain every planned run and require each result to agree with the oracle.
+An interval that overlaps its ceiling remains inconclusive under §3.
+Report an above-ceiling regression for investigation with the exact
+fixture, source and host load. The T2 layout on HW-MIN already exceeds
+one second in-process. Keeping the one-second HW-REC first-view design
+target requires native measurements of bridge, parse and paint costs.
+Keep the existing editing and interaction targets provisional until the
+corresponding workload has been measured end to end.
+
+Keep memory as an observation for now. T2 child-process peaks reached
+616 MiB, including setup and the oracle. T3 reached 1,099 MiB and its
+largest in-process layout body was 65,737,265 bytes. These figures do
+not include the native WebView and do not isolate the operation's live
+memory. Before proposing an admission or process cap, measure the
+combined host and WebView peak, incremental memory, and whether saves
+finish during admission pressure on both designated hosts. T3 remains
+a diagnostic stress tier. SQA-024 still needs its own accepted workload,
+budget and evidence.
 
 ## 5. Where each operation stands
 
@@ -227,12 +262,157 @@ tier, so all three runs measured the same schedules. On each host all
 - Peak memory is similar on all three hosts: about 160–200 MiB at T0,
   which is mostly account and project setup, and 460–616 MiB at T2.
 
-### Proposed first-view calibration
+### T1 on the designated hosts, 2026-12-17
+
+The same approved S0-v2 fixtures and unchanged Layer A harness filled the
+10,000-task tier between the earlier T0 and T2 measurements. Both binaries
+were built from clean revision `4e293a850301e45863ed582654142ca06da61f01`
+with Go 1.27.5. From `spikes/adr010-s0-baseline`:
+
+```sh
+GOWORK=off go test ./ps00 ./cmd/ps00bench
+GOWORK=off go build -o <scratch>/ps00bench ./cmd/ps00bench
+GOMAXPROCS=4 <scratch>/ps00bench -tiers 10000 -out <new-scratch-file>.jsonl
+```
+
+The two hosts each recorded 20 completed sessions and 600 oracle-matching
+samples. All child sessions reported an encrypted project and all 30 planned
+samples. The cohort digests matched across hosts. Readback reconstructed
+sample counts, nearest-rank p50/p95, maxima and session peak memory from
+the raw rows, allowing for the three-place rounding of per-session RSS.
+
+| Host | Cohort | Operation | Valid | p50 ms | p95 ms (95% interval) | Max ms | Peak RSS MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HW-MIN | S0-v2 | Gantt layout | 150/150 | 231.7 | 240.5 (239.2–242.0) | 245.4 | 212.5 |
+| HW-MIN | S0-v2 | Schedule audit | 150/150 | 199.0 | 210.2 (204.3–217.3) | 240.7 | 212.9 |
+| HW-MIN | S0-v2 part-day | Gantt layout | 150/150 | 248.4 | 257.0 (256.7–258.8) | 266.5 | 212.8 |
+| HW-MIN | S0-v2 part-day | Schedule audit | 150/150 | 215.1 | 225.4 (220.5–236.6) | 241.1 | 213.9 |
+| HW-REC | S0-v2 | Gantt layout | 150/150 | 75.9 | 77.6 (77.2–78.4) | 83.7 | 190.1 |
+| HW-REC | S0-v2 | Schedule audit | 150/150 | 65.0 | 67.1 (66.5–67.6) | 72.1 | 188.3 |
+| HW-REC | S0-v2 part-day | Gantt layout | 150/150 | 84.9 | 87.2 (86.1–87.9) | 89.4 | 189.2 |
+| HW-REC | S0-v2 part-day | Schedule audit | 150/150 | 72.1 | 74.7 (74.4–75.4) | 78.6 | 189.5 |
+
+- HW-MIN was the four-core Intel i5-4570S server on Ubuntu 26.04.1. Load
+  averages were 0.16/0.09/0.13 at preflight and 5.44/2.12/0.86
+  immediately after the build, before launch. The run is baseline evidence
+  with that load, with no idle-target claim. UTC run ID `20261218T041820Z`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-min-ps00-t1-4e293a85.jsonl)
+  SHA-256 `f820fed7c93160c65e935be105c4d53708e85bdd78ee0e542a4d467d8ae6987a`.
+- HW-REC was the Apple M4 Mac16,10 on macOS 27.3 (26C62). Preflight
+  load averages were 1.66/1.60/1.51. UTC run ID `20261218T041615Z`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-rec-ps00-t1-4e293a85.jsonl)
+  SHA-256 `aef89a56cc09a1cfe54ca56282a6491ca0ff98b04aa732bf6d5e178eda201c0f`.
+
+These runs establish a T1 backend baseline. The bounded T3 diagnostic below
+extends the same work. Full stress qualification, the remaining cohorts,
+native first-view qualification and numeric acceptance stay open.
+SQA-024 still depends on OWN-10. The recorded peaks include process setup
+and do not establish interactive or save headroom.
+
+### T3 diagnostic stress on the designated hosts, 2026-12-17
+
+The T1 binaries ran the same two approved fixture families at 100,000 tasks
+on HW-MIN and HW-REC. Both executables embed clean revision
+`4e293a850301e45863ed582654142ca06da61f01` and use Go 1.27.5.
+
+```sh
+GOMAXPROCS=4 <saved-ps00bench> -tiers 100000 -sessions 3 -per-session 5 \
+  -session-timeout 2m -out <new-scratch-file>.jsonl
+```
+
+For each workload, three fresh child processes each used a disposable
+encrypted project and attempted five operations. The 2-minute timeout
+applied to each child, including setup. All 12 children per host completed,
+and all 60 planned samples per host matched the applicable oracle checks.
+Readback checked sample and session indices, counts, statuses, fixture digests
+and revisions, then recomputed the median, maximum and peak memory from the rows. The two hosts'
+cohort digests matched. This reduced sample is descriptive. The harness
+includes p95 estimates in raw output, but those estimates are outside this
+diagnostic's conclusions.
+
+| Host | Cohort | Operation | Valid / planned | Min / median / max ms | Peak RSS MiB |
+| --- | --- | --- | --- | --- | --- |
+| HW-MIN | S0-v2 | Gantt layout | 15/15 | 2494.3 / 2553.8 / 2603.5 | 798.2 |
+| HW-MIN | S0-v2 | Schedule audit | 15/15 | 2456.9 / 2536.7 / 2628.9 | 1087.4 |
+| HW-MIN | S0-v2 part-day | Gantt layout | 15/15 | 3034.4 / 3079.1 / 3174.8 | 899.4 |
+| HW-MIN | S0-v2 part-day | Schedule audit | 15/15 | 2979.5 / 3052.3 / 3158.7 | 1080.4 |
+| HW-REC | S0-v2 | Gantt layout | 15/15 | 851.8 / 868.4 / 881.1 | 891.0 |
+| HW-REC | S0-v2 | Schedule audit | 15/15 | 869.9 / 892.6 / 905.6 | 1099.1 |
+| HW-REC | S0-v2 part-day | Gantt layout | 15/15 | 1104.5 / 1114.2 / 1144.0 | 978.6 |
+| HW-REC | S0-v2 part-day | Schedule audit | 15/15 | 1096.9 / 1118.6 / 1128.1 | 1068.5 |
+
+- HW-MIN, four-core Intel i5-4570S on Ubuntu 26.04.1, had launch load
+  averages 0.04/0.87/0.77. UTC run `20261218T042505Z`. Binary SHA-256
+  `52191485f509fca497e8c0127b7dbc6e90abb33188308fbfd3cc9a497a5480ba`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-min-ps00-t3-4e293a85.jsonl)
+  SHA-256 `0e6a28965af754f226503cb7432fe55904150a7ad5e6c986ea6f4f57fa69fbb0`.
+- HW-REC, Apple M4 Mac16,10 on macOS 27.3 (26C62), had launch load
+  averages 1.50/1.84/1.72. UTC run `20261218T042504Z`. Binary SHA-256
+  `2a36fee539971748855c8d5a79c32991a35558bc625978dafcbd2c5ee840f580`.
+  [Raw JSONL](../../spikes/adr010-s0-baseline/evidence/hw-rec-ps00-t3-4e293a85.jsonl)
+  SHA-256 `91efbdc929865f1ee25c3ca4df251ff0765a5191702d7bf352ea79905326b709`.
+
+On each host the existing in-process Gantt result body was 62,981,108 bytes
+for S0-v2 and 65,737,265 bytes for the part-day variant. The audit returned
+212,043 and 212,128 findings respectively. The layout oracle checks schedule
+rows, and the audit oracle checks selected rules. The finding counts describe
+the returned results. The body sizes are a concrete baseline for the
+response-bounding work under DB-010. The run did not transfer or render either
+result in a WebView.
+
+Peak RSS covers the whole child, including account creation, encrypted database
+setup and the oracle. The sample size does not qualify p95, and these hosts do
+not establish a designated HW-STRESS profile. Native first-view, concurrent
+save headroom, OWN-10 budgets and SQA-024 remain open.
+
+### Provisional ceiling comparison, 2026-12-18
+
+Both designated hosts reran the original T1 executables, built from
+`4e293a850301e45863ed582654142ca06da61f01` with Go 1.27.5 and
+`GOMAXPROCS=4`. Run `ps00bench -tiers 10000,50000 -sessions 5
+-per-session 30 -out <new-scratch-file>.jsonl`. The two Mac repeats used
+one tier each with the same session and operation counts.
+
+Each tier row covers four independent workload results (two cohorts by
+two operations) and 600 oracle-matching samples. Readback matched
+fixture digests to the prior baselines and reconstructed sample counts,
+p95, maximum and peak RSS. Exhaustively resampling the five sessions
+gave the same ceiling classifications as the harness intervals. The p95
+range below summarizes the four individual estimates. Scoring uses each
+workload's own session-clustered 95% interval.
+
+| Run | Tasks | p95 range (ms) | Highest interval endpoint (ms) | Ceiling (ms) | Within | Above | Inconclusive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HW-MIN comparison | 10,000 | 210.3–258.4 | 260.6 | 300 | 4 | 0 | 0 |
+| HW-MIN comparison | 50,000 | 1,259.8–1,488.7 | 1,496.4 | 1,750 | 4 | 0 | 0 |
+| HW-REC comparison | 10,000 | 95.9–204.5 | 215.8 | 100 | 0 | 3 | 1 |
+| HW-REC comparison | 50,000 | 532.3–1,177.4 | 1,241.3 | 750 | 1 | 1 | 2 |
+| HW-REC lower-load T1 repeat | 10,000 | 72.0–90.7 | 91.3 | 100 | 4 | 0 | 0 |
+| HW-REC lower-load T2 repeat | 50,000 | 471.0–633.8 | 642.0 | 750 | 4 | 0 | 0 |
+
+HW-MIN's one-minute load average was 0.49 before the comparison and
+1.14 afterward. HW-REC started at 5.12 and concurrent background
+compilation was observed. The Mac repeats started at 3.17 and 3.27
+respectively after the compilation process exited. The unchanged binary
+and the different repeat results show sensitivity to run conditions.
+Keep the initial rows when interpreting that variability. These are
+synthetic backend measurements. Automated enforcement, native timing and
+SQA-024 remain separate.
+
+| Raw evidence run (UTC) | SHA-256 |
+| --- | --- |
+| HW-MIN comparison `20261218T133724Z` | `b2ad4be2d7d9591308f272d152dca435b6577d10f533b9cf8d514b0a8859d24a` |
+| HW-REC comparison `20261218T133731Z` | `3f3ae244d64571a9651860595e8d04652c60d94be29fe0067bbe814e146229dd` |
+| HW-REC T1 repeat `20261218T135119Z` | `853015bc91973c3cf0540f86a718647bf5205e79ffa7657cf46b24db9dcbecb2` |
+| HW-REC T2 repeat `20261218T135251Z` | `3873d5832b66a5769059e1b95e7c0d36ecb0cbc997e7640711439e4bcb4b7357` |
+
+### Approved first-view calibration
 
 Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
 whether the harness can produce a reproducible action-to-visible-result
 record before adding cold launches, larger schedules or qualification
-sampling. The pilot requires approval and has no latency target.
+sampling. The maintainer approved this single calibration (option 3B).
+Its acceptance criteria concern capture and scoring. The result is below.
 
 - Use one synthetic 500-task chart with stable IDs, a fixed project start
   and a frozen fixture digest. Include a short dependency chain with a
@@ -258,12 +438,29 @@ sampling. The pilot requires approval and has no latency target.
   demonstration that a wrong viewport is rejected. Cold startup, Linux,
   T2 editing, peak memory and the §3 sampling plan are separate work.
 
+#### Reference Mac first-view calibration, 2026-12-18
+
+The single warm T0 trace used an isolated synthetic encrypted project
+with 500 independently checked task IDs and date ranges. The Apple M4
+Mac ran macOS 27.3 (26C62) and WebKit 22626.1.17.11.6. The app executable
+was built from `355f2db2489deff97538774d48c1a97df2c46ecb` and had SHA-256
+`084836a8ed533af53c605e64d5b214dc0fe5f01f0450314c78b0a9edc773e4c4`.
+
+Independent review attributed the physical mouse-up to the Warm Gantt
+card using the target process and callback-time window bounds. The
+retained frame at about 85.4 ms showed an empty chart shell and failed
+the viewport check. The first retained frame with the expected rows,
+dates and July 16 milestone scored **248.9 ms** from mouse-up. A later
+frame shows visible focus on **01 Design**. The recorder completed
+successfully and the private trace manifest verified. This one trace
+validates the capture and scoring method. Population p95, assistive
+technology behavior and native qualification remain open.
+
 ## 6. Decisions requested
 
 1. Confirm the native platform and WebView matrix for qualification.
 2. Approve the sampling rule in §3, or set a different one.
 3. Approve fixture sources for the real-project cohort (DEC-07).
-4. Approve the synthetic T0 fixture and first-view calibration before
-   implementing or running the pilot.
 
-Budgets are set only after measurements on the chosen profiles exist.
+Use measurements on the chosen profiles to propose budgets for the
+remaining end-to-end workloads.
