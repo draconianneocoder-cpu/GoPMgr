@@ -123,3 +123,52 @@ Additional verification on the corrected source:
 - Final `env -u GOPMGR_BINDINGS_PRODUCTION make verify` passed after the
   resolver correction. Independent plan, implementation and final reviews
   covered the export contracts, cursor lifetime and platform path handling.
+
+## Pass 1 checkpoint, database backup publication
+
+Baseline `9427206e`. Scope is the desktop backup command and its SQLCipher
+snapshot, archive and restore boundaries. Local macOS arm64 tests use disposable
+synthetic project files and the repository's SQLCipher 4.21.0 / SQLite 3.54.1.
+No user database was opened. Application schema, archive manifest version,
+certificate inclusion, and restore behavior are preserved.
+
+| ID | Finding and impact | Repair and evidence |
+| --- | --- | --- |
+| QA-04 | Backup attempts used shared destination-derived staging filenames and removed other files with those names. | Each attempt owns a private sibling directory. A baseline failure showed both pre-existing files disappearing. Failure-path and success fixtures check cleanup and preservation. |
+| QA-05 | Publishing a backup could silently replace a previous one. Second-resolution names make a collision possible in the desktop workflow. | A completed, synced archive is published atomically with no replacement. Existing bytes survive collisions. The concurrent fixture restores the winning archive and compares its project ID and name with the successful caller's source. The publication-only fixture forces a late collision. |
+| QA-06 | The desktop bridge accepted a path for a different project in the same account, then backed up the currently open project beside that path. | The bridge checks the open path under the same lock used to capture the service and session. The two-project fixture failed on baseline and now confirms refusal with no archive at the other project. The existing UI surfaces the request error. |
+
+The snapshot is copied into the ZIP and hashed in one pass. Existing plaintext
+and encrypted round trips verify the manifest digest through restore. This
+removes one whole snapshot read. Wall-clock impact was not benchmarked.
+
+Plan review rejected the report publisher's partial-copy fallback and its
+post-publication error behavior. The backup path uses no-replace rename and
+an atomic hard-link fallback where supported. A volume that supports neither
+primitive refuses a backup with an error. Cleanup problems after publication
+are logged so a committed backup can still be audited as created. Real
+removable volumes, native Linux and Windows behavior, directory renames by
+another process, and power-loss durability were not qualified in this slice.
+
+Verification on macOS 27.3 arm64, Go 1.27.5:
+
+- Three baseline regressions failed for the incidents above. An isolated Go
+  overlay substituting ordinary rename for the backup publisher also failed
+  the late-collision test and replaced its disposable fixture.
+- Focused Go race tests passed for backup, publication, restore, the desktop
+  entry point and administrator archive cleanup.
+- Repository Go lint and frontend SSR smoke passed. Native desktop rendering
+  and assistive-technology interaction were outside this backend slice.
+
+```sh
+go test -race -timeout 3m -count=1 ./internal/db ./internal/desktop ./internal/admin -run 'Test(CreateArchivalBundle|ConcurrentArchivalBundles|PublishBackupFile|RestoreArchivalBundle|SecureArchive|PathTakingIPCMethods|ProjectDeletion)'
+golangci-lint run . ./internal/... ./tools/...
+make frontend-smoke
+```
+
+The final local `env -u GOPMGR_BINDINGS_PRODUCTION make verify` passed, as
+did documentation and coverage-ledger inventory checks. Statement coverage
+for the affected packages was 79.6% for `internal/db` and 81.0% for
+`internal/desktop`. Independent plan and final reviews covered publication,
+cleanup, project identity and test sensitivity. SQLite documents the snapshot
+semantics in [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html#with_an_into_clause).

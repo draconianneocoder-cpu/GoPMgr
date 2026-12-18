@@ -5,10 +5,13 @@ package db
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -385,23 +388,57 @@ func TestEncryptedArchivalBundleRestoresPreArchiveProjectAfterLiveChange(t *test
 	}
 }
 
-func TestCreateArchivalBundleRejectsBlockedStaleTempBeforeCreatingArchive(t *testing.T) {
+func TestCreateArchivalBundlePreservesUnownedStagingFiles(t *testing.T) {
 	d := newBackupTestDB(t)
-	destPath := filepath.Join(t.TempDir(), "blocked.pmba")
-	tempSnapshot := destPath + ".tmp.snapshot"
-	if err := os.MkdirAll(tempSnapshot, 0o700); err != nil {
-		t.Fatalf("mkdir stale temp snapshot: %v", err)
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.pmba")
+	for _, suffix := range []string{".tmp.snapshot", ".tmp.archive"} {
+		if err := os.WriteFile(dest+suffix, []byte(suffix), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(tempSnapshot, "marker"), []byte("stale"), 0o600); err != nil {
-		t.Fatalf("write stale temp marker: %v", err)
+	if err := d.CreateArchivalBundle(dest, nil); err != nil {
+		t.Fatal(err)
 	}
+	for _, suffix := range []string{".tmp.snapshot", ".tmp.archive"} {
+		got, err := os.ReadFile(dest + suffix)
+		if err != nil || string(got) != suffix {
+			t.Errorf("unowned staging file %s = %q, %v; want original bytes", suffix, got, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 3 {
+		t.Fatalf("destination entries = %v, %v; want archive and two existing files", entries, err)
+	}
+}
 
-	err := d.CreateArchivalBundle(destPath, nil)
-	if err == nil || !strings.Contains(err.Error(), "BACKUP_STALE_SNAPSHOT_REMOVE_FAILED") {
-		t.Fatalf("CreateArchivalBundle error = %v, want stale snapshot remove failure", err)
+func TestCreateArchivalBundlePreservesExistingBackup(t *testing.T) {
+	d := newBackupTestDB(t)
+	p, err := d.UpsertProject(Project{Name: "First backup"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, statErr := os.Stat(destPath); !os.IsNotExist(statErr) {
-		t.Fatalf("archive path exists after snapshot preflight failure: stat err=%v", statErr)
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.pmba")
+	if err := d.CreateArchivalBundle(dest, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "Later state"
+	if _, err := d.UpsertProject(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CreateArchivalBundle(dest, nil); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("collision error = %v, want file exists", err)
+	}
+	after, err := os.ReadFile(dest)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("existing archive changed, read error = %v", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("destination entries = %v, %v; want only the existing backup", entries, err)
 	}
 }
 
@@ -418,7 +455,93 @@ func TestCreateArchivalBundleDoesNotPublishPartialArchiveOnBundleFailure(t *test
 	if err == nil || !strings.Contains(err.Error(), "CERT_BUNDLING_FAILED") {
 		t.Fatalf("CreateArchivalBundle error = %v, want cert bundling failure", err)
 	}
-	if _, statErr := os.Stat(destPath); !os.IsNotExist(statErr) {
-		t.Fatalf("archive path exists after bundle failure: stat err=%v", statErr)
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "certdir.p12" {
+		t.Fatalf("destination entries after bundle failure = %v, %v; want only the input", entries, err)
+	}
+}
+
+func TestConcurrentArchivalBundlesKeepTheWinningProject(t *testing.T) {
+	type attempt struct {
+		database *Database
+		project  Project
+	}
+	attempts := []attempt{{database: newBackupTestDB(t)}, {database: newBackupTestDB(t)}}
+	for i, name := range []string{"Alpha", "Beta"} {
+		project, err := attempts[i].database.UpsertProject(Project{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attempts[i].project = project
+	}
+
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.pmba")
+	start := make(chan struct{})
+	type result struct {
+		project Project
+		err     error
+	}
+	results := make(chan result, len(attempts))
+	for _, candidate := range attempts {
+		go func() {
+			<-start
+			results <- result{candidate.project, candidate.database.CreateArchivalBundle(dest, nil)}
+		}()
+	}
+	close(start)
+
+	var winner Project
+	successes, collisions := 0, 0
+	for range attempts {
+		got := <-results
+		switch {
+		case got.err == nil:
+			winner = got.project
+			successes++
+		case errors.Is(got.err, fs.ErrExist):
+			collisions++
+		default:
+			t.Errorf("backup of %s failed unexpectedly: %v", got.project.Name, got.err)
+		}
+	}
+	if successes != 1 || collisions != 1 {
+		t.Fatalf("successes = %d, collisions = %d; want one each", successes, collisions)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("destination entries = %v, %v; want only the winning backup", entries, err)
+	}
+	restorePath := filepath.Join(t.TempDir(), "restored.gopmgr")
+	manifest, err := RestoreArchivalBundle(dest, restorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := OpenReadOnly(restorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restored.Close() })
+	project, err := restored.GetProject()
+	if err != nil || manifest.DatabaseID != winner.ID || project.ID != winner.ID || project.Name != winner.Name {
+		t.Fatalf("restored project %q (%q), manifest ID %q, error %v; want %q (%q)",
+			project.Name, project.ID, manifest.DatabaseID, err, winner.Name, winner.ID)
+	}
+}
+
+func TestPublishBackupFileRefusesLateCollision(t *testing.T) {
+	dir := t.TempDir()
+	staged := filepath.Join(dir, "staged")
+	destination := filepath.Join(dir, "backup.pmba")
+	if err := os.WriteFile(staged, []byte("new backup"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(destination, []byte("first backup"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := publishBackupFile(staged, destination); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("publish collision error = %v, want file exists", err)
+	}
+	if got, err := os.ReadFile(destination); err != nil || string(got) != "first backup" {
+		t.Fatalf("destination = %q, %v; want the first backup", got, err)
 	}
 }
