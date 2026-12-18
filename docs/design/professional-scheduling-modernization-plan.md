@@ -199,3 +199,45 @@ The focused kernel, calendar and schedule-audit suites and `make verify`
 passed on macOS. On the designated Ubuntu server, the focused `TestStatusDay`
 suite passed using an overlay of the new test on the same clean baseline.
 The plan and finished diff received independent review.
+
+## 9. DEC-FORMAT walkthrough preparation, 2026-12-17
+
+The [November 30 decisions](../review/owner-decisions-2026-11-30.md)
+require a walkthrough with the maintainer before ratifying or returning
+[ADR-011 Amendment 2](ADR-011-normalized-schedule-store.md#amendment-2-2026-11-18-design-for-ratification).
+The examples below give that walkthrough a concrete path through the design.
+They describe expected behavior for later acceptance tests. They have not been
+run against a normalized store.
+
+| Walkthrough scenario | Expected result under Amendment 2 | Evidence required in the implementation slice |
+| --- | --- | --- |
+| A legacy project becomes a candidate | Reopen the encrypted backup before starting. Keep the legacy file authoritative while the isolated encrypted candidate builds and verifies. Reconcile source facts, identities, references and stored units against the frozen legacy digest. | Disposable encrypted project, field dispositions, audited row-level readback, wrong-key refusal, interruption between batches, and changed-source refusal. MT-008–020 and DB-003. |
+| The candidate activation loses its response | Reopen through the gate and read the active pointer, format stamp and receipt. An unsuccessful activation leaves the legacy authority intact. A committed activation ties the stamp, pointer, audit event and receipt to one transaction. | Faults before commit, after durable commit, and before acknowledgement. Verify that reconnect reports the committed state without repeating the operation. MT-008–020 recovery cases. |
+| An older application tries to write the project | It cannot discover or write the active candidate under the final directory and extension. A gate-enabled reader refuses a newer format before schema work. The read-only probe leaves the main file bytes, journal mode and permissions intact. SQLite may create WAL sidecars on a WAL-mode file. | Older-writer runs with final names, file-system and explicit-path checks, and GUI, CLI, restore, admin and repair gate coverage. MT-001–007, DB-001 and DB-002. The illustrative names in the ADR are still provisional. |
+| Two editors submit writes against the same revision | One successful command advances the generation. The stale command changes neither data nor audit. A same-fingerprint retry returns the original receipt, and a reused ID with another fingerprint is refused. | Independent connections on a disposable encrypted database. Inject an audit append failure to prove rollback of rows, revision and receipt. Verify the persisted audit-tip binding after reopening. ST-001–014 and relevant receipt cases in AT-001–016. |
+| A compact event follows a legacy event | Preserve the old byte sequence, sequence number and hash. The new event links to the old tip and uses decimal strings for exact values. A meaningful fixture uses a revision above the exact integer range of a JavaScript number. | Mixed-chain verification, byte-for-byte legacy event comparison, altered-old-row refusal and exact string round-trip. AT-001–016, DB-016 and DB-017. |
+| An operator needs the legacy recovery copy | A supported build reads the retained legacy copy. The active normalized file is not rewritten as a legacy file and edits are not merged back. | Interrupted and completed activation recovery trials that verify the chosen authority, file contents, audit history, and explicit completion status. |
+
+For the units discussion, carry a 1.25-day duration, a negative half-day
+lead, a source work value without a declared unit, and an absent cost
+through the same example. Check the literals `1250000`, `-500000`, the
+opaque work disposition, and SQL NULL respectively. The general rule says
+absent references are SQL NULL. The root activity and external-predecessor
+descriptions use the word “empty.” Confirm the stored value and how read
+views represent absence before drafting DDL.
+
+Current source anchors include `OpenEncryptedReadOnly`,
+`appendAuditEventTx`, `VerifyAuditChain` and `commitWBS`. These are
+existing patterns for read-only opens, chain verification and ambiguous
+transaction handling. The account reader level in `internal/users/schema_gate.go`
+belongs to `system.db`. For the older-writer test, inspect the explicit-path
+maintenance route as well as discovery. Today's `inferHeadlessRootDir`
+checks the `projects` directory component for encrypted maintenance.
+Only the necessary historical access paths and final names can establish
+older-writer refusal.
+
+Record any requested changes against the amendment during the walkthrough.
+Ratification and approval to implement the first format slice are separate.
+DEC-AUDIT governs the compact bridge in that first slice. OWN-10 budgets,
+native qualification, and the remaining workspace and interoperability
+approvals remain open.
