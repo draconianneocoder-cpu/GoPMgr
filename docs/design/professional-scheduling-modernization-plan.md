@@ -156,3 +156,46 @@ PS-02, so PS-02 slice 1 is next.
 4. The ProjectLibre hands-on comparison needs a documented ProjectLibre
    version and representative workflows (QG-06).
 5. Authorization for PS-02 slice 1.
+
+## 8. Execution checkpoint, 2026-12-17
+
+Use [current work-package status](../STATUS.md#professional-scheduling-work-packages)
+and the dated owner decisions when applying this plan's original sequencing.
+
+| Package | Work that can proceed independently | Gate for the next product change |
+|---|---|---|
+| PS-00 | The [T1 Layer A baseline](../testing/ps04-own10-qualification-plan.md#t1-on-the-designated-hosts-2026-12-17) is recorded on both hosts. The same approved cohorts can be used for T3 diagnostic stress, with exact build and fixture provenance. | OWN-10 numbers and MEM acceptance, new fixture approvals where required, and separately authorized native timing. Real projects need DEC-07 provenance. |
+| PS-01 | Prepare a walkthrough of Amendment 2 with concrete migration, rollback, audit-byte and revision examples. | DEC-FORMAT ratification with the maintainer, followed by approval of an implementation slice. |
+| PS-02 | Preserve and rerun the approved slice 1 audit regressions. Reconcile the SQA evidence with the existing Layer A runs. | SQA-024 needs the OWN-10 budget. Mid-operation cancellation still lacks full evidence. Later audit slices and new anchor semantics require their own authority. |
+| PS-03 | Preserve current MSPDI fidelity fixtures. Prepare the next ordered G1 slice against its existing conditions and validate prerequisites that are available locally. | G1 retains conditional authority. DEC-INTEROP and separate scope approval govern G2/G3 and subsequent product capability. |
+| PS-04 | Use Layer A to characterize existing backend layout and audit. Retain the RES-A-1 evidence. | Ratified Amendment 2, ARC-01 through ARC-05 and the relevant resource budgets. Native layout evidence is separate. |
+| PS-05 | Trace existing selection, editing and focus contracts for the future workspace. | Ratified format and S3 query contracts, then a workspace slice. |
+| PS-06 | Inventory usage and calendar oracles against the accepted domain principles. | PS-01 and PS-05 dependencies, with authoritative assignments, sparse timephasing and query contracts. |
+| PS-07 | Preserve exact-money and source-lineage fixtures for current cost reporting. | PS-01 and PS-06, then a rate-table and financial-authority decision. |
+| PS-08 | Strengthen QG-01 against gaps in approved existing behavior. The initial fixture map and status-day cases are below. | New scheduling semantics require their own approval and independent reference tests. |
+| PS-09 | Trace implemented report and schedule-audit evidence against the requirements register. | New RILD runtime slices and S6/S7 comparison, merge and replay depend on their approvals and relevant architecture gates. The Go-native analytics decision remains controlling. |
+| PS-10 | Retain candidate prerequisites and evidence requirements. | Separate approval, with identity, locking and reconciliation evidence for cross-project work. |
+
+### QG-01 reference coverage
+
+The following tests are independently specified checks for existing behavior.
+The frozen CPM and levelling comparisons also detect drift but do not establish
+the correctness of the reference implementation.
+
+| Area | Existing evidence | Open boundary |
+|---|---|---|
+| Dependencies, float and milestones | `TestCPM_FSWithLag`, the three other link-type fixtures in `links_test.go`, the negative-lead fixture and `TestCalculateCPMZeroDurationMilestones` | New finish-anchored and progress-driven scheduling semantics |
+| Date constraints and calendar anchors | `TestApplyConstraintDatesArmsEveryDateConstraint`, `TestFNLTViolationAndNegativeFloat`, `TestApplyConstraintDatesReadsAWeekendDateBothWays` and the hand-dated `TestAnchorScheduleSkipsWeekends` | Project calendar exceptions and overtime beyond the present contract |
+| Capacity, levelling and splits | `TestLevelResourcesWithAssignmentCalendarID`, `TestLevelResourcesSplittingSpreadsWork` and the independent eighth-day usage and overlap oracles in `overallocation_differential_test.go` | Full-scale, combined split and resource-calendar fixture for PS-00 |
+| Baselines and partial completion | `TestCompareSchedulesCarriesBaselineDates`, `TestComputeEVM_Totals` and `TestComputeEVM_SplitTaskPVPausesDuringGaps` | Cross-schedule and revision-consistent comparison |
+| Inclusive status dates | `TestStatusDayCountsThroughTheEndOfTheDay` and `TestStatusDayCountsCivilDatesAcrossClockChanges` use literal expected counts. The two clock-change cases add divergence in opposite directions when 24 elapsed hours replace a calendar-day step. | The new cases exercise the entered-date kernel calculation. Project time-zone selection and native UI behavior are outside their evidence. |
+
+On the unchanged source, the spring case counts one day and the fall case
+counts two. A local Go overlay replacing the calendar-day step with
+`statusDate.Add(24*time.Hour)` produced two and one respectively and failed
+both subtests. The tracked scheduler source was untouched.
+
+The focused kernel, calendar and schedule-audit suites and `make verify`
+passed on macOS. On the designated Ubuntu server, the focused `TestStatusDay`
+suite passed using an overlay of the new test on the same clean baseline.
+The plan and finished diff received independent review.
