@@ -241,3 +241,72 @@ Ratification and approval to implement the first format slice are separate.
 DEC-AUDIT governs the compact bridge in that first slice. OWN-10 budgets,
 native qualification, and the remaining workspace and interoperability
 approvals remain open.
+
+### Ratified resolution for absent references
+
+Use SQL `NULL` for the root activity's `parent_id` and for an unresolved
+link's `predecessor_id`. Use explicit JSON `null` for those fields on
+normalized read views. Keep the original external predecessor token in
+`external_predecessor`, retain the link and skip it in CPM while unresolved.
+A view can display a root without a parent and an unresolved link with its
+source token. It must preserve the distinction between the two cases on
+readback.
+
+Test a root, a child with a valid parent, a dangling predecessor with its
+source token, and a resolved link. Assert the raw stored values, the read
+view, and the scheduler's treatment of the dangling link. A non-null
+`schedule_activities.parent_id` that names a missing activity must fail at
+commit. Other constraints follow the ratified schema. The maintainer
+accepted this resolution and ratified Amendment 2 on 2026-12-18 (option 1A).
+
+## 10. PS-03 G2 inspection proposal
+
+The [levelling-delay decision](../review/levelling-delay-owner-decisions-2026-12-08.md)
+accepts the published reference evidence. The maintainer endorsed this
+inspection scope for review after G1 on 2026-12-18 (option 4A). Implementation
+requires the applicable G1 foundation and separate G2 approval. The
+[G2 specification](adr-010-implementation-plan.md#4-g2-mpxj-inspect-only-bridge-and-fidelity-instrument)
+defines the candidate readers, mapping evidence and packaging work.
+
+The first review checkpoint should be a signed, inspect-only reader that
+opens a user-selected local schedule through the host and displays the
+detected format and confidence, verified counts, estimates and any
+inspection warnings. Keep the source chooser and results usable by
+keyboard. Announce progress, completion and failures, and return focus to
+the initiating control on cancellation. Mark unverified format versions
+and unreadable fields explicitly. Keep the existing MSPDI quick-import
+route available on its own path.
+
+| Acceptance evidence | Expected observable result |
+| --- | --- |
+| Versioned real and synthetic reader fixtures with independently checked counts and fields | The view distinguishes verified formats, partial results and unsupported inputs. The support matrix lists only tested versions and directions. |
+| Host-mediated source reads and before/after source and project inventory | Inspection leaves the source and project files unchanged and creates no project. A seek-required format waits for an approved scratch policy and limits. |
+| Bounded parse, cancellation and worker-exit trials | A cap or failed reader produces a typed outcome and releases its owned resources. Partial results are clearly marked. Diagnostics omit file paths and schedule contents. |
+| Installed keyboard and screen-reader walkthroughs and signed bundle checks | The user can select, inspect, cancel and recover on the approved target matrix. Evidence identifies the tested OS, bundle, MPXJ and Java runtime. |
+
+G2 stops after inspection and evidence review. Import mapping for
+publication, project creation, merge and export are separate gates.
+
+## 11. First format implementation slice for approval
+
+Start with the DEC-AUDIT bridge proof on a disposable encrypted project.
+Reuse the existing audit append and verification path. Keep the proof
+outside normal project writers and stop for review after the mixed-chain
+evidence. Review entry-point gating and activation separately.
+
+| Scope | Acceptance evidence |
+| --- | --- |
+| First slice, mixed history and exact values (AT-001–016, DB-016–017 where applicable) | Freeze a synthetic encrypted legacy chain produced by the pre-slice writer. Append one compact event to a copy, reopen it, and compare every legacy event's stored bytes, sequence and hash against the frozen fixture. Verify linkage and a decimal string independently using `9007199254740993`. Change one stored legacy field in a disposable copy and require verifier rejection. Prove an append failure leaves the legacy tip intact. |
+| Later format gate, version refusal and older-writer exclusion (MT-001–007, DB-001–002) | Exercise desktop, CLI, restore and repair open paths on disposable encrypted files. Refuse an unsupported format before schema work. Compare main-file bytes, permissions and journal mode. Prove exclusion for the final directory and extension with the selected pre-gate builds, including explicit-path operations, before enabling activation. |
+| Later activation and commands, authority and recovery (MT-008–020, DB-003, ST-001–014) | Fault before commit and after durable commit before acknowledgement. Reopen independently and reconcile pointer, stamp, audit tip and receipt. Require legacy authority after rollback and a single receipt after retry. Retain the encrypted recovery copy and frozen source digest. |
+
+This is a proposal for separate approval. Candidate DDL, migration and
+user-facing activation remain gated. Later workspace, import and writer
+slices are reviewed separately.
+
+An isolated SQLCipher baseline probe on 2026-12-18 exercised the current
+append, close, read-only reopen and chain verification paths. A bare
+JSON number `9007199254740993` persisted as `9007199254740992`, while the
+decimal string `"9007199254740993"` survived exactly. Both events linked
+and verified. This demonstrates the existing encoding limit that the
+bridge's decimal-string fields must handle.

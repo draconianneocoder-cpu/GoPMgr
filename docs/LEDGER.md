@@ -61,7 +61,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0028 | [`ADR-008-localization.md`](design/ADR-008-localization.md) | adr | accepted | ADR-008: Interface, Help, and document languages |
 | DOC-0029 | [`ADR-009-yen-reporting-currency.md`](design/ADR-009-yen-reporting-currency.md) | adr | accepted | ADR-009: Yen as a reporting currency |
 | DOC-0030 | [`ADR-010-plugin-architecture.md`](design/ADR-010-plugin-architecture.md) | adr | accepted | ADR-010: Local-first interoperable worker architecture, scalable project interchange, and future extension boundaries |
-| DOC-0031 | [`ADR-011-normalized-schedule-store.md`](design/ADR-011-normalized-schedule-store.md) | adr | proposed | ADR-011: Normalized schedule store, project format gate and encrypted migration |
+| DOC-0031 | [`ADR-011-normalized-schedule-store.md`](design/ADR-011-normalized-schedule-store.md) | adr | accepted | ADR-011: Normalized schedule store, project format gate and encrypted migration |
 | DOC-0032 | [`ADR-012-datafusion-analytics-replacement.md`](design/ADR-012-datafusion-analytics-replacement.md) | adr | superseded | ADR-012: Replace DuckDB analytics with an Apache DataFusion/Arrow worker |
 | DOC-0033 | [`ADR-013-engineering-build-assurance.md`](design/ADR-013-engineering-build-assurance.md) | adr | accepted | ADR-013: Make-centered engineering build assurance |
 | DOC-0034 | [`ADR-014-reporting-integrity-and-lifecycle.md`](design/ADR-014-reporting-integrity-and-lifecycle.md) | adr | proposed | ADR-014 Reporting integrity and lifecycle documentation |

@@ -79,7 +79,8 @@ Each operation has one clock, from the user's action to the correct, complete re
 
 ## 4. Provisional targets
 
-These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
+The end-to-end engineering candidates below come from PS04-QUAL-005 §6.4
+and remain provisional.
 
 | Operation (T2, HW-REC) | Candidate |
 | --- | --- |
@@ -90,6 +91,40 @@ These are engineering candidates from PS04-QUAL-005 §6.4. **None is approved.**
 | PERF-OVERALLOC | Under a second on realistic schedules; huge outputs budgeted separately |
 | PERF-AUDIT | Bytes per edit grow with the change, not with the schedule |
 | PERF-CPM | No regression against the verified baseline |
+
+### Provisional backend regression budgets
+
+The maintainer accepted these ceilings for the next comparison run on
+2026-12-18 (option 2A). They were rounded above the largest observed
+nearest-rank p95 across the two approved synthetic cohorts and both
+operations for each host and tier. Score each cohort and operation
+separately so pooling cannot hide a slow workload.
+
+| Tier | HW-REC observed p95 up to | HW-MIN observed p95 up to | Provisional ceiling for HW-REC / HW-MIN |
+| --- | ---: | ---: | ---: |
+| T1 (10,000 tasks) | 87.2 ms | 257.0 ms | 100 / 300 ms |
+| T2 (50,000 tasks) | 622.15 ms | 1,482.1 ms | 750 / 1,750 ms |
+
+These ceilings apply to the next two-host Layer A comparison. Any
+enforcement change requires its own review.
+Retain every planned run and require each result to agree with the oracle.
+An interval that overlaps its ceiling remains inconclusive under §3.
+Report an above-ceiling regression for investigation with the exact
+fixture, source and host load. The T2 layout on HW-MIN already exceeds
+one second in-process. Keeping the one-second HW-REC first-view design
+target requires native measurements of bridge, parse and paint costs.
+Keep the existing editing and interaction targets provisional until the
+corresponding workload has been measured end to end.
+
+Keep memory as an observation for now. T2 child-process peaks reached
+616 MiB, including setup and the oracle. T3 reached 1,099 MiB and its
+largest in-process layout body was 65,737,265 bytes. These figures do
+not include the native WebView and do not isolate the operation's live
+memory. Before proposing an admission or process cap, measure the
+combined host and WebView peak, incremental memory, and whether saves
+finish during admission pressure on both designated hosts. T3 remains
+a diagnostic stress tier. SQA-024 still needs its own accepted workload,
+budget and evidence.
 
 ## 5. Where each operation stands
 
@@ -330,12 +365,14 @@ setup and the oracle. The sample size does not qualify p95, and these hosts do
 not establish a designated HW-STRESS profile. Native first-view, concurrent
 save headroom, OWN-10 budgets and SQA-024 remain open.
 
-### Proposed first-view calibration
+### Approved first-view calibration
 
 Start with one warm Gantt open at T0 on HW-REC. The pilot should establish
 whether the harness can produce a reproducible action-to-visible-result
 record before adding cold launches, larger schedules or qualification
-sampling. The pilot requires approval and has no latency target.
+sampling. The maintainer approved this single calibration (option 3B).
+Its acceptance criteria concern capture and scoring. The live trial is
+pending.
 
 - Use one synthetic 500-task chart with stable IDs, a fixed project start
   and a frozen fixture digest. Include a short dependency chain with a
@@ -366,7 +403,6 @@ sampling. The pilot requires approval and has no latency target.
 1. Confirm the native platform and WebView matrix for qualification.
 2. Approve the sampling rule in §3, or set a different one.
 3. Approve fixture sources for the real-project cohort (DEC-07).
-4. Approve the synthetic T0 fixture and first-view calibration before
-   implementing or running the pilot.
 
-Budgets are set only after measurements on the chosen profiles exist.
+Use measurements on the chosen profiles to propose budgets for the
+remaining end-to-end workloads.

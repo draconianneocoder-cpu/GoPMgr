@@ -311,10 +311,10 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | --- | --- | --- |
 | 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
 | 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
-| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done; the macOS 26 test job is met by the existing Assurance job ([2026-12-15](review/owner-decisions-2026-12-15.md)); the Windows job and G1-2 onward not started |
+| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done. The existing macOS 26 Assurance job counts for D2. The Windows D3 workflow is prepared locally and needs a qualifying result on `main` before G1-2 |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
-| 3. Storage gates | DEC-FORMAT walkthrough and ratification, DEC-AUDIT, ARC-02 to ARC-04, MR-3 | Waiting on the owner |
-| 4. Interop and extensions | MPXJ G2 and G3 (after the Microsoft Project levelling check), ADR-014, ADR-015 EX0–EX6 | Not authorized |
+| 3. Storage gates | DEC-FORMAT ratified. DEC-AUDIT, ARC-02 to ARC-04 and MR-3 still have separate gates | First format implementation slice awaits approval |
+| 4. Interop and extensions | MPXJ G2 and G3, ADR-014, ADR-015 EX0–EX6 | G2 inspection scope endorsed for review after G1. Implementation needs separate approval |
 
 Layer 2 does not wait for layer 3; extensions that write project data do.
 

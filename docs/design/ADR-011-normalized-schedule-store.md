@@ -11,7 +11,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 > do not supersede accepted decisions, authorize migrations/commands or qualify
 > a worker. Historical owner records and current STATUS retain their authority.
 
-**Status:** Design complete for ratification. Draft 1 and Amendment 1 remain below as written. Amendment 2, 2026-11-18, is the text offered for ratification. The owner has not ratified it. This document authorizes no file format change and no production audit change.
+**Status:** Amendment 2 ratified on 2026-12-18. The maintainer selected option 1A after the [walkthrough](professional-scheduling-modernization-plan.md#9-dec-format-walkthrough-preparation-2026-12-17) and approved the clarification for absent references below. Draft 1 and Amendment 1 remain historical. Each implementation slice still requires separate approval.
 
 **Authority:** the maintainer's 2026-10-27 decisions ([record](../review/PS-04-owner-decisions-2026-10-27.md), items 3 and 4) authorize drafting this ADR, starting from the proposed domain-ownership table. They authorize **architectural design and review only**. Nothing here activates a schema, migrates a project or changes a production database. Each implementation slice named in §9 needs its own approval.
 
@@ -330,11 +330,11 @@ The following stay in force and are not reopened here.
 - PDF/A metadata and the output intent are applied before PAdES. This amendment does not change that order.
 - WBS v2 keeps its store and its 10,000-node limit. O-4 stays as proposed: this schema has no outline-to-WBS mapping. O-5 stays out of scope.
 
-Amendment 1 authorized gated slices and left the ADR proposed until review. DEC-FORMAT is later. It withholds every file format change until this specification is ratified. This amendment is that specification. It starts no slice.
+Amendment 1 left the ADR proposed until review. DEC-FORMAT ratified this specification on 2026-12-18. Implementation and format activation require separately approved slices.
 
 ### Units
 
-O-1 is specified here for ratification. The scale below is part of the text the owner ratifies. No column exists until that ratification, and none exists because of this amendment.
+O-1 sets the scale for the proposed implementation. The ratification itself adds no columns.
 
 Duration and lag are signed integers. One unit is one millionth of a working day. The column suffix is `working_day_micros`. The kernel converts that integer to its working-day float by dividing by 1000000. Only the Go kernel performs that division. A source value that is not an integer number of these units is not stored in the integer column. The field disposition records `preserved-opaque` or `converted-with-policy`. The authoritative column is not rounded.
 
@@ -352,7 +352,7 @@ Civil dates use `kernel.DateLayout`, which is `YYYY-MM-DD`. A date is stored wit
 
 ### Schema
 
-The families are the reference list in [ADR-010 implementation plan §5.2](adr-010-implementation-plan.md). The column lists below are the physical contract for ratification.
+The families are the reference list in [ADR-010 implementation plan §5.2](adr-010-implementation-plan.md). The column lists below are the ratified physical contract.
 
 Identifiers, names, states, dates, digests, source text, and `percent_complete` are `TEXT`. Counts, flags, revisions, micros, hundredths, ordinals, and batch numbers are `INTEGER`. `active`, `milestone`, `is_working`, and `is_critical` are `INTEGER` values 0 or 1. An absent optional integer or an absent optional reference is null. A micros column, when present, is at most 18,250,000,000 in absolute value.
 
@@ -362,11 +362,11 @@ One project has at most one generation row with `active` equal to 1. The generat
 
 `schedule_generations`: `id`, `project_id`, `authority_state`, `revision`, `active`, `calendar_id`, `time_zone`, `status_date`, `calculation_version`, `source_digest`, `frozen_legacy_revision`. The new file uses `CANDIDATE_BUILDING`, `CANDIDATE_VERIFIED`, and `NORMALIZED_ACTIVE`. `LEGACY_CHART` means there is no active new file. `time_zone` is the source zone name, or empty. This design does not fill a default zone. `status_date` is a civil date or empty. `calculation_version` is empty until the host stores kernel results. `source_digest` is the digest of the frozen legacy chart, or empty for a schedule created in the new file.
 
-`schedule_activities`: `id`, `generation_id`, `parent_id`, `ordinal`, `source_uid`, `source_artifact_id`, `title`, `duration_working_day_micros`, `milestone`, `constraint_type`, `constraint_date`, `percent_complete`, `actual_start`, `actual_finish`, `budgeted_cost_hundredths`, `actual_cost_hundredths`, `preserved_source`. `parent_id` is empty at a root. `ordinal` orders siblings. `constraint_type` is a `kernel.ConstraintType` token, or empty for ASAP. Milestone is 0 or 1.
+`schedule_activities`: `id`, `generation_id`, `parent_id`, `ordinal`, `source_uid`, `source_artifact_id`, `title`, `duration_working_day_micros`, `milestone`, `constraint_type`, `constraint_date`, `percent_complete`, `actual_start`, `actual_finish`, `budgeted_cost_hundredths`, `actual_cost_hundredths`, `preserved_source`. `parent_id` is SQL `NULL` at a root and appears as explicit JSON `null` in normalized read views. `ordinal` orders siblings. `constraint_type` is a `kernel.ConstraintType` token, or empty for ASAP. Milestone is 0 or 1.
 
 `schedule_activity_results` holds kernel output, one current row per activity. The activity row keeps source facts. A calculation writes this table and does not write the source columns. Columns are `activity_id`, `es_working_day_micros`, `ef_working_day_micros`, `ls_working_day_micros`, `lf_working_day_micros`, `float_working_day_micros`, `is_critical`, `start_date`, `finish_date`, `calculation_version`. The host stores a result integer only when the kernel value is an integer number of micros. Otherwise the previous result row stays, and the disposition records that the result was not stored.
 
-`schedule_links`: `id`, `generation_id`, `predecessor_id`, `successor_id`, `link_type`, `lag_working_day_micros`, `external_predecessor`. `link_type` is `FS`, `SS`, `FF`, or `SF`. A dangling predecessor keeps the source token in `external_predecessor` and leaves `predecessor_id` empty. The row is kept. The kernel skips a dangling reference, as `CalculateCPM` does today.
+`schedule_links`: `id`, `generation_id`, `predecessor_id`, `successor_id`, `link_type`, `lag_working_day_micros`, `external_predecessor`. `link_type` is `FS`, `SS`, `FF`, or `SF`. A dangling predecessor keeps the source token in `external_predecessor` and stores SQL `NULL` for `predecessor_id`. The normalized read view includes the preserved token and explicit JSON `null` for `predecessor_id`. The row is kept. The kernel skips a dangling reference, as `CalculateCPM` does today.
 
 `schedule_calendars`: `id`, `generation_id`, `name`, `time_zone`, `source_uid`, `source_artifact_id`, `preserved_source`.
 
@@ -496,8 +496,8 @@ Reliance means the contract below is the design input. It does not mean the slic
 
 | Slice | Contract it may rely on | Still required before code |
 | --- | --- | --- |
-| ARC-01 | The tables, units, and single active generation in this amendment. One write owner per domain, as §3. | Ratification of DEC-FORMAT, then a slice approval. |
-| ARC-02 | O-13 layered protection, the gate in §5 as Amendment 1 changed it, stamp 0 on the legacy file, stamp 1 written only by activation in the new file. | The same ratification, plus older-writer evidence on the final names. |
+| ARC-01 | The tables, units, and single active generation in this amendment. One write owner per domain, as §3. | Separate implementation approval. |
+| ARC-02 | O-13 layered protection, the gate in §5 as Amendment 1 changed it, stamp 0 on the legacy file, stamp 1 written only by activation in the new file. | Separate implementation approval and older-writer evidence on the final names. |
 | ARC-03 | The compact event, the unchanged `eventHash`, and mixed-chain verification. | A separate implementation approval. |
 | ARC-04 | §6.1, §6.2, and the compact event as the audit write in that transaction. | A ratified ARC-02 and an approved ARC-03 implementation. |
 | ARC-05 | The contracts of ARC-01 through ARC-04. | Those slices, plus DEC-HARDWARE. This amendment sets no numeric budget. |
@@ -509,7 +509,6 @@ Reliance means the contract below is the design input. It does not mean the slic
 
 ### Still blocked
 
-- The owner has not ratified this amendment. Until that happens, no file format changes.
 - DEC-AUDIT still requires a separate approval before any compact event is written by production code.
 - DEC-HARDWARE still sets no numeric budget.
 - O-4, O-5, and the O-12 rate table remain as this amendment states them.
