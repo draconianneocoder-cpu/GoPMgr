@@ -187,6 +187,58 @@ jobs:
           fi
           make docs-ledger-history BASE="$base"
 
+  windows-preview:
+    name: Windows preview (CGO build and tests)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      WAILS3: .tmp/wails-v3/bin/wails3.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        env:
+          # SQLCipher provenance tests hash the vendored checkout bytes.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install pinned Wails v3 CLI
+        run: |
+          mkdir -p .tmp/wails-v3/bin
+          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Build Wails and repository Go packages
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          "$(go env CC)" --version
+          bash scripts/wails-build.sh
+          go build -tags production ./...
+
+      - name: Run native SQLCipher tests
+        run: go test ./internal/sqlitedriver
+
+      # G1-1 has a tagged dependency pin. Add native G1 tests as their
+      # packages land. This step proves compilation of the pins only.
+      - name: Compile G1-1 dependency pins
+        run: go build -tags interop_deps_pin ./internal/interop
+
   assurance:
     name: Assurance checks (REUSE + coverage ledger)
     # GitHub's newest macOS image. The app requires macOS 27, but
