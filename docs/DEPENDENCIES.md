@@ -159,13 +159,12 @@ only rebuilt executables carry the fixes.
   through DuckDB. Making it a direct dependency links 17 modules into
   release binaries that were not linked before (see
   [Arrow's linked modules](#arrows-linked-modules-2026-11-02)).
-- `google.golang.org/grpc`, `google.golang.org/protobuf`, and
-  `github.com/Microsoft/go-winio`: approved ADR-010 G1 dependency pins in
-  `internal/interop/deps_pin.go`, behind the unused `interop_deps_pin` tag.
-  Production G1 contract generation and transport implementation are still
-  pending. The approved transport requires native Unix sockets or Windows
-  named pipes, with no TCP fallback. The separate ADR-010 and ADR-012 spikes
-  are not production G1 implementations.
+- `google.golang.org/grpc` and `google.golang.org/protobuf` support the
+  [ADR-010 G1-2 worker contract](design/adr-010-g1-implementation-plan.md#g1-2-wire-contract).
+  The generated bindings compile in the contract checks. The desktop
+  worker transport remains a later slice. The preview job compiles
+  `github.com/Microsoft/go-winio` through the `interop_deps_pin` tag
+  until the Windows transport imports it in G1-4.
 
 Check `go.mod` for the authoritative version list.
 
@@ -176,13 +175,10 @@ Approved by the maintainer under OWN-11, with conditions
 The full review is in
 [adr-010-g1-dependency-review.md](interoperability/adr-010-g1-dependency-review.md).
 
-**Not yet compiled into GoPMgr** (true when reviewed; see the correction
-below). Until G1-2 imports them, the modules are pinned by
-`internal/interop/deps_pin.go`. Its build tag
-(`interop_deps_pin`) is never set. GoPMgr's compiled package set is
-identical with and without this change, test builds included: Linux,
-macOS and Windows, untagged and with `duckdb`, `webkit2_41`,
-`desktop,production` and their combinations.
+**G1-1 evidence.** The dependency-only slice retained its modules with a
+tagged compile pin. The application package set was identical with and
+without that slice on the reviewed Linux, macOS and Windows builds. See
+the corrections below for later application and contract imports.
 
 **Modules a G1 build will compile** (the same on Linux, macOS and Windows):
 
@@ -265,6 +261,18 @@ through that path; the G1 transport work is unchanged.
   package set and qualify its native packages. Notices do not themselves
   authorize redistribution or satisfy the independent LC-GATE.
 - Production G1 worker release integration is still pending.
+
+**G1-2 generation and fixture inputs.** The Go contract imports the existing
+grpc and protobuf modules. The pinned generator script checks
+`com.google.protobuf:protoc:3.25.9` and
+`io.grpc:protoc-gen-grpc-java:1.85.1` by checksum and verifies the Go
+generator modules for `protoc-gen-go v1.36.12` and
+`protoc-gen-go-grpc v1.6.2`. The Java fixture under `workers/contract/`
+compiles with Temurin 21 and Maven 3.9.11. It uses protobuf-java 3.25.9,
+grpc-protobuf and grpc-stub 1.85.1, Maven Compiler Plugin 3.15.0, and
+Maven Dependency Plugin 3.8.1. These are build and test inputs. GoPMgr
+keeps the contract isolated from the desktop runtime until a later G1
+integration slice.
 
 **Production Java worker dependencies approved for G1-8 (not yet integrated):**
 

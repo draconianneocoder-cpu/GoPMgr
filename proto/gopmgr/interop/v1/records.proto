@@ -1,0 +1,456 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+syntax = "proto3";
+
+package gopmgr.interop.v1;
+
+option go_package = "gopmgr/internal/interop/contract/interopv1";
+option java_package = "org.gopmgr.interop.v1";
+option java_outer_classname = "Records";
+
+message ArtifactDigest {
+  // SHA-256, lowercase hexadecimal. For a logical digest the host and worker
+  // also need the same separately versioned canonical record specification.
+  string sha256_hex = 1;
+}
+
+// A producer key is scoped to an artifact, record family and producer
+// namespace. It does not create or claim a host entity or approved lineage.
+message SourceKey {
+  string artifact_id = 1;
+  string namespace = 2;
+  string uid = 3;
+  RecordFamily family = 4;
+}
+
+// Reference state is explicit even when a producer key is unavailable.
+message SourceReference {
+  oneof target {
+    SourceKey local = 1;
+    ExternalReference external = 2;
+    UnavailableValue unavailable = 3;
+  }
+}
+
+message ExternalReference {
+  optional string project_key = 1;
+  optional string namespace = 2;
+  optional string uid = 3;
+  optional string source_token = 4;
+  RecordFamily family = 5;
+}
+
+enum UnavailableValue {
+  UNAVAILABLE_VALUE_UNSPECIFIED = 0;
+  UNAVAILABLE_VALUE_NULL = 1;
+  UNAVAILABLE_VALUE_UNREADABLE = 2;
+  UNAVAILABLE_VALUE_UNKNOWN = 3;
+  UNAVAILABLE_VALUE_UNSUPPORTED = 4;
+  UNAVAILABLE_VALUE_ABSENT = 5;
+}
+
+// YYYY-MM-DD with optional source clock, zone and explicit UTC offset.
+// The offset has presence because zero and omission have different meanings.
+message CivilTime {
+  string date = 1;
+  optional string local_time = 2;
+  optional string time_zone = 3;
+  optional sint32 utc_offset_seconds = 4;
+}
+
+// Source observations remain exact and retain their units. A normalized
+// integer is supplied only when the source can be represented under the
+// accepted working-day or assignment-unit scale.
+message SourceQuantity {
+  string source_decimal = 1;
+  string source_unit = 2;
+}
+
+message WorkingDuration {
+  SourceQuantity source = 1;
+  optional sint64 working_day_micros = 2;
+}
+
+message Money {
+  string currency = 1;
+  SourceQuantity source = 2;
+  optional sint64 hundredths = 3;
+}
+
+message ScheduleRecord {
+  repeated FieldObservation field_observations = 1;
+  oneof body {
+    ProjectHeader project = 10;
+    TaskRecord task = 11;
+    RelationshipRecord relationship = 12;
+    CalendarRecord calendar = 13;
+    CalendarException calendar_exception = 14;
+    ResourceRecord resource = 15;
+    AssignmentRecord assignment = 16;
+    BaselineRecord baseline = 17;
+    BaselineValue baseline_value = 18;
+    TimephasedSeries timephased_series = 19;
+    TimephasedSegment timephased_segment = 20;
+    CustomFieldDefinition custom_field_definition = 21;
+    CustomFieldValue custom_field_value = 22;
+    NoteRecord note = 23;
+    EvidenceChunk evidence = 24;
+    CostRecord cost = 25;
+    ConstraintRecord constraint = 26;
+  }
+}
+
+message ProjectHeader {
+  string source_artifact_id = 1;
+  ArtifactDigest source_digest = 2;
+  string format_id = 3;
+  optional string format_version = 4;
+  string reader_id = 5;
+  string reader_version = 6;
+  optional string producer_id = 7;
+  optional string source_project_uid = 8;
+  optional string title = 9;
+  CivilTime status_date = 10;
+  SourceReference calendar = 11;
+  optional string time_zone = 12;
+  CivilTime planned_start = 13;
+  CivilTime planned_finish = 14;
+  optional string source_lineage_hint = 15;
+}
+
+enum TaskKind {
+  TASK_KIND_UNSPECIFIED = 0;
+  TASK_KIND_ACTIVITY = 1;
+  TASK_KIND_SUMMARY = 2;
+  TASK_KIND_SOURCE_PLACEHOLDER = 3;
+}
+
+message TaskRecord {
+  SourceKey key = 1;
+  SourceReference parent = 2;
+  optional uint64 ordinal = 3;
+  TaskKind kind = 4;
+  optional string title = 5;
+  optional string display_id = 6;
+  optional bool milestone = 7;
+  SourceReference calendar = 8;
+  WorkingDuration duration = 9;
+  ActivityDates dates = 10;
+  optional string percent_complete_decimal = 11;
+  SourceQuantity original_work = 12;
+  SourceQuantity actual_work = 13;
+  SourceQuantity remaining_work = 14;
+  optional string source_outline_code = 15;
+  optional bool source_work_package = 16;
+}
+
+message ActivityDates {
+  CivilTime planned_start = 1;
+  CivilTime planned_finish = 2;
+  CivilTime actual_start = 3;
+  CivilTime actual_finish = 4;
+}
+
+enum LinkKind {
+  LINK_KIND_UNSPECIFIED = 0;
+  LINK_KIND_FINISH_START = 1;
+  LINK_KIND_START_START = 2;
+  LINK_KIND_FINISH_FINISH = 3;
+  LINK_KIND_START_FINISH = 4;
+}
+
+message RelationshipRecord {
+  SourceKey key = 1;
+  SourceReference predecessor = 2;
+  SourceReference successor = 3;
+  LinkKind kind = 4;
+  WorkingDuration lag = 5;
+}
+
+enum ConstraintKind {
+  CONSTRAINT_KIND_UNSPECIFIED = 0;
+  CONSTRAINT_KIND_AS_SOON_AS_POSSIBLE = 1;
+  CONSTRAINT_KIND_AS_LATE_AS_POSSIBLE = 2;
+  CONSTRAINT_KIND_MUST_START_ON = 3;
+  CONSTRAINT_KIND_MUST_FINISH_ON = 4;
+  CONSTRAINT_KIND_START_NO_EARLIER_THAN = 5;
+  CONSTRAINT_KIND_START_NO_LATER_THAN = 6;
+  CONSTRAINT_KIND_FINISH_NO_EARLIER_THAN = 7;
+  CONSTRAINT_KIND_FINISH_NO_LATER_THAN = 8;
+}
+
+message ConstraintRecord {
+  SourceReference task = 1;
+  ConstraintKind kind = 2;
+  CivilTime date = 3;
+}
+
+message CalendarRecord {
+  SourceKey key = 1;
+  optional string name = 2;
+  optional string time_zone = 3;
+  SourceReference base_calendar = 4;
+  repeated WeekdayRule week = 5;
+}
+
+enum Weekday {
+  WEEKDAY_UNSPECIFIED = 0;
+  WEEKDAY_SUNDAY = 1;
+  WEEKDAY_MONDAY = 2;
+  WEEKDAY_TUESDAY = 3;
+  WEEKDAY_WEDNESDAY = 4;
+  WEEKDAY_THURSDAY = 5;
+  WEEKDAY_FRIDAY = 6;
+  WEEKDAY_SATURDAY = 7;
+}
+
+message WorkInterval {
+  string start_local_time = 1;
+  string end_local_time = 2;
+}
+
+message WeekdayRule {
+  Weekday weekday = 1;
+  optional bool is_working = 2;
+  repeated WorkInterval intervals = 3;
+}
+
+message CalendarException {
+  SourceKey key = 1;
+  SourceReference calendar = 2;
+  string start_date = 3;
+  string end_date_inclusive = 4;
+  optional bool is_working = 5;
+  repeated WorkInterval intervals = 6;
+}
+
+message ResourceRecord {
+  SourceKey key = 1;
+  optional string name = 2;
+  SourceReference calendar = 3;
+  optional sint64 max_units_micros = 4;
+  SourceQuantity source_max_units = 5;
+  optional string source_type = 6;
+}
+
+message AssignmentRecord {
+  SourceKey key = 1;
+  SourceReference task = 2;
+  SourceReference resource = 3;
+  SourceReference calendar = 4;
+  optional sint64 units_micros = 5;
+  SourceQuantity source_units = 6;
+  SourceQuantity work = 7;
+  ActivityDates dates = 8;
+  SourceQuantity actual_work = 9;
+  SourceQuantity remaining_work = 10;
+}
+
+enum RecordFamily {
+  RECORD_FAMILY_UNSPECIFIED = 0;
+  RECORD_FAMILY_PROJECT = 1;
+  RECORD_FAMILY_TASK = 2;
+  RECORD_FAMILY_RELATIONSHIP = 3;
+  RECORD_FAMILY_CALENDAR = 4;
+  RECORD_FAMILY_RESOURCE = 5;
+  RECORD_FAMILY_ASSIGNMENT = 6;
+  RECORD_FAMILY_BASELINE = 7;
+  RECORD_FAMILY_TIMEPHASED_SERIES = 8;
+  RECORD_FAMILY_CALENDAR_EXCEPTION = 9;
+  RECORD_FAMILY_CUSTOM_FIELD_DEFINITION = 10;
+  RECORD_FAMILY_NOTE = 11;
+  RECORD_FAMILY_CONSTRAINT = 12;
+  RECORD_FAMILY_BASELINE_ENTRY = 13;
+  RECORD_FAMILY_TIMEPHASED_SEGMENT = 14;
+  RECORD_FAMILY_CUSTOM_FIELD_VALUE = 15;
+  RECORD_FAMILY_COST = 16;
+  RECORD_FAMILY_EVIDENCE = 17;
+}
+
+message BaselineRecord {
+  SourceKey key = 1;
+  optional string name = 2;
+  CivilTime source_capture_time = 3;
+}
+
+message BaselineValue {
+  SourceReference baseline = 1;
+  SourceReference owner = 2;
+  ActivityDates dates = 3;
+  WorkingDuration duration = 4;
+  SourceQuantity work = 5;
+  Money cost = 6;
+}
+
+enum MeasureKind {
+  MEASURE_KIND_UNSPECIFIED = 0;
+  MEASURE_KIND_PLANNED_WORK = 1;
+  MEASURE_KIND_ACTUAL_WORK = 2;
+  MEASURE_KIND_REMAINING_WORK = 3;
+  MEASURE_KIND_PLANNED_COST = 4;
+  MEASURE_KIND_ACTUAL_COST = 5;
+  MEASURE_KIND_REMAINING_COST = 6;
+  MEASURE_KIND_BASELINE_WORK = 7;
+  MEASURE_KIND_BASELINE_COST = 8;
+  MEASURE_KIND_OTHER_SOURCE = 9;
+}
+
+message TimephasedSeries {
+  SourceKey key = 1;
+  SourceReference owner = 2;
+  MeasureKind measure = 3;
+  string source_measure = 4;
+  string quantity_unit = 5;
+  optional uint64 units_per_whole = 6;
+  SourceReference baseline = 7;
+  optional string currency = 8;
+}
+
+message TimephasedSegment {
+  SourceReference series = 1;
+  CivilTime start = 2;
+  CivilTime end_exclusive = 3;
+  SourceQuantity source_quantity = 4;
+  optional sint64 scaled_quantity = 5;
+}
+
+message CostRecord {
+  SourceReference owner = 1;
+  optional string source_cost_kind = 2;
+  Money amount = 3;
+  SourceReference baseline = 4;
+  // Source rate observations grant no authority to create a host rate.
+  SourceQuantity source_rate = 5;
+  optional string rate_basis = 6;
+}
+
+enum ValueKind {
+  VALUE_KIND_UNSPECIFIED = 0;
+  VALUE_KIND_TEXT = 1;
+  VALUE_KIND_INTEGER = 2;
+  VALUE_KIND_DECIMAL = 3;
+  VALUE_KIND_BOOLEAN = 4;
+  VALUE_KIND_CIVIL_TIME = 5;
+  VALUE_KIND_REFERENCE = 6;
+  VALUE_KIND_MONEY = 7;
+}
+
+message CustomFieldDefinition {
+  SourceKey key = 1;
+  optional string label = 2;
+  string source_type = 3;
+  ValueKind modeled_type = 4;
+  RecordFamily owner_family = 5;
+  optional string source_unit = 6;
+}
+
+message CustomFieldValue {
+  SourceReference owner = 1;
+  SourceReference definition = 2;
+  optional string source_text = 3;
+  oneof value {
+    string text = 10;
+    sint64 integer = 11;
+    string decimal = 12;
+    bool boolean = 13;
+    CivilTime civil_time = 14;
+    SourceReference reference = 15;
+    Money money = 16;
+    UnavailableValue unavailable = 17;
+  }
+}
+
+message NoteRecord {
+  SourceKey key = 1;
+  SourceReference owner = 2;
+  optional string text = 3;
+}
+
+enum SourcePresence {
+  SOURCE_PRESENCE_UNSPECIFIED = 0;
+  SOURCE_PRESENCE_PRESENT = 1;
+  SOURCE_PRESENCE_ABSENT = 2;
+  SOURCE_PRESENCE_NULL = 3;
+  SOURCE_PRESENCE_UNREADABLE = 4;
+  SOURCE_PRESENCE_UNKNOWN = 5;
+  SOURCE_PRESENCE_UNSUPPORTED = 6;
+}
+
+enum Transformation {
+  TRANSFORMATION_UNSPECIFIED = 0;
+  TRANSFORMATION_EXACT = 1;
+  TRANSFORMATION_LOSSLESS = 2;
+  TRANSFORMATION_APPROXIMATE = 3;
+  TRANSFORMATION_DERIVED = 4;
+  TRANSFORMATION_NOT_APPLICABLE = 5;
+}
+
+enum Representation {
+  REPRESENTATION_UNSPECIFIED = 0;
+  REPRESENTATION_NATIVE = 1;
+  REPRESENTATION_TYPED_EXTENSION = 2;
+  REPRESENTATION_OPAQUE_EVIDENCE = 3;
+  REPRESENTATION_NOT_STORED = 4;
+}
+
+enum Editability {
+  EDITABILITY_UNSPECIFIED = 0;
+  EDITABILITY_EDITABLE = 1;
+  EDITABILITY_READ_ONLY = 2;
+  EDITABILITY_NOT_APPLICABLE = 3;
+}
+
+enum Exportability {
+  EXPORTABILITY_UNSPECIFIED = 0;
+  EXPORTABILITY_SUPPORTED = 1;
+  EXPORTABILITY_UNSUPPORTED = 2;
+  EXPORTABILITY_NOT_APPLICABLE = 3;
+}
+
+enum Validation {
+  VALIDATION_UNSPECIFIED = 0;
+  VALIDATION_VALID = 1;
+  VALIDATION_INVALID = 2;
+  VALIDATION_NOT_CHECKED = 3;
+  VALIDATION_NOT_APPLICABLE = 4;
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_INFO = 1;
+  SEVERITY_WARNING = 2;
+  SEVERITY_ERROR = 3;
+}
+
+message FieldObservation {
+  string source_field = 1;
+  SourcePresence presence = 2;
+  Transformation transformation = 3;
+  Representation representation = 4;
+  Editability editability = 5;
+  Exportability exportability = 6;
+  Validation validation = 7;
+  Severity severity = 8;
+  optional string reader_limit_code = 9;
+  optional string evidence_id = 10;
+  optional string source_locator = 11;
+  optional string source_type = 12;
+  optional string source_unit = 13;
+  // Obtained producer lexeme for this individual field, when available.
+  // It is not a substitute for the typed modeled value or a serialized record.
+  optional string original_scalar_text = 14;
+}
+
+// Explicitly labeled, non-authoritative evidence. Storage and retention are
+// host decisions under OWN-05 and the source-retention policy.
+message EvidenceChunk {
+  string evidence_id = 1;
+  SourceReference owner = 2;
+  string source_field = 3;
+  string media_type = 4;
+  ArtifactDigest digest = 5;
+  uint64 offset = 6;
+  bytes data = 7;
+  bool last = 8;
+}

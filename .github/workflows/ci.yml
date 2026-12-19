@@ -138,6 +138,32 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
+      - name: Check worker contract bindings and compatibility
+        env:
+          BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 scripts/interop-contract-codegen.py provision .tmp/interop-codegen
+          python3 scripts/interop-contract-codegen.py check .tmp/interop-codegen
+          descriptor=internal/interop/contract/interopv1/schema.pb
+          git cat-file -e "${BASE_REVISION}^{commit}"
+          previous_entry="$(git ls-tree "$BASE_REVISION" -- "$descriptor")"
+          if [ -n "$previous_entry" ]; then
+            git show "$BASE_REVISION:$descriptor" > .tmp/interop-previous.pb
+            export GOPMGR_INTEROP_PREVIOUS_DESCRIPTOR="$PWD/.tmp/interop-previous.pb"
+          fi
+          go test -count=1 ./internal/interop/contract
+
+      - name: Check Java worker wire fixtures
+        run: |
+          bash spikes/adr010-g0-transport/scripts/toolchain.sh linux-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
+          JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
+          maven_bin="$(sed -n 's/^MAVEN_BIN=//p' .tmp/interop-java-tools)"
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$maven_bin/mvn"
+          export JAVA_HOME
+          export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
+          bash scripts/check-interop-java.sh
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
@@ -234,9 +260,10 @@ jobs:
       - name: Run native SQLCipher tests
         run: go test ./internal/sqlitedriver
 
-      # G1-1 has a tagged dependency pin. Add native G1 tests as their
-      # packages land. This step proves compilation of the pins only.
-      - name: Compile G1-1 dependency pins
+      - name: Run native Go worker contract tests
+        run: go test ./internal/interop/contract/...
+
+      - name: Compile tagged go-winio dependency pin
         run: go build -tags interop_deps_pin ./internal/interop
 
   assurance:
