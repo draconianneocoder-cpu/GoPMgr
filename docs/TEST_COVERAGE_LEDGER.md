@@ -1021,6 +1021,12 @@ Both language fixtures exercise the generated protobuf code, and the
 generated gRPC bindings compile in both languages. The generated Go
 package has no direct test files or measured-package heading.
 
+## `internal/interop/ipc` — 72.8%
+
+| File | How | What it guards |
+| --- | --- | --- |
+| `internal/interop/ipc/unix_test.go` | Native Unix sockets, actual peer credentials and bounded shutdown checks | Private endpoint mode and ownership, refusal before PID registration and on mismatch, one-shot acceptance, connection ownership after closing the listener, and cleanup that preserves unrelated files and tolerates a tightened directory mode. |
+
 ## `internal/kernel` — 96.5%
 
 Scheduling math core: Critical Path Method, resource leveling, EVM, Monte Carlo simulation.

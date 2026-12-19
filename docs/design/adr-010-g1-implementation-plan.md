@@ -245,6 +245,40 @@ PATH to compile the Java bindings and read the same fixtures. These checks
 cover the protobuf contract. Live authentication and transport qualification
 remain in the later G1 suites.
 
+### G1-3 Unix listener
+
+`internal/interop/ipc` implements the host-side Unix transport on Linux
+and macOS. Each worker invocation receives a fresh 0700 directory under
+the short system temporary path and a 0600 Unix socket. The transport
+returns its ID and local address. The supervisor will serialize these
+values in the one-shot bootstrap and publish them after registering the
+launched child's PID. It must keep the child unreaped until the endpoint
+closes.
+
+The listener checks the kernel-reported PID during admission with
+`SO_PEERCRED` on Linux and `LOCAL_PEERPID` on macOS. Connections refused
+before PID registration or due to unavailable or mismatched credentials
+are closed and counted. The first admitted connection closes the kernel
+listener and belongs to the accepting caller. Closing the endpoint
+unblocks pending accepts and leaves the admitted connection available
+to that caller.
+
+Cleanup works relative to the opened operation directory and checks
+filesystem identities before removal. It removes the recorded socket
+and only an empty original directory. Cleanup checks ownership and identity
+even when the mode has tightened. Unexpected entries stay in place, and
+cleanup failures are returned. Identity comparisons detect observed
+path changes. The pathname checks and removals are separate operations,
+so they do not establish an atomic guarantee against concurrent
+modification by the same OS user.
+
+Native socket tests run with `go test -race ./internal/interop/ipc`.
+They cover permissions, PID checks, one-shot admission, listener
+shutdown and scoped cleanup. This evidence covers the socket layer of
+TPT-006, TPT-008 and TPT-018. Protocol authentication, process
+supervision, worker bootstrap and packaged gRPC operation are tested in
+later slices, including TPT-020 for bootstrap behavior.
+
 ## 5. Test plan
 
 **Pyramid.**
