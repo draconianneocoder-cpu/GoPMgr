@@ -289,7 +289,7 @@ func checkOwnedDirectory(entry fs.FileInfo) error {
 		return errors.New("worker endpoint requires a plain directory")
 	}
 	info, ok := entry.Sys().(*syscall.Stat_t)
-	if !ok || info.Uid != uint32(os.Geteuid()) {
+	if !ok || int64(info.Uid) != int64(os.Geteuid()) {
 		return errors.New("worker endpoint directory is not owned by the effective user")
 	}
 	return nil
