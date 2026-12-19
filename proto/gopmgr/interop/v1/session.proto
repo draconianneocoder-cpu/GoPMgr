@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+syntax = "proto3";
+
+package gopmgr.interop.v1;
+
+import "gopmgr/interop/v1/records.proto";
+
+option go_package = "gopmgr/internal/interop/contract/interopv1";
+option java_package = "org.gopmgr.interop.v1";
+option java_outer_classname = "Session";
+
+service WorkerSession {
+  rpc Connect(stream WorkerEvent) returns (stream HostCommand);
+}
+
+message WorkerEvent {
+  string job_id = 1;
+  uint64 sequence = 2;
+  oneof event {
+    WorkerHello hello = 10;
+    ScheduleRecord record = 11;
+    JobProgress progress = 12;
+    JobCompleted completed = 13;
+    JobFailed failed = 14;
+    StreamCredit source_credit = 15;
+    WorkerHealth health = 16;
+    InspectAssessment assessment = 17;
+  }
+}
+
+message HostCommand {
+  string job_id = 1;
+  uint64 sequence = 2;
+  oneof command {
+    HostHello hello = 10;
+    SourceBlock source = 11;
+    ExecuteCommand execute = 12;
+    CancelCommand cancel = 13;
+    StreamCredit record_credit = 14;
+  }
+}
+
+message ProtocolVersion {
+  uint32 major = 1;
+  uint32 minor = 2;
+}
+
+// Admission checks the worker's single-use call metadata before Connect.
+// The nonce is the worker-generated input to the host proof, in canonical hex.
+message WorkerHello {
+  string worker_id = 1;
+  string worker_version = 2;
+  ArtifactDigest worker_artifact = 3;
+  ProtocolVersion minimum_protocol = 4;
+  ProtocolVersion maximum_protocol = 5;
+  string nonce_hex = 6;
+  RecordSchemaRange record_schemas = 7;
+}
+
+message RecordSchemaRange {
+  uint32 minimum = 1;
+  uint32 maximum = 2;
+}
+
+// The worker must verify the host proof before acting on operational commands.
+// The proof is the canonical hex encoding of the approved host proof, without
+// carrying the launch credential or issuing a second worker challenge.
+message HostHello {
+  ProtocolVersion protocol = 1;
+  string operation_id = 2;
+  string proof_hex = 3;
+  SessionLimits limits = 4;
+  uint32 record_schema_version = 5;
+}
+
+message SessionLimits {
+  uint32 max_message_bytes = 1;
+  uint64 max_stream_bytes = 2;
+  uint64 max_source_bytes = 3;
+  uint64 max_expanded_source_bytes = 4;
+  uint64 max_records = 5;
+  uint64 max_tasks = 6;
+  uint64 max_series = 7;
+  uint64 max_scratch_bytes = 8;
+  uint32 max_nesting_depth = 9;
+}
+
+// Positive byte and message increments for the named direction. This grants
+// application-level capacity in addition to the transport's flow control.
+message StreamCredit {
+  uint64 bytes = 1;
+  uint64 messages = 2;
+}
+
+message SourceBlock {
+  uint64 offset = 1;
+  bytes chunk = 2;
+  bool last = 3;
+}
+
+enum Operation {
+  OPERATION_UNSPECIFIED = 0;
+  OPERATION_INSPECT = 1;
+  OPERATION_IMPORT = 2;
+}
+
+message ExecuteCommand {
+  string capability_id = 1;
+  Operation operation = 2;
+  string source_artifact_id = 3;
+  string correlation_id = 4;
+  string idempotency_key = 5;
+  // RFC3339 UTC instant, separate from schedule civil time.
+  string deadline_utc = 6;
+  ArtifactDigest source_digest = 7;
+}
+
+enum CancelReason {
+  CANCEL_REASON_UNSPECIFIED = 0;
+  CANCEL_REASON_REQUESTED = 1;
+  CANCEL_REASON_DEADLINE = 2;
+  CANCEL_REASON_HOST_SHUTDOWN = 3;
+}
+
+message CancelCommand {
+  CancelReason reason = 1;
+}
+
+enum JobPhase {
+  JOB_PHASE_UNSPECIFIED = 0;
+  JOB_PHASE_RECEIVING_SOURCE = 1;
+  JOB_PHASE_INSPECTING = 2;
+  JOB_PHASE_STREAMING_RECORDS = 3;
+}
+
+message JobProgress {
+  JobPhase phase = 1;
+  uint64 processed = 2;
+  optional uint64 total = 3;
+}
+
+enum WorkerState {
+  WORKER_STATE_UNSPECIFIED = 0;
+  WORKER_STATE_READY = 1;
+  WORKER_STATE_RUNNING = 2;
+  WORKER_STATE_DRAINING = 3;
+}
+
+message WorkerHealth {
+  WorkerState state = 1;
+}
+
+// The sole successful terminal event. A partial assessment is informational
+// and terminates with JobFailed. It never carries a complete logical digest.
+message JobCompleted {
+  LogicalDigest logical_digest = 1;
+  uint64 task_count = 2;
+  uint64 record_count = 3;
+}
+
+message LogicalDigest {
+  uint32 canonicalization_version = 1;
+  ArtifactDigest digest = 2;
+}
+
+enum AssessmentState {
+  ASSESSMENT_STATE_UNSPECIFIED = 0;
+  ASSESSMENT_STATE_COMPLETE = 1;
+  ASSESSMENT_STATE_PARTIAL = 2;
+}
+
+enum Confidence {
+  CONFIDENCE_UNSPECIFIED = 0;
+  CONFIDENCE_UNKNOWN = 1;
+  CONFIDENCE_INFERRED = 2;
+  CONFIDENCE_READER_REPORTED = 3;
+}
+
+enum AssessmentWarningCode {
+  ASSESSMENT_WARNING_CODE_UNSPECIFIED = 0;
+  ASSESSMENT_WARNING_CODE_FORMAT_UNCERTAIN = 1;
+  ASSESSMENT_WARNING_CODE_VERSION_UNCERTAIN = 2;
+  ASSESSMENT_WARNING_CODE_UNSUPPORTED_FIELD = 3;
+  ASSESSMENT_WARNING_CODE_UNREADABLE_FIELD = 4;
+  ASSESSMENT_WARNING_CODE_RESOURCE_LIMIT = 5;
+  ASSESSMENT_WARNING_CODE_PARTIAL_SOURCE = 6;
+}
+
+message AssessmentWarning {
+  AssessmentWarningCode code = 1;
+  Severity severity = 2;
+  RecordFamily family = 3;
+  optional string source_field = 4;
+}
+
+message ObservedCount {
+  RecordFamily family = 1;
+  uint64 observed = 2;
+}
+
+// Counts and estimates are worker observations. Only the host can verify
+// completeness, impose limits or issue an import receipt.
+message InspectAssessment {
+  AssessmentState state = 1;
+  optional string format_id = 2;
+  Confidence format_confidence = 3;
+  optional string format_version = 4;
+  Confidence version_confidence = 5;
+  repeated ObservedCount counts = 6;
+  optional uint64 estimated_peak_memory_bytes = 7;
+  optional uint64 estimated_scratch_bytes = 8;
+  repeated AssessmentWarning warnings = 9;
+}
+
+enum JobError {
+  JOB_ERROR_UNSPECIFIED = 0;
+  JOB_ERROR_UNSUPPORTED_FORMAT = 1;
+  JOB_ERROR_UNREADABLE_SOURCE = 2;
+  JOB_ERROR_INVALID_RECORD = 3;
+  JOB_ERROR_RESOURCE_LIMIT = 4;
+  JOB_ERROR_CANCELLED = 5;
+  JOB_ERROR_DEADLINE = 6;
+  JOB_ERROR_WORKER_FAILURE = 7;
+  JOB_ERROR_PASSWORD_REQUIRED = 8;
+  JOB_ERROR_UNSUPPORTED_CAPABILITY = 9;
+  JOB_ERROR_UNSUPPORTED_RECORD_SCHEMA = 10;
+}
+
+message JobFailed {
+  JobError code = 1;
+  JobPhase phase = 2;
+}

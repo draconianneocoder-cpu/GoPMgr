@@ -382,6 +382,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 James L. Burns and The GoPMgr Contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
+# ADR-010 G1-2 generated Java and binary descriptor sets.
+[[annotations]]
+path = ["workers/contract/src/main/java/org/gopmgr/interop/v1/**", "internal/interop/contract/interopv1/schema.pb", "proto/gopmgr/interop/testdata/compatibility.pb"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 James L. Burns and The GoPMgr Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # ADR-010 G0 spike: files that cannot carry an inline header (go.sum,
 # protoc-generated Java) and the recorded evidence.
 [[annotations]]

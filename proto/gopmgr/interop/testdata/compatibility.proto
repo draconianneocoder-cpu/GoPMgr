@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+syntax = "proto3";
+
+package gopmgr.interop.fixture;
+
+// Synthetic versions bracketing v1 Money. This is not a deployed schema.
+message MoneyPrevious {
+  string currency = 1;
+  optional sint64 hundredths = 3;
+}
+
+message MoneyNext {
+  string currency = 1;
+  Quantity source = 2;
+  optional sint64 hundredths = 3;
+  optional string future_label = 4;
+}
+
+message Quantity {
+  string source_decimal = 1;
+  string source_unit = 2;
+}

@@ -35,3 +35,6 @@ spikes/adr012-datafusion/third_party/datafusion-datasource-55.2.0/** -text -whit
 
 # protoc output for the ADR-010 G0 spike is kept exactly as generated.
 spikes/adr010-g0-transport/worker/src/main/java/org/gopmgr/g0spike/pb/** -whitespace
+
+# Keep generated G1 Java byte-for-byte.
+workers/contract/src/main/java/org/gopmgr/interop/v1/** -whitespace

@@ -157,6 +157,94 @@ dependencies; nothing merges before its predecessor.
 | G1-8 | Fake worker and the G1 suite | Java fake worker (test only), the bridge under BR-1 to BR-8 (BR-6a, BR-6b, BR-7a), and the full §5 suite in CI on every reachable platform | TPT-003, TPT-004, TPT-012, TPT-013, TPT-018, TPT-019 |
 | G1-9 | Worker-disabled regression | GoPMgr with workers disabled: full existing suite, frontend smoke, release checks | Existing gates |
 
+### G1-2 wire contract
+
+The source is `proto/gopmgr/interop/v1`. The illustration in the
+[implementation plan §3.2](adr-010-implementation-plan.md#32-proposed-protobuf-rpc-shape)
+predates the contract review. Its field numbers were never deployed.
+The host exposes the service and the worker opens the bidirectional
+stream. Each direction has its own sequence. The host associates business
+records and commands with the admitted operation and job.
+
+**Admission and negotiation.** The one-time worker call-metadata proof and
+transport peer check remain as specified in [transport design §3.3](adr-010-g1-transport-design.md#33-admission-rules-every-transport).
+The first worker event is `WorkerHello`, with worker identity, version
+ranges and worker nonce. On successful negotiation, the first host event
+is `HostHello`, with the selected protocol and record schema versions,
+effective limits, operation ID and host proof. The nonce and proof use
+lowercase hexadecimal text.
+The host proof retains the inputs defined in transport rule 7. No launch
+credential is present in this IDL. The worker must verify the host proof
+before acting on operational messages. A host that finds no supported
+version overlap ends the RPC with gRPC status before any business payload.
+A worker that rejects the selection also sends no business payload.
+Stream credits grant incremental application-level bytes and messages
+in the direction identified by the envelope arm. Session ceilings and
+operational admission remain host decisions.
+
+| Wire surface | Source and meaning |
+| --- | --- |
+| `SourceKey`, `SourceReference`, `ProjectHeader` | D-08 keeps source artifact, source UID, namespace and family distinct. A lineage hint is an artifact-scoped observation. Only the host confirms lineage and assigns project identity. External and unavailable references retain their observed state without synthetic IDs. |
+| `TaskRecord`, `RelationshipRecord`, `ConstraintRecord` | Hierarchy, ordinal, numeric display identifier and outline code are independent observations. Work-package and summary classifications can coexist. References to a parent, constraint target, link endpoint or assignment task name the task family. Source outline labels grant no authority over the host WBS. |
+| `CalendarRecord`, `CalendarException`, `ResourceRecord`, `AssignmentRecord` | Base calendars, exceptions and independent resource identity are retained. Calendar fields reference calendars and resource fields reference resources. Work retains its source unit, with no assumed conversion to an eight-hour day. |
+| `BaselineRecord`, `BaselineValue`, `TimephasedSeries`, `TimephasedSegment`, `CostRecord` | Baseline references name baseline keys and interval references name series keys. Series keep their native half-open boundaries and exact units/scales. Owner fields retain the family of the source entity referenced. Imported cost and rate observations do not create cost-control transactions or host rates. |
+| `CustomFieldDefinition`, `CustomFieldValue`, `NoteRecord` | Definitions carry a producer type and an optional typed interpretation. A custom-field value references the definition family and the producer entity it describes. Unavailable oneof values cannot use the present state. |
+| `FieldObservation`, `EvidenceChunk` | D-09 keeps source presence, transformation, representation, editing, export, validation, severity and provenance independent. `source_field` is a stable producer field key within the record family. `source_locator` identifies the reader's source location separately. An original scalar lexeme is a single source observation; its typed interpretation stays in the modeled field. Evidence chunks are explicitly labeled, non-authoritative and subject to the host's evidence policy. |
+| `InspectAssessment`, `JobCompleted`, `JobFailed` | Inspect results separate format from version confidence. Counts, resource estimates and warnings are advisory worker observations. Partial inspection is informational and ends with failure, without a success digest. Each job has one terminal outcome. |
+| `ExecuteCommand`, `JobProgress`, `SourceBlock` | Operation, artifact, correlation, idempotency, deadline, bounded upload and progress are separate. Admission and a complete stream grant no authority to activate a project. |
+
+In a local reference, the known artifact, namespace, UID and family
+together scope identity. A record's own key must name its record family.
+An omitted protobuf field conveys that no value was transmitted. A
+zero, empty textual value or false sent in an explicit-presence field can
+be distinguished from omission. Implicit scalars use their protobuf
+defaults. An `ObservedCount` for a given family can report zero, and an
+unreported family has no `ObservedCount` entry. Known source absence, explicit null, unsupported, unreadable and unknown
+have separate representations in `FieldObservation` or the narrower
+unavailable oneof arms. An unspecified observation enum grants no
+interpretation. Conflict, range, reference and capability validation
+belong to the receiving implementation. Serialization alone cannot make
+an invalid record acceptable.
+
+Normalized durations and lag use signed millionths of working days,
+assignment units use integer millionths, and normalized money uses signed
+hundredths with separate currency. Original source decimal text and unit
+can remain present when the exact normalized value is unavailable. Civil
+time keeps source date, clock, zone and offset distinct. The host's format
+gate, SQLCipher storage, calculation outputs, receipts and audit chain
+remain outside this worker contract.
+
+An assessment-only success can complete without a logical digest. A
+successful record stream requires a logical digest, which identifies its
+independent canonicalization version. Deterministic protobuf serialization does not provide that
+canonicalization. Before the host accepts a logical digest, the receiver
+must implement the canonical ordering, boundary framing and duplicate
+validation required by [implementation plan §3.3](adr-010-implementation-plan.md#33-flow-control-and-state-safety).
+No worker digest is by itself evidence of accepted or persisted data.
+
+**Generation and verification.** On Linux amd64, run
+`python3 scripts/interop-contract-codegen.py provision .tmp/interop-codegen`
+once. Use `write` in place of `provision` to regenerate from that directory,
+or `check` to compare all committed outputs without writing to the checkout.
+The native tools are checksum-pinned and the Go plugins are module-pinned.
+The Go descriptor code contains the pinned generator's `unsafe.StringData`
+and `unsafe.Slice` views of generated string constants. Those views feed the
+protobuf runtime's descriptor builder and compression code. They do not
+reference incoming worker data. Retain the generated code as emitted and
+review generator upgrades before changing the pins.
+
+Run `go test ./internal/interop/contract/...` for the descriptor checks
+and wire fixtures. CI also compares against the base revision's compiled
+descriptor when available. A removed field number must be reserved.
+Reassignment of an existing tag or direct use of a reserved tag fails
+the comparison. The synthetic adjacent versions exercise retained
+field data and open enum numbers. They are fixtures for the first
+contract, so they do not establish compatibility with a released worker.
+Run `bash scripts/check-interop-java.sh` with the pinned JDK and Maven on
+PATH to compile the Java bindings and read the same fixtures. These checks
+cover the protobuf contract. Live authentication and transport qualification
+remain in the later G1 suites.
+
 ## 5. Test plan
 
 **Pyramid.**
