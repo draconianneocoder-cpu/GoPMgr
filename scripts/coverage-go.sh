@@ -109,7 +109,15 @@ tmp_patterns="$run_dir/exclude-patterns.txt"
 grep -Ev '^\s*(#|$)' "$exclude_file" >"$tmp_patterns"
 {
 	head -1 "$profile"
-	tail -n +2 "$profile" | grep -Ev -f "$tmp_patterns" || true
+	tail -n +2 "$profile" | {
+		filter_status=0
+		grep -Ev -f "$tmp_patterns" || filter_status=$?
+		# Grep status 1 means all rows were excluded. Any read or pattern
+		# error must stop before the raw profile is replaced or counted.
+		if [ "$filter_status" -gt 1 ]; then
+			exit "$filter_status"
+		fi
+	}
 } >"$filtered"
 mv "$filtered" "$profile"
 

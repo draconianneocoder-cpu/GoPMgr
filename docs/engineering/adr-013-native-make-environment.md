@@ -115,6 +115,20 @@ Final review approved the complete slice with no blocking findings. Executions
 were assessed from receipts rather than repeated by the reviewer. Local receipts and source/artifact hashes remain in
 ignored task state. No hosted CI or publication is part of this slice.
 
+## Go coverage exclusion failures
+
+`coverage-go.sh` previously ignored failures in the profile-exclusion
+pipeline. A filter that failed before emitting rows could leave a header-only
+profile and report `0 0` successfully. The ratchet could then treat the
+missing data as an improvement and record zero uncovered statements.
+
+The collector now accepts grep status 1 only for the filter stage, where it
+means every row was excluded. A failed read or filter stops before the
+filtered profile replaces the raw Go output or any counts are printed. For
+diagnosis, the script reports the retained run directory with the package
+list and Go test log. The regression fixture distinguishes a valid empty
+selection from a filter that emits partial data before failing.
+
 ## Remaining work
 
 The subsequent [standalone release/validator slice](adr-013-release-native-environment.md)
