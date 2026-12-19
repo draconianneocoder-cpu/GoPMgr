@@ -279,6 +279,30 @@ TPT-006, TPT-008 and TPT-018. Protocol authentication, process
 supervision, worker bootstrap and packaged gRPC operation are tested in
 later slices, including TPT-020 for bootstrap behavior.
 
+### G1-4 Windows pipe listener
+
+The Windows preview endpoint uses one local byte-mode named pipe instance
+with a protected current-user DACL and kernel-enforced remote-client
+refusal. Admission compares the kernel-reported client PID with the
+registered worker PID. The supervisor must hold the child's process
+handle until the endpoint closes. Refused clients are disconnected from
+the same instance. After the first admission, the connection owns the handle
+and the listener stops accepting.
+
+The listener serializes connect operations. A pinned, event-backed
+overlapped connect remains owned by `Accept` until Windows reports
+completion. Shutdown requests cancellation before waiting for completion.
+An unexpected cancellation error is returned to the caller while the
+outstanding operation retains cleanup ownership. go-winio manages stream
+I/O and deadlines after handoff. The only `unsafe` operation computes the
+compile-time size of Windows' typed security-attributes struct.
+
+The Windows preview job runs native race tests against kernel pipe
+attributes, a child-process round trip, and endpoint shutdown. That
+evidence has a Windows Server preview scope. Windows 11 desktop
+interoperability, elevated and unelevated split-token behavior, and
+signed installation remain qualification gates.
+
 ## 5. Test plan
 
 **Pyramid.**

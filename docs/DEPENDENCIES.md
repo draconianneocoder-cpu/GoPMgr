@@ -161,10 +161,11 @@ only rebuilt executables carry the fixes.
   [Arrow's linked modules](#arrows-linked-modules-2026-11-02)).
 - `google.golang.org/grpc` and `google.golang.org/protobuf` support the
   [ADR-010 G1-2 worker contract](design/adr-010-g1-implementation-plan.md#g1-2-wire-contract).
-  The generated bindings compile in the contract checks. The desktop
-  worker transport remains a later slice. The preview job compiles
-  `github.com/Microsoft/go-winio` through the `interop_deps_pin` tag
-  until the Windows transport imports it in G1-4.
+  The generated bindings compile in the contract checks.
+  [G1-4](design/adr-010-g1-implementation-plan.md#g1-4-windows-pipe-listener)
+  uses the existing `github.com/Microsoft/go-winio` pin for overlapped
+  stream I/O after the Windows endpoint admits the expected worker.
+  Desktop worker integration is a later slice.
 
 Check `go.mod` for the authoritative version list.
 

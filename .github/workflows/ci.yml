@@ -263,8 +263,8 @@ jobs:
       - name: Run native Go worker contract tests
         run: go test ./internal/interop/contract/...
 
-      - name: Compile tagged go-winio dependency pin
-        run: go build -tags interop_deps_pin ./internal/interop
+      - name: Run native Windows worker pipe tests
+        run: go test -race -count=1 -timeout=2m ./internal/interop/ipc
 
   assurance:
     name: Assurance checks (REUSE + coverage ledger)
