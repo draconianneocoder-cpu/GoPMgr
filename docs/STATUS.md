@@ -148,8 +148,10 @@ has Go and Java bindings, a generated-output check, and descriptor and
 wire fixtures. Local macOS and Ubuntu checks cover the contract and its
 fixtures. [G1-3](design/adr-010-g1-implementation-plan.md#g1-3-unix-listener)
 adds a native Linux/macOS Unix listener with kernel peer-PID admission and
-scoped cleanup. Supervisor integration, worker authentication and
-packaged transport qualification remain later slices.
+scoped cleanup. [G1-4](design/adr-010-g1-implementation-plan.md#g1-4-windows-pipe-listener)
+adds the single-instance Windows preview named-pipe listener. Supervisor
+integration, worker authentication and packaged transport qualification
+remain later slices.
 
 ## Professional scheduling work packages
 
@@ -304,7 +306,7 @@ The table says which slices are implemented:
 | --- | --- | --- |
 | DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The shell and workflow job runs `make tools-bootstrap` and `make tools-install` and then ShellCheck, shfmt, actionlint and zizmor (step B2). `make config-check` rejects skipping that job, a discarded or relocated check, and a condition, dependency or shell that skips a check. Neither of those jobs is a required branch-protection check. The verify job runs `make tools-bootstrap` and `make tools-install` and then a pinned, hash-checked gitleaks 8.30.1 scan of full history (step B3). `make config-check` rejects skipping that scan, a discarded or relocated command, a shallow checkout, and a condition, dependency or shell that skips it. The verify job is already a required check, so a failed scan fails that check; this change does not edit the branch-protection ruleset. The same job runs `make frontend-audit` (`npm audit --omit=dev --audit-level=high`) after the frontend install (step B4). `make config-check` rejects skipping that audit, a discarded or relocated command, and a condition or shell that skips it. A high or critical production advisory fails the verify job. Still one pull request, not started: Dependabot for `/website`. Branch protection changes beyond the existing required checks stay a repository setting |
 | DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. errorlint enabled 2026-12-07 (69 findings: 54 fixed, 15 adjudicated in place), bodyclose 2026-12-07 (1 finding, fixed) and sqlclosecheck 2026-12-07 (39 findings across 23 files, all fixed with deferred Close, 0 suppressions); see [Stage C](review/pre-plugin-audit-response-plan-2026-12-05.md#stage-c-stronger-go-lint-dec-lint-set-decided-2026-12-05). nolintlint next |
-| DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5). The maintainer accepted the existing `macos-26` Assurance Go test pass for D2 (2026-12-15, CI-02). The D3 Windows preview job compiles the Wails app and Go packages with CGO, runs SQLCipher tests and compiles the G1-1 dependency pins. D2 and D3 passed on `main` at `2fc4f1b2` ([run 50366027560](https://github.com/draconianneocoder-cpu/GoPMgr/actions/runs/50366027560)), satisfying the G1-2 entry gate. Add native G1 tests as those packages land. Cancelled jobs provide no passing evidence |
+| DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5). The maintainer accepted the existing `macos-26` Assurance Go test pass for D2 (2026-12-15, CI-02). The D3 Windows preview job compiles the Wails app and Go packages with CGO, runs SQLCipher tests and covers the Go worker contract and named-pipe listener. D2 and D3 passed on `main` at `2fc4f1b2` ([run 50366027560](https://github.com/draconianneocoder-cpu/GoPMgr/actions/runs/50366027560)), satisfying the G1-2 entry gate. Add native G1 tests as those packages land. Cancelled jobs provide no passing evidence |
 | DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |
 
 ## Proposed additions not yet taken up
