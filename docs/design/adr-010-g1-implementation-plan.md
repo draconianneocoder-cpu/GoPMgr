@@ -303,6 +303,43 @@ evidence has a Windows Server preview scope. Windows 11 desktop
 interoperability, elevated and unelevated split-token behavior, and
 signed installation remain qualification gates.
 
+### G1-5 Unix process ownership
+
+The Unix process primitive starts the worker in a private process group
+with an empty environment and explicit stdin, stdout and stderr files. It
+observes the leader's exit before reaping it. This lets the supervisor
+close IPC admission and finish group termination while the leader still
+reserves its PID. A single lifecycle owner treats a lost child as an
+ownership failure.
+
+Linux observes exit with `waitid(WEXITED | WNOWAIT)`. On macOS, blocking
+`waitid` can report a stopped child even with `WEXITED`. The macOS
+implementation uses a kqueue exit notification, then confirms terminal
+status with `waitid`. If the exiting child is already unavailable for
+kqueue registration, `waitid` verifies that it is still a direct child
+and waits for terminal status. macOS can also report `EPERM` for a
+group whose only member is the unreaped leader. The fallback verifies
+the leader's exit and sole membership before accepting that result.
+
+The Unix supervisor creates the endpoint and registers the launched PID
+before returning the listener. A single owner terminates the group,
+closes admission and reaps the leader. The listener closes before reap
+to preserve the PID admission invariant in transport §3.3. Callers
+cancel their admitted RPC stream before requesting shutdown.
+
+Shutdown callers share the provisional one-second grace and two-second
+wait bounds. After the bound expires, the supervisor continues cleanup
+and refuses new launches of that plugin until the overdue child is
+reaped. Other plugins and healthy concurrent runs remain eligible.
+A confirmed ownership loss prevents numeric process-group signaling and
+leaves the affected plugin unhealthy.
+
+Native Go tests exercise PID admission, launch rollback, normal and forced
+exit, stopped workers and group cleanup after leader exit. Virtual-time
+tests check the caller deadline and delayed-reap quarantine. Windows
+Job Objects, the stdin bootstrap, diagnostics and full G1-5 qualification
+remain open.
+
 ## 5. Test plan
 
 **Pyramid.**
