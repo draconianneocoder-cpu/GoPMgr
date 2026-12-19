@@ -404,6 +404,14 @@
         "google.golang.org/protobuf/runtime/protoimpl"
       ]
     },
+    "gopmgr/internal/interop/ipc": {
+      "dir": "internal/interop/ipc",
+      "imported_by_internal": [],
+      "imports_internal": [],
+      "notable_external_deps": [
+        "golang.org/x/sys/unix"
+      ]
+    },
     "gopmgr/internal/kernel": {
       "dir": "internal/kernel",
       "imported_by_internal": [

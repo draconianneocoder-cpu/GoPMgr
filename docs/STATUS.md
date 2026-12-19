@@ -146,8 +146,10 @@ authorized for implementation.
 The ADR-010 [G1-2 typed worker contract](design/adr-010-g1-implementation-plan.md#g1-2-wire-contract)
 has Go and Java bindings, a generated-output check, and descriptor and
 wire fixtures. Local macOS and Ubuntu checks cover the contract and its
-fixtures. Worker admission, live transport and project integration remain
-separate slices.
+fixtures. [G1-3](design/adr-010-g1-implementation-plan.md#g1-3-unix-listener)
+adds a native Linux/macOS Unix listener with kernel peer-PID admission and
+scoped cleanup. Supervisor integration, worker authentication and
+packaged transport qualification remain later slices.
 
 ## Professional scheduling work packages
 
