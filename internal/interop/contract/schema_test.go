@@ -70,8 +70,9 @@ func TestWireTypeLintRejectsNestedUntypedValues(t *testing.T) {
 // definitions. References to dynamic Google well-known types are also rejected.
 func lintWireTypes(set *descriptorpb.FileDescriptorSet) error {
 	allowed := map[string]bool{
-		"gopmgr.interop.v1.SourceBlock.chunk":  false,
-		"gopmgr.interop.v1.EvidenceChunk.data": false,
+		"gopmgr.interop.v1.Bootstrap.credential": false,
+		"gopmgr.interop.v1.SourceBlock.chunk":    false,
+		"gopmgr.interop.v1.EvidenceChunk.data":   false,
 	}
 	var visit func(string, []*descriptorpb.DescriptorProto) error
 	visit = func(prefix string, messages []*descriptorpb.DescriptorProto) error {

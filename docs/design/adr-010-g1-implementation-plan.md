@@ -359,6 +359,24 @@ a drain when a writer stays open. The Unix increment covers the default
 host path. Windows runtime validation and opt-in redacted debug logging
 remain outside this evidence.
 
+### G1-5 Unix worker bootstrap
+
+The host creates a private stdin pipe, registers the child PID, writes
+one length-prefixed V1 protobuf frame, and closes its writer before
+publishing the run. The frame is at most 4,096 bytes including the
+unsigned-varint prefix. It contains the operation and worker IDs,
+transport and endpoint, V1 protocol minor range, fresh 32-byte launch
+credential, and an expiry 60 seconds from preparation. A write deadline
+uses that same expiry. Setup, registration and write errors go through
+launch cleanup.
+
+The generated bootstrap message is separate from the gRPC session
+messages. The host clears the temporary credential and frame buffers
+without publishing them in run state. The native Go fixture verifies
+the metadata and EOF before connecting to the registered Unix endpoint.
+The production worker reader, host-side authentication state and
+single-use proof, and Windows runtime evidence remain open.
+
 ## 5. Test plan
 
 **Pyramid.**

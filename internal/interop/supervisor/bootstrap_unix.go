@@ -1,0 +1,94 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build linux || (darwin && cgo)
+
+package supervisor
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"gopmgr/internal/interop/contract/interopv1"
+	"gopmgr/internal/interop/ipc"
+)
+
+const (
+	bootstrapVersion  = 1
+	bootstrapMaxBytes = 4 << 10
+	bootstrapLifetime = 60 * time.Second
+)
+
+var errBootstrapExpired = errors.New("worker bootstrap expired")
+
+type bootstrapIdentity struct {
+	operationID  string
+	workerID     string
+	minimumMinor uint32
+	maximumMinor uint32
+}
+
+func encodeBootstrap(identity bootstrapIdentity, endpoint ipc.Descriptor, expires time.Time) ([]byte, error) {
+	if identity.operationID == "" || identity.workerID == "" ||
+		endpoint.TransportID == "" || endpoint.Address == "" ||
+		identity.minimumMinor > identity.maximumMinor {
+		return nil, errors.New("incomplete worker bootstrap metadata")
+	}
+	var credential [32]byte
+	defer clear(credential[:])
+	message := &interopv1.Bootstrap{
+		Version:         bootstrapVersion,
+		OperationId:     identity.operationID,
+		WorkerId:        identity.workerID,
+		TransportId:     endpoint.TransportID,
+		Address:         endpoint.Address,
+		Credential:      credential[:],
+		ExpiresUnixMs:   expires.UnixMilli(),
+		MinimumProtocol: &interopv1.ProtocolVersion{Major: 1, Minor: identity.minimumMinor},
+		MaximumProtocol: &interopv1.ProtocolVersion{Major: 1, Minor: identity.maximumMinor},
+	}
+	size := proto.Size(message)
+	if size >= bootstrapMaxBytes {
+		return nil, errors.New("worker bootstrap exceeds frame limit")
+	}
+	var prefix [binary.MaxVarintLen64]byte
+	prefixSize := binary.PutUvarint(prefix[:], uint64(size))
+	if size+prefixSize > bootstrapMaxBytes {
+		return nil, errors.New("worker bootstrap exceeds frame limit")
+	}
+	if _, err := io.ReadFull(rand.Reader, credential[:]); err != nil {
+		return nil, fmt.Errorf("generate worker bootstrap credential: %w", err)
+	}
+	frame := make([]byte, prefixSize, size+prefixSize)
+	copy(frame, prefix[:prefixSize])
+	encoded, err := (proto.MarshalOptions{}).MarshalAppend(frame, message)
+	if err != nil {
+		clear(frame[:cap(frame)])
+		return nil, errors.New("encode worker bootstrap")
+	}
+	return encoded, nil
+}
+
+func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
+	if !time.Now().Before(expires) {
+		return errBootstrapExpired
+	}
+	if err := writer.SetWriteDeadline(expires); err != nil {
+		return fmt.Errorf("set worker bootstrap deadline: %w", err)
+	}
+	n, err := writer.Write(frame)
+	if err != nil {
+		return fmt.Errorf("write worker bootstrap: %w", err)
+	}
+	if n != len(frame) {
+		return fmt.Errorf("write worker bootstrap: %w", io.ErrShortWrite)
+	}
+	return nil
+}

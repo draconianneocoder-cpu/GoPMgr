@@ -34,11 +34,11 @@ type supervisor struct {
 // workerLaunch is supplied by trusted host code. Executable provenance and
 // construction of fixed worker arguments belong to the verified launcher.
 type workerLaunch struct {
-	pluginID string
-	path     string
-	argv     []string
-	dir      string
-	stdin    *os.File
+	pluginID  string
+	path      string
+	argv      []string
+	dir       string
+	bootstrap bootstrapIdentity
 }
 
 type workerProcess interface {
@@ -102,23 +102,43 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 		return nil, fmt.Errorf("create worker endpoint: %w", err)
 	}
 	run.endpoint = endpoint
+	expires := time.Now().Add(bootstrapLifetime)
+	frame, err := encodeBootstrap(launch.bootstrap, endpoint.Descriptor(), expires)
+	if err != nil {
+		closeErr := closeAdmission(endpoint)
+		run.finish(false)
+		return nil, errors.Join(err, closeErr)
+	}
+	defer clear(frame)
 	diagnostics, err := openWorkerDiagnostics()
 	if err != nil {
 		closeErr := closeAdmission(endpoint)
 		run.finish(false)
 		return nil, errors.Join(err, closeErr)
 	}
-	stdio := [3]*os.File{launch.stdin, diagnostics.stdout.writer, diagnostics.stderr.writer}
-	process, err := startProcess(launch.path, launch.argv, launch.dir, stdio)
+	reader, writer, err := os.Pipe()
 	if err != nil {
 		cleanupErr := errors.Join(closeAdmission(endpoint), diagnostics.closeUnused())
+		run.finish(false)
+		return nil, errors.Join(fmt.Errorf("open worker bootstrap pipe: %w", err), cleanupErr)
+	}
+	stdio := [3]*os.File{reader, diagnostics.stdout.writer, diagnostics.stderr.writer}
+	process, err := startProcess(launch.path, launch.argv, launch.dir, stdio)
+	readCloseErr := reader.Close()
+	if err != nil {
+		cleanupErr := errors.Join(readCloseErr, writer.Close(), closeAdmission(endpoint), diagnostics.closeUnused())
 		run.finish(false)
 		return nil, errors.Join(err, cleanupErr)
 	}
 	run.diagnostics = diagnostics
-	if err = diagnostics.start(); err == nil {
+	err = errors.Join(readCloseErr, diagnostics.start())
+	if err == nil {
 		err = endpoint.Expect(process.pid())
 	}
+	if err == nil {
+		err = sendBootstrap(writer, frame, expires)
+	}
+	err = errors.Join(err, writer.Close())
 	if err == nil {
 		// This final admission check commits publication. A quarantine that
 		// began during setup therefore aborts the unpublished child.

@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+syntax = "proto3";
+
+package gopmgr.interop.v1;
+
+import "gopmgr/interop/v1/session.proto";
+
+option go_package = "gopmgr/internal/interop/contract/interopv1";
+option java_package = "org.gopmgr.interop.v1";
+option java_outer_classname = "BootstrapContract";
+
+// One private stdin frame. This message is outside the WorkerSession stream.
+message Bootstrap {
+  uint32 version = 1;
+  string operation_id = 2;
+  string worker_id = 3;
+  string transport_id = 4;
+  string address = 5;
+  bytes credential = 6;
+  int64 expires_unix_ms = 7;
+  ProtocolVersion minimum_protocol = 8;
+  ProtocolVersion maximum_protocol = 9;
+}
