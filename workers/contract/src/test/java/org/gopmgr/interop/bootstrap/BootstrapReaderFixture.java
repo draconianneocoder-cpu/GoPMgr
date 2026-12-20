@@ -8,11 +8,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.gopmgr.interop.v1.BootstrapContract.Bootstrap;
 import org.gopmgr.interop.v1.Session.ProtocolVersion;
@@ -103,7 +106,49 @@ public final class BootstrapReaderFixture {
     require(partial.received != null && partial.written, "partial read reached payload buffer");
     require(Arrays.equals(partial.received, new byte[partial.received.length]),
         "partial payload cleared after read failure");
+    verifyProcess("accepted", VALID, 900, 1, 37);
+    verifyProcess("refused", Arrays.copyOf(VALID, VALID.length - 1), 900, 0, 20);
+    verifyProcess("expired", VALID, 1000, 0, 24);
     System.out.println("G1 Java bootstrap fixtures passed.");
+  }
+
+  private static void verifyProcess(String scenario, byte[] frame, long now, int expectedCalls,
+      int expectedExit) throws Exception {
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    var child = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+        BootstrapReaderFixture.class.getName(), Long.toString(now), Integer.toString(expectedCalls))
+        .redirectErrorStream(true);
+    // The JVM echoes these settings before main, independently of startup diagnostics.
+    child.environment().keySet().removeAll(
+        Set.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"));
+    Process process = child.start();
+    try (var diagnostics = process.getInputStream()) {
+      try (var stdin = process.getOutputStream()) {
+        stdin.write(frame);
+      }
+      require(process.waitFor(10, TimeUnit.SECONDS), scenario + " child exit deadline");
+      int exit = process.exitValue();
+      require(exit == expectedExit, scenario + " exit " + exit + ", expected " + expectedExit);
+      require(diagnostics.read() == -1, scenario + " child emitted diagnostics");
+    } finally {
+      if (process.isAlive()) {
+        process.destroyForcibly();
+        require(process.waitFor(5, TimeUnit.SECONDS), scenario + " child cleanup deadline");
+      }
+    }
+  }
+
+  // Test-only OS entry point. The status from a valid handoff is deliberately distinct.
+  public static void main(String[] args) {
+    var clock = Clock.fixed(Instant.ofEpochMilli(Long.parseLong(args[0])), ZoneOffset.UTC);
+    int[] calls = {0};
+    int exit = WorkerStartup.run(System.in, clock, startup -> {
+      calls[0]++;
+      require(startup.operationId().equals("op"), "worker received startup identity");
+      return 37;
+    });
+    require(calls[0] == Integer.parseInt(args[1]), "worker handler invocation count");
+    System.exit(exit);
   }
 
   private static void reject(byte[] frame, int code, String scenario) throws IOException {

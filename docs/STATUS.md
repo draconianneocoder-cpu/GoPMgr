@@ -156,8 +156,10 @@ shutdown and [private diagnostic drains](design/adr-010-g1-implementation-plan.m
 The [Unix bootstrap sender](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-bootstrap)
 hands off one startup frame on private stdin. The reusable Java reader
 validates the frame and expiry before returning connection metadata.
-Worker entry-point integration, authentication, Windows launch
-verification and packaged qualification remain open.
+A Java startup adapter carries refusals and expiry to the process exit
+boundary in a subprocess fixture. Production worker entry-point wiring,
+authentication, Windows launch verification and packaged qualification
+remain open.
 
 ## Professional scheduling work packages
 

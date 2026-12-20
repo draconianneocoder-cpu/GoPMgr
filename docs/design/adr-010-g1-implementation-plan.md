@@ -337,7 +337,7 @@ leaves the affected plugin unhealthy.
 Native Go tests exercise PID admission, launch rollback, normal and forced
 exit, stopped workers and group cleanup after leader exit. Virtual-time
 tests check the caller deadline and delayed-reap quarantine. Windows
-Job Objects, the stdin bootstrap and full G1-5 qualification remain open.
+Job Object launch and full G1-5 qualification remain open.
 
 ### G1-5 Unix worker diagnostics
 
@@ -387,8 +387,12 @@ details. After reaping a Unix worker, the supervisor maps exits 20 and
 It preserves any cleanup errors alongside that classification.
 
 A literal wire fixture and boundary tests exercise the Java reader.
-The worker entry point, host-side authentication state and single-use
-proof remain open.
+The Java startup adapter returns the reader's rejection status or
+hands valid startup metadata to the worker and returns its status.
+A test-only JVM entry point verifies the three outcomes through real
+stdin and OS process exit, including empty stdout and stderr. The
+production worker entry point, host-side authentication state and
+single-use proof remain open.
 
 ## 5. Test plan
 

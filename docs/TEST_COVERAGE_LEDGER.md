@@ -1024,7 +1024,10 @@ package has no direct test files or measured-package heading.
 The Java bootstrap fixture runs through `scripts/check-interop-java.sh`.
 It checks the 4,096-byte frame boundary, EOF, version, local endpoint
 metadata, expiry after input closure and safe errors after read or
-close failures.
+close failures. A separate JVM process verifies that the startup adapter
+dispatches a valid frame once and preserves the worker's exit status.
+Malformed and expired frames skip dispatch, exit with 20 and 24
+respectively, and emit no diagnostics.
 
 ## `internal/interop/ipc` — 72.8%
 
