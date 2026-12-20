@@ -178,6 +178,8 @@ credential is present in this IDL. The worker must verify the host proof
 before acting on operational messages. A host that finds no supported
 version overlap ends the RPC with gRPC status before any business payload.
 A worker that rejects the selection also sends no business payload.
+The host waits for [worker confirmation](#g1-host-proof-wire-format)
+on the admitted stream before sending operational commands.
 Stream credits grant incremental application-level bytes and messages
 in the direction identified by the envelope arm. Session ceilings and
 operational admission remain host decisions.
@@ -414,8 +416,8 @@ still enforce the peer and proof checks before processing operations.
 ### G1 host-proof wire format
 
 **Approved 2026-12-20.** The maintainer approved the encoding below for
-G1. The worker confirmation and host command release rules still
-require a separate decision.
+G1 and separately approved `WorkerHealth(READY)` as the worker's
+confirmation on the same admitted stream.
 [P04-D3](../review/ADR-010-G1-P04-authorization-decision.md),
 [transport rule 7](adr-010-g1-transport-design.md#33-admission-rules-every-transport)
 and [TPT-025](../testing/adr-010-test-strategy.md) require proof of
@@ -446,12 +448,14 @@ single-use worker metadata proof before invoking the `Connect` handler.
 Confirm the production metadata format against the G0 implementation
 and retain a distinct host direction label. Keep the nonce and proof
 scoped to the admitted RPC and discard the launch credential when the
-handshake succeeds, fails, or is cancelled. Sending `HostHello` alone gives the
-host no evidence that the worker verified it. Before host-side READY
-or operational traffic is enabled, review how the worker signals
-successful verification. The current schema defines
-`WorkerHealth(READY)`, whose use as an authentication acknowledgement
-would require a separate explicit decision.
+handshake succeeds, fails, or is cancelled.
+
+After receiving `HostHello`, the worker sends `WorkerHealth(READY)` on
+that stream only after verifying the host proof and the negotiated
+protocol and record schema versions. The host waits for this confirmation
+before marking the session READY or releasing operational commands.
+An early READY, a READY on another stream, or a missing READY leaves
+the command gate closed. This uses the existing protobuf event.
 
 **Synthetic interoperability vector.** The example operation ID is
 `op-é` with precomposed U+00E9, encoded as `6f702dc3a9`.
@@ -471,7 +475,9 @@ canonical field lengths and alphabet, a Unicode ID mismatch, tag
 mismatches across nonce, operation and direction, and
 the worker refusing all operations after a failed or incomplete
 exchange. Run a real Go-to-Java Unix session for admission, one-time
-proof use, cancellation and the operational command gate. The vector
+proof use, cancellation and the operational command gate. Check that
+a valid same-stream READY releases commands, and that early,
+wrong-stream, or absent confirmation keeps them blocked. The vector
 checks serialization and calculation for one input. Runtime
 authentication, deadline enforcement and platform qualification require
 separate execution evidence.

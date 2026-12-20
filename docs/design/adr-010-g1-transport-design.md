@@ -250,7 +250,7 @@ The D-06 states, with the transport events that move between them:
 | VERIFIED → STARTING | The supervisor creates the endpoint, then starts the process (Windows: suspended → Job Object → resume) | Fails closed if the tree cannot be owned |
 | STARTING → CONNECTING | `Expect(pid)`, then the bootstrap is written and stdin closed | Bootstrap expires after 60 s (G0) |
 | CONNECTING → AUTHENTICATED | Peer check, then credential proof | Handshake deadline, set from G0 cold-start p95 plus margin (G0 Windows p95 ≈ 1 s) |
-| AUTHENTICATED → READY | `Connect` stream open; capabilities exchanged | — |
+| AUTHENTICATED → READY | Capabilities exchanged and the host receives [`WorkerHealth(READY)`](adr-010-g1-implementation-plan.md#g1-host-proof-wire-format) on the admitted stream after worker verification of the host proof and negotiated versions | Handshake deadline |
 | RUNNING → DRAINING | Host cancel, user cancel, deadline or stale session | — |
 | DRAINING → EXITED | Worker exits by itself | Grace period G (below) |
 | DRAINING → EXITED (forced) | G expires: kill the whole tree, then reap | Kill-to-reap bound (G0: within 5 s) |
