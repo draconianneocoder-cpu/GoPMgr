@@ -382,7 +382,9 @@ to the host. The reader itself does no transport I/O. It recognizes
 absolute Unix addresses and the local named-pipe prefix, with no
 Windows runtime evidence. Refusals use exit-code categories 20
 (malformed) and 24 (expired) without including the frame or I/O error
-details.
+details. After reaping a Unix worker, the supervisor maps exits 20 and
+24 to `PLUGIN_START_FAILED` with distinct refusal and expiry reasons.
+It preserves any cleanup errors alongside that classification.
 
 A literal wire fixture and boundary tests exercise the Java reader.
 The worker entry point, host-side authentication state and single-use

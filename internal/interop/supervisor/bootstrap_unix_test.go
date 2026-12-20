@@ -145,3 +145,99 @@ func TestStalledBootstrapWriteHonorsPipeDeadline(t *testing.T) {
 		t.Fatal("stalled bootstrap write exceeded the test watchdog")
 	}
 }
+
+const startupDiagnosticFixture = "private fixture worker output"
+
+func rejectFixtureBootstrap(exitCode int) int {
+	if readFixtureBootstrap() == nil {
+		return 98
+	}
+	// Keep coverage-counter diagnostics out of the subprocess's stderr.
+	if err := os.Setenv("GOCOVERDIR", "."); err != nil {
+		return 97
+	}
+	if _, err := os.Stderr.WriteString(startupDiagnosticFixture); err != nil {
+		return 99
+	}
+	return exitCode
+}
+
+func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
+	var owner supervisor
+	closeFault := errors.New("fixture endpoint cleanup failure")
+	for _, test := range []struct {
+		role     string
+		exitCode int
+		reason   workerStartupFailure
+		closeErr error
+	}{
+		{"worker-test-bootstrap-refused", 20, workerBootstrapRefused, nil},
+		{"worker-test-bootstrap-expired", 24, workerBootstrapExpired, closeFault},
+	} {
+		t.Run(test.role, func(t *testing.T) {
+			var transport ipc.Transport = ipc.UnixTransport{}
+			if test.closeErr != nil {
+				transport = closeErrorTransport{closeErr: test.closeErr}
+			}
+			run, err := owner.start(transport, makeWorkerLaunch(t, test.role))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			address := run.endpoint.Descriptor().Address
+			select {
+			case <-run.done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("worker did not exit after receiving bootstrap")
+			}
+			if run.state == nil || run.state.ExitCode() != test.exitCode || run.escalated {
+				t.Fatalf("process state = %v, escalated = %v", run.state, run.escalated)
+			}
+			err = run.shutdown()
+			var failure workerStartupFailure
+			if !errors.As(err, &failure) || failure != test.reason || failure.Code() != "PLUGIN_START_FAILED" {
+				t.Fatalf("exit %d did not produce its typed startup failure", test.exitCode)
+			}
+			if test.closeErr != nil && !errors.Is(err, test.closeErr) {
+				t.Fatal("process classification hid the cleanup failure")
+			}
+			wantStderr := diagnosticCounts{withinWindow: uint64(len(startupDiagnosticFixture)), complete: true}
+			if run.stderr != wantStderr {
+				t.Fatalf("stderr counts = %+v, want %+v", run.stderr, wantStderr)
+			}
+			if strings.Contains(err.Error(), startupDiagnosticFixture) {
+				t.Fatal("startup failure exposed worker output")
+			}
+			if _, err := os.Lstat(address); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("endpoint after bootstrap exit: %v, want not exist", err)
+			}
+		})
+	}
+	fresh, err := owner.reserve("fixture")
+	if err != nil {
+		t.Fatal("handled startup failure prevented a later launch")
+	}
+	fresh.finish(false)
+}
+
+type closeErrorTransport struct {
+	ipc.UnixTransport
+	closeErr error
+}
+
+func (t closeErrorTransport) Listen() (ipc.Endpoint, error) {
+	endpoint, err := t.UnixTransport.Listen()
+	if err != nil {
+		return nil, err
+	}
+	return closeErrorEndpoint{Endpoint: endpoint, closeErr: t.closeErr}, nil
+}
+
+type closeErrorEndpoint struct {
+	ipc.Endpoint
+	closeErr error
+}
+
+func (e closeErrorEndpoint) Close() error {
+	return errors.Join(e.Endpoint.Close(), e.closeErr)
+}
