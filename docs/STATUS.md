@@ -159,9 +159,10 @@ validates the frame and expiry before returning connection metadata.
 A Java startup adapter carries refusals and expiry to the process exit
 boundary in a subprocess fixture. The Unix supervisor retains one
 credential for transfer to the session verifier and clears unclaimed
-keys on expiry, shutdown or observed process exit. Production worker
-entry-point wiring, authentication, Windows launch verification and
-packaged qualification remain open.
+keys on expiry, shutdown or observed process exit. An unclaimed key
+at the bootstrap deadline also starts bounded Unix worker shutdown.
+Production worker entry-point wiring, authentication, Windows launch
+verification and packaged qualification remain open.
 
 ## Professional scheduling work packages
 

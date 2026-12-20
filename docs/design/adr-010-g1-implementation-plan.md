@@ -380,6 +380,14 @@ buffer at the end of the handshake. The native Go fixture verifies
 the metadata and EOF before connecting to the registered Unix endpoint,
 then checks that exactly one of two concurrent claims receives the
 frame's key.
+
+If the key remains unclaimed at expiry, the Unix supervisor starts
+its existing shutdown sequence and records a host startup failure
+(`PLUGIN_START_FAILED`). The grace and caller bounds start at the wire
+expiry, including when the timer is delayed and a late claim first
+detects expiry. A completed claim cancels the startup timer. The
+process owner still closes the endpoint before reaping and preserves
+any worker exit classification and cleanup errors.
 The Java contract module provides the worker-side reader. It accepts one
 canonical frame of at most 4,096 bytes and reads at most one extra byte
 to confirm EOF. It closes the input on every outcome and checks expiry

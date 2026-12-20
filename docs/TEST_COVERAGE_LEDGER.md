@@ -1041,9 +1041,15 @@ respectively, and emit no diagnostics.
 | Test | Boundary | Critical evidence |
 | --- | --- | --- |
 | `internal/interop/supervisor/process_unix_test.go` | Native Unix subprocesses and pipe EOF | Exit observation without reap, including a leader that exited before registration, group cleanup with a surviving descendant, stopped versus exited worker, and exactly one reap. |
-| `internal/interop/supervisor/supervisor_unix_test.go` | Native Unix peer and deterministic virtual time | PID admission, startup rollback, caller deadline sharing, quarantine during delayed reap, and refusal to signal after lost ownership. The native fixture checks that exactly one concurrent host claim receives the credential sent in the worker's frame. |
+| `internal/interop/supervisor/supervisor_unix_test.go` | Native Unix peer and deterministic virtual time | PID admission, startup rollback, caller deadline sharing, quarantine during delayed reap, and refusal to signal after lost ownership. The native fixture checks that exactly one concurrent host claim receives the credential sent in the worker's frame. Virtual time verifies shutdown and typed failure after unclaimed expiry, even when a late claim detects expiry first, and confirms that a successful claim cancels the startup timer. |
 | `internal/interop/supervisor/diagnostics_unix_test.go` | Native worker stdout and stderr, held Unix pipe writer | Independent byte windows beyond pipe capacity, clean child exit, and an incomplete summary at the drain deadline. |
 | `internal/interop/supervisor/bootstrap_unix_test.go` | Framed bootstrap and Unix stdin pipe | Exact whole-frame limit, a fresh credential per launch, expiry and blocked-pipe deadlines, a native fixture decoder that requires EOF before connecting, and typed refusal and expiry results after native process cleanup. Virtual-time cases verify expiry and shutdown clearing, and refusal at the deadline with the timer callback withheld. |
+
+The heading records the full macOS ledger run. Repeated native profiles
+measured 85.4% to 86.3%. The parent revision also varied because the
+Darwin exit observer can see an already-exiting child or an interrupted
+wait, depending on process and signal timing. A fresh exact-match ledger
+run can therefore report drift even when the tests pass.
 
 ## `internal/kernel` — 96.5%
 

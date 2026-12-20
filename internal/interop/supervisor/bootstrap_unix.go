@@ -26,8 +26,6 @@ const (
 	bootstrapLifetime = 60 * time.Second
 )
 
-var errBootstrapExpired = errors.New("worker bootstrap expired")
-
 type bootstrapIdentity struct {
 	operationID  string
 	workerID     string
@@ -97,6 +95,7 @@ func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
 type workerStartupFailure string
 
 const (
+	errBootstrapExpired    workerStartupFailure = "worker bootstrap expired"
 	workerBootstrapRefused workerStartupFailure = "worker refused the bootstrap"
 	workerBootstrapExpired workerStartupFailure = "worker rejected an expired bootstrap"
 )
