@@ -163,8 +163,10 @@ keys on expiry, shutdown or observed process exit. An unclaimed key
 at the bootstrap deadline also starts bounded Unix worker shutdown.
 Go and JVM components implement the approved
 [host-proof encoding](design/adr-010-g1-implementation-plan.md#g1-host-proof-wire-format).
-Production worker entry-point wiring, stream authentication and READY
-gating, Windows launch verification and packaged qualification remain open.
+The JVM can build a READY confirmation after validating the host proof
+and negotiated versions. Production worker entry-point wiring, stream
+authentication and host-side command gating, Windows launch verification
+and packaged qualification remain open.
 
 ## Professional scheduling work packages
 

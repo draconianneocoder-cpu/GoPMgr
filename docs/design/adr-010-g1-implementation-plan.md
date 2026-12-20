@@ -472,10 +472,16 @@ from the specified fields and the literal input bytes, respectively.
 
 The Go encoder and JVM verifier are checked against this literal
 vector. The JVM fixture also covers nonce and tag mismatches,
-noncanonical encodings, and exact operation ID binding. The verifier
-checks only the proof. The session must supply the nonce it sent on
-the admitted stream and verify the negotiated versions before sending
-READY. Run a real Go-to-Java Unix session for admission, one-time
+noncanonical encodings, and exact operation ID binding. The JVM readiness
+check evaluates the host's first response using the exact offer sent
+on that stream. It yields a READY event only after verifying the
+proof, checking the selected protocol against the bootstrap and
+worker ranges, and checking the selected record schema against the
+worker's range. Protobuf version numbers are compared as unsigned
+values. Record schema zero is reserved for an unspecified version.
+Transport code still owns stream identity, sequencing, deadline
+enforcement and delivery of the READY event. Run a real Go-to-Java
+Unix session for admission, one-time
 proof use, cancellation and the operational command gate. Check that
 a valid same-stream READY releases commands, and that early,
 wrong-stream, or absent confirmation keeps them blocked. The vector

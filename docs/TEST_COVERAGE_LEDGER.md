@@ -1020,7 +1020,10 @@ have on disk. Verified by measuring the package both ways: 87.7% with all
 Both language fixtures exercise the generated protobuf code, and the
 generated gRPC bindings compile in both languages. The JVM proof fixture
 checks the same literal vector, rejects mismatched tags, nonce and
-operation IDs, and enforces lowercase fixed-width hex. The generated Go
+operation IDs, and enforces lowercase fixed-width hex. The JVM readiness
+fixture checks that a first host response yields READY only with valid
+proof and supported protocol and record-schema selections, including
+unsigned schema membership. The generated Go
 package has no direct test files or measured-package heading.
 
 The Java bootstrap fixture runs through `scripts/check-interop-java.sh`.
