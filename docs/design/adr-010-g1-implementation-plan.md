@@ -411,14 +411,16 @@ production worker entry point and the mutual authentication exchange
 remain open. Claim handles key ownership only. Session code must
 still enforce the peer and proof checks before processing operations.
 
-### Proposed G1 host-proof wire format
+### G1 host-proof wire format
 
-**Decision requested.** Approve the host-proof encoding below for G1.
+**Approved 2026-12-20.** The maintainer approved the encoding below for
+G1. The worker confirmation and host command release rules still
+require a separate decision.
 [P04-D3](../review/ADR-010-G1-P04-authorization-decision.md),
 [transport rule 7](adr-010-g1-transport-design.md#33-admission-rules-every-transport)
 and [TPT-025](../testing/adr-010-test-strategy.md) require proof of
 the launch credential bound to the nonce, operation, and host direction.
-The current protobuf carries the fields needed for this proposal.
+The current protobuf carries the fields required by the approved encoding.
 
 - Generate a fresh 32-byte worker nonce with the platform CSPRNG for
   each handshake. `WorkerHello.nonce_hex` and `HostHello.proof_hex`
@@ -441,11 +443,10 @@ The current protobuf carries the fields needed for this proposal.
 
 The host continues to require OS peer admission before HTTP/2 and the
 single-use worker metadata proof before invoking the `Connect` handler.
-Confirm the
-production metadata format against the G0 implementation and retain
-a distinct host direction label. Keep the nonce and proof scoped to
-the admitted RPC and discard the launch credential when the handshake
-succeeds, fails, or is cancelled. Sending `HostHello` alone gives the
+Confirm the production metadata format against the G0 implementation
+and retain a distinct host direction label. Keep the nonce and proof
+scoped to the admitted RPC and discard the launch credential when the
+handshake succeeds, fails, or is cancelled. Sending `HostHello` alone gives the
 host no evidence that the worker verified it. Before host-side READY
 or operational traffic is enabled, review how the worker signals
 successful verification. The current schema defines
@@ -455,7 +456,7 @@ would require a separate explicit decision.
 **Synthetic interoperability vector.** The example operation ID is
 `op-é` with precomposed U+00E9, encoded as `6f702dc3a9`.
 The Go and Java standard libraries produced the same tag independently
-from the proposed fields and the literal input bytes, respectively.
+from the specified fields and the literal input bytes, respectively.
 
 | Field | Hexadecimal bytes |
 | --- | --- |
@@ -465,9 +466,9 @@ from the proposed fields and the literal input bytes, respectively.
 | Operation ID | `6f702dc3a9` |
 | Expected tag | `7fa1097b13855c94e4a4a691a173284bd080fe5293299846e7c2dd00b7dfcb61` |
 
-After approval, use this literal vector for Go and JVM conformance
-tests. Cover canonical field lengths and alphabet, a Unicode ID
-mismatch, tag mismatches across nonce, operation and direction, and
+Use this literal vector for Go and JVM conformance tests. Cover
+canonical field lengths and alphabet, a Unicode ID mismatch, tag
+mismatches across nonce, operation and direction, and
 the worker refusing all operations after a failed or incomplete
 exchange. Run a real Go-to-Java Unix session for admission, one-time
 proof use, cancellation and the operational command gate. The vector
