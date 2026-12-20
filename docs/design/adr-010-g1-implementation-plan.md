@@ -374,8 +374,19 @@ The generated bootstrap message is separate from the gRPC session
 messages. The host clears the temporary credential and frame buffers
 without publishing them in run state. The native Go fixture verifies
 the metadata and EOF before connecting to the registered Unix endpoint.
-The production worker reader, host-side authentication state and
-single-use proof, and Windows runtime evidence remain open.
+The Java contract module provides the worker-side reader. It accepts one
+canonical frame of at most 4,096 bytes and reads at most one extra byte
+to confirm EOF. It closes the input on every outcome and checks expiry
+after successful closure. Stdin closure and the write deadline belong
+to the host. The reader itself does no transport I/O. It recognizes
+absolute Unix addresses and the local named-pipe prefix, with no
+Windows runtime evidence. Refusals use exit-code categories 20
+(malformed) and 24 (expired) without including the frame or I/O error
+details.
+
+A literal wire fixture and boundary tests exercise the Java reader.
+The worker entry point, host-side authentication state and single-use
+proof remain open.
 
 ## 5. Test plan
 

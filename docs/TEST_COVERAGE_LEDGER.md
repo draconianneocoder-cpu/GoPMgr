@@ -1021,6 +1021,11 @@ Both language fixtures exercise the generated protobuf code, and the
 generated gRPC bindings compile in both languages. The generated Go
 package has no direct test files or measured-package heading.
 
+The Java bootstrap fixture runs through `scripts/check-interop-java.sh`.
+It checks the 4,096-byte frame boundary, EOF, version, local endpoint
+metadata, expiry after input closure and safe errors after read or
+close failures.
+
 ## `internal/interop/ipc` — 72.8%
 
 | File | How | What it guards |
