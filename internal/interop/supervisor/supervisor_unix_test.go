@@ -6,6 +6,7 @@
 package supervisor
 
 import (
+	"crypto/sha256"
 	"errors"
 	"io"
 	"net"
@@ -33,7 +34,9 @@ func connectTestWorker() int {
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return 82
 	}
-	if _, err := conn.Write([]byte("ready")); err != nil {
+	digest := sha256.Sum256(bootstrap.Credential)
+	clear(bootstrap.Credential)
+	if _, err := conn.Write(digest[:]); err != nil {
 		return 83
 	}
 	if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
@@ -78,9 +81,32 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 		if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		var ready [5]byte
-		if _, err := io.ReadFull(conn, ready[:]); err != nil || string(ready[:]) != "ready" {
-			t.Fatalf("worker exchange: %q, %v", ready, err)
+		var childDigest [sha256.Size]byte
+		if _, err := io.ReadFull(conn, childDigest[:]); err != nil {
+			t.Fatalf("read fixture credential digest: %v", err)
+		}
+		claims := make(chan *[32]byte, 2)
+		start := make(chan struct{})
+		for range 2 {
+			go func() {
+				<-start
+				claims <- run.claimBootstrapCredential()
+			}()
+		}
+		close(start)
+		claimed := 0
+		for range 2 {
+			if key := <-claims; key != nil {
+				matches := sha256.Sum256(key[:]) == childDigest
+				clear(key[:])
+				if !matches {
+					t.Error("host credential differed from the private startup frame")
+				}
+				claimed++
+			}
+		}
+		if claimed != 1 {
+			t.Fatalf("concurrent claims succeeded %d times, want exactly one", claimed)
 		}
 		if err := conn.Close(); err != nil {
 			t.Fatal(err)

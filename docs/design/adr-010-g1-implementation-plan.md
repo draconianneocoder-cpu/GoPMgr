@@ -371,9 +371,15 @@ uses that same expiry. Setup, registration and write errors go through
 launch cleanup.
 
 The generated bootstrap message is separate from the gRPC session
-messages. The host clears the temporary credential and frame buffers
-without publishing them in run state. The native Go fixture verifies
-the metadata and EOF before connecting to the registered Unix endpoint.
+messages. The host clears the frame after use and clears the key on
+launch failure. After successful publication the Unix run owns the key
+until one trusted claim, expiry, shutdown or observed process exit.
+Claim checks the same millisecond deadline sent to the worker, even
+when the expiry callback is delayed. The claimant owns clearing the
+buffer at the end of the handshake. The native Go fixture verifies
+the metadata and EOF before connecting to the registered Unix endpoint,
+then checks that exactly one of two concurrent claims receives the
+frame's key.
 The Java contract module provides the worker-side reader. It accepts one
 canonical frame of at most 4,096 bytes and reads at most one extra byte
 to confirm EOF. It closes the input on every outcome and checks expiry
@@ -391,8 +397,9 @@ The Java startup adapter returns the reader's rejection status or
 hands valid startup metadata to the worker and returns its status.
 A test-only JVM entry point verifies the three outcomes through real
 stdin and OS process exit, including empty stdout and stderr. The
-production worker entry point, host-side authentication state and
-single-use proof remain open.
+production worker entry point and the mutual authentication exchange
+remain open. Claim handles key ownership only. Session code must
+still enforce the peer and proof checks before processing operations.
 
 ## 5. Test plan
 

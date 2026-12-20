@@ -55,9 +55,12 @@ type worker struct {
 	stop        chan struct{}
 	done        chan struct{}
 
-	// deadline and unhealthy are guarded by supervisor.mu.
-	deadline  time.Time
-	unhealthy bool
+	// Shutdown and bootstrap state are guarded by supervisor.mu.
+	deadline        time.Time
+	unhealthy       bool
+	bootstrap       *[32]byte
+	bootstrapExpiry time.Time
+	bootstrapTimer  *time.Timer
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -103,13 +106,21 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 	}
 	run.endpoint = endpoint
 	expires := time.Now().Add(bootstrapLifetime)
-	frame, err := encodeBootstrap(launch.bootstrap, endpoint.Descriptor(), expires)
+	// The wire deadline has millisecond precision. Keep the monotonic
+	// deadline while aligning both sides to that same boundary.
+	expires = expires.Add(-time.Duration(expires.Nanosecond() % int(time.Millisecond)))
+	frame, credential, err := prepareBootstrap(launch.bootstrap, endpoint.Descriptor(), expires)
 	if err != nil {
 		closeErr := closeAdmission(endpoint)
 		run.finish(false)
 		return nil, errors.Join(err, closeErr)
 	}
 	defer clear(frame)
+	defer func() {
+		if credential != nil {
+			clear(credential[:])
+		}
+	}()
 	diagnostics, err := openWorkerDiagnostics()
 	if err != nil {
 		closeErr := closeAdmission(endpoint)
@@ -138,23 +149,73 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 	if err == nil {
 		err = sendBootstrap(writer, frame, expires)
 	}
+	clear(frame)
 	err = errors.Join(err, writer.Close())
 	if err == nil {
 		// This final admission check commits publication. A quarantine that
 		// began during setup therefore aborts the unpublished child.
 		s.mu.Lock()
-		if s.isUnhealthy(launch.pluginID) {
+		switch {
+		case s.isUnhealthy(launch.pluginID):
 			err = errWorkerUnhealthy
+		case !time.Now().Before(expires):
+			err = errBootstrapExpired
+		default:
+			run.retainBootstrapCredentialLocked(credential, expires)
+			credential = nil
 		}
 		s.mu.Unlock()
 	}
 	if err != nil {
+		clear(credential[:])
+		credential = nil
 		run.requestShutdown()
 		go run.own(process, true)
 		return nil, errors.Join(fmt.Errorf("prepare worker admission: %w", err), run.shutdown())
 	}
 	go run.own(process, false)
 	return run, nil
+}
+
+// claimBootstrapCredential transfers the key to trusted session code once.
+// The caller owns clearing the returned buffer when the handshake ends.
+func (w *worker) claimBootstrapCredential() *[32]byte {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.bootstrap == nil {
+		return nil
+	}
+	if !time.Now().Before(w.bootstrapExpiry) {
+		w.revokeBootstrapCredentialLocked()
+		return nil
+	}
+	credential := w.bootstrap
+	w.bootstrap = nil
+	w.bootstrapTimer.Stop()
+	w.bootstrapTimer = nil
+	return credential
+}
+
+// A worker is published once. The callback may race a claim or early
+// shutdown, which both detach or clear the key under the same lock.
+func (w *worker) retainBootstrapCredentialLocked(credential *[32]byte, expires time.Time) {
+	w.bootstrap = credential
+	w.bootstrapExpiry = expires
+	w.bootstrapTimer = time.AfterFunc(time.Until(expires), func() {
+		w.supervisor.mu.Lock()
+		defer w.supervisor.mu.Unlock()
+		w.revokeBootstrapCredentialLocked()
+	})
+}
+
+func (w *worker) revokeBootstrapCredentialLocked() {
+	if w.bootstrap == nil {
+		return
+	}
+	clear(w.bootstrap[:])
+	w.bootstrap = nil
+	w.bootstrapTimer.Stop()
+	w.bootstrapTimer = nil
 }
 
 // shutdown waits for at most the remainder of the shared caller budget.
@@ -180,6 +241,7 @@ func (w *worker) requestShutdown() time.Time {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	if w.deadline.IsZero() {
+		w.revokeBootstrapCredentialLocked()
 		w.deadline = time.Now().Add(shutdownBound)
 		close(w.stop)
 	}
@@ -190,7 +252,13 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	// The observer keeps the leader waitable. This owner alone can reap,
 	// and joins the observation before doing so.
 	exited := make(chan error, 1)
-	go func() { exited <- process.observeExit() }()
+	go func() {
+		err := process.observeExit()
+		w.supervisor.mu.Lock()
+		w.revokeBootstrapCredentialLocked()
+		w.supervisor.mu.Unlock()
+		exited <- err
+	}()
 
 	observed := false
 	var observeErr error
