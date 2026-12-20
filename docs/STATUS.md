@@ -151,9 +151,10 @@ adds a native Linux/macOS Unix listener with kernel peer-PID admission and
 scoped cleanup. [G1-4](design/adr-010-g1-implementation-plan.md#g1-4-windows-pipe-listener)
 adds the single-instance Windows preview named-pipe listener.
 [G1-5](design/adr-010-g1-implementation-plan.md#g1-5-unix-process-ownership)
-connects Unix PID admission to worker ownership and provisional bounded
-shutdown. Windows Job Objects, the one-shot bootstrap, diagnostics,
-worker authentication and packaged transport qualification remain open.
+connects Unix PID admission to worker ownership, provisional bounded
+shutdown and [private diagnostic drains](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-diagnostics).
+Windows launch verification, the one-shot bootstrap, worker authentication
+and packaged transport qualification remain open.
 
 ## Professional scheduling work packages
 

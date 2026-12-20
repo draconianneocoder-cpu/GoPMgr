@@ -1,0 +1,132 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build linux || (darwin && cgo)
+
+package supervisor
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"time"
+)
+
+const diagnosticWindow = 64 << 10
+
+// Only counts leave the drainer. Untrusted text may contain project data or
+// credentials, so it never becomes a log message or a worker result.
+type diagnosticCounts struct {
+	withinWindow uint64
+	excess       uint64
+	complete     bool
+}
+
+type workerDiagnostics struct {
+	stdout diagnosticStream
+	stderr diagnosticStream
+}
+
+type diagnosticStream struct {
+	name   string
+	reader *os.File
+	writer *os.File
+	result chan diagnosticResult
+}
+
+type diagnosticResult struct {
+	counts diagnosticCounts
+	err    error
+}
+
+func openWorkerDiagnostics() (*workerDiagnostics, error) {
+	stdout, err := openDiagnosticStream("stdout")
+	if err != nil {
+		return nil, err
+	}
+	stderr, err := openDiagnosticStream("stderr")
+	if err != nil {
+		return nil, errors.Join(err, stdout.closeUnused())
+	}
+	return &workerDiagnostics{stdout: stdout, stderr: stderr}, nil
+}
+
+func openDiagnosticStream(name string) (diagnosticStream, error) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return diagnosticStream{}, fmt.Errorf("open worker %s pipe: %w", name, err)
+	}
+	return diagnosticStream{name: name, reader: reader, writer: writer, result: make(chan diagnosticResult, 1)}, nil
+}
+
+func (d *workerDiagnostics) start() error {
+	return errors.Join(d.stdout.start(), d.stderr.start())
+}
+
+func (s *diagnosticStream) start() error {
+	go func() { s.result <- drainDiagnostics(s.reader) }()
+	if err := s.writer.Close(); err != nil {
+		return fmt.Errorf("close host copy of worker %s writer: %w", s.name, err)
+	}
+	return nil
+}
+
+func drainDiagnostics(reader io.Reader) (result diagnosticResult) {
+	var scratch [8192]byte
+	defer clear(scratch[:])
+	for {
+		n, err := reader.Read(scratch[:])
+		within := min(uint64(n), diagnosticWindow-result.counts.withinWindow)
+		result.counts.withinWindow += within
+		excess := uint64(n) - within
+		result.counts.excess += min(excess, math.MaxUint64-result.counts.excess)
+		if errors.Is(err, io.EOF) {
+			result.counts.complete = true
+			return result
+		}
+		if err != nil {
+			result.err = err
+			return result
+		}
+	}
+}
+
+func (d *workerDiagnostics) closeUnused() error {
+	return errors.Join(d.stdout.closeUnused(), d.stderr.closeUnused())
+}
+
+func (s *diagnosticStream) closeUnused() error {
+	return errors.Join(s.writer.Close(), s.reader.Close())
+}
+
+func (d *workerDiagnostics) finish(deadline time.Time) (diagnosticCounts, diagnosticCounts, error) {
+	// Both readers receive the same absolute deadline before either join.
+	stdoutDeadlineErr := d.stdout.setDeadline(deadline)
+	stderrDeadlineErr := d.stderr.setDeadline(deadline)
+	stdout, stdoutErr := d.stdout.finish()
+	stderr, stderrErr := d.stderr.finish()
+	return stdout, stderr, errors.Join(stdoutDeadlineErr, stderrDeadlineErr, stdoutErr, stderrErr)
+}
+
+func (s *diagnosticStream) setDeadline(deadline time.Time) error {
+	if err := s.reader.SetReadDeadline(deadline); err != nil {
+		// Close interrupts a pending read on the pollable pipe even when
+		// deadline setup itself fails.
+		return errors.Join(fmt.Errorf("bound worker %s drain: %w", s.name, err), s.reader.Close())
+	}
+	return nil
+}
+
+func (s *diagnosticStream) finish() (diagnosticCounts, error) {
+	result := <-s.result
+	err := s.reader.Close()
+	if errors.Is(err, os.ErrClosed) {
+		err = nil // setDeadline already closed the reader on failure.
+	}
+	if err := errors.Join(result.err, err); err != nil {
+		return result.counts, fmt.Errorf("drain worker %s: %w", s.name, err)
+	}
+	return result.counts, nil
+}

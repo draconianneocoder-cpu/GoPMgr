@@ -19,6 +19,8 @@ import (
 
 func TestMain(m *testing.M) {
 	switch {
+	case slices.Equal(os.Args[1:], []string{"worker-test-noise"}):
+		os.Exit(writeWorkerNoise())
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):

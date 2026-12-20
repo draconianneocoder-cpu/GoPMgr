@@ -1028,12 +1028,13 @@ package has no direct test files or measured-package heading.
 | `internal/interop/ipc/unix_test.go` | Native Unix sockets, actual peer credentials and bounded shutdown checks | Private endpoint mode and ownership, refusal before PID registration and on mismatch, one-shot acceptance, connection ownership after closing the listener, and cleanup that preserves unrelated files and tolerates a tightened directory mode. |
 | `internal/interop/ipc/pipe_windows_test.go` | Windows preview named pipes, kernel attributes, and a child-process round trip | Single-instance and DACL attributes, refusal before registration and on PID mismatch, one-shot handoff, continued I/O after endpoint close, and cancellation of a pending connection. |
 
-## `internal/interop/supervisor` — 87.0%
+## `internal/interop/supervisor` — 86.7%
 
 | Test | Boundary | Critical evidence |
 | --- | --- | --- |
 | `internal/interop/supervisor/process_unix_test.go` | Native Unix subprocesses and pipe EOF | Exit observation without reap, including a leader that exited before registration, group cleanup with a surviving descendant, stopped versus exited worker, and exactly one reap. |
 | `internal/interop/supervisor/supervisor_unix_test.go` | Native Unix peer and deterministic virtual time | PID admission, startup rollback, caller deadline sharing, quarantine during delayed reap, and refusal to signal after lost ownership. |
+| `internal/interop/supervisor/diagnostics_unix_test.go` | Native worker stdout and stderr, held Unix pipe writer | Independent byte windows beyond pipe capacity, clean child exit, and an incomplete summary at the drain deadline. |
 
 ## `internal/kernel` — 96.5%
 

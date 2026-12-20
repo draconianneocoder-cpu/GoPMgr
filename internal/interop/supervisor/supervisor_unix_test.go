@@ -52,7 +52,7 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	defer func() { _ = input.Close() }()
 	defer func() { _ = addressWriter.Close() }()
 	launch := makeWorkerLaunch(t, "worker-test-connect")
-	launch.stdio[0] = input
+	launch.stdin = input
 	run, err := owner.start(ipc.UnixTransport{}, launch)
 	if err != nil {
 		t.Fatal(err)
@@ -130,12 +130,6 @@ func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 	var owner supervisor
 	transport := &capturingTransport{closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
-	output, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = output.Close() }()
-	launch.stdio[1] = output
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("failed admission = %v, %v", run, err)
 	}

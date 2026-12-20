@@ -38,7 +38,7 @@ type workerLaunch struct {
 	path     string
 	argv     []string
 	dir      string
-	stdio    [3]*os.File
+	stdin    *os.File
 }
 
 type workerProcess interface {
@@ -48,11 +48,12 @@ type workerProcess interface {
 }
 
 type worker struct {
-	supervisor *supervisor
-	pluginID   string
-	endpoint   ipc.Endpoint
-	stop       chan struct{}
-	done       chan struct{}
+	supervisor  *supervisor
+	pluginID    string
+	endpoint    ipc.Endpoint
+	diagnostics *workerDiagnostics
+	stop        chan struct{}
+	done        chan struct{}
 
 	// deadline and unhealthy are guarded by supervisor.mu.
 	deadline  time.Time
@@ -62,6 +63,8 @@ type worker struct {
 	state     *os.ProcessState
 	err       error
 	escalated bool
+	stdout    diagnosticCounts
+	stderr    diagnosticCounts
 }
 
 func (s *supervisor) reserve(pluginID string) (*worker, error) {
@@ -99,13 +102,23 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 		return nil, fmt.Errorf("create worker endpoint: %w", err)
 	}
 	run.endpoint = endpoint
-	process, err := startProcess(launch.path, launch.argv, launch.dir, launch.stdio)
+	diagnostics, err := openWorkerDiagnostics()
 	if err != nil {
 		closeErr := closeAdmission(endpoint)
 		run.finish(false)
 		return nil, errors.Join(err, closeErr)
 	}
-	err = endpoint.Expect(process.pid())
+	stdio := [3]*os.File{launch.stdin, diagnostics.stdout.writer, diagnostics.stderr.writer}
+	process, err := startProcess(launch.path, launch.argv, launch.dir, stdio)
+	if err != nil {
+		cleanupErr := errors.Join(closeAdmission(endpoint), diagnostics.closeUnused())
+		run.finish(false)
+		return nil, errors.Join(err, cleanupErr)
+	}
+	run.diagnostics = diagnostics
+	if err = diagnostics.start(); err == nil {
+		err = endpoint.Expect(process.pid())
+	}
 	if err == nil {
 		// This final admission check commits publication. A quarantine that
 		// began during setup therefore aborts the unpublished child.
@@ -192,7 +205,17 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if !errors.Is(observeErr, unix.ECHILD) {
 		w.state, reapErr = process.reap()
 	}
-	w.err = errors.Join(terminateErr, closeErr, observeErr, reapErr)
+	var diagnosticErr error
+	if w.diagnostics != nil {
+		w.supervisor.mu.Lock()
+		deadline := w.deadline
+		w.supervisor.mu.Unlock()
+		if deadline.IsZero() {
+			deadline = time.Now().Add(shutdownBound - shutdownGrace)
+		}
+		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
+	}
+	w.err = errors.Join(terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
 	w.finish(terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD))
 }
 
