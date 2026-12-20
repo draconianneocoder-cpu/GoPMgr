@@ -120,10 +120,15 @@ func TestBootstrapCreatesDistinctLaunchCredentials(t *testing.T) {
 func TestUnclaimedBootstrapCredentialIsRevoked(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
-		revoke func(*worker)
+		revoke func(*testing.T, *worker)
 	}{
-		{"expiry", func(*worker) { time.Sleep(time.Second); synctest.Wait() }},
-		{"shutdown", func(run *worker) { run.requestShutdown() }},
+		{"expiry", func(*testing.T, *worker) { time.Sleep(time.Second); synctest.Wait() }},
+		{"shutdown", func(t *testing.T, run *worker) {
+			start := time.Now()
+			if got := run.requestShutdown().Sub(start); got != 2*time.Second {
+				t.Errorf("shutdown before expiry has budget %s, want 2s", got)
+			}
+		}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -137,7 +142,7 @@ func TestUnclaimedBootstrapCredentialIsRevoked(t *testing.T) {
 				owner.mu.Lock()
 				run.retainBootstrapCredentialLocked(key, time.Now().Add(time.Second))
 				owner.mu.Unlock()
-				scenario.revoke(run)
+				scenario.revoke(t, run)
 				if *key != ([32]byte{}) {
 					t.Fatal("revocation left the unclaimed host credential in its buffer")
 				}

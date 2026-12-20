@@ -384,8 +384,10 @@ frame's key.
 If the key remains unclaimed at expiry, the Unix supervisor starts
 its existing shutdown sequence and records a host startup failure
 (`PLUGIN_START_FAILED`). The grace and caller bounds start at the wire
-expiry, including when the timer is delayed and a late claim first
-detects expiry. A completed claim cancels the startup timer. The
+expiry, including when a claim or shutdown request encounters an
+overdue key before the timer callback runs. A shutdown requested
+before expiry uses its own start time. A completed claim cancels the
+startup timer. The
 process owner still closes the endpoint before reaping and preserves
 any worker exit classification and cleanup errors.
 The Java contract module provides the worker-side reader. It accepts one

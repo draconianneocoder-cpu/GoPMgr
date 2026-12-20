@@ -338,12 +338,22 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 }
 
 func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
-	for _, delayed := range []bool{false, true} {
-		name := "timer"
-		if delayed {
-			name = "claim after delayed timer"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		after  time.Duration
+		detect func(*testing.T, *worker, time.Time)
+	}{
+		{name: "timer", after: 2 * time.Second},
+		{name: "claim after delayed timer", after: 2 * time.Second, detect: func(t *testing.T, run *worker, _ time.Time) {
+			if key := run.claimBootstrapCredential(); key != nil {
+				clear(key[:])
+				t.Fatal("overdue claim acquired the key")
+			}
+		}},
+		{name: "shutdown at expiry", after: time.Second, detect: requireExpiredShutdownBudget},
+		{name: "shutdown after delayed timer", after: 2 * time.Second, detect: requireExpiredShutdownBudget},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var owner supervisor
 				run, err := owner.reserve("fixture")
@@ -355,22 +365,21 @@ func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
 				process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1)}
 				defer close(process.exit)
 				defer close(process.reapPermit)
-				expires := time.Now().Add(time.Second)
+				start := time.Now()
+				expires := start.Add(time.Second)
 				owner.mu.Lock()
 				run.retainBootstrapCredentialLocked(&[32]byte{1}, expires)
-				if delayed {
+				if scenario.detect != nil {
 					run.bootstrapTimer.Stop()
 				}
 				owner.mu.Unlock()
 				go run.own(process, false)
 
-				time.Sleep(2 * time.Second)
-				if delayed {
-					if key := run.claimBootstrapCredential(); key != nil {
-						clear(key[:])
-						t.Fatal("overdue claim acquired the key")
-					}
+				time.Sleep(scenario.after)
+				if scenario.detect != nil {
+					scenario.detect(t, run, expires)
 				}
+				time.Sleep(time.Until(start.Add(2 * time.Second)))
 				synctest.Wait()
 				if process.signals.Load() != 1 || !endpoint.closed.Load() || process.reaps.Load() != 0 {
 					t.Fatalf("expiry cleanup: signals = %d, closed = %v, reaps = %d",
@@ -390,6 +399,13 @@ func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) {
+	t.Helper()
+	if got, want := run.requestShutdown(), expires.Add(2*time.Second); !got.Equal(want) {
+		t.Errorf("shutdown budget ends %s from expiry, want %s", got.Sub(expires), want.Sub(expires))
 	}
 }
 

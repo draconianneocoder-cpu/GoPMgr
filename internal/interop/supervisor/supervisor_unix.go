@@ -251,7 +251,12 @@ func (w *worker) requestShutdown() time.Time {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	if w.deadline.IsZero() {
-		w.beginShutdownLocked(time.Now().Add(shutdownBound))
+		now := time.Now()
+		if w.bootstrap != nil && !now.Before(w.bootstrapExpiry) {
+			w.expireBootstrapCredentialLocked()
+		} else {
+			w.beginShutdownLocked(now.Add(shutdownBound))
+		}
 	}
 	return w.deadline
 }
