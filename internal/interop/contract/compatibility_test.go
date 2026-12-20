@@ -157,3 +157,33 @@ func TestObservationAndHandshakeWire(t *testing.T) {
 		t.Fatalf("host proof was not decoded as the standalone hello: %v", response)
 	}
 }
+
+func TestHostProofWireContract(t *testing.T) {
+	fixtures := wireFixtures(t)
+	keyBytes := fixtures["host_proof_key"]
+	if len(keyBytes) != 32 {
+		t.Fatal("invalid fixture key width")
+	}
+	key := [32]byte(keyBytes)
+	nonce := hex.EncodeToString(fixtures["host_proof_nonce"])
+	operation := string(fixtures["host_proof_operation"])
+	want := hex.EncodeToString(fixtures["host_proof_tag"])
+	if got, err := HostProof(&key, nonce, operation); err != nil || got != want {
+		t.Fatalf("host proof did not match the approved vector: %v", err)
+	}
+	for _, test := range []struct {
+		name, nonce, operation string
+	}{
+		{"uppercase nonce", strings.ToUpper(nonce), operation},
+		{"short nonce", nonce[:len(nonce)-2], operation},
+		{"nonhex nonce", "zz" + nonce[2:], operation},
+		{"empty operation", nonce, ""},
+		{"invalid UTF-8 operation", nonce, "\xff"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if tag, err := HostProof(&key, test.nonce, test.operation); err == nil || tag != "" {
+				t.Fatal("invalid input produced a host proof")
+			}
+		})
+	}
+}

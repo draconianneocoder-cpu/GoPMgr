@@ -470,11 +470,12 @@ from the specified fields and the literal input bytes, respectively.
 | Operation ID | `6f702dc3a9` |
 | Expected tag | `7fa1097b13855c94e4a4a691a173284bd080fe5293299846e7c2dd00b7dfcb61` |
 
-Use this literal vector for Go and JVM conformance tests. Cover
-canonical field lengths and alphabet, a Unicode ID mismatch, tag
-mismatches across nonce, operation and direction, and
-the worker refusing all operations after a failed or incomplete
-exchange. Run a real Go-to-Java Unix session for admission, one-time
+The Go encoder and JVM verifier are checked against this literal
+vector. The JVM fixture also covers nonce and tag mismatches,
+noncanonical encodings, and exact operation ID binding. The verifier
+checks only the proof. The session must supply the nonce it sent on
+the admitted stream and verify the negotiated versions before sending
+READY. Run a real Go-to-Java Unix session for admission, one-time
 proof use, cancellation and the operational command gate. Check that
 a valid same-stream READY releases commands, and that early,
 wrong-stream, or absent confirmation keeps them blocked. The vector

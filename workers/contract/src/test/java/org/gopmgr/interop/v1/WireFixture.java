@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.Properties;
 import org.gopmgr.interop.bootstrap.BootstrapReaderFixture;
+import org.gopmgr.interop.bootstrap.HostProofFixture;
 
 public final class WireFixture {
   private static final long EXACT = 9_007_199_254_740_993L;
@@ -30,6 +31,7 @@ public final class WireFixture {
     money(fixtures, adjacent);
     presenceAndHandshake(fixtures);
     BootstrapReaderFixture.verify();
+    HostProofFixture.verify(fixtures);
     System.out.println("G1-2 Java wire fixtures passed.");
   }
 
