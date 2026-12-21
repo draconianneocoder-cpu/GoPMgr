@@ -7,6 +7,7 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -53,6 +54,7 @@ type workerProcess interface {
 type worker struct {
 	supervisor  *supervisor
 	pluginID    string
+	identity    bootstrapIdentity
 	endpoint    ipc.Endpoint
 	diagnostics *workerDiagnostics
 	stop        chan struct{}
@@ -110,6 +112,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 		return nil, fmt.Errorf("create worker endpoint: %w", err)
 	}
 	run.endpoint = endpoint
+	run.identity = launch.bootstrap
 	expires := time.Now().Add(bootstrapLifetime)
 	// The wire deadline has millisecond precision. Keep the monotonic
 	// deadline while aligning both sides to that same boundary.
@@ -202,17 +205,18 @@ func (w *worker) claimBootstrapCredential() *[32]byte {
 
 // confirmBootstrapReady commits startup after the caller verifies READY
 // on the admitted stream. It races expiry and shutdown under supervisor.mu.
-func (w *worker) confirmBootstrapReady() bool {
+func (w *worker) confirmBootstrapReady(ctx context.Context, handshakeDeadline time.Time) bool {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	if w.bootstrapTimer == nil {
 		return false
 	}
-	if !time.Now().Before(w.bootstrapExpiry) {
+	now := time.Now()
+	if !now.Before(w.bootstrapExpiry) {
 		w.expireBootstrapLocked()
 		return false
 	}
-	if w.bootstrap != nil {
+	if w.bootstrap != nil || !now.Before(handshakeDeadline) || ctx.Err() != nil {
 		return false
 	}
 	w.retireBootstrapLocked()
