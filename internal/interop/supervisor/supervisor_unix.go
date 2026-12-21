@@ -65,6 +65,7 @@ type worker struct {
 	bootstrapExpiry   time.Time
 	bootstrapTimer    *time.Timer // Non-nil until startup completes or is revoked.
 	bootstrapTimedOut bool
+	bootstrapReady    bool // Exit codes 20 and 24 are reserved until READY.
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -215,6 +216,7 @@ func (w *worker) confirmBootstrapReady() bool {
 		return false
 	}
 	w.retireBootstrapLocked()
+	w.bootstrapReady = true
 	return true
 }
 
@@ -348,12 +350,12 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		}
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
+	// Exit observation has revoked admission to the key and joined the
+	// observer above. Neither the timeout cause nor readiness can change.
 	var startupErr error
-	if reapErr == nil && w.state != nil {
+	if reapErr == nil && w.state != nil && !w.bootstrapReady {
 		startupErr = bootstrapExitFailure(w.state.ExitCode())
 	}
-	// Exit observation has revoked admission to the key and joined the
-	// observer above. The timeout cause can no longer change.
 	if w.bootstrapTimedOut {
 		startupErr = errors.Join(startupErr, errBootstrapExpired)
 	}
