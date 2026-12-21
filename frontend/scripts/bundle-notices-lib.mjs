@@ -5,7 +5,7 @@
 // the production bundle, read their license and notice files, and render the
 // notices file. Kept apart from the Vite build so node:test can cover them.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -66,6 +66,13 @@ const VIRTUAL_MODULES = [
   { pattern: /^\0vite\//, pkg: 'vite', role: 'build helpers that Vite injects into the bundle' },
   // Reviewed against Rolldown 1.2.15 runtime-base.js and its MIT licenses.
   { pattern: /^\0rolldown\/runtime\.js$/, pkg: 'rolldown', role: 'module interoperability helpers injected into the bundle' },
+];
+
+// Reviewed copies of one package's code inside another. The outer package's
+// license file does not cover them, so list the copied package as well. The
+// outer package must still contain the copy, so a moved one is reviewed again.
+export const VENDORED_CODE = [
+  { pkg: 'read-excel-file', dir: 'modules/xml/saxen', vendored: 'saxen', role: 'a copy inside read-excel-file' },
 ];
 
 const NOTICE_STEMS = ['copying', 'copyleft', 'copyright', 'legal', 'licence', 'license', 'notice', 'patents', 'third_party_notices', 'third-party-notices', 'third-party-license', 'third_party_license', 'unlicense'];
@@ -177,7 +184,17 @@ export function collectPackages({ moduleIds, assetTexts, frontendDir, nodeModule
     }
     const file = moduleFile(raw);
     if (file.startsWith(nodeModules + path.sep)) {
-      add(packageRoot(file, nodeModules), 'JavaScript modules in the bundle');
+      const root = packageRoot(file, nodeModules);
+      add(root, 'JavaScript modules in the bundle');
+      for (const copy of VENDORED_CODE.filter((v) => v.pkg === root.name)) {
+        const copyDir = path.join(root.dir, copy.dir);
+        if (!existsSync(copyDir)) {
+          throw new Error(`${copy.pkg} ${root.version} no longer contains ${copy.dir}; review VENDORED_CODE`);
+        }
+        if (file.startsWith(copyDir + path.sep)) {
+          add(packageRoot(path.join(nodeModules, copy.vendored, 'package.json'), nodeModules), copy.role);
+        }
+      }
       continue;
     }
     if (!file.startsWith(frontendDir + path.sep)) {
