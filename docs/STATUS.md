@@ -179,8 +179,10 @@ mutual proof exchange over JDK NIO Unix sockets, acknowledges a
 same-stream command after READY and withholds READY for an unsupported
 protocol selection. The Go negotiation entry point selects the highest
 shared protocol minor and record schema, and rejects disjoint ranges
-before HostHello. Application integration, job-envelope validation, the
-packaged Java worker and Windows launch verification remain open.
+before HostHello. The Unix session validates the host-assigned job ID
+and per-direction sequence before delivering worker payloads. Application
+integration, packaged Java worker and Windows launch verification remain
+open.
 
 ## Professional scheduling work packages
 

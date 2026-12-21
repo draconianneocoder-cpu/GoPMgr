@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -54,7 +55,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			defer cancel()
 			continued := false
 			deadline := time.Now().Add(8 * time.Second)
-			continueSession := func(stream v1.WorkerSession_ConnectServer) error {
+			continueSession := func(stream contract.SessionStream) error {
 				continued = true
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
@@ -74,13 +75,13 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			if tc.continues {
 				err = run.serveNegotiatedSession(ctx, deadline, sessionOffer{
 					recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 2},
-					sequence:      1,
+					jobID:         "fixture-job",
 					limits:        &v1.SessionLimits{MaxMessageBytes: 4096},
 				}, continueSession)
 			} else {
 				// The Java verifier must independently reject a host that
 				// ignores negotiation and sends an unsupported version.
-				err = run.serveSession(ctx, deadline, func(*v1.WorkerHello) (*v1.HostCommand, error) {
+				err = run.serveSession(ctx, deadline, "fixture-job", func(*v1.WorkerHello) (*v1.HostCommand, error) {
 					return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{
 						Protocol: &v1.ProtocolVersion{Major: 1, Minor: 3}, RecordSchemaVersion: 1,
 					}}}, nil

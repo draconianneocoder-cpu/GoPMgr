@@ -499,8 +499,8 @@ for READY on that same gRPC stream before returning success. The
 in-memory gRPC fixture demonstrates observed message order, refusal
 of READY as a first event, independence of two streams on one
 connection, and cancellation while waiting for READY. The session caller still owns transport admission,
-the credential, sequence and job envelope validation, the handshake
-deadline and operational command release. Run a real Go-to-Java Unix
+the credential, the handshake deadline and operational command
+release. The Unix runner supplies a stream with envelope validation. Run a real Go-to-Java Unix
 session for admission, one-time proof use, cancellation and the
 operational command gate. Check that
 a valid same-stream READY releases commands, and that early,
@@ -540,8 +540,19 @@ admission still leaves the admitted stream usable. The runner joins
 the server and handler before returning and requests bounded worker
 shutdown. The negotiated entry point uses the launch's protocol range.
 The caller supplies supported record schema bounds, effective limits,
-hello sequence and a continuation that returns on stream cancellation.
-General job-envelope validation belongs to the application.
+a nonempty host-assigned job ID and a continuation that returns on
+stream cancellation. The continuation receives a typed stream with
+envelope validation in both directions. It may use one sender and one
+receiver concurrently and must join them before returning.
+
+Each direction starts at sequence 1 and advances by one for every
+message. WorkerHello, HostHello and the worker's initial READY are
+session-scoped and use an empty job ID. Subsequent events and commands
+must carry the exact host-assigned ID. A wrong or missing ID, gap,
+duplicate, zero, or overflow ends the session. The runner withholds
+the invalid payload and preserves the failure even if the continuation
+ignores its read or write error. Application payload validation and
+job lifecycle rules apply after this envelope check.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
 on macOS and Linux. The native Go subprocess checks the host proof and
@@ -549,7 +560,10 @@ acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup
 and cancellation after the server starts reading the preface. A native
 worker with a disjoint record schema range receives no HostHello, and
-the host stops before the continuation.
+the host stops before the continuation. Native envelope cases
+verify the continuation receives no payload for a wrong or missing job
+ID or a duplicate or skipped sequence. The worker also observes closure
+before an outbound command with a different job ID.
 For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
 on PATH and run `bash scripts/check-interop-java.sh --unix-session`
 on macOS or Linux. This compiles the test-only Java peer and launches
@@ -564,8 +578,8 @@ withholds READY. Go checks the distinct worker exit
 status and confirms the continuation never ran.
 
 Both cases use synthetic job data and fixed fixture versions. The
-packaged Java worker, application integration, general job-envelope
-validation and Windows qualification still require their own evidence.
+packaged Java worker, application integration and Windows qualification
+still require their own evidence.
 
 ## 5. Test plan
 

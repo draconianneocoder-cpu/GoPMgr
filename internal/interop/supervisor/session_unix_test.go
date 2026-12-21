@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -54,7 +56,7 @@ func grpcFixtureWorker(role string) int {
 		return 82
 	}
 	nonce := [32]byte{3, 7}
-	if err := stream.Send(&v1.WorkerEvent{Event: &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{
+	if err := stream.Send(&v1.WorkerEvent{Sequence: 1, Event: &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{
 		WorkerId: bootstrap.WorkerId, NonceHex: hex.EncodeToString(nonce[:]),
 		MinimumProtocol: bootstrap.MinimumProtocol, MaximumProtocol: bootstrap.MaximumProtocol,
 		RecordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
@@ -91,15 +93,40 @@ func grpcFixtureWorker(role string) int {
 		}
 		return 21
 	}
-	if err := stream.Send(fixtureHealth(v1.WorkerState_WORKER_STATE_READY)); err != nil {
+	ready := fixtureHealth(v1.WorkerState_WORKER_STATE_READY)
+	ready.Sequence = 2
+	if err := stream.Send(ready); err != nil {
 		return 87
 	}
 	reply, err = stream.Recv()
+	if role == "worker-test-grpc-bad-host" {
+		if reply == nil && err != nil && ctx.Err() == nil {
+			return 21
+		}
+		return 88
+	}
 	if err != nil || reply.GetExecute().GetCapabilityId() != "fixture-capability" {
 		return 88
 	}
-	if err := stream.Send(fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)); err != nil {
+	event := fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)
+	event.JobId, event.Sequence = "fixture-job", 3
+	switch role {
+	case "worker-test-grpc-wrong-job":
+		event.JobId = "other-job"
+	case "worker-test-grpc-missing-job":
+		event.JobId = ""
+	case "worker-test-grpc-duplicate":
+		event.Sequence = 2
+	case "worker-test-grpc-gap":
+		event.Sequence = 4
+	}
+	if err := stream.Send(event); err != nil {
 		return 89
+	}
+	if role != "worker-test-grpc-ready" {
+		next := fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)
+		next.JobId, next.Sequence = "fixture-job", 3
+		_ = stream.Send(next)
 	}
 	_, _ = stream.Recv()
 	return 21
@@ -130,13 +157,13 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 			selected, continued := false, false
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
-			err = run.serveSession(ctx, time.Now().Add(2*time.Second),
+			err = run.serveSession(ctx, time.Now().Add(2*time.Second), "fixture-job",
 				func(*v1.WorkerHello) (*v1.HostCommand, error) {
 					selected = true
-					return &v1.HostCommand{Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil
-				}, func(stream v1.WorkerSession_ConnectServer) error {
+					return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil
+				}, func(stream contract.SessionStream) error {
 					continued = true
-					if err := stream.Send(&v1.HostCommand{Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{
+					if err := stream.Send(&v1.HostCommand{Sequence: 2, JobId: "fixture-job", Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{
 						CapabilityId: "fixture-capability",
 					}}}); err != nil {
 						return err
@@ -160,6 +187,88 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 	}
 }
 
+func TestUnixWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
+	for _, tc := range []struct {
+		role string
+		code codes.Code
+	}{
+		{"worker-test-grpc-wrong-job", codes.InvalidArgument},
+		{"worker-test-grpc-missing-job", codes.InvalidArgument},
+		{"worker-test-grpc-duplicate", codes.InvalidArgument},
+		{"worker-test-grpc-gap", codes.InvalidArgument},
+	} {
+		t.Run(tc.role, func(t *testing.T) {
+			var owner supervisor
+			run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, tc.role))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			var first, second *v1.WorkerEvent
+			var firstErr, secondErr error
+			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
+				recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
+				jobID:         "fixture-job",
+			}, func(stream contract.SessionStream) error {
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+				}); err != nil {
+					return err
+				}
+				first, firstErr = stream.Recv()
+				if firstErr != nil {
+					second, secondErr = stream.Recv()
+				}
+				// The runner must fail even if the continuation ignores the error.
+				return nil
+			})
+			if first != nil || second != nil || status.Code(firstErr) != tc.code || status.Code(secondErr) != tc.code {
+				t.Fatalf("invalid frame reached continuation or rejection was not terminal: first=%t/%v second=%t/%v",
+					first != nil, firstErr, second != nil, secondErr)
+			}
+			if status.Code(err) != tc.code {
+				t.Fatalf("session result = %v, want %s", err, tc.code)
+			}
+			if run.state == nil || run.state.ExitCode() != 21 || run.escalated {
+				t.Fatalf("worker did not exit after refusal: %v, escalated=%t", run.state, run.escalated)
+			}
+		})
+	}
+}
+
+func TestUnixWorkerSessionDoesNotSendWrongJobCommand(t *testing.T) {
+	var owner supervisor
+	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-bad-host"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = run.shutdown() })
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
+		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
+		jobID:         "fixture-job",
+	}, func(stream contract.SessionStream) error {
+		return stream.Send(&v1.HostCommand{JobId: "other-job", Sequence: 2,
+			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+		})
+	})
+	if status.Code(err) != codes.InvalidArgument || run.state == nil || run.state.ExitCode() != 21 || run.escalated {
+		t.Fatalf("wrong-job command: err=%v, worker exit=%v, escalated=%t", err, run.state, run.escalated)
+	}
+}
+
+func TestSessionSequenceExhaustion(t *testing.T) {
+	if err := validateEnvelope(math.MaxUint64, math.MaxUint64-1, "job", "job"); err != nil {
+		t.Fatalf("final sequence value was rejected: %v", err)
+	}
+	if err := validateEnvelope(0, math.MaxUint64, "job", "job"); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("wrapped sequence zero: err=%v, want InvalidArgument", err)
+	}
+}
+
 func TestUnixWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 	var owner supervisor
 	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
@@ -172,8 +281,8 @@ func TestUnixWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 	continued := false
 	err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 2, Maximum: 2},
-		sequence:      1,
-	}, func(v1.WorkerSession_ConnectServer) error {
+		jobID:         "fixture-job",
+	}, func(contract.SessionStream) error {
 		continued = true
 		return nil
 	})
@@ -194,9 +303,9 @@ func TestUnixWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	t.Cleanup(func() { _ = run.shutdown() })
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	err = run.serveSession(ctx, time.Now().Add(10*time.Second),
+	err = run.serveSession(ctx, time.Now().Add(10*time.Second), "fixture-job",
 		func(*v1.WorkerHello) (*v1.HostCommand, error) { return nil, errors.New("unexpected hello") },
-		func(v1.WorkerSession_ConnectServer) error { return errors.New("unexpected continuation") })
+		func(contract.SessionStream) error { return errors.New("unexpected continuation") })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("pre-canceled session = %v, want context.Canceled", err)
 	}
@@ -240,9 +349,9 @@ func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		result <- run.serveSession(ctx, time.Now().Add(12*time.Second),
+		result <- run.serveSession(ctx, time.Now().Add(12*time.Second), "fixture-job",
 			func(*v1.WorkerHello) (*v1.HostCommand, error) { return nil, errors.New("unexpected hello") },
-			func(v1.WorkerSession_ConnectServer) error { return errors.New("unexpected continuation") })
+			func(contract.SessionStream) error { return errors.New("unexpected continuation") })
 	}()
 	select {
 	case <-reading:

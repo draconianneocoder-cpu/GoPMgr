@@ -4,6 +4,7 @@
 package contract
 
 import (
+	"context"
 	"errors"
 	"io"
 
@@ -14,11 +15,18 @@ import (
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
+// SessionStream exposes the typed messages used by the host handshake and continuation.
+type SessionStream interface {
+	Context() context.Context
+	Send(*v1.HostCommand) error
+	Recv() (*v1.WorkerEvent, error)
+}
+
 // ExchangeHostReady sends the host proof and waits for READY on the same stream.
 // The caller owns transport admission, the handshake deadline, the key lifetime,
 // and envelope validation. selectHello supplies the negotiated HostHello and
 // its envelope. The caller may release commands only after a successful exchange.
-func ExchangeHostReady(stream v1.WorkerSession_ConnectServer, key *[32]byte, operationID string,
+func ExchangeHostReady(stream SessionStream, key *[32]byte, operationID string,
 	selectHello func(*v1.WorkerHello) (*v1.HostCommand, error)) error {
 	first, err := receiveHandshakeEvent(stream)
 	if err != nil {
@@ -60,7 +68,7 @@ func ExchangeHostReady(stream v1.WorkerSession_ConnectServer, key *[32]byte, ope
 	return nil
 }
 
-func receiveHandshakeEvent(stream v1.WorkerSession_ConnectServer) (*v1.WorkerEvent, error) {
+func receiveHandshakeEvent(stream SessionStream) (*v1.WorkerEvent, error) {
 	event, err := stream.Recv()
 	if errors.Is(err, io.EOF) {
 		return nil, status.Error(codes.FailedPrecondition, "worker closed before completing handshake")
