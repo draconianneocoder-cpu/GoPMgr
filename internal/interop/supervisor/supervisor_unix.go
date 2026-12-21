@@ -223,7 +223,15 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
 	w.err = errors.Join(terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
-	w.finish(terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD))
+	lost := terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD)
+	outputHeld := w.diagnostics != nil && (!w.stdout.complete || !w.stderr.complete)
+	w.finish(lost || outputHeld)
+	// Whatever still holds the output outlived containment. The caller has its
+	// result; this owner stays to end the quarantine once the output closes,
+	// or until the host exits.
+	if outputHeld && w.diagnostics.waitClosed(w.stdout, w.stderr) && !lost {
+		w.endQuarantine()
+	}
 }
 
 // waitForGrace reports whether the observer finished before escalation.
@@ -257,6 +265,12 @@ func (w *worker) markUnhealthy() {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	w.unhealthy = true
+}
+
+func (w *worker) endQuarantine() {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	delete(w.supervisor.runs, w)
 }
 
 func (w *worker) finish(unhealthy bool) {
