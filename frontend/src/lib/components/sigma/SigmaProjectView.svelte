@@ -122,6 +122,7 @@ import Button from '../Button.svelte';
 
     try {
       let values: number[] = [];
+      let skippedDates = 0;
       const ext = file.name.split('.').pop()?.toLowerCase();
 
       if (ext === 'xlsx') {
@@ -134,6 +135,13 @@ import Button from '../Button.svelte';
 
         for (const row of rows) {
           for (const cell of row) {
+            // Excel stores dates and times as numbers; only the cell format
+            // tells them apart, and the reader returns those as Date. Their
+            // unit is unknown here, so say they were left out.
+            if (cell instanceof Date) {
+              skippedDates++;
+              continue;
+            }
             const num = typeof cell === 'number' ? cell : parseFloat(String(cell));
             if (!isNaN(num)) {
               values.push(num);
@@ -165,13 +173,14 @@ import Button from '../Button.svelte';
         }
       }
 
+      const skipped = skippedDates > 0 ? `; skipped ${skippedDates} date or time cells` : '';
       if (values.length < 2) {
-        showToast('No valid numeric data found in file', 'error');
+        showToast(`No valid numeric data found in file${skipped}`, 'error');
         return;
       }
 
       datasetInput = values.join(', ');
-      showToast(`Imported ${values.length} values from ${file.name}`, 'success');
+      showToast(`Imported ${values.length} values from ${file.name}${skipped}`, skippedDates > 0 ? 'info' : 'success');
 
       target.value = '';
     } catch (err: any) {

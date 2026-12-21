@@ -166,8 +166,9 @@ Go and JVM components implement the approved
 The JVM can build a READY confirmation after validating the host proof
 and negotiated versions. The Go exchange waits for READY on the same
 gRPC stream before returning success. Production entry-point wiring,
-metadata admission, command-gate integration, Windows launch verification
-and packaged qualification remain open.
+metadata admission, command-gate integration, the Windows supervisor
+(process launch, Job Object containment and diagnostic drains), opt-in
+redacted debug logging and packaged qualification remain open.
 
 ## Professional scheduling work packages
 
