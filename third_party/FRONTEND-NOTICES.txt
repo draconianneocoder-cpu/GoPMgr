@@ -17,11 +17,12 @@ Contents
   chart.js 4.6.3
   clsx 2.1.1
   fflate 0.8.4
-  read-excel-file 9.3.26
-  rolldown 1.4.0
-  svelte 5.60.2
+  read-excel-file 9.3.29
+  rolldown 1.5.1
+  saxen 12.1.0
+  svelte 5.61.1
   tailwindcss 4.3.5
-  vite 8.4.2
+  vite 8.4.4
   worker-f 0.1.16
 
 ================================================================================
@@ -135,7 +136,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: read-excel-file 9.3.26
+Package: read-excel-file 9.3.29
 License (package.json): MIT
 Included as: JavaScript modules in the bundle
 
@@ -164,7 +165,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: rolldown 1.4.0
+Package: rolldown 1.5.1
 License (package.json): MIT
 Included as: module interoperability helpers injected into the bundle
 
@@ -813,7 +814,36 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Package: svelte 5.60.2
+Package: saxen 12.1.0
+License (package.json): MIT
+Included as: a copy inside read-excel-file
+
+----- LICENSE -----
+
+The MIT License (MIT)
+Copyright (c) 2012 Vopilovskii Konstantin   <flash.vkv@gmail.com>
+Copyright (c) 2017-present Nico Rehwaldt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+Package: svelte 5.61.1
 License (package.json): MIT
 Included as: JavaScript modules in the bundle
 
@@ -857,7 +887,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: vite 8.4.2
+Package: vite 8.4.4
 License (package.json): MIT
 Included as: build helpers that Vite injects into the bundle
 Note: Only the Vite core license applies: the rest of Vite's LICENSE.md covers dependencies bundled into Vite's own Node.js build, not into this bundle.

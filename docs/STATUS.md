@@ -161,8 +161,10 @@ boundary in a subprocess fixture. The Unix supervisor retains one
 credential for transfer to the session verifier and clears unclaimed
 keys on expiry, shutdown or observed process exit. An unclaimed key
 at the bootstrap deadline also starts bounded Unix worker shutdown.
-Production worker entry-point wiring, authentication, Windows launch
-verification and packaged qualification remain open.
+Production worker entry-point wiring, authentication, the Windows
+supervisor (process launch, Job Object containment and diagnostic
+drains), opt-in redacted debug logging and packaged qualification remain
+open.
 
 ## Professional scheduling work packages
 
