@@ -479,10 +479,15 @@ proof, checking the selected protocol against the bootstrap and
 worker ranges, and checking the selected record schema against the
 worker's range. Protobuf version numbers are compared as unsigned
 values. Record schema zero is reserved for an unspecified version.
-Transport code still owns stream identity, sequencing, deadline
-enforcement and delivery of the READY event. Run a real Go-to-Java
-Unix session for admission, one-time
-proof use, cancellation and the operational command gate. Check that
+The Go host exchange reads the worker hello, sends the proof and waits
+for READY on that same gRPC stream before returning success. The
+in-memory gRPC fixture demonstrates observed message order, refusal
+of READY as a first event, independence of two streams on one
+connection, and cancellation while waiting for READY. The session caller still owns transport admission,
+the credential, sequence and job envelope validation, the handshake
+deadline and operational command release. Run a real Go-to-Java Unix
+session for admission, one-time proof use, cancellation and the
+operational command gate. Check that
 a valid same-stream READY releases commands, and that early,
 wrong-stream, or absent confirmation keeps them blocked. The vector
 checks serialization and calculation for one input. Runtime
