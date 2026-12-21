@@ -20,7 +20,8 @@ type Transport interface {
 }
 
 // Endpoint admits a single expected peer. An admitted connection belongs to
-// the caller of Accept. Close stops admission and cleans up the endpoint.
+// the caller of Accept. Close disables further admissions even if endpoint
+// cleanup fails. Existing connections and pending kernel cleanup may outlive it.
 type Endpoint interface {
 	Descriptor() Descriptor
 	Listener() net.Listener
