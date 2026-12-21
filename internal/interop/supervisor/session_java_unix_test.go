@@ -70,6 +70,13 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 					ack.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
 					return errors.New("Java fixture did not acknowledge the command")
 				}
+				result, err := stream.Recv()
+				if err != nil {
+					return err
+				}
+				if result.GetSequence() != 4 || result.GetCompleted() == nil {
+					return errors.New("Java fixture did not send completion")
+				}
 				return nil
 			}
 			if tc.continues {

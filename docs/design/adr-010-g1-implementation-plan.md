@@ -551,8 +551,20 @@ session-scoped and use an empty job ID. Subsequent events and commands
 must carry the exact host-assigned ID. A wrong or missing ID, gap,
 duplicate, zero, or overflow ends the session. The runner withholds
 the invalid payload and preserves the failure even if the continuation
-ignores its read or write error. Application payload validation and
-job lifecycle rules apply after this envelope check.
+ignores its read or write error.
+
+A validated Execute starts the job once its send succeeds. A receiver
+with a job payload arriving during that send waits for its outcome.
+A failed send ends the session, and a second Execute is refused before
+transport. Job records, progress, assessments, source credit and terminal
+results can reach the continuation only while the job is running.
+The first JobCompleted or JobFailed closes job-data delivery. Worker
+health messages are independent of the job result. A dispatched job
+whose continuation returns normally without a terminal result fails
+the session. JobFailed is a delivered failed job result. The continuation
+owns its application-level handling, including payload and digest
+validation. Stream cancellation still follows the supervisor's shutdown
+path.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
 on macOS and Linux. The native Go subprocess checks the host proof and
@@ -563,7 +575,13 @@ worker with a disjoint record schema range receives no HostHello, and
 the host stops before the continuation. Native envelope cases
 verify the continuation receives no payload for a wrong or missing job
 ID or a duplicate or skipped sequence. The worker also observes closure
-before an outbound command with a different job ID.
+before an outbound command with a different job ID. Native lifecycle
+cases cover records and completion before Execute, successful record and
+completion delivery, a second terminal result, records after JobFailed
+and an executed job ending without a result. Controlled tests hold the
+Execute send while a completion is read and check both send outcomes.
+They also verify that duplicate Execute never reaches transport.
+
 For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
 on PATH and run `bash scripts/check-interop-java.sh --unix-session`
 on macOS or Linux. This compiles the test-only Java peer and launches
@@ -571,7 +589,8 @@ it through the same Go process owner. It reads the private stdin frame,
 opens a generated Connect RPC over a JDK NIO Unix socket with the
 worker metadata proof, verifies the host proof, checks the negotiated
 selection and limits, and sends READY. The host sends a fixture command
-after READY and checks the Java acknowledgement on that stream. The
+after READY and checks the Java acknowledgement and completion on that
+stream. The
 negative fixture supplies a deliberately unsupported protocol selection
 through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit

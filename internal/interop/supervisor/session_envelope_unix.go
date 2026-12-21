@@ -16,6 +16,14 @@ import (
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
+type jobState uint8
+
+const (
+	jobIdle jobState = iota
+	jobRunning
+	jobFinished
+)
+
 // jobStream gives the continuation only the validated message interface.
 // Like gRPC, it allows one sender and one receiver concurrently.
 type jobStream struct {
@@ -25,8 +33,10 @@ type jobStream struct {
 	sent     uint64 // Owned by the sender.
 	received uint64 // Owned by the receiver.
 
-	mu  sync.Mutex
-	err error
+	mu          sync.Mutex
+	err         error
+	state       jobState
+	dispatching chan struct{}
 }
 
 func (s *jobStream) Context() context.Context { return s.stream.Context() }
@@ -41,7 +51,17 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 	if command.GetCommand() == nil || (s.sent != 0 && command.GetHello() != nil) {
 		return s.reject(status.Error(codes.InvalidArgument, "invalid host command envelope"))
 	}
-	if err := s.stream.Send(command); err != nil {
+	_, execute := command.GetCommand().(*v1.HostCommand_Execute)
+	if execute {
+		if err := s.beginExecute(); err != nil {
+			return err
+		}
+	}
+	err := s.stream.Send(command)
+	if execute {
+		s.endExecute(err)
+	}
+	if err != nil {
 		return err
 	}
 	s.sent = command.GetSequence()
@@ -65,6 +85,9 @@ func (s *jobStream) Recv() (*v1.WorkerEvent, error) {
 	if event.GetEvent() == nil || (s.received >= 2 &&
 		(event.GetHello() != nil || event.GetHealth().GetState() == v1.WorkerState_WORKER_STATE_READY)) {
 		return nil, s.reject(status.Error(codes.InvalidArgument, "invalid worker event envelope"))
+	}
+	if err := s.acceptJobEvent(event); err != nil {
+		return nil, err
 	}
 	s.received = event.GetSequence()
 	return event, nil
@@ -97,9 +120,77 @@ func (s *jobStream) failure() error {
 func (s *jobStream) reject(err error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.rejectLocked(err)
+}
+
+func (s *jobStream) rejectLocked(err error) error {
 	if s.err == nil {
 		s.err = err
 		s.rejected <- err
 	}
 	return s.err
+}
+
+func (s *jobStream) beginExecute() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if s.state != jobIdle {
+		return s.rejectLocked(status.Error(codes.FailedPrecondition, "worker job was already dispatched"))
+	}
+	s.dispatching = make(chan struct{})
+	return nil
+}
+
+func (s *jobStream) endExecute(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		s.state = jobRunning
+	} else {
+		_ = s.rejectLocked(err) // Send returns the transport error itself.
+	}
+	close(s.dispatching)
+	s.dispatching = nil
+}
+
+func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
+	if event.GetHello() != nil || event.GetHealth() != nil {
+		return s.failure()
+	}
+
+	s.mu.Lock()
+	if pending := s.dispatching; pending != nil {
+		// A fast worker can reply before Send returns. Do not release job
+		// data until that send has succeeded. Never hold the lock across I/O.
+		s.mu.Unlock()
+		select {
+		case <-pending:
+		case <-s.Context().Done():
+			return s.Context().Err()
+		}
+		s.mu.Lock()
+	}
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if s.state != jobRunning {
+		return s.rejectLocked(status.Error(codes.FailedPrecondition, "worker job is not running"))
+	}
+	if event.GetCompleted() != nil || event.GetFailed() != nil {
+		s.state = jobFinished
+	}
+	return nil
+}
+
+func (s *jobStream) finishJob() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state == jobRunning {
+		return status.Error(codes.FailedPrecondition, "worker job ended without a terminal result")
+	}
+	return nil
 }

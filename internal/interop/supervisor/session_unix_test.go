@@ -14,8 +14,11 @@ import (
 	"io"
 	"math"
 	"net"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/grpc"
@@ -98,6 +101,9 @@ func grpcFixtureWorker(role string) int {
 	if err := stream.Send(ready); err != nil {
 		return 87
 	}
+	if role == "worker-test-grpc-lifecycle-early-record" || role == "worker-test-grpc-lifecycle-early-completed" {
+		return sendLifecycleFixtureEvents(stream, role)
+	}
 	reply, err = stream.Recv()
 	if role == "worker-test-grpc-bad-host" {
 		if reply == nil && err != nil && ctx.Err() == nil {
@@ -107,6 +113,9 @@ func grpcFixtureWorker(role string) int {
 	}
 	if err != nil || reply.GetExecute().GetCapabilityId() != "fixture-capability" {
 		return 88
+	}
+	if strings.HasPrefix(role, "worker-test-grpc-lifecycle-") {
+		return sendLifecycleFixtureEvents(stream, role)
 	}
 	event := fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)
 	event.JobId, event.Sequence = "fixture-job", 3
@@ -123,7 +132,13 @@ func grpcFixtureWorker(role string) int {
 	if err := stream.Send(event); err != nil {
 		return 89
 	}
-	if role != "worker-test-grpc-ready" {
+	if role == "worker-test-grpc-ready" {
+		if err := stream.Send(&v1.WorkerEvent{JobId: "fixture-job", Sequence: 4,
+			Event: &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}},
+		}); err != nil {
+			return 90
+		}
+	} else {
 		next := fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)
 		next.JobId, next.Sequence = "fixture-job", 3
 		_ = stream.Send(next)
@@ -131,6 +146,206 @@ func grpcFixtureWorker(role string) int {
 	_, _ = stream.Recv()
 	return 21
 }
+
+func sendLifecycleFixtureEvents(stream v1.WorkerSession_ConnectClient, role string) int {
+	record := &v1.WorkerEvent{JobId: "fixture-job", Sequence: 3,
+		Event: &v1.WorkerEvent_Record{Record: &v1.ScheduleRecord{}}}
+	completed := &v1.WorkerEvent{JobId: "fixture-job", Sequence: 3,
+		Event: &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{RecordCount: 1}}}
+	failed := &v1.WorkerEvent{JobId: "fixture-job", Sequence: 3,
+		Event: &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{}}}
+	var events []*v1.WorkerEvent
+	switch role {
+	case "worker-test-grpc-lifecycle-early-record":
+		events = []*v1.WorkerEvent{record}
+	case "worker-test-grpc-lifecycle-early-completed":
+		events = []*v1.WorkerEvent{completed}
+	case "worker-test-grpc-lifecycle-record-and-completed":
+		completed.Sequence = 4
+		events = []*v1.WorkerEvent{record, completed}
+	case "worker-test-grpc-lifecycle-duplicate-terminal":
+		failed.Sequence = 4
+		events = []*v1.WorkerEvent{completed, failed}
+	case "worker-test-grpc-lifecycle-record-after-failure":
+		record.Sequence = 4
+		events = []*v1.WorkerEvent{failed, record}
+	case "worker-test-grpc-lifecycle-incomplete":
+		events = []*v1.WorkerEvent{record}
+	}
+	for _, event := range events {
+		if err := stream.Send(event); err != nil {
+			return 90
+		}
+	}
+	if err := stream.CloseSend(); err != nil {
+		return 91
+	}
+	_, _ = stream.Recv()
+	return 21
+}
+
+func TestUnixWorkerSessionEnforcesJobLifecycle(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		execute     bool
+		accepted    []string
+		readCode    codes.Code
+		sessionCode codes.Code
+	}{
+		{"early-record", false, nil, codes.FailedPrecondition, codes.FailedPrecondition},
+		{"early-completed", false, nil, codes.FailedPrecondition, codes.FailedPrecondition},
+		{"record-and-completed", true, []string{"record", "completed"}, codes.OK, codes.OK},
+		{"duplicate-terminal", true, []string{"completed"}, codes.FailedPrecondition, codes.FailedPrecondition},
+		{"record-after-failure", true, []string{"failed"}, codes.FailedPrecondition, codes.FailedPrecondition},
+		{"incomplete", true, []string{"record"}, codes.OK, codes.FailedPrecondition},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var owner supervisor
+			run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-lifecycle-"+tc.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			var accepted []string
+			var readErr error
+			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
+				recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
+			}, func(stream contract.SessionStream) error {
+				if tc.execute {
+					if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
+						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+					}); err != nil {
+						return err
+					}
+				}
+				for {
+					event, err := stream.Recv()
+					if event != nil {
+						switch event.GetEvent().(type) {
+						case *v1.WorkerEvent_Record:
+							accepted = append(accepted, "record")
+						case *v1.WorkerEvent_Completed:
+							accepted = append(accepted, "completed")
+						case *v1.WorkerEvent_Failed:
+							accepted = append(accepted, "failed")
+						default:
+							accepted = append(accepted, "unexpected")
+						}
+					}
+					if err != nil {
+						if !errors.Is(err, io.EOF) {
+							readErr = err
+						}
+						return nil
+					}
+				}
+			})
+			if !slices.Equal(accepted, tc.accepted) || status.Code(readErr) != tc.readCode || status.Code(err) != tc.sessionCode {
+				t.Fatalf("delivered %v, read %v, session %v; want %v, %v, %v",
+					accepted, readErr, err, tc.accepted, tc.readCode, tc.sessionCode)
+			}
+			if run.state == nil || run.state.ExitCode() != 21 || run.escalated {
+				t.Fatalf("worker teardown = %v, escalated=%t", run.state, run.escalated)
+			}
+		})
+	}
+}
+
+func TestJobResultWaitsForExecuteSend(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sendErr error
+	}{
+		{name: "successful send"},
+		{name: "failed send", sendErr: status.Error(codes.Unavailable, "fixture send failure")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				started := make(chan struct{})
+				allowSend := make(chan struct{}, 1)
+				t.Cleanup(func() { close(allowSend) })
+				stream := &jobStream{
+					jobID: "job", sent: 1, received: 2, rejected: make(chan error, 1),
+					stream: lifecycleTestStream{
+						ctx: t.Context(),
+						send: func(*v1.HostCommand) error {
+							close(started)
+							<-allowSend
+							return tc.sendErr
+						},
+						recv: func() (*v1.WorkerEvent, error) {
+							return &v1.WorkerEvent{JobId: "job", Sequence: 3,
+								Event: &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}}, nil
+						},
+					},
+				}
+				sendResult := make(chan error, 1)
+				go func() {
+					sendResult <- stream.Send(&v1.HostCommand{JobId: "job", Sequence: 2,
+						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{}}})
+				}()
+				<-started
+				type outcome struct {
+					event *v1.WorkerEvent
+					err   error
+				}
+				result := make(chan outcome, 1)
+				go func() {
+					event, err := stream.Recv()
+					result <- outcome{event, err}
+				}()
+				synctest.Wait()
+				select {
+				case got := <-result:
+					t.Fatalf("result returned during pending Execute: event=%t err=%v", got.event != nil, got.err)
+				default:
+				}
+				allowSend <- struct{}{}
+				got := <-result
+				if !errors.Is(got.err, tc.sendErr) || (got.event.GetCompleted() != nil) != (tc.sendErr == nil) {
+					t.Fatalf("dispatch result: event=%t err=%v, want err=%v", got.event != nil, got.err, tc.sendErr)
+				}
+				if err := <-sendResult; !errors.Is(err, tc.sendErr) {
+					t.Fatalf("Execute send = %v, want %v", err, tc.sendErr)
+				}
+			})
+		})
+	}
+}
+
+func TestDuplicateExecuteDoesNotReachTransport(t *testing.T) {
+	writes := 0
+	stream := &jobStream{
+		jobID: "job", sent: 1, received: 2, rejected: make(chan error, 1),
+		stream: lifecycleTestStream{ctx: t.Context(), send: func(*v1.HostCommand) error {
+			writes++
+			return nil
+		}},
+	}
+	for sequence := uint64(2); sequence <= 3; sequence++ {
+		err := stream.Send(&v1.HostCommand{JobId: "job", Sequence: sequence,
+			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{}}})
+		if sequence == 2 && err != nil || sequence == 3 && status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("Execute sequence %d: %v", sequence, err)
+		}
+	}
+	if writes != 1 {
+		t.Fatalf("Execute transport writes = %d, want 1", writes)
+	}
+}
+
+// lifecycleTestStream controls the transport boundary while exercising the real guard.
+type lifecycleTestStream struct {
+	ctx  context.Context
+	send func(*v1.HostCommand) error
+	recv func() (*v1.WorkerEvent, error)
+}
+
+func (s lifecycleTestStream) Context() context.Context       { return s.ctx }
+func (s lifecycleTestStream) Send(c *v1.HostCommand) error   { return s.send(c) }
+func (s lifecycleTestStream) Recv() (*v1.WorkerEvent, error) { return s.recv() }
 
 func fixtureHealth(state v1.WorkerState) *v1.WorkerEvent {
 	return &v1.WorkerEvent{Event: &v1.WorkerEvent_Health{Health: &v1.WorkerHealth{State: state}}}
@@ -172,7 +387,17 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 					if event.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
 						return errors.New("worker did not acknowledge the fixture command")
 					}
-					return err
+					if err != nil {
+						return err
+					}
+					completed, err := stream.Recv()
+					if err != nil {
+						return err
+					}
+					if completed.GetCompleted() == nil {
+						return errors.New("fixture job did not send completion")
+					}
+					return nil
 				})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("session result = %v, want %v", err, tc.wantErr)

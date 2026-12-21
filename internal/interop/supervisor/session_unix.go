@@ -114,6 +114,9 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 				}
 				if err == nil {
 					err = continueSession(stream)
+					if err == nil {
+						err = stream.finishJob()
+					}
 				}
 			}
 		}
