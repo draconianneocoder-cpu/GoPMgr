@@ -133,7 +133,8 @@ only rebuilt executables carry the fixes.
   now refused), which GoPMgr does not link. v0.61.0 changes only `go.mod` and
   `go.sum` (bumping `x/net`, `x/sys`, and `x/term`); all Go source files in
   `x/crypto` are byte-identical to v0.60.0.
-  v0.62.0 changes only `ssh` and `ssh/agent`, which GoPMgr does not link.
+  Outside `go.mod` and `go.sum`, v0.62.0 changes only the `ssh` packages,
+  which GoPMgr does not link.
 - `golang.org/x/sys`: Windows `MoveFileEx` with replace-existing and
   write-through flags for atomic canonical-path publication after SQLCipher
   migration.
