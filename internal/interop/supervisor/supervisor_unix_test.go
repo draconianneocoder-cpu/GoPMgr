@@ -6,6 +6,7 @@
 package supervisor
 
 import (
+	"crypto/sha256"
 	"errors"
 	"io"
 	"net"
@@ -33,7 +34,9 @@ func connectTestWorker() int {
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return 82
 	}
-	if _, err := conn.Write([]byte("ready")); err != nil {
+	digest := sha256.Sum256(bootstrap.Credential)
+	clear(bootstrap.Credential)
+	if _, err := conn.Write(digest[:]); err != nil {
 		return 83
 	}
 	if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
@@ -78,9 +81,32 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 		if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		var ready [5]byte
-		if _, err := io.ReadFull(conn, ready[:]); err != nil || string(ready[:]) != "ready" {
-			t.Fatalf("worker exchange: %q, %v", ready, err)
+		var childDigest [sha256.Size]byte
+		if _, err := io.ReadFull(conn, childDigest[:]); err != nil {
+			t.Fatalf("read fixture credential digest: %v", err)
+		}
+		claims := make(chan *[32]byte, 2)
+		start := make(chan struct{})
+		for range 2 {
+			go func() {
+				<-start
+				claims <- run.claimBootstrapCredential()
+			}()
+		}
+		close(start)
+		claimed := 0
+		for range 2 {
+			if key := <-claims; key != nil {
+				matches := sha256.Sum256(key[:]) == childDigest
+				clear(key[:])
+				if !matches {
+					t.Error("host credential differed from the private startup frame")
+				}
+				claimed++
+			}
+		}
+		if claimed != 1 {
+			t.Fatalf("concurrent claims succeeded %d times, want exactly one", claimed)
 		}
 		if err := conn.Close(); err != nil {
 			t.Fatal(err)
@@ -307,6 +333,119 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 		}
 		if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {
 			t.Fatalf("launch with unresolved ownership = %v", err)
+		}
+	})
+}
+
+func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
+	for _, scenario := range []struct {
+		name   string
+		after  time.Duration
+		detect func(*testing.T, *worker, time.Time)
+	}{
+		{name: "timer", after: 2 * time.Second},
+		{name: "claim after delayed timer", after: 2 * time.Second, detect: func(t *testing.T, run *worker, _ time.Time) {
+			if key := run.claimBootstrapCredential(); key != nil {
+				clear(key[:])
+				t.Fatal("overdue claim acquired the key")
+			}
+		}},
+		{name: "shutdown at expiry", after: time.Second, detect: requireExpiredShutdownBudget},
+		{name: "shutdown after delayed timer", after: 2 * time.Second, detect: requireExpiredShutdownBudget},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var owner supervisor
+				run, err := owner.reserve("fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				endpoint := &observedEndpoint{}
+				run.endpoint = endpoint
+				process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1)}
+				defer close(process.exit)
+				defer close(process.reapPermit)
+				start := time.Now()
+				expires := start.Add(time.Second)
+				owner.mu.Lock()
+				run.retainBootstrapCredentialLocked(&[32]byte{1}, expires)
+				if scenario.detect != nil {
+					run.bootstrapTimer.Stop()
+				}
+				owner.mu.Unlock()
+				go run.own(process, false)
+
+				time.Sleep(scenario.after)
+				if scenario.detect != nil {
+					scenario.detect(t, run, expires)
+				}
+				time.Sleep(time.Until(start.Add(2 * time.Second)))
+				synctest.Wait()
+				if process.signals.Load() != 1 || !endpoint.closed.Load() || process.reaps.Load() != 0 {
+					t.Fatalf("expiry cleanup: signals = %d, closed = %v, reaps = %d",
+						process.signals.Load(), endpoint.closed.Load(), process.reaps.Load())
+				}
+				process.exit <- nil
+				process.reapPermit <- struct{}{}
+				<-run.done
+				var failure workerStartupFailure
+				if !errors.Is(run.err, errBootstrapExpired) || !errors.As(run.err, &failure) ||
+					failure.Code() != "PLUGIN_START_FAILED" {
+					t.Fatalf("expiry returned %v, want typed startup failure", run.err)
+				}
+				if process.signals.Load() != 1 || process.reaps.Load() != 1 {
+					t.Fatalf("completion: signals = %d, reaps = %d, want one each",
+						process.signals.Load(), process.reaps.Load())
+				}
+			})
+		})
+	}
+}
+
+func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) {
+	t.Helper()
+	if got, want := run.requestShutdown(), expires.Add(2*time.Second); !got.Equal(want) {
+		t.Errorf("shutdown budget ends %s from expiry, want %s", got.Sub(expires), want.Sub(expires))
+	}
+}
+
+func TestSupervisorKeepsWorkerWithClaimedBootstrap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var owner supervisor
+		run, err := owner.reserve("fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		endpoint := &observedEndpoint{}
+		run.endpoint = endpoint
+		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1)}
+		defer close(process.exit)
+		defer close(process.reapPermit)
+		owner.mu.Lock()
+		run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Second))
+		owner.mu.Unlock()
+		go run.own(process, false)
+
+		key := run.claimBootstrapCredential()
+		if key == nil {
+			t.Fatal("key unavailable before expiry")
+		}
+		clear(key[:])
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		select {
+		case <-run.stop:
+			t.Fatal("claimed bootstrap still stopped the worker")
+		default:
+		}
+		if endpoint.closed.Load() || process.signals.Load() != 0 {
+			t.Fatal("claimed bootstrap triggered cleanup")
+		}
+		process.exit <- nil
+		process.reapPermit <- struct{}{}
+		<-run.done
+		if run.err != nil {
+			t.Fatalf("claimed bootstrap exit: %v", run.err)
 		}
 	})
 }

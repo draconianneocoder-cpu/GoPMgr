@@ -157,10 +157,14 @@ The [Unix bootstrap sender](design/adr-010-g1-implementation-plan.md#g1-5-unix-w
 hands off one startup frame on private stdin. The reusable Java reader
 validates the frame and expiry before returning connection metadata.
 A Java startup adapter carries refusals and expiry to the process exit
-boundary in a subprocess fixture. Production worker entry-point wiring,
-authentication, the Windows supervisor (process launch, Job Object
-containment and diagnostic drains), opt-in redacted debug logging and
-packaged qualification remain open.
+boundary in a subprocess fixture. The Unix supervisor retains one
+credential for transfer to the session verifier and clears unclaimed
+keys on expiry, shutdown or observed process exit. An unclaimed key
+at the bootstrap deadline also starts bounded Unix worker shutdown.
+Production worker entry-point wiring, authentication, the Windows
+supervisor (process launch, Job Object containment and diagnostic
+drains), opt-in redacted debug logging and packaged qualification remain
+open.
 
 ## Professional scheduling work packages
 

@@ -26,8 +26,6 @@ const (
 	bootstrapLifetime = 60 * time.Second
 )
 
-var errBootstrapExpired = errors.New("worker bootstrap expired")
-
 type bootstrapIdentity struct {
 	operationID  string
 	workerID     string
@@ -35,14 +33,13 @@ type bootstrapIdentity struct {
 	maximumMinor uint32
 }
 
-func encodeBootstrap(identity bootstrapIdentity, endpoint ipc.Descriptor, expires time.Time) ([]byte, error) {
+func prepareBootstrap(identity bootstrapIdentity, endpoint ipc.Descriptor, expires time.Time) ([]byte, *[32]byte, error) {
 	if identity.operationID == "" || identity.workerID == "" ||
 		endpoint.TransportID == "" || endpoint.Address == "" ||
 		identity.minimumMinor > identity.maximumMinor {
-		return nil, errors.New("incomplete worker bootstrap metadata")
+		return nil, nil, errors.New("incomplete worker bootstrap metadata")
 	}
-	var credential [32]byte
-	defer clear(credential[:])
+	credential := new([32]byte)
 	message := &interopv1.Bootstrap{
 		Version:         bootstrapVersion,
 		OperationId:     identity.operationID,
@@ -56,24 +53,26 @@ func encodeBootstrap(identity bootstrapIdentity, endpoint ipc.Descriptor, expire
 	}
 	size := proto.Size(message)
 	if size >= bootstrapMaxBytes {
-		return nil, errors.New("worker bootstrap exceeds frame limit")
+		return nil, nil, errors.New("worker bootstrap exceeds frame limit")
 	}
 	var prefix [binary.MaxVarintLen64]byte
 	prefixSize := binary.PutUvarint(prefix[:], uint64(size))
 	if size+prefixSize > bootstrapMaxBytes {
-		return nil, errors.New("worker bootstrap exceeds frame limit")
+		return nil, nil, errors.New("worker bootstrap exceeds frame limit")
 	}
 	if _, err := io.ReadFull(rand.Reader, credential[:]); err != nil {
-		return nil, fmt.Errorf("generate worker bootstrap credential: %w", err)
+		clear(credential[:])
+		return nil, nil, fmt.Errorf("generate worker bootstrap credential: %w", err)
 	}
 	frame := make([]byte, prefixSize, size+prefixSize)
 	copy(frame, prefix[:prefixSize])
 	encoded, err := (proto.MarshalOptions{}).MarshalAppend(frame, message)
 	if err != nil {
 		clear(frame[:cap(frame)])
-		return nil, errors.New("encode worker bootstrap")
+		clear(credential[:])
+		return nil, nil, errors.New("encode worker bootstrap")
 	}
-	return encoded, nil
+	return encoded, credential, nil
 }
 
 func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
@@ -96,6 +95,7 @@ func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
 type workerStartupFailure string
 
 const (
+	errBootstrapExpired    workerStartupFailure = "worker bootstrap expired"
 	workerBootstrapRefused workerStartupFailure = "worker refused the bootstrap"
 	workerBootstrapExpired workerStartupFailure = "worker rejected an expired bootstrap"
 )
