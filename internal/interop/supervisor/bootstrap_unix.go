@@ -92,3 +92,26 @@ func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
 	}
 	return nil
 }
+
+type workerStartupFailure string
+
+const (
+	workerBootstrapRefused workerStartupFailure = "worker refused the bootstrap"
+	workerBootstrapExpired workerStartupFailure = "worker rejected an expired bootstrap"
+)
+
+func (failure workerStartupFailure) Error() string { return string(failure) }
+
+func (workerStartupFailure) Code() string { return "PLUGIN_START_FAILED" }
+
+// The transport contract reserves these process exit codes for bootstrap.
+func bootstrapExitFailure(exitCode int) error {
+	switch exitCode {
+	case 20:
+		return workerBootstrapRefused
+	case 24:
+		return workerBootstrapExpired
+	default:
+		return nil
+	}
+}

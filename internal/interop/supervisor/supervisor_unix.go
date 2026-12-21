@@ -242,7 +242,11 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		}
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
-	w.err = errors.Join(terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
+	var startupErr error
+	if reapErr == nil && w.state != nil {
+		startupErr = bootstrapExitFailure(w.state.ExitCode())
+	}
+	w.err = errors.Join(startupErr, terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
 	lost := terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD)
 	outputHeld := w.diagnostics != nil && (!w.stdout.complete || !w.stderr.complete)
 	w.finish(lost || outputHeld)

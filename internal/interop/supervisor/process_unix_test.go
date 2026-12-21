@@ -21,6 +21,10 @@ func TestMain(m *testing.M) {
 	switch {
 	case slices.Equal(os.Args[1:], []string{"worker-test-noise"}):
 		os.Exit(writeWorkerNoise())
+	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-refused"}):
+		os.Exit(rejectFixtureBootstrap(20))
+	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-expired"}):
+		os.Exit(rejectFixtureBootstrap(24))
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):

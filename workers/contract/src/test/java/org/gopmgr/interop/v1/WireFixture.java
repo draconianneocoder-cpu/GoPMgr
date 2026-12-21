@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.Properties;
+import org.gopmgr.interop.bootstrap.BootstrapReaderFixture;
 
 public final class WireFixture {
   private static final long EXACT = 9_007_199_254_740_993L;
@@ -28,6 +29,7 @@ public final class WireFixture {
     FileDescriptor adjacent = FileDescriptor.buildFrom(set.getFile(0), new FileDescriptor[0]);
     money(fixtures, adjacent);
     presenceAndHandshake(fixtures);
+    BootstrapReaderFixture.verify();
     System.out.println("G1-2 Java wire fixtures passed.");
   }
 

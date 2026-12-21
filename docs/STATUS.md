@@ -154,7 +154,10 @@ adds the single-instance Windows preview named-pipe listener.
 connects Unix PID admission to worker ownership, provisional bounded
 shutdown and [private diagnostic drains](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-diagnostics).
 The [Unix bootstrap sender](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-bootstrap)
-hands off one startup frame on private stdin. Production worker receipt,
+hands off one startup frame on private stdin. The reusable Java reader
+validates the frame and expiry before returning connection metadata.
+A Java startup adapter carries refusals and expiry to the process exit
+boundary in a subprocess fixture. Production worker entry-point wiring,
 authentication, the Windows supervisor (process launch, Job Object
 containment and diagnostic drains), opt-in redacted debug logging and
 packaged qualification remain open.

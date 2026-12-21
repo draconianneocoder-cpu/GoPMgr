@@ -337,7 +337,7 @@ leaves the affected plugin unhealthy.
 Native Go tests exercise PID admission, launch rollback, normal and forced
 exit, stopped workers and group cleanup after leader exit. Virtual-time
 tests check the caller deadline and delayed-reap quarantine. Windows
-Job Objects, the stdin bootstrap and full G1-5 qualification remain open.
+Job Object launch and full G1-5 qualification remain open.
 
 ### G1-5 Unix worker diagnostics
 
@@ -385,8 +385,25 @@ The generated bootstrap message is separate from the gRPC session
 messages. The host clears the temporary credential and frame buffers
 without publishing them in run state. The native Go fixture verifies
 the metadata and EOF before connecting to the registered Unix endpoint.
-The production worker reader, host-side authentication state and
-single-use proof, and Windows runtime evidence remain open.
+The Java contract module provides the worker-side reader. It accepts one
+canonical frame of at most 4,096 bytes and reads at most one extra byte
+to confirm EOF. It closes the input on every outcome and checks expiry
+after successful closure. Stdin closure and the write deadline belong
+to the host. The reader itself does no transport I/O. It recognizes
+absolute Unix addresses and the local named-pipe prefix, with no
+Windows runtime evidence. Refusals use exit-code categories 20
+(malformed) and 24 (expired) without including the frame or I/O error
+details. After reaping a Unix worker, the supervisor maps exits 20 and
+24 to `PLUGIN_START_FAILED` with distinct refusal and expiry reasons.
+It preserves any cleanup errors alongside that classification.
+
+A literal wire fixture and boundary tests exercise the Java reader.
+The Java startup adapter returns the reader's rejection status or
+hands valid startup metadata to the worker and returns its status.
+A test-only JVM entry point verifies the three outcomes through real
+stdin and OS process exit, including empty stdout and stderr. The
+production worker entry point, host-side authentication state and
+single-use proof remain open.
 
 ## 5. Test plan
 
