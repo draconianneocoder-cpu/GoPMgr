@@ -34,12 +34,11 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 
 	for _, tc := range []struct {
 		name      string
-		minor     uint32
 		exitCode  int
 		continues bool
 	}{
-		{"ready", 1, 0, true},
-		{"incompatible", 3, 31, false},
+		{"ready", 0, true},
+		{"incompatible", 31, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var owner supervisor
@@ -53,40 +52,45 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			t.Cleanup(func() { _ = run.shutdown() })
 			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 			defer cancel()
-			selected, continued := false, false
-			err = run.serveSession(ctx, time.Now().Add(8*time.Second),
-				func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
-					if hello.GetMinimumProtocol().GetMajor() != 1 || hello.GetMaximumProtocol().GetMinor() != 2 ||
-						hello.GetRecordSchemas().GetMinimum() != 1 || hello.GetRecordSchemas().GetMaximum() != 1 {
-						return nil, errors.New("unexpected Java fixture offer")
-					}
-					selected = true
+			continued := false
+			deadline := time.Now().Add(8 * time.Second)
+			continueSession := func(stream v1.WorkerSession_ConnectServer) error {
+				continued = true
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+				}); err != nil {
+					return err
+				}
+				ack, err := stream.Recv()
+				if err != nil {
+					return err
+				}
+				if ack.GetJobId() != "fixture-job" || ack.GetSequence() != 3 ||
+					ack.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
+					return errors.New("Java fixture did not acknowledge the command")
+				}
+				return nil
+			}
+			if tc.continues {
+				err = run.serveNegotiatedSession(ctx, deadline, sessionOffer{
+					recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 2},
+					sequence:      1,
+					limits:        &v1.SessionLimits{MaxMessageBytes: 4096},
+				}, continueSession)
+			} else {
+				// The Java verifier must independently reject a host that
+				// ignores negotiation and sends an unsupported version.
+				err = run.serveSession(ctx, deadline, func(*v1.WorkerHello) (*v1.HostCommand, error) {
 					return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{
-						Protocol: &v1.ProtocolVersion{Major: 1, Minor: tc.minor}, RecordSchemaVersion: 1,
+						Protocol: &v1.ProtocolVersion{Major: 1, Minor: 3}, RecordSchemaVersion: 1,
 					}}}, nil
-				},
-				func(stream v1.WorkerSession_ConnectServer) error {
-					continued = true
-					if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
-					}); err != nil {
-						return err
-					}
-					ack, err := stream.Recv()
-					if err != nil {
-						return err
-					}
-					if ack.GetJobId() != "fixture-job" || ack.GetSequence() != 3 ||
-						ack.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
-						return errors.New("Java fixture did not acknowledge the command")
-					}
-					return nil
-				})
+				}, continueSession)
+			}
 			if run.state == nil || run.state.ExitCode() != tc.exitCode || run.escalated {
 				t.Fatalf("Java worker exit = %v, want status %d without escalation (session error: %v)", run.state, tc.exitCode, err)
 			}
-			if !selected || continued != tc.continues || (err == nil) != tc.continues {
-				t.Fatalf("Java session outcome: selected=%t continued=%t error=%v", selected, continued, err)
+			if continued != tc.continues || (err == nil) != tc.continues {
+				t.Fatalf("Java session outcome: continued=%t error=%v", continued, err)
 			}
 		})
 	}

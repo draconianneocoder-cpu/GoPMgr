@@ -56,10 +56,18 @@ func grpcFixtureWorker(role string) int {
 	nonce := [32]byte{3, 7}
 	if err := stream.Send(&v1.WorkerEvent{Event: &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{
 		WorkerId: bootstrap.WorkerId, NonceHex: hex.EncodeToString(nonce[:]),
+		MinimumProtocol: bootstrap.MinimumProtocol, MaximumProtocol: bootstrap.MaximumProtocol,
+		RecordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
 	}}}); err != nil && (role != "worker-test-grpc-no-proof" || !errors.Is(err, io.EOF)) {
 		return 83
 	}
 	reply, err := stream.Recv()
+	if role == "worker-test-grpc-disjoint" {
+		if reply == nil && err != nil && ctx.Err() == nil {
+			return 21
+		}
+		return 84
+	}
 	if role == "worker-test-grpc-no-proof" {
 		if status.Code(err) == codes.Unauthenticated {
 			return 21
@@ -149,6 +157,31 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 				t.Fatalf("worker exit = %v, escalated=%t", run.state, run.escalated)
 			}
 		})
+	}
+}
+
+func TestUnixWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
+	var owner supervisor
+	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = run.shutdown() })
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	continued := false
+	err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
+		recordSchemas: &v1.RecordSchemaRange{Minimum: 2, Maximum: 2},
+		sequence:      1,
+	}, func(v1.WorkerSession_ConnectServer) error {
+		continued = true
+		return nil
+	})
+	if status.Code(err) != codes.FailedPrecondition || continued {
+		t.Fatalf("disjoint schema: err=%v continued=%t", err, continued)
+	}
+	if run.state == nil || run.state.ExitCode() != 21 || run.escalated {
+		t.Fatalf("worker did not observe closure before HostHello: exit=%v escalated=%t", run.state, run.escalated)
 	}
 }
 

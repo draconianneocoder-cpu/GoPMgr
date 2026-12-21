@@ -177,8 +177,10 @@ fixture also covers missing credentials, a stalled handshake and
 cancellation during HTTP/2 setup. A Java fixture also completes the
 mutual proof exchange over JDK NIO Unix sockets, acknowledges a
 same-stream command after READY and withholds READY for an unsupported
-protocol selection. Application negotiation and job-envelope validation,
-the packaged Java worker and Windows launch verification remain open.
+protocol selection. The Go negotiation entry point selects the highest
+shared protocol minor and record schema, and rejects disjoint ranges
+before HostHello. Application integration, job-envelope validation, the
+packaged Java worker and Windows launch verification remain open.
 
 ## Professional scheduling work packages
 

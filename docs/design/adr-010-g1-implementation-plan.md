@@ -177,6 +177,11 @@ The host proof retains the inputs defined in transport rule 7. No launch
 credential is present in this IDL. The worker must verify the host proof
 before acting on operational messages. A host that finds no supported
 version overlap ends the RPC with gRPC status before any business payload.
+The Go host selects the highest shared unsigned V1 minor and record
+schema version. It uses the host minor range sent in bootstrap and the
+host's configured record schema range. Both worker protocol endpoints
+must use major 1. Minor zero is valid. Record schema zero is reserved.
+Malformed offers and empty intersections are rejected before HostHello.
 A worker that rejects the selection also sends no business payload.
 The host waits for [worker confirmation](#g1-host-proof-wire-format)
 on the admitted stream before sending operational commands.
@@ -533,28 +538,33 @@ Cancellation closes that socket before stopping the server, including
 while gRPC is waiting for the HTTP/2 preface. Closing the listener after
 admission still leaves the admitted stream usable. The runner joins
 the server and handler before returning and requests bounded worker
-shutdown. The caller owns negotiation and envelope policy and supplies
-a continuation that returns on stream cancellation.
+shutdown. The negotiated entry point uses the launch's protocol range.
+The caller supplies supported record schema bounds, effective limits,
+hello sequence and a continuation that returns on stream cancellation.
+General job-envelope validation belongs to the application.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
 on macOS and Linux. The native Go subprocess checks the host proof and
 acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup
-and cancellation after the server starts reading the preface.
+and cancellation after the server starts reading the preface. A native
+worker with a disjoint record schema range receives no HostHello, and
+the host stops before the continuation.
 For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
 on PATH and run `bash scripts/check-interop-java.sh --unix-session`
 on macOS or Linux. This compiles the test-only Java peer and launches
 it through the same Go process owner. It reads the private stdin frame,
 opens a generated Connect RPC over a JDK NIO Unix socket with the
-worker metadata proof, verifies the host proof and sends READY.
-The host sends a fixture command after READY and checks the Java
-acknowledgement on that stream. In the negative case Java first
-verifies the host proof for a deliberately unsupported protocol
-selection, then withholds READY. Go checks the distinct worker exit
+worker metadata proof, verifies the host proof, checks the negotiated
+selection and limits, and sends READY. The host sends a fixture command
+after READY and checks the Java acknowledgement on that stream. The
+negative fixture supplies a deliberately unsupported protocol selection
+through the lower-level exchange. Java verifies that host proof and
+withholds READY. Go checks the distinct worker exit
 status and confirms the continuation never ran.
 
 Both cases use synthetic job data and fixed fixture versions. The
-packaged Java worker, application negotiation, general job-envelope
+packaged Java worker, application integration, general job-envelope
 validation and Windows qualification still require their own evidence.
 
 ## 5. Test plan

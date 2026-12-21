@@ -23,6 +23,27 @@ import (
 
 var errWorkerSessionExited = errors.New("worker exited before completing session")
 
+type sessionOffer struct {
+	recordSchemas *v1.RecordSchemaRange
+	sequence      uint64
+	limits        *v1.SessionLimits
+}
+
+// serveNegotiatedSession selects versions within the range sent at launch
+// and adds the host's session limits and hello sequence before the exchange.
+func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time, offer sessionOffer,
+	continueSession func(v1.WorkerSession_ConnectServer) error) error {
+	return w.serveSession(ctx, deadline, func(workerHello *v1.WorkerHello) (*v1.HostCommand, error) {
+		hello, err := contract.NegotiateHostVersions(workerHello, w.identity.minimumMinor,
+			w.identity.maximumMinor, offer.recordSchemas)
+		if err != nil {
+			return nil, err
+		}
+		hello.Limits = offer.limits
+		return &v1.HostCommand{Sequence: offer.sequence, Command: &v1.HostCommand_Hello{Hello: hello}}, nil
+	}, continueSession)
+}
+
 // serveSession owns the server for one launch. The caller supplies the
 // handshake deadline and owns negotiation and envelope policy. The hello
 // selector must return promptly, and the continuation must exit on stream

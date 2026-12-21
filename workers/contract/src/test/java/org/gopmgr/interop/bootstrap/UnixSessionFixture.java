@@ -119,7 +119,9 @@ public final class UnixSessionFixture {
             && HostProof.verifies(startup, offer.getNonceHex(), hello)
             ? UNSUPPORTED_SELECTION : UNEXPECTED_MESSAGE;
       }
-      if (ready.isEmpty() || !stream.write(WorkerEvent.newBuilder().setSequence(2)
+      if (first.getHello().getProtocol().getMinor() != 2
+          || first.getHello().getLimits().getMaxMessageBytes() != 4096
+          || ready.isEmpty() || !stream.write(WorkerEvent.newBuilder().setSequence(2)
           .setHealth(ready.orElseThrow()).build())) {
         return UNEXPECTED_MESSAGE;
       }

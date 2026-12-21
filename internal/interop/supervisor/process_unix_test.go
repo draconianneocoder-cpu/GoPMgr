@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 		os.Exit(rejectFixtureBootstrap(20))
 	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-expired"}):
 		os.Exit(rejectFixtureBootstrap(24))
-	case len(os.Args) == 2 && slices.Contains([]string{"worker-test-grpc-ready", "worker-test-grpc-stall", "worker-test-grpc-no-proof"}, os.Args[1]):
+	case len(os.Args) == 2 && slices.Contains([]string{"worker-test-grpc-ready", "worker-test-grpc-stall", "worker-test-grpc-no-proof", "worker-test-grpc-disjoint"}, os.Args[1]):
 		os.Exit(grpcFixtureWorker(os.Args[1]))
 	case slices.Equal(os.Args[1:], []string{"worker-test-grpc-raw"}):
 		os.Exit(rawFixtureWorker())
