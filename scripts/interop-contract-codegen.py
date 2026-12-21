@@ -17,7 +17,11 @@ PROTO = ROOT / "proto"
 GO = Path("internal/interop/contract/interopv1")
 JAVA = Path("workers/contract/src/main/java/org/gopmgr/interop/v1")
 FIXTURE = Path("proto/gopmgr/interop/testdata/compatibility.pb")
-FILES = ("gopmgr/interop/v1/records.proto", "gopmgr/interop/v1/session.proto")
+FILES = (
+    "gopmgr/interop/v1/records.proto",
+    "gopmgr/interop/v1/session.proto",
+    "gopmgr/interop/v1/bootstrap.proto",
+)
 MAVEN = "https://repo.maven.apache.org/maven2/"
 NATIVE_TOOLS = {
     "protoc": (

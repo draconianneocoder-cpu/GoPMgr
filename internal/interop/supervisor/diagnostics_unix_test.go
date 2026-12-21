@@ -18,6 +18,9 @@ import (
 )
 
 func writeWorkerNoise() int {
+	if readFixtureBootstrap() == nil {
+		return 98
+	}
 	const marker = "private-fixture-task-note"
 	// Coverage-enabled fixture children write counters in their test scratch
 	// directory instead of adding a runtime warning to the expected stderr.

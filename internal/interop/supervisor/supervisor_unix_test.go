@@ -21,12 +21,11 @@ import (
 )
 
 func connectTestWorker() int {
-	// Test-only address handoff. The worker bootstrap has its own contract.
-	address, err := io.ReadAll(io.LimitReader(os.Stdin, 101))
-	if err != nil || len(address) == 0 || len(address) > 100 {
+	bootstrap := readFixtureBootstrap()
+	if bootstrap == nil {
 		return 80
 	}
-	conn, err := net.DialTimeout("unix", string(address), 5*time.Second)
+	conn, err := net.DialTimeout("unix", bootstrap.Address, 5*time.Second)
 	if err != nil {
 		return 81
 	}
@@ -45,26 +44,13 @@ func connectTestWorker() int {
 
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	var owner supervisor
-	input, addressWriter, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = input.Close() }()
-	defer func() { _ = addressWriter.Close() }()
 	launch := makeWorkerLaunch(t, "worker-test-connect")
-	launch.stdin = input
 	run, err := owner.start(ipc.UnixTransport{}, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = run.shutdown() })
 	descriptor := run.endpoint.Descriptor()
-	if _, err := io.WriteString(addressWriter, descriptor.Address); err != nil {
-		t.Fatal(err)
-	}
-	if err := addressWriter.Close(); err != nil {
-		t.Fatal(err)
-	}
 	type acceptance struct {
 		conn net.Conn
 		err  error
@@ -185,10 +171,11 @@ func makeWorkerLaunch(t *testing.T, role string) workerLaunch {
 		t.Fatal(err)
 	}
 	return workerLaunch{
-		pluginID: "fixture",
-		path:     executable,
-		argv:     []string{executable, role},
-		dir:      t.TempDir(),
+		pluginID:  "fixture",
+		path:      executable,
+		argv:      []string{executable, role},
+		dir:       t.TempDir(),
+		bootstrap: bootstrapIdentity{operationID: "fixture-operation", workerID: "fixture-worker", maximumMinor: 2},
 	}
 }
 

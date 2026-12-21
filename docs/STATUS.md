@@ -153,9 +153,11 @@ adds the single-instance Windows preview named-pipe listener.
 [G1-5](design/adr-010-g1-implementation-plan.md#g1-5-unix-process-ownership)
 connects Unix PID admission to worker ownership, provisional bounded
 shutdown and [private diagnostic drains](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-diagnostics).
-The Windows supervisor (process launch, Job Object containment and
-diagnostic drains), opt-in redacted debug logging, the one-shot bootstrap,
-worker authentication and packaged transport qualification remain open.
+The [Unix bootstrap sender](design/adr-010-g1-implementation-plan.md#g1-5-unix-worker-bootstrap)
+hands off one startup frame on private stdin. Production worker receipt,
+authentication, the Windows supervisor (process launch, Job Object
+containment and diagnostic drains), opt-in redacted debug logging and
+packaged qualification remain open.
 
 ## Professional scheduling work packages
 
