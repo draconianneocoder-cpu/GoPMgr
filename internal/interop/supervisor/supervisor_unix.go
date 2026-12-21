@@ -22,6 +22,9 @@ import (
 const (
 	shutdownGrace = time.Second
 	shutdownBound = 2 * time.Second
+	// A requested shutdown ends the diagnostic drain this long before its
+	// deadline, so the waiting caller receives the drain error itself.
+	diagnosticMargin = 250 * time.Millisecond
 )
 
 var errWorkerUnhealthy = errors.New("worker plugin unhealthy")
@@ -226,12 +229,16 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		w.state, reapErr = process.reap()
 	}
 	var diagnosticErr error
+	// start always attaches diagnostics; only tests that own a simulated
+	// process without pipes leave them nil.
 	if w.diagnostics != nil {
 		w.supervisor.mu.Lock()
 		deadline := w.deadline
 		w.supervisor.mu.Unlock()
 		if deadline.IsZero() {
 			deadline = time.Now().Add(shutdownBound - shutdownGrace)
+		} else {
+			deadline = deadline.Add(-diagnosticMargin)
 		}
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}

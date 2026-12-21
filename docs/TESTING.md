@@ -92,7 +92,7 @@ build, test, or verification commands.
 ## Frontend Checks
 
 ```sh
-npm --prefix frontend run check
+npm --prefix frontend run check  # svelte-check under TypeScript 6, then 7
 npm --prefix frontend run test   # Vitest component + unit tests (jsdom)
 npm --prefix frontend run build
 npm --prefix frontend run lint

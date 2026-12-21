@@ -24,13 +24,13 @@ require (
 	// countries. Used by internal/calendar and internal/export/ical.go
 	// to mark holidays on the Timeline view and to skip non-business
 	// days when emitting iCal events.
-	github.com/rickar/cal/v2 v2.1.36
+	github.com/rickar/cal/v2 v2.1.37
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/xuri/excelize/v2 v2.11.1
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
-	gonum.org/v1/gonum v0.17.0
+	gonum.org/v1/gonum v0.18.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1

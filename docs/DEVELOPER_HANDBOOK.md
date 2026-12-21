@@ -158,7 +158,7 @@ The current repository uses:
 - Go 1.27.5 or later;
 - Wails v3.1.0;
 - Svelte 5;
-- TypeScript 6;
+- TypeScript 6 and 7 ([why both](DEPENDENCIES.md#typescript-7-beside-typescript-6-2026-12-21));
 - Vite 8;
 - Node.js 26 in CI/release workflows;
 - SQLite-compatible storage with SQLCipher support;
@@ -2096,7 +2096,7 @@ reason.
 | `make fonts`, `make icc` | Download the optional font families / refresh the sRGB ICC profile; not needed for a clean build, because the IBM Plex and Source Sans 3 fonts and the ICC profile are committed |
 | `make test` | Go test gate over repository-defined Go packages |
 | `make race` | Go race-detector gate |
-| `make verify` | Regular local pre-commit/handoff gate (config, installer/tool pins, Go tests, code-map currency, frontend stability/budget, coverage-ledger currency, and related contract checks — see 14.1) |
+| `make verify` | Regular local pre-commit/handoff gate (config, installer/tool pins, Go tests, code-map currency, frontend stability/budget, coverage-ledger currency, linked spike modules, and related contract checks — see 14.1) |
 | `make lint` | Go + frontend lint (`lint-go` + `lint-frontend`) |
 | `make frontend-stability` | Svelte checks and frontend regressions |
 | `make frontend-build-budget` | Frontend build and route-split budget enforcement |

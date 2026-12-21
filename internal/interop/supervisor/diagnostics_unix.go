@@ -16,8 +16,9 @@ import (
 
 const diagnosticWindow = 64 << 10
 
-// Only counts leave the drainer. Untrusted text may contain project data or
-// credentials, so it never becomes a log message or a worker result.
+// Only counts, an EOF flag and pipe errors leave the drainer. Untrusted text
+// may contain project data or credentials, so it never becomes a log message
+// or a worker result.
 type diagnosticCounts struct {
 	withinWindow uint64
 	excess       uint64
@@ -29,6 +30,8 @@ type workerDiagnostics struct {
 	stderr diagnosticStream
 }
 
+// diagnosticStream is used in one order: closeUnused if no process starts,
+// otherwise start, setDeadline and finish, once each.
 type diagnosticStream struct {
 	name   string
 	reader *os.File
@@ -57,6 +60,11 @@ func openDiagnosticStream(name string) (diagnosticStream, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return diagnosticStream{}, fmt.Errorf("open worker %s pipe: %w", name, err)
+	}
+	// Without poller support a held writer would block the drain for good, so
+	// refuse such a pipe before a worker exists.
+	if err := reader.SetReadDeadline(time.Time{}); err != nil {
+		return diagnosticStream{}, errors.Join(fmt.Errorf("bound worker %s pipe: %w", name, err), writer.Close(), reader.Close())
 	}
 	return diagnosticStream{name: name, reader: reader, writer: writer, result: make(chan diagnosticResult, 1)}, nil
 }
@@ -112,8 +120,7 @@ func (d *workerDiagnostics) finish(deadline time.Time) (diagnosticCounts, diagno
 
 func (s *diagnosticStream) setDeadline(deadline time.Time) error {
 	if err := s.reader.SetReadDeadline(deadline); err != nil {
-		// Close interrupts a pending read on the pollable pipe even when
-		// deadline setup itself fails.
+		// The pipe was pollable when opened, so Close interrupts a pending read.
 		return errors.Join(fmt.Errorf("bound worker %s drain: %w", s.name, err), s.reader.Close())
 	}
 	return nil

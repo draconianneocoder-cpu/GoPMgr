@@ -59,26 +59,67 @@ func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 	}
 }
 
-func TestWorkerDiagnosticDeadlineMarksHeldStreamIncomplete(t *testing.T) {
-	diagnostics, err := openWorkerDiagnostics()
-	if err != nil {
-		t.Fatal(err)
+// A descendant that left the process group can keep a pipe open after the
+// worker is reaped. The owner must still finish, on time and with an error.
+func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
+	tests := map[string]struct{ shutdownRequested bool }{
+		"spontaneous exit":   {shutdownRequested: false},
+		"requested shutdown": {shutdownRequested: true},
 	}
-	// Hold a separate writer open as a descendant would. No child process
-	// needs to outlive the test to exercise the stalled read.
-	fd, err := unix.Dup(int(diagnostics.stdout.writer.Fd()))
-	if err != nil {
-		_ = diagnostics.closeUnused()
-		t.Fatal(err)
-	}
-	held := os.NewFile(uintptr(fd), "held diagnostic fixture")
-	t.Cleanup(func() { _ = held.Close() })
-	if err := diagnostics.start(); err != nil {
-		_, _, _ = diagnostics.finish(time.Now())
-		t.Fatal(err)
-	}
-	stdout, _, err := diagnostics.finish(time.Now().Add(100 * time.Millisecond))
-	if !errors.Is(err, os.ErrDeadlineExceeded) || stdout.complete || stdout.withinWindow != 0 || stdout.excess != 0 {
-		t.Fatalf("held stdout = %+v, error %v", stdout, err)
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel() // Pipe deadlines need real time.
+			var owner supervisor
+			run, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.endpoint = &observedEndpoint{}
+			run.diagnostics, err = openWorkerDiagnostics()
+			if err != nil {
+				t.Fatal(err)
+			}
+			fd, err := unix.Dup(int(run.diagnostics.stdout.writer.Fd()))
+			if err != nil {
+				_ = run.diagnostics.closeUnused()
+				t.Fatal(err)
+			}
+			held := os.NewFile(uintptr(fd), "held diagnostic fixture")
+			t.Cleanup(func() { _ = held.Close() })
+			if err := run.diagnostics.start(); err != nil {
+				_, _, _ = run.diagnostics.finish(time.Now())
+				t.Fatal(err)
+			}
+			process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
+			close(process.reapPermit)
+			process.exit <- nil
+			if test.shutdownRequested {
+				deadline := run.requestShutdown()
+				go run.own(process, false)
+				// The caller must learn the cause, not only that time ran out.
+				if err := run.shutdown(); !errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("shutdown with a held stream = %v", err)
+				}
+				// The drain uses the shutdown budget, not a fresh interval.
+				if left := time.Until(deadline); left > 500*time.Millisecond {
+					t.Fatalf("drain ended %s before the shutdown deadline", left)
+				}
+			} else {
+				go run.own(process, false)
+			}
+			select {
+			case <-run.done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("a held diagnostic stream blocked worker cleanup")
+			}
+			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
+				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
+			}
+			fresh, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatalf("launch after a drain error = %v", err)
+			}
+			fresh.finish(false)
+		})
 	}
 }

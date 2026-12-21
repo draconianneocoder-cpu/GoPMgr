@@ -347,17 +347,20 @@ reports bytes observed within the window, excess bytes, and whether the
 stream reached EOF. The host discards the worker text after reading it.
 No worker text is exposed through the summary, logged, or persisted.
 
-After process cleanup, both readers share the remaining shutdown
-deadline. On spontaneous exit they get one provisional kill-to-reap
-interval for the final drain. An open writer at that deadline yields an
-incomplete count and a diagnostic error. The caller's shutdown timeout
-can occur before final counts are available. A drain error leaves future
-launches eligible once process ownership has been resolved.
+After process cleanup, both readers share one deadline: a provisional
+250 ms before the shutdown deadline, so the caller receives a drain error
+instead of a bare timeout. If cleanup has already passed that point, the
+drain stops at once and may report an incomplete count for a closed
+stream. On spontaneous exit the readers get one provisional kill-to-reap
+interval. An open writer at the drain deadline yields an incomplete count
+and a diagnostic error. If cleanup outlasts the shutdown deadline, the
+caller's timeout still comes before the final counts. A drain error leaves
+future launches eligible once process ownership has been resolved.
 
-Native tests verify distinct counts above pipe capacity and termination of
-a drain when a writer stays open. The Unix increment covers the default
-host path. Windows runtime validation and opt-in redacted debug logging
-remain outside this evidence.
+Native tests verify distinct counts above pipe capacity and bounded worker
+cleanup when a writer stays open. The Unix increment covers the default
+host path. Windows diagnostic drains and opt-in redacted debug logging
+are not implemented.
 
 ### G1-5 Unix worker bootstrap
 
