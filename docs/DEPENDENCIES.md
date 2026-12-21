@@ -119,7 +119,7 @@ only rebuilt executables carry the fixes.
   see this C code; its advisories, LibTomCrypt's included since 2026-12-07,
   are reviewed with `tools/engine-advisories`
   ([procedure](engineering/engine-advisories.md)).
-- `golang.org/x/crypto` v0.61.0 (since 2026-12-09; v0.60.0 from 2026-12-07): Argon2id and PKCS#12 support. From
+- `golang.org/x/crypto` v0.62.0 (since 2026-12-21; v0.61.0 from 2026-12-09): Argon2id and PKCS#12 support. From
   2026-11-05 GoPMgr used the owner-approved upstream commit
   v0.58.1-0.20261009181718-2f1f834330b2, which separated the deprecated
   OpenPGP module and resolved GO-2026-5932, because no fixed stable tag
@@ -133,6 +133,8 @@ only rebuilt executables carry the fixes.
   now refused), which GoPMgr does not link. v0.61.0 changes only `go.mod` and
   `go.sum` (bumping `x/net`, `x/sys`, and `x/term`); all Go source files in
   `x/crypto` are byte-identical to v0.60.0.
+  Outside `go.mod` and `go.sum`, v0.62.0 changes only the `ssh` packages,
+  which GoPMgr does not link.
 - `golang.org/x/sys`: Windows `MoveFileEx` with replace-existing and
   write-through flags for atomic canonical-path publication after SQLCipher
   migration.
