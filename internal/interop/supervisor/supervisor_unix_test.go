@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -209,6 +210,7 @@ func makeWorkerLaunch(t *testing.T, role string) workerLaunch {
 type controlledProcess struct {
 	exit       chan error
 	reapPermit chan struct{}
+	state      *os.ProcessState // Returned by reap; nil unless a test sets it.
 	signals    atomic.Int32
 	reaps      atomic.Int32
 }
@@ -221,7 +223,7 @@ func (p *controlledProcess) terminate() error {
 func (p *controlledProcess) reap() (*os.ProcessState, error) {
 	p.reaps.Add(1)
 	<-p.reapPermit
-	return nil, nil
+	return p.state, nil
 }
 
 type observedEndpoint struct {
@@ -487,6 +489,77 @@ func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 			t.Fatalf("ready worker exit: %v", run.err)
 		}
 	})
+}
+
+// Exit codes 20 and 24 belong to the bootstrap only until READY. After
+// that, a worker's own exit status must not read as a startup failure.
+func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		code        int
+		ready       bool
+		wantStartup bool
+	}{
+		{"refused after claim before READY", 20, false, true},
+		{"exit 20 after READY", 20, true, false},
+		{"exit 37 after READY", 37, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			role := "worker-test-exit"
+			if test.code == 20 {
+				role = "worker-test-exit-20"
+			}
+			err := exec.Command(os.Args[0], role).Run()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != test.code {
+				t.Fatalf("fixture exit = %v, want %d", err, test.code)
+			}
+
+			var owner supervisor
+			run, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.endpoint = &observedEndpoint{}
+			process := &controlledProcess{
+				exit:       make(chan error, 1),
+				reapPermit: make(chan struct{}, 1),
+				state:      exitErr.ProcessState,
+			}
+			owner.mu.Lock()
+			run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Minute))
+			owner.mu.Unlock()
+			go run.own(process, false)
+
+			key := run.claimBootstrapCredential()
+			if key == nil {
+				t.Fatal("key unavailable before expiry")
+			}
+			clear(key[:])
+			if test.ready && !run.confirmBootstrapReady() {
+				t.Fatal("timely READY after key claim did not complete startup")
+			}
+			process.exit <- nil
+			process.reapPermit <- struct{}{}
+			<-run.done
+
+			var failure workerStartupFailure
+			gotStartup := errors.As(run.err, &failure)
+			if gotStartup != test.wantStartup {
+				t.Fatalf("exit %d (ready %v) startup failure = %v, want %v: %v",
+					test.code, test.ready, gotStartup, test.wantStartup, run.err)
+			}
+			if test.wantStartup && failure != workerBootstrapRefused {
+				t.Fatalf("startup failure = %q, want %q", failure, workerBootstrapRefused)
+			}
+			if !test.wantStartup && run.err != nil {
+				t.Fatalf("exit after READY reported %v, want the same result as any other exit", run.err)
+			}
+			if run.state == nil || run.state.ExitCode() != test.code {
+				t.Fatalf("process state = %v, want exit %d", run.state, test.code)
+			}
+		})
+	}
 }
 
 func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {

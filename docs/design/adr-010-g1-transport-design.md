@@ -333,6 +333,9 @@ GoPMgr stops waiting after M.
 | 3 | JVM out of memory (`-XX:+ExitOnOutOfMemoryError`) | `RESOURCE_LIMIT` (memory) |
 | other, or killed | Crash or forced exit | `PLUGIN_UNHEALTHY` |
 
+Codes 20 and 24 belong to the bootstrap only until the host confirms READY.
+After that, the host does not report them as `PLUGIN_START_FAILED`.
+
 ## 6. Process tree and resources
 
 **Windows:**
