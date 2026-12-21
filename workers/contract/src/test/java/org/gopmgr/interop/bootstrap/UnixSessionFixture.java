@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.gopmgr.interop.bootstrap;
+
+import io.grpc.ManagedChannel;
+import io.grpc.Metadata;
+import io.grpc.Status;
+import io.grpc.StatusException;
+import io.grpc.netty.NettyChannelBuilder;
+import io.grpc.stub.BlockingClientCall;
+import io.grpc.stub.MetadataUtils;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
+import io.netty.channel.socket.nio.NioDomainSocketChannel;
+import java.net.UnixDomainSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.time.InstantSource;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.concurrent.TimeUnit;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.gopmgr.interop.v1.Session.HostCommand;
+import org.gopmgr.interop.v1.Session.RecordSchemaRange;
+import org.gopmgr.interop.v1.Session.WorkerEvent;
+import org.gopmgr.interop.v1.Session.WorkerHealth;
+import org.gopmgr.interop.v1.Session.WorkerHello;
+import org.gopmgr.interop.v1.Session.WorkerState;
+import org.gopmgr.interop.v1.WorkerSessionGrpc;
+
+/** Standalone Java peer for the Go supervisor's native Unix fixture. */
+public final class UnixSessionFixture {
+  private static final int UNSUPPORTED_SELECTION = 31;
+  private static final int UNEXPECTED_MESSAGE = 32;
+  private static final int SESSION_ERROR = 33;
+  private static final int CLEANUP_ERROR = 34;
+
+  private UnixSessionFixture() {}
+
+  public static void main(String[] args) {
+    if (args.length != 1 || !(args[0].equals("ready") || args[0].equals("incompatible"))) {
+      System.exit(UNEXPECTED_MESSAGE);
+    }
+    System.exit(WorkerStartup.run(System.in, InstantSource.system(),
+        startup -> run(startup, args[0].equals("incompatible"))));
+  }
+
+  private static int run(BootstrapReader.Startup startup, boolean incompatible) {
+    if (!startup.transportId().equals("uds")) {
+      return UNEXPECTED_MESSAGE;
+    }
+    var loop = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+    ManagedChannel channel = null;
+    int result;
+    try {
+      channel = NettyChannelBuilder.forAddress(UnixDomainSocketAddress.of(startup.address()))
+          .channelType(NioDomainSocketChannel.class, UnixDomainSocketAddress.class)
+          .eventLoopGroup(loop)
+          .usePlaintext()
+          .build();
+      result = exchange(startup, channel, incompatible);
+    } catch (GeneralSecurityException | StatusException | RuntimeException failure) {
+      result = SESSION_ERROR;
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      result = SESSION_ERROR;
+    } finally {
+      if (channel != null) {
+        channel.shutdownNow();
+      }
+      loop.shutdownGracefully(0, 1, TimeUnit.SECONDS);
+    }
+    try {
+      if (channel != null && !channel.awaitTermination(2, TimeUnit.SECONDS)) {
+        return CLEANUP_ERROR;
+      }
+      if (!loop.terminationFuture().await(2, TimeUnit.SECONDS)) {
+        return CLEANUP_ERROR;
+      }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      return CLEANUP_ERROR;
+    }
+    return result;
+  }
+
+  private static int exchange(BootstrapReader.Startup startup, ManagedChannel channel,
+      boolean incompatible) throws GeneralSecurityException, StatusException, InterruptedException {
+    byte[] nonce = new byte[32];
+    new SecureRandom().nextBytes(nonce);
+    var offer = WorkerHello.newBuilder()
+        .setWorkerId(startup.workerId())
+        .setNonceHex(HexFormat.of().formatHex(nonce))
+        .setMinimumProtocol(startup.minimum())
+        .setMaximumProtocol(startup.maximum())
+        .setRecordSchemas(RecordSchemaRange.newBuilder().setMinimum(1).setMaximum(1))
+        .build();
+
+    BlockingClientCall<WorkerEvent, HostCommand> stream = WorkerSessionGrpc.newBlockingV2Stub(channel)
+        .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(workerProof(startup)))
+        .withDeadlineAfter(7, TimeUnit.SECONDS)
+        .connect();
+    try {
+      if (!stream.write(WorkerEvent.newBuilder().setSequence(1).setHello(offer).build())) {
+        return UNEXPECTED_MESSAGE;
+      }
+      HostCommand first = stream.read();
+      if (first == null || first.getSequence() != 1 || !first.hasHello()) {
+        return UNEXPECTED_MESSAGE;
+      }
+      var ready = WorkerReadiness.confirm(startup, offer, first);
+      if (incompatible) {
+        var hello = first.getHello();
+        return ready.isEmpty() && hello.getProtocol().getMajor() == 1
+            && hello.getProtocol().getMinor() == 3 && hello.getRecordSchemaVersion() == 1
+            && HostProof.verifies(startup, offer.getNonceHex(), hello)
+            ? UNSUPPORTED_SELECTION : UNEXPECTED_MESSAGE;
+      }
+      if (ready.isEmpty() || !stream.write(WorkerEvent.newBuilder().setSequence(2)
+          .setHealth(ready.orElseThrow()).build())) {
+        return UNEXPECTED_MESSAGE;
+      }
+      HostCommand execute = stream.read();
+      if (execute == null || execute.getSequence() != 2 || !execute.getJobId().equals("fixture-job")
+          || !execute.getExecute().getCapabilityId().equals("fixture-capability")) {
+        return UNEXPECTED_MESSAGE;
+      }
+      if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(3)
+          .setHealth(WorkerHealth.newBuilder().setState(WorkerState.WORKER_STATE_DRAINING)).build())) {
+        return UNEXPECTED_MESSAGE;
+      }
+      // The Go side verifies delivery of the acknowledgement before closing.
+      try {
+        return stream.read() == null ? 0 : UNEXPECTED_MESSAGE;
+      } catch (StatusException ended) {
+        return ended.getStatus().getCode() == Status.Code.UNAVAILABLE ? 0 : SESSION_ERROR;
+      }
+    } finally {
+      stream.cancel("fixture finished", null);
+    }
+  }
+
+  private static Metadata workerProof(BootstrapReader.Startup startup) throws GeneralSecurityException {
+    var mac = Mac.getInstance("HmacSHA256");
+    byte[] credential = startup.credential().toByteArray();
+    try {
+      mac.init(new SecretKeySpec(credential, "HmacSHA256"));
+    } finally {
+      Arrays.fill(credential, (byte) 0);
+    }
+    mac.update("gopmgr-g0spike/connect/v1\0".getBytes(StandardCharsets.US_ASCII));
+    mac.update(startup.operationId().getBytes(StandardCharsets.UTF_8));
+    mac.update((byte) 0);
+    var headers = new Metadata();
+    headers.put(Metadata.Key.of("x-g0-proof", Metadata.ASCII_STRING_MARSHALLER),
+        HexFormat.of().formatHex(mac.doFinal(startup.workerId().getBytes(StandardCharsets.UTF_8))));
+    return headers;
+  }
+}

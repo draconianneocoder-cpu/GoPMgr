@@ -174,9 +174,11 @@ registers Connect on the PID-checked listener, enforces the caller's
 handshake deadline and releases the admitted stream after verified READY.
 A native Go child verifies the host proof before sending READY. The
 fixture also covers missing credentials, a stalled handshake and
-cancellation during HTTP/2 setup. Java runtime wiring, application
-negotiation and job-envelope validation, Windows launch verification
-and packaged qualification remain open.
+cancellation during HTTP/2 setup. A Java fixture also completes the
+mutual proof exchange over JDK NIO Unix sockets, acknowledges a
+same-stream command after READY and withholds READY for an unsupported
+protocol selection. Application negotiation and job-envelope validation,
+the packaged Java worker and Windows launch verification remain open.
 
 ## Professional scheduling work packages
 

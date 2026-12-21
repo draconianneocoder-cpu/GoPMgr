@@ -275,6 +275,12 @@ Maven Dependency Plugin 3.8.1. These are build and test inputs. GoPMgr
 keeps the contract isolated from the desktop runtime until a later G1
 integration slice.
 
+**Unix session fixture.** The contract fixture adds `grpc-netty:1.85.1`
+in Maven test scope. Its resolved Netty 4.2.17.Final graph matches the G0
+transport line and includes the unclassified `netty-transport-native-unix-common`
+artifact. The fixture uses JDK NIO sockets. Production packaging has its
+own Netty patch and native-library requirements below.
+
 **Production Java worker dependencies approved for G1-8 (not yet integrated):**
 
 - grpc-java 1.85.1;

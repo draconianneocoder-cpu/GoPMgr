@@ -514,8 +514,8 @@ admission leaves it spent. The gRPC fixture uses a literal tag computed
 independently from the G0 transcript. Supervisor registration must still
 put the interceptor behind OS peer admission and shut down the server
 when the worker's handshake budget expires. The Unix runner below
-handles those obligations. The Java startup adapter still needs to
-send this metadata on its real session.
+handles those obligations. The Java Unix fixture sends the metadata on
+its generated Connect call.
 
 ### G1-5 Unix gRPC session
 
@@ -541,9 +541,21 @@ on macOS and Linux. The native Go subprocess checks the host proof and
 acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup
 and cancellation after the server starts reading the preface.
-The fixture covers Go Unix lifecycle wiring. The packaged Go-to-Java
-session, application negotiation, job-envelope validation and Windows
-qualification still require their own evidence.
+For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
+on PATH and run `bash scripts/check-interop-java.sh --unix-session`
+on macOS or Linux. This compiles the test-only Java peer and launches
+it through the same Go process owner. It reads the private stdin frame,
+opens a generated Connect RPC over a JDK NIO Unix socket with the
+worker metadata proof, verifies the host proof and sends READY.
+The host sends a fixture command after READY and checks the Java
+acknowledgement on that stream. In the negative case Java first
+verifies the host proof for a deliberately unsupported protocol
+selection, then withholds READY. Go checks the distinct worker exit
+status and confirms the continuation never ran.
+
+Both cases use synthetic job data and fixed fixture versions. The
+packaged Java worker, application negotiation, general job-envelope
+validation and Windows qualification still require their own evidence.
 
 ## 5. Test plan
 
