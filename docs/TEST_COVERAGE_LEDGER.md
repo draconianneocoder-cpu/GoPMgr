@@ -1010,17 +1010,21 @@ have on disk. Verified by measuring the package both ways: 87.7% with all
 | `embedding_test.go` (added 2026-10-23) | 7, and 1 fuzz target | `checkEmbeddingAllowed` over every OS/2 `fsType` combination that matters (installable, preview-and-print, editable, restricted, restricted plus a less restrictive bit, no-subsetting, bitmap-only), fonts without or with a truncated OS/2 table, every bundled font, `ImportFont` refusing and accepting, and `RegisterAs` skipping a restricted face already in the user directory; `FuzzCheckEmbeddingAllowed` (any bytes: no panic, refusals wrap `ErrEmbeddingNotAllowed`, a font without a readable fsType is allowed, a restricted-license fsType is never allowed) | unit, table-driven, fault seeding, fuzz | GoPMgr embeds a subset of every document font, so a font whose license forbids that must never be imported or registered. Fixtures patch the fsType of real IBM Plex Sans bytes, so the table layout is real. Disabling either check fails its test. |
 | `cmap_test.go` (added 2026-10-23) | 1 (one subtest per committed face) | Every committed `.ttf` read the way fpdf reads it, through the cmap format 4 subtable only, mapping a sample of each script it is bundled for (Latin for every face; Greek and Cyrillic for IBM Plex Sans; kana and kanji for JP; Hangul for KR; Simplified Chinese for SC) to a real glyph | unit, fixture, fault seeding | fpdf v0.9.0 ignores the format 12 table, so a face whose format 4 table is empty draws every character as a box while passing every other check. That is IBM Plex Sans TC as IBM ships it; the test fails on that file, which is why TC is not bundled (see ADR-007). |
 
-## `internal/interop/contract` — 100.0%
+## `internal/interop/contract` — 86.0%
 
 | File | How | What it guards |
 | --- | --- | --- |
 | `internal/interop/contract/compatibility_test.go` | Pinned descriptors and independently specified binary fixtures, also read by the Java fixture | Exact money beyond JavaScript's integer precision, absent versus zero, null versus unsupported, unknown enum and field preservation across synthetic adjacent versions, the standalone host-hello message, and the approved host-proof vector and nonce and operation ID validation. |
+| `internal/interop/contract/host_ready_test.go` | In-memory grpc-go bidirectional streams and a test-only command | The host sends the approved proof first and releases the fixture command after same-stream READY. READY as the first event and non-READY health are refused. One RPC can become ready while another stays blocked. EOF and server-observed cancellation without READY produce no command. |
 | `internal/interop/contract/schema_test.go` | Actual compiled descriptor, nested descriptor faults and previous descriptor comparison in CI | Rejects opaque bytes and untyped record values, protects the reserved-number requirement and detects direct breaking changes to existing wire fields. |
 
 Both language fixtures exercise the generated protobuf code, and the
 generated gRPC bindings compile in both languages. The JVM proof fixture
 checks the same literal vector, rejects mismatched tags, nonce and
-operation IDs, and enforces lowercase fixed-width hex. The generated Go
+operation IDs, and enforces lowercase fixed-width hex. The JVM readiness
+fixture checks that a first host response yields READY only with valid
+proof and supported protocol and record-schema selections, including
+unsigned schema membership. The generated Go
 package has no direct test files or measured-package heading.
 
 The Java bootstrap fixture runs through `scripts/check-interop-java.sh`.

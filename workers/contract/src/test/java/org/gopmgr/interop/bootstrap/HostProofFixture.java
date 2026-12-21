@@ -9,7 +9,12 @@ import java.security.GeneralSecurityException;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Properties;
+import org.gopmgr.interop.v1.Session.HostCommand;
 import org.gopmgr.interop.v1.Session.HostHello;
+import org.gopmgr.interop.v1.Session.ProtocolVersion;
+import org.gopmgr.interop.v1.Session.RecordSchemaRange;
+import org.gopmgr.interop.v1.Session.WorkerHello;
+import org.gopmgr.interop.v1.Session.WorkerState;
 
 public final class HostProofFixture {
   private HostProofFixture() {}
@@ -37,11 +42,61 @@ public final class HostProofFixture {
         hello.toBuilder().setProofHex(proof.toUpperCase(Locale.ROOT)).build()), "uppercase tag");
     require(!HostProof.verifies(startup, nonce,
         hello.toBuilder().setProofHex(proof.substring(2)).build()), "short tag");
+    verifyReadiness(startup, nonce, hello);
+  }
+
+  private static void verifyReadiness(BootstrapReader.Startup startup, String nonce, HostHello hello)
+      throws GeneralSecurityException {
+    var offer = WorkerHello.newBuilder().setNonceHex(nonce)
+        .setMinimumProtocol(version(2)).setMaximumProtocol(version(6))
+        .setRecordSchemas(RecordSchemaRange.newBuilder().setMinimum(1).setMaximum(-1))
+        .build();
+    var selected = hello.toBuilder().setProtocol(version(2)).setRecordSchemaVersion(1).build();
+    var command = HostCommand.newBuilder().setHello(selected).build();
+    require(WorkerReadiness.confirm(startup, offer, command)
+        .filter(event -> event.getState() == WorkerState.WORKER_STATE_READY).isPresent(),
+        "verified host selection yields READY");
+    var highSchema = selected.toBuilder().setRecordSchemaVersion(Integer.MIN_VALUE);
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder().setHello(highSchema).build())
+        .isPresent(), "schema membership is unsigned");
+
+    require(WorkerReadiness.confirm(startup, offer, HostCommand.getDefaultInstance()).isEmpty(),
+        "first host command must be hello");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().clearProofHex()).build()).isEmpty(), "READY requires proof");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().setProofHex("00" + selected.getProofHex().substring(2)))
+        .build()).isEmpty(), "READY requires a matching proof");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().setProtocol(version(2).toBuilder().setMajor(2)))
+        .build()).isEmpty(), "unsupported protocol major");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().setProtocol(version(5))).build()).isEmpty(),
+        "selection must fit bootstrap protocol bounds");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().setProtocol(version(1))).build()).isEmpty(),
+        "selection must fit advertised protocol bounds");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().clearProtocol()).build()).isEmpty(),
+        "selection must specify protocol");
+    require(WorkerReadiness.confirm(startup, offer, command.toBuilder()
+        .setHello(selected.toBuilder().clearRecordSchemaVersion()).build()).isEmpty(),
+        "selection must specify record schema");
+    var schemaTwoOnly = offer.toBuilder()
+        .setRecordSchemas(RecordSchemaRange.newBuilder().setMinimum(2).setMaximum(2)).build();
+    require(WorkerReadiness.confirm(startup, schemaTwoOnly, command).isEmpty(),
+        "selection must fit advertised record schema bounds");
+    require(WorkerReadiness.confirm(startup, offer.toBuilder().clearRecordSchemas().build(), command)
+        .isEmpty(), "worker must advertise record schema bounds");
+  }
+
+  private static ProtocolVersion version(int minor) {
+    return ProtocolVersion.newBuilder().setMajor(1).setMinor(minor).build();
   }
 
   private static BootstrapReader.Startup startup(String operation, ByteString key) {
     return new BootstrapReader.Startup(operation, "worker", "uds", "/tmp/worker.sock",
-        key, 1000, null, null);
+        key, 1000, version(0), version(4));
   }
 
   private static void require(boolean condition, String scenario) {
