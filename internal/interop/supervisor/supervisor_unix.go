@@ -209,7 +209,9 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		w.state, reapErr = process.reap()
 	}
 	var diagnosticErr error
-	if w.diagnostics != nil { // nil only when start launched no process
+	// start always attaches diagnostics; only tests that own a simulated
+	// process without pipes leave them nil.
+	if w.diagnostics != nil {
 		w.supervisor.mu.Lock()
 		deadline := w.deadline
 		w.supervisor.mu.Unlock()
