@@ -406,8 +406,20 @@
     },
     "gopmgr/internal/interop/ipc": {
       "dir": "internal/interop/ipc",
-      "imported_by_internal": [],
+      "imported_by_internal": [
+        "gopmgr/internal/interop/supervisor"
+      ],
       "imports_internal": [],
+      "notable_external_deps": [
+        "golang.org/x/sys/unix"
+      ]
+    },
+    "gopmgr/internal/interop/supervisor": {
+      "dir": "internal/interop/supervisor",
+      "imported_by_internal": [],
+      "imports_internal": [
+        "gopmgr/internal/interop/ipc"
+      ],
       "notable_external_deps": [
         "golang.org/x/sys/unix"
       ]

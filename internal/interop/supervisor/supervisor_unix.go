@@ -1,0 +1,240 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build linux || (darwin && cgo)
+
+// Package supervisor owns local worker process lifecycles.
+package supervisor
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"gopmgr/internal/interop/ipc"
+)
+
+// P04-D4 engineering budgets. Final values depend on representative hardware.
+const (
+	shutdownGrace = time.Second
+	shutdownBound = 2 * time.Second
+)
+
+var errWorkerUnhealthy = errors.New("worker plugin unhealthy")
+
+type supervisor struct {
+	mu   sync.Mutex
+	runs map[*worker]struct{}
+}
+
+// workerLaunch is supplied by trusted host code. Executable provenance and
+// construction of fixed worker arguments belong to the verified launcher.
+type workerLaunch struct {
+	pluginID string
+	path     string
+	argv     []string
+	dir      string
+	stdio    [3]*os.File
+}
+
+type workerProcess interface {
+	observeExit() error
+	terminate() error
+	reap() (*os.ProcessState, error)
+}
+
+type worker struct {
+	supervisor *supervisor
+	pluginID   string
+	endpoint   ipc.Endpoint
+	stop       chan struct{}
+	done       chan struct{}
+
+	// deadline and unhealthy are guarded by supervisor.mu.
+	deadline  time.Time
+	unhealthy bool
+
+	// Written by the owner, read after done is closed.
+	state     *os.ProcessState
+	err       error
+	escalated bool
+}
+
+func (s *supervisor) reserve(pluginID string) (*worker, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isUnhealthy(pluginID) {
+		return nil, errWorkerUnhealthy
+	}
+	if s.runs == nil {
+		s.runs = make(map[*worker]struct{})
+	}
+	run := &worker{supervisor: s, pluginID: pluginID, stop: make(chan struct{}), done: make(chan struct{})}
+	s.runs[run] = struct{}{}
+	return run, nil
+}
+
+func (s *supervisor) isUnhealthy(pluginID string) bool {
+	now := time.Now()
+	for run := range s.runs {
+		if run.pluginID == pluginID && (run.unhealthy || (!run.deadline.IsZero() && !now.Before(run.deadline))) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worker, error) {
+	run, err := s.reserve(launch.pluginID)
+	if err != nil {
+		return nil, err
+	}
+	endpoint, err := transport.Listen()
+	if err != nil {
+		run.finish(false)
+		return nil, fmt.Errorf("create worker endpoint: %w", err)
+	}
+	run.endpoint = endpoint
+	process, err := startProcess(launch.path, launch.argv, launch.dir, launch.stdio)
+	if err != nil {
+		closeErr := closeAdmission(endpoint)
+		run.finish(false)
+		return nil, errors.Join(err, closeErr)
+	}
+	err = endpoint.Expect(process.pid())
+	if err == nil {
+		// This final admission check commits publication. A quarantine that
+		// began during setup therefore aborts the unpublished child.
+		s.mu.Lock()
+		if s.isUnhealthy(launch.pluginID) {
+			err = errWorkerUnhealthy
+		}
+		s.mu.Unlock()
+	}
+	if err != nil {
+		run.requestShutdown()
+		go run.own(process, true)
+		return nil, errors.Join(fmt.Errorf("prepare worker admission: %w", err), run.shutdown())
+	}
+	go run.own(process, false)
+	return run, nil
+}
+
+// shutdown waits for at most the remainder of the shared caller budget.
+// The caller cancels any admitted RPC stream before requesting shutdown.
+func (w *worker) shutdown() error {
+	select {
+	case <-w.done:
+		return w.err
+	default:
+	}
+	deadline := w.requestShutdown()
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case <-w.done:
+		return w.err
+	case <-timer.C:
+		return errWorkerUnhealthy
+	}
+}
+
+func (w *worker) requestShutdown() time.Time {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.deadline.IsZero() {
+		w.deadline = time.Now().Add(shutdownBound)
+		close(w.stop)
+	}
+	return w.deadline
+}
+
+func (w *worker) own(process workerProcess, abortStartup bool) {
+	// The observer keeps the leader waitable. This owner alone can reap,
+	// and joins the observation before doing so.
+	exited := make(chan error, 1)
+	go func() { exited <- process.observeExit() }()
+
+	observed := false
+	var observeErr error
+	if !abortStartup {
+		observed, observeErr = w.waitForGrace(exited)
+	}
+	// Prefer a result already available at escalation or startup abort.
+	if !observed {
+		select {
+		case observeErr = <-exited:
+			observed = true
+		default:
+		}
+	}
+	w.escalated = !abortStartup && !observed
+	var terminateErr error
+	if errors.Is(observeErr, unix.ECHILD) {
+		w.markUnhealthy()
+	} else {
+		terminateErr = process.terminate()
+		if terminateErr != nil {
+			w.markUnhealthy()
+		}
+	}
+	closeErr := closeAdmission(w.endpoint)
+	if !observed {
+		observeErr = <-exited
+	}
+	// No other part of the host may reap this child. If ownership has
+	// nevertheless been lost, its numeric process ID is no longer ours.
+	var reapErr error
+	if !errors.Is(observeErr, unix.ECHILD) {
+		w.state, reapErr = process.reap()
+	}
+	w.err = errors.Join(terminateErr, closeErr, observeErr, reapErr)
+	w.finish(terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD))
+}
+
+// waitForGrace reports whether the observer finished before escalation.
+func (w *worker) waitForGrace(exited <-chan error) (bool, error) {
+	select {
+	case err := <-exited:
+		return true, err
+	case <-w.stop:
+	}
+	w.supervisor.mu.Lock()
+	graceEnd := w.deadline.Add(shutdownGrace - shutdownBound)
+	w.supervisor.mu.Unlock()
+	timer := time.NewTimer(time.Until(graceEnd))
+	defer timer.Stop()
+	select {
+	case err := <-exited:
+		return true, err
+	case <-timer.C:
+		return false, nil
+	}
+}
+
+func closeAdmission(endpoint ipc.Endpoint) error {
+	if err := endpoint.Close(); err != nil {
+		return fmt.Errorf("close worker admission: %w", err)
+	}
+	return nil
+}
+
+func (w *worker) markUnhealthy() {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	w.unhealthy = true
+}
+
+func (w *worker) finish(unhealthy bool) {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	w.unhealthy = unhealthy
+	if !unhealthy {
+		delete(w.supervisor.runs, w)
+	}
+	close(w.done)
+}

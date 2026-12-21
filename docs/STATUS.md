@@ -149,9 +149,11 @@ wire fixtures. Local macOS and Ubuntu checks cover the contract and its
 fixtures. [G1-3](design/adr-010-g1-implementation-plan.md#g1-3-unix-listener)
 adds a native Linux/macOS Unix listener with kernel peer-PID admission and
 scoped cleanup. [G1-4](design/adr-010-g1-implementation-plan.md#g1-4-windows-pipe-listener)
-adds the single-instance Windows preview named-pipe listener. Supervisor
-integration, worker authentication and packaged transport qualification
-remain later slices.
+adds the single-instance Windows preview named-pipe listener.
+[G1-5](design/adr-010-g1-implementation-plan.md#g1-5-unix-process-ownership)
+connects Unix PID admission to worker ownership and provisional bounded
+shutdown. Windows Job Objects, the one-shot bootstrap, diagnostics,
+worker authentication and packaged transport qualification remain open.
 
 ## Professional scheduling work packages
 
