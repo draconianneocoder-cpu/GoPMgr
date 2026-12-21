@@ -16,8 +16,9 @@ import (
 
 const diagnosticWindow = 64 << 10
 
-// Only counts leave the drainer. Untrusted text may contain project data or
-// credentials, so it never becomes a log message or a worker result.
+// Only counts, an EOF flag and pipe errors leave the drainer. Untrusted text
+// may contain project data or credentials, so it never becomes a log message
+// or a worker result.
 type diagnosticCounts struct {
 	withinWindow uint64
 	excess       uint64

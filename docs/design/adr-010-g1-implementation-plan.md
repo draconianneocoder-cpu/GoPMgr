@@ -354,10 +354,10 @@ incomplete count and a diagnostic error. The caller's shutdown timeout
 can occur before final counts are available. A drain error leaves future
 launches eligible once process ownership has been resolved.
 
-Native tests verify distinct counts above pipe capacity and termination of
-a drain when a writer stays open. The Unix increment covers the default
-host path. Windows runtime validation and opt-in redacted debug logging
-remain outside this evidence.
+Native tests verify distinct counts above pipe capacity and bounded worker
+cleanup when a writer stays open. The Unix increment covers the default
+host path. Windows diagnostic drains and opt-in redacted debug logging
+are not implemented.
 
 ## 5. Test plan
 

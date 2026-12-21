@@ -1034,7 +1034,7 @@ package has no direct test files or measured-package heading.
 | --- | --- | --- |
 | `internal/interop/supervisor/process_unix_test.go` | Native Unix subprocesses and pipe EOF | Exit observation without reap, including a leader that exited before registration, group cleanup with a surviving descendant, stopped versus exited worker, and exactly one reap. |
 | `internal/interop/supervisor/supervisor_unix_test.go` | Native Unix peer and deterministic virtual time | PID admission, startup rollback, caller deadline sharing, quarantine during delayed reap, and refusal to signal after lost ownership. |
-| `internal/interop/supervisor/diagnostics_unix_test.go` | Native worker stdout and stderr, held Unix pipe writer | Independent byte windows beyond pipe capacity, clean child exit, and an incomplete summary at the drain deadline. |
+| `internal/interop/supervisor/diagnostics_unix_test.go` | Native worker stdout and stderr, held Unix pipe writer | Independent byte windows beyond pipe capacity, child exit unblocked by output with its status preserved, and worker cleanup that ends at the drain deadline with an incomplete summary, an error and later launches still allowed. |
 
 ## `internal/kernel` — 96.5%
 
