@@ -383,15 +383,27 @@ the metadata and EOF before connecting to the registered Unix endpoint,
 then checks that exactly one of two concurrent claims receives the
 frame's key.
 
-If the key remains unclaimed at expiry, the Unix supervisor starts
-its existing shutdown sequence and records a host startup failure
-(`PLUGIN_START_FAILED`). The grace and caller bounds start at the wire
-expiry, including when a claim or shutdown request encounters an
-overdue key before the timer callback runs. A shutdown requested
-before expiry uses its own start time. A completed claim cancels the
-startup timer. The
-process owner still closes the endpoint before reaping and preserves
-any worker exit classification and cleanup errors.
+The wire expiry remains a supervisor backstop through READY. Claiming
+the key transfers ownership and leaves the timer armed. The session
+caller can complete startup once, after it observes verified READY on
+the admitted stream and before wire expiry. Explicit shutdown and
+observed exit retire the timer, even after key transfer.
+
+Expiry before completion starts the existing shutdown sequence and
+records `PLUGIN_START_FAILED`. The grace and caller bounds start at
+the wire expiry, even if the timer callback runs late. Claim, READY
+confirmation and shutdown all check the absolute deadline. A shutdown
+requested before expiry uses its own start time. The process owner
+still closes the endpoint before reaping and preserves worker exit
+classification and cleanup errors.
+
+Virtual-time supervisor tests cover an unclaimed key, a claimed key
+without READY, and READY before or at expiry. They also check
+shutdown and observed exit after a claim. The transport retains a
+separate gRPC handshake deadline. Session registration,
+stream cancellation and Java interoperability still need integration
+evidence.
+
 The Java contract module provides the worker-side reader. It accepts one
 canonical frame of at most 4,096 bytes and reads at most one extra byte
 to confirm EOF. It closes the input on every outcome and checks expiry

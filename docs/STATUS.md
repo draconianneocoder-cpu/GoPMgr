@@ -159,8 +159,10 @@ validates the frame and expiry before returning connection metadata.
 A Java startup adapter carries refusals and expiry to the process exit
 boundary in a subprocess fixture. The Unix supervisor retains one
 credential for transfer to the session verifier and clears unclaimed
-keys on expiry, shutdown or observed process exit. An unclaimed key
-at the bootstrap deadline also starts bounded Unix worker shutdown.
+keys on expiry, shutdown or observed process exit. The Unix supervisor
+keeps the wire expiry armed through key transfer. Timely READY
+confirmation completes startup. Otherwise expiry starts bounded
+shutdown, even if the session code already holds the key.
 Go and JVM components implement the approved
 [host-proof encoding](design/adr-010-g1-implementation-plan.md#g1-host-proof-wire-format).
 The JVM can build a READY confirmation after validating the host proof
