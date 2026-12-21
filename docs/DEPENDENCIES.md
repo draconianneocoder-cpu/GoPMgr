@@ -548,6 +548,12 @@ weakening the release claim.
     matching reviewed entries in `tools/sbom/components.json` (license as
     declared, producer as the license file names it); `make verify` fails
     until they match. See [SBOM.md](SBOM.md).
+11. After any `go.mod` change, run `make linked-modules-check`. Two spikes
+    (`spikes/adr010-s0-baseline` and `spikes/wails-v3-shell`) replace
+    `gopmgr` with this checkout, so a raised version here can leave their own
+    `go.mod` and `go.sum` behind. If the check fails, run
+    `GOWORK=off go mod tidy` in the module it names. `make verify` runs the
+    check. It resolves packages and tests; it does not compile them.
 
 The notices generator reads Go's LICENSE and PATENTS from `GOROOT`. For a
 Homebrew-style `libexec` GOROOT, a missing file may be read from that same
