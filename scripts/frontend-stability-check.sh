@@ -7,10 +7,15 @@ cd "$(dirname "$0")/.."
 
 fail=0
 
-if ! (cd frontend && npx svelte-check --tsconfig ./tsconfig.json --fail-on-warnings); then
-	echo "frontend-stability: svelte-check must be clean, including warnings." >&2
-	fail=1
-fi
+# Two compilers check the same sources. typescript-eslint and svelte-check's
+# default mode still need the TypeScript 6 API; TypeScript 7 support in
+# svelte-check is experimental, so it runs beside that check, not instead of it.
+for compiler in ts6 ts7; do
+	if ! (cd frontend && npm run "check:$compiler"); then
+		echo "frontend-stability: svelte-check ($compiler) must be clean, including warnings." >&2
+		fail=1
+	fi
+done
 
 if ! (cd frontend && npm run test:bug-report-regressions); then
 	echo "frontend-stability: bug report regression checks must pass." >&2
