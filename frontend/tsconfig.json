@@ -17,6 +17,7 @@
     "esModuleInterop": true,
     "types": ["svelte", "vite/client"]
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }],
   "include": ["src/**/*.ts", "src/**/*.svelte"],
   "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
 }
