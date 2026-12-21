@@ -354,11 +354,19 @@ drain stops at once and may report an incomplete count for a closed
 stream. On spontaneous exit the readers get one provisional kill-to-reap
 interval. An open writer at the drain deadline yields an incomplete count
 and a diagnostic error. If cleanup outlasts the shutdown deadline, the
-caller's timeout still comes before the final counts. A drain error leaves
-future launches eligible once process ownership has been resolved.
+caller's timeout still comes before the final counts.
 
-Native tests verify distinct counts above pipe capacity and bounded worker
-cleanup when a writer stays open. The Unix increment covers the default
+A descendant that left the process group can outlive the worker and hold
+its output open. By maintainer decision on 2026-12-21, the plugin then
+cannot launch again until every writer has closed the output; meanwhile the
+supervisor keeps discarding it, so the writer is not blocked. The caller
+still gets its result at the deadline. If a read fails, closure is
+unproven and the plugin stays blocked until the host restarts. An escaped
+descendant that holds neither stream is not detected.
+
+Native tests verify distinct counts above pipe capacity, bounded worker
+cleanup when a writer stays open, and the block on launches until it
+closes. The Unix increment covers the default
 host path. Windows diagnostic drains and opt-in redacted debug logging
 are not implemented.
 

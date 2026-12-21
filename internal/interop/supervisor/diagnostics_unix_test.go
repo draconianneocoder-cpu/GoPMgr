@@ -57,11 +57,16 @@ func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 }
 
 // A descendant that left the process group can keep a pipe open after the
-// worker is reaped. The owner must still finish, on time and with an error.
-func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
-	tests := map[string]struct{ shutdownRequested bool }{
-		"spontaneous exit":   {shutdownRequested: false},
+// worker is reaped. The caller still hears back on time, with an error.
+func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
+	tests := map[string]struct {
+		shutdownRequested bool
+		exit, relaunch    error
+	}{
+		"spontaneous exit":   {},
 		"requested shutdown": {shutdownRequested: true},
+		// A worker that was never reaped stays blocked for its own reason.
+		"lost ownership": {exit: unix.ECHILD, relaunch: errWorkerUnhealthy},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -81,6 +86,9 @@ func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
 				_ = run.diagnostics.closeUnused()
 				t.Fatal(err)
 			}
+			if err := unix.SetNonblock(fd, true); err != nil { // For the write deadline.
+				t.Fatal(err)
+			}
 			held := os.NewFile(uintptr(fd), "held diagnostic fixture")
 			t.Cleanup(func() { _ = held.Close() })
 			if err := run.diagnostics.start(); err != nil {
@@ -89,10 +97,15 @@ func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
 			}
 			process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 			close(process.reapPermit)
-			process.exit <- nil
+			process.exit <- test.exit
+			owned := make(chan struct{})
+			own := func() {
+				run.own(process, false)
+				close(owned)
+			}
 			if test.shutdownRequested {
 				deadline := run.requestShutdown()
-				go run.own(process, false)
+				go own()
 				// The caller must learn the cause, not only that time ran out.
 				if err := run.shutdown(); !errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, errWorkerUnhealthy) {
 					t.Fatalf("shutdown with a held stream = %v", err)
@@ -102,7 +115,7 @@ func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
 					t.Fatalf("drain ended %s before the shutdown deadline", left)
 				}
 			} else {
-				go run.own(process, false)
+				go own()
 			}
 			select {
 			case <-run.done:
@@ -112,11 +125,34 @@ func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
 			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
 				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
 			}
-			fresh, err := owner.reserve("fixture")
-			if err != nil {
-				t.Fatalf("launch after a drain error = %v", err)
+			// Whatever holds the pipe outlived containment, so the plugin must
+			// not start again until it lets go.
+			if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {
+				t.Fatalf("launch while worker output is held = %v", err)
 			}
-			fresh.finish(false)
+			if other, err := owner.reserve("other"); err != nil {
+				t.Fatalf("launch of another plugin = %v", err)
+			} else {
+				other.finish(false)
+			}
+			// More than a pipe holds: its writer must not be left blocked.
+			if err := held.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := held.Write(make([]byte, 1<<20)); err != nil {
+				t.Fatalf("write to a held stream after the drain = %v", err)
+			}
+			if err := held.Close(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-owned:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the owner did not notice that worker output closed")
+			}
+			if _, err := owner.reserve("fixture"); !errors.Is(err, test.relaunch) {
+				t.Fatalf("launch after worker output closed = %v, want %v", err, test.relaunch)
+			}
 		})
 	}
 }
