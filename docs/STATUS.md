@@ -170,9 +170,10 @@ and negotiated versions. The Go exchange waits for READY on the same
 gRPC stream before returning success. A per-launch interceptor checks the
 G0 worker proof before entering the Go Connect handler and admits one stream.
 The in-memory gRPC fixture checks invalid metadata, concurrent admission
-and replay after handshake failure. Supervisor registration, Java runtime
-wiring, command-gate integration, Windows launch verification and packaged
-qualification remain open.
+and replay after handshake failure. Supervisor registration, Java
+runtime wiring, command-gate integration, the Windows supervisor
+(process launch, Job Object containment and diagnostic drains), opt-in
+redacted debug logging and packaged qualification remain open.
 
 ## Professional scheduling work packages
 
