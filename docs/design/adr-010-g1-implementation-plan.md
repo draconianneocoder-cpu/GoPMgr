@@ -178,6 +178,8 @@ credential is present in this IDL. The worker must verify the host proof
 before acting on operational messages. A host that finds no supported
 version overlap ends the RPC with gRPC status before any business payload.
 A worker that rejects the selection also sends no business payload.
+The host waits for [worker confirmation](#g1-host-proof-wire-format)
+on the admitted stream before sending operational commands.
 Stream credits grant incremental application-level bytes and messages
 in the direction identified by the envelope arm. Session ceilings and
 operational admission remain host decisions.
@@ -421,6 +423,76 @@ stdin and OS process exit, including empty stdout and stderr. The
 production worker entry point and the mutual authentication exchange
 remain open. Claim handles key ownership only. Session code must
 still enforce the peer and proof checks before processing operations.
+
+### G1 host-proof wire format
+
+**Approved 2026-12-20.** The maintainer approved the encoding below for
+G1 and separately approved `WorkerHealth(READY)` as the worker's
+confirmation on the same admitted stream.
+[P04-D3](../review/ADR-010-G1-P04-authorization-decision.md),
+[transport rule 7](adr-010-g1-transport-design.md#33-admission-rules-every-transport)
+and [TPT-025](../testing/adr-010-test-strategy.md) require proof of
+the launch credential bound to the nonce, operation, and host direction.
+The current protobuf carries the fields required by the approved encoding.
+
+- Generate a fresh 32-byte worker nonce with the platform CSPRNG for
+  each handshake. `WorkerHello.nonce_hex` and `HostHello.proof_hex`
+  each carry exactly 64 characters from `[0-9a-f]`.
+- Use the 32 bytes from the private bootstrap as the HMAC-SHA-256 key.
+  Encode the full 32-byte tag in lowercase hex. The exact input is
+  the ASCII label `GoPMgr/interop/v1/host-proof`, one `00` byte, the
+  32 decoded nonce bytes, then the nonempty UTF-8 bytes of the operation
+  ID from the validated bootstrap. Preserve those ID bytes exactly,
+  including Unicode form. The bootstrap frame cap already bounds
+  their length. The fixed label and nonce width determine the
+  boundaries of the three input fields.
+- The worker checks that `HostHello.operation_id` matches the bootstrap
+  ID byte for byte and compares the decoded tag using a constant-time
+  library comparison. The worker keeps its operational command gate
+  closed until this check and the negotiated-version checks succeed.
+  Use standard-library HMAC and the existing lowercase-hex convention.
+  See [RFC 4231](https://www.rfc-editor.org/rfc/rfc4231) and
+  [RFC 4648 §8](https://www.rfc-editor.org/rfc/rfc4648#section-8).
+
+The host continues to require OS peer admission before HTTP/2 and the
+single-use worker metadata proof before invoking the `Connect` handler.
+Confirm the production metadata format against the G0 implementation
+and retain a distinct host direction label. Keep the nonce and proof
+scoped to the admitted RPC and discard the launch credential when the
+handshake succeeds, fails, or is cancelled.
+
+After receiving `HostHello`, the worker sends `WorkerHealth(READY)` on
+that stream only after verifying the host proof and the negotiated
+protocol and record schema versions. The host waits for this confirmation
+before marking the session READY or releasing operational commands.
+An early READY, a READY on another stream, or a missing READY leaves
+the command gate closed. This uses the existing protobuf event.
+
+**Synthetic interoperability vector.** The example operation ID is
+`op-é` with precomposed U+00E9, encoded as `6f702dc3a9`.
+The Go and Java standard libraries produced the same tag independently
+from the specified fields and the literal input bytes, respectively.
+
+| Field | Hexadecimal bytes |
+| --- | --- |
+| Key | `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` |
+| Label and separator | `476f504d67722f696e7465726f702f76312f686f73742d70726f6f6600` |
+| Nonce | `202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f` |
+| Operation ID | `6f702dc3a9` |
+| Expected tag | `7fa1097b13855c94e4a4a691a173284bd080fe5293299846e7c2dd00b7dfcb61` |
+
+The Go encoder and JVM verifier are checked against this literal
+vector. The JVM fixture also covers nonce and tag mismatches,
+noncanonical encodings, and exact operation ID binding. The verifier
+checks only the proof. The session must supply the nonce it sent on
+the admitted stream and verify the negotiated versions before sending
+READY. Run a real Go-to-Java Unix session for admission, one-time
+proof use, cancellation and the operational command gate. Check that
+a valid same-stream READY releases commands, and that early,
+wrong-stream, or absent confirmation keeps them blocked. The vector
+checks serialization and calculation for one input. Runtime
+authentication, deadline enforcement and platform qualification require
+separate execution evidence.
 
 ## 5. Test plan
 
