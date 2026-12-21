@@ -388,7 +388,9 @@
     },
     "gopmgr/internal/interop/contract": {
       "dir": "internal/interop/contract",
-      "imported_by_internal": [],
+      "imported_by_internal": [
+        "gopmgr/internal/interop/supervisor"
+      ],
       "imports_internal": [
         "gopmgr/internal/interop/contract/interopv1"
       ],
@@ -429,11 +431,15 @@
       "dir": "internal/interop/supervisor",
       "imported_by_internal": [],
       "imports_internal": [
+        "gopmgr/internal/interop/contract",
         "gopmgr/internal/interop/contract/interopv1",
         "gopmgr/internal/interop/ipc"
       ],
       "notable_external_deps": [
         "golang.org/x/sys/unix",
+        "google.golang.org/grpc",
+        "google.golang.org/grpc/codes",
+        "google.golang.org/grpc/status",
         "google.golang.org/protobuf/proto"
       ]
     },

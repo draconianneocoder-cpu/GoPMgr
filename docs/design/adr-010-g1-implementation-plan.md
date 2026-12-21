@@ -399,10 +399,8 @@ classification and cleanup errors.
 
 Virtual-time supervisor tests cover an unclaimed key, a claimed key
 without READY, and READY before or at expiry. They also check
-shutdown and observed exit after a claim. The transport retains a
-separate gRPC handshake deadline. Session registration,
-stream cancellation and Java interoperability still need integration
-evidence.
+shutdown and observed exit after a claim. The Unix gRPC session runner
+uses a separate caller-supplied handshake deadline.
 
 The Java contract module provides the worker-side reader. It accepts one
 canonical frame of at most 4,096 bytes and reads at most one extra byte
@@ -515,8 +513,37 @@ Rejected metadata leaves admission available, and handler failure after
 admission leaves it spent. The gRPC fixture uses a literal tag computed
 independently from the G0 transcript. Supervisor registration must still
 put the interceptor behind OS peer admission and shut down the server
-when the worker's handshake budget expires. The Java startup adapter
-still needs to send this metadata on its real session.
+when the worker's handshake budget expires. The Unix runner below
+handles those obligations. The Java startup adapter still needs to
+send this metadata on its real session.
+
+### G1-5 Unix gRPC session
+
+The supervisor serves one registered `WorkerSession.Connect` on the
+PID-checked Unix listener with a 4 MiB send and receive limit. The
+metadata interceptor gates handler entry. The handler checks the
+`WorkerHello` identity against the launch record, sends the host proof
+and waits for same-stream READY. The supervisor checks both the wire
+expiry and the caller-supplied handshake deadline under its lifecycle
+lock. The launch key is cleared before handing the stream to its
+continuation, or during teardown if startup fails.
+
+The session runner owns the gRPC server and the admitted socket.
+Cancellation closes that socket before stopping the server, including
+while gRPC is waiting for the HTTP/2 preface. Closing the listener after
+admission still leaves the admitted stream usable. The runner joins
+the server and handler before returning and requests bounded worker
+shutdown. The caller owns negotiation and envelope policy and supplies
+a continuation that returns on stream cancellation.
+
+Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
+on macOS and Linux. The native Go subprocess checks the host proof and
+acknowledges a fixture command on the admitted stream after READY.
+Other cases check missing proof, stalled READY, pre-canceled startup
+and cancellation after the server starts reading the preface.
+The fixture covers Go Unix lifecycle wiring. The packaged Go-to-Java
+session, application negotiation, job-envelope validation and Windows
+qualification still require their own evidence.
 
 ## 5. Test plan
 

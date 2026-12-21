@@ -6,6 +6,7 @@
 package supervisor
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"io"
@@ -355,7 +356,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 		{name: "shutdown at expiry", after: time.Second, detect: requireExpiredShutdownBudget},
 		{name: "shutdown after claim at expiry", claim: true, after: time.Second, detect: requireExpiredShutdownBudget},
 		{name: "ready after claim at expiry", claim: true, after: time.Second, detect: func(t *testing.T, run *worker, expires time.Time) {
-			if run.confirmBootstrapReady() {
+			if run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
 				t.Fatal("READY at expiry completed startup before the timer callback")
 			}
 			select {
@@ -447,7 +448,7 @@ func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 		owner.mu.Unlock()
 		go run.own(process, false)
 
-		if run.confirmBootstrapReady() {
+		if run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
 			t.Fatal("READY completed startup without a key claim")
 		}
 		key := run.claimBootstrapCredential()
@@ -455,10 +456,18 @@ func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 			t.Fatal("key unavailable before expiry")
 		}
 		clear(key[:])
-		if !run.confirmBootstrapReady() {
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if run.confirmBootstrapReady(canceled, run.bootstrapExpiry) {
+			t.Fatal("canceled READY committed startup")
+		}
+		if run.confirmBootstrapReady(t.Context(), time.Now()) {
+			t.Fatal("READY committed after the session deadline with bootstrap still valid")
+		}
+		if !run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
 			t.Fatal("timely READY after key claim did not complete startup")
 		}
-		if run.confirmBootstrapReady() {
+		if run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
 			t.Fatal("second READY completed the same startup")
 		}
 		time.Sleep(3 * time.Second)
@@ -514,7 +523,7 @@ func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
 					process.exit <- nil
 					synctest.Wait()
 				}
-				if run.confirmBootstrapReady() {
+				if run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
 					t.Fatal("READY completed startup after teardown began")
 				}
 				// Delay teardown beyond the original expiry so a stale

@@ -169,10 +169,14 @@ The JVM can build a READY confirmation after validating the host proof
 and negotiated versions. The Go exchange waits for READY on the same
 gRPC stream before returning success. A per-launch interceptor checks the
 G0 worker proof before entering the Go Connect handler and admits one stream.
-The in-memory gRPC fixture checks invalid metadata, concurrent admission
-and replay after handshake failure. Supervisor registration, Java runtime
-wiring, command-gate integration, Windows launch verification and packaged
-qualification remain open.
+The [Unix session runner](design/adr-010-g1-implementation-plan.md#g1-5-unix-grpc-session)
+registers Connect on the PID-checked listener, enforces the caller's
+handshake deadline and releases the admitted stream after verified READY.
+A native Go child verifies the host proof before sending READY. The
+fixture also covers missing credentials, a stalled handshake and
+cancellation during HTTP/2 setup. Java runtime wiring, application
+negotiation and job-envelope validation, Windows launch verification
+and packaged qualification remain open.
 
 ## Professional scheduling work packages
 
