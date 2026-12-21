@@ -83,6 +83,21 @@ func TestReapNormalExitWithoutDescendants(t *testing.T) {
 	}
 }
 
+// A child can exit before the observer registers for its exit event. Darwin
+// then refuses the registration, and the leader must still be reported as
+// exited and stay reapable.
+func TestObserveExitOfAlreadyExitedWorker(t *testing.T) {
+	process, pipe, exited := startTestProcess(t, "worker-test-exit")
+	expectWorkerExit(t, exited)
+	if err := process.observeExit(); err != nil {
+		t.Fatalf("observe an exited, unreaped worker: %v", err)
+	}
+	state := terminateAndReapTestProcess(t, process, pipe)
+	if got := state.ExitCode(); got != 37 {
+		t.Fatalf("leader exit code = %d, want 37", got)
+	}
+}
+
 func TestTerminateGroupWhileObservingExit(t *testing.T) {
 	process, pipe, exited := startTestProcess(t, "worker-test-descendant")
 	expectWorkerReady(t, pipe)

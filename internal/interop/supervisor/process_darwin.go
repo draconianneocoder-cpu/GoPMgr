@@ -83,7 +83,13 @@ func waitForWorkerExit(pid int) (observationErr error) {
 
 func waitForDarwinExitEvent(queue, pid int) error {
 	var events [1]unix.Kevent_t
-	n, err := unix.Kevent(queue, nil, events[:], nil)
+	var n int
+	// A signal can interrupt the wait. The registration stays in place, so
+	// wait again on the same queue.
+	err := error(unix.EINTR)
+	for errors.Is(err, unix.EINTR) {
+		n, err = unix.Kevent(queue, nil, events[:], nil)
+	}
 	if err != nil {
 		return err
 	}

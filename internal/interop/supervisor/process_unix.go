@@ -39,16 +39,14 @@ func startProcess(path string, argv []string, dir string, stdio [3]*os.File) (*o
 func (p *ownedProcess) pid() int { return p.process.Pid }
 
 func (p *ownedProcess) observeExit() error {
-	for {
-		err := waitForWorkerExit(p.pid())
-		if errors.Is(err, unix.EINTR) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("observe worker exit: %w", err)
-		}
-		return nil
+	err := error(unix.EINTR)
+	for errors.Is(err, unix.EINTR) {
+		err = waitForWorkerExit(p.pid())
 	}
+	if err != nil {
+		return fmt.Errorf("observe worker exit: %w", err)
+	}
+	return nil
 }
 
 // terminate signals the worker's group at most once, while the unreaped leader
