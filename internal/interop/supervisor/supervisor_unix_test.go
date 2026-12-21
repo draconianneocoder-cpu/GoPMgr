@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -208,6 +209,7 @@ func makeWorkerLaunch(t *testing.T, role string) workerLaunch {
 type controlledProcess struct {
 	exit       chan error
 	reapPermit chan struct{}
+	state      *os.ProcessState // Returned by reap; nil unless a test sets it.
 	signals    atomic.Int32
 	reaps      atomic.Int32
 }
@@ -220,7 +222,7 @@ func (p *controlledProcess) terminate() error {
 func (p *controlledProcess) reap() (*os.ProcessState, error) {
 	p.reaps.Add(1)
 	<-p.reapPermit
-	return nil, nil
+	return p.state, nil
 }
 
 type observedEndpoint struct {
@@ -337,13 +339,15 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 	})
 }
 
-func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
+func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
+		claim  bool
 		after  time.Duration
 		detect func(*testing.T, *worker, time.Time)
 	}{
 		{name: "timer", after: 2 * time.Second},
+		{name: "timer after claim", claim: true, after: 2 * time.Second},
 		{name: "claim after delayed timer", after: 2 * time.Second, detect: func(t *testing.T, run *worker, _ time.Time) {
 			if key := run.claimBootstrapCredential(); key != nil {
 				clear(key[:])
@@ -351,6 +355,18 @@ func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
 			}
 		}},
 		{name: "shutdown at expiry", after: time.Second, detect: requireExpiredShutdownBudget},
+		{name: "shutdown after claim at expiry", claim: true, after: time.Second, detect: requireExpiredShutdownBudget},
+		{name: "ready after claim at expiry", claim: true, after: time.Second, detect: func(t *testing.T, run *worker, expires time.Time) {
+			if run.confirmBootstrapReady() {
+				t.Fatal("READY at expiry completed startup before the timer callback")
+			}
+			select {
+			case <-run.stop:
+			default:
+				t.Fatal("late READY did not start shutdown")
+			}
+			requireExpiredShutdownBudget(t, run, expires)
+		}},
 		{name: "shutdown after delayed timer", after: 2 * time.Second, detect: requireExpiredShutdownBudget},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -375,6 +391,13 @@ func TestSupervisorShutsDownUnclaimedBootstrap(t *testing.T) {
 				owner.mu.Unlock()
 				go run.own(process, false)
 
+				if scenario.claim {
+					key := run.claimBootstrapCredential()
+					if key == nil {
+						t.Fatal("key unavailable before expiry")
+					}
+					clear(key[:])
+				}
 				time.Sleep(scenario.after)
 				if scenario.detect != nil {
 					scenario.detect(t, run, expires)
@@ -409,7 +432,7 @@ func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) 
 	}
 }
 
-func TestSupervisorKeepsWorkerWithClaimedBootstrap(t *testing.T) {
+func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var owner supervisor
 		run, err := owner.reserve("fixture")
@@ -426,26 +449,160 @@ func TestSupervisorKeepsWorkerWithClaimedBootstrap(t *testing.T) {
 		owner.mu.Unlock()
 		go run.own(process, false)
 
+		if run.confirmBootstrapReady() {
+			t.Fatal("READY completed startup without a key claim")
+		}
 		key := run.claimBootstrapCredential()
 		if key == nil {
 			t.Fatal("key unavailable before expiry")
 		}
 		clear(key[:])
+		if !run.confirmBootstrapReady() {
+			t.Fatal("timely READY after key claim did not complete startup")
+		}
+		if run.confirmBootstrapReady() {
+			t.Fatal("second READY completed the same startup")
+		}
 		time.Sleep(3 * time.Second)
 		synctest.Wait()
 		select {
 		case <-run.stop:
-			t.Fatal("claimed bootstrap still stopped the worker")
+			t.Fatal("confirmed readiness did not stop bootstrap expiry")
 		default:
 		}
 		if endpoint.closed.Load() || process.signals.Load() != 0 {
-			t.Fatal("claimed bootstrap triggered cleanup")
+			t.Fatal("confirmed readiness triggered cleanup")
 		}
 		process.exit <- nil
 		process.reapPermit <- struct{}{}
 		<-run.done
 		if run.err != nil {
-			t.Fatalf("claimed bootstrap exit: %v", run.err)
+			t.Fatalf("ready worker exit: %v", run.err)
 		}
 	})
+}
+
+// Exit codes 20 and 24 belong to the bootstrap only until READY. After
+// that, a worker's own exit status must not read as a startup failure.
+func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		code        int
+		ready       bool
+		wantStartup bool
+	}{
+		{"refused after claim before READY", 20, false, true},
+		{"exit 20 after READY", 20, true, false},
+		{"exit 37 after READY", 37, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			role := "worker-test-exit"
+			if test.code == 20 {
+				role = "worker-test-exit-20"
+			}
+			err := exec.Command(os.Args[0], role).Run()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != test.code {
+				t.Fatalf("fixture exit = %v, want %d", err, test.code)
+			}
+
+			var owner supervisor
+			run, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.endpoint = &observedEndpoint{}
+			process := &controlledProcess{
+				exit:       make(chan error, 1),
+				reapPermit: make(chan struct{}, 1),
+				state:      exitErr.ProcessState,
+			}
+			owner.mu.Lock()
+			run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Minute))
+			owner.mu.Unlock()
+			go run.own(process, false)
+
+			key := run.claimBootstrapCredential()
+			if key == nil {
+				t.Fatal("key unavailable before expiry")
+			}
+			clear(key[:])
+			if test.ready && !run.confirmBootstrapReady() {
+				t.Fatal("timely READY after key claim did not complete startup")
+			}
+			process.exit <- nil
+			process.reapPermit <- struct{}{}
+			<-run.done
+
+			var failure workerStartupFailure
+			gotStartup := errors.As(run.err, &failure)
+			if gotStartup != test.wantStartup {
+				t.Fatalf("exit %d (ready %v) startup failure = %v, want %v: %v",
+					test.code, test.ready, gotStartup, test.wantStartup, run.err)
+			}
+			if test.wantStartup && failure != workerBootstrapRefused {
+				t.Fatalf("startup failure = %q, want %q", failure, workerBootstrapRefused)
+			}
+			if !test.wantStartup && run.err != nil {
+				t.Fatalf("exit after READY reported %v, want the same result as any other exit", run.err)
+			}
+			if run.state == nil || run.state.ExitCode() != test.code {
+				t.Fatalf("process state = %v, want exit %d", run.state, test.code)
+			}
+		})
+	}
+}
+
+func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
+	for _, scenario := range []struct {
+		name     string
+		shutdown bool
+	}{
+		{name: "observed exit"},
+		{name: "explicit shutdown", shutdown: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var owner supervisor
+				run, err := owner.reserve("fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				run.endpoint = &observedEndpoint{}
+				process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1)}
+				defer close(process.exit)
+				defer close(process.reapPermit)
+				owner.mu.Lock()
+				run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Second))
+				owner.mu.Unlock()
+				go run.own(process, false)
+				key := run.claimBootstrapCredential()
+				if key == nil {
+					t.Fatal("key unavailable before expiry")
+				}
+				clear(key[:])
+				if scenario.shutdown {
+					run.requestShutdown()
+				} else {
+					process.exit <- nil
+					synctest.Wait()
+				}
+				if run.confirmBootstrapReady() {
+					t.Fatal("READY completed startup after teardown began")
+				}
+				// Delay teardown beyond the original expiry so a stale
+				// timer cannot hide behind eventual process cleanup.
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				if scenario.shutdown {
+					process.exit <- nil
+				}
+				process.reapPermit <- struct{}{}
+				<-run.done
+				if run.err != nil {
+					t.Fatalf("worker teardown acquired a startup failure: %v", run.err)
+				}
+			})
+		})
+	}
 }

@@ -63,8 +63,9 @@ type worker struct {
 	unhealthy         bool
 	bootstrap         *[32]byte
 	bootstrapExpiry   time.Time
-	bootstrapTimer    *time.Timer
+	bootstrapTimer    *time.Timer // Non-nil until startup completes or is revoked.
 	bootstrapTimedOut bool
+	bootstrapReady    bool // Exit codes 20 and 24 are reserved until READY.
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -183,6 +184,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 
 // claimBootstrapCredential transfers the key to trusted session code once.
 // The caller owns clearing the returned buffer when the handshake ends.
+// Taking the key leaves the startup deadline armed.
 func (w *worker) claimBootstrapCredential() *[32]byte {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
@@ -190,45 +192,64 @@ func (w *worker) claimBootstrapCredential() *[32]byte {
 		return nil
 	}
 	if !time.Now().Before(w.bootstrapExpiry) {
-		w.expireBootstrapCredentialLocked()
+		w.expireBootstrapLocked()
 		return nil
 	}
 	credential := w.bootstrap
 	w.bootstrap = nil
-	w.bootstrapTimer.Stop()
-	w.bootstrapTimer = nil
 	return credential
 }
 
-// A worker is published once. The callback may race a claim or early
-// shutdown, which both detach or clear the key under the same lock.
+// confirmBootstrapReady commits startup after the caller verifies READY
+// on the admitted stream. It races expiry and shutdown under supervisor.mu.
+func (w *worker) confirmBootstrapReady() bool {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.bootstrapTimer == nil {
+		return false
+	}
+	if !time.Now().Before(w.bootstrapExpiry) {
+		w.expireBootstrapLocked()
+		return false
+	}
+	if w.bootstrap != nil {
+		return false
+	}
+	w.retireBootstrapLocked()
+	w.bootstrapReady = true
+	return true
+}
+
+// A worker is published once. The callback may race completion or early
+// shutdown, which retire the timer under the same lock.
 func (w *worker) retainBootstrapCredentialLocked(credential *[32]byte, expires time.Time) {
 	w.bootstrap = credential
 	w.bootstrapExpiry = expires
 	w.bootstrapTimer = time.AfterFunc(time.Until(expires), func() {
 		w.supervisor.mu.Lock()
 		defer w.supervisor.mu.Unlock()
-		w.expireBootstrapCredentialLocked()
+		w.expireBootstrapLocked()
 	})
 }
 
-func (w *worker) expireBootstrapCredentialLocked() {
-	if w.bootstrap == nil {
+func (w *worker) expireBootstrapLocked() {
+	if w.bootstrapTimer == nil {
 		return
 	}
 	w.bootstrapTimedOut = true
-	// A delayed callback or late claim does not extend the shutdown budget.
+	// A delayed callback or late detection does not extend the shutdown budget.
 	w.beginShutdownLocked(w.bootstrapExpiry.Add(shutdownBound))
 }
 
-func (w *worker) revokeBootstrapCredentialLocked() {
-	if w.bootstrap == nil {
-		return
+func (w *worker) retireBootstrapLocked() {
+	if w.bootstrap != nil {
+		clear(w.bootstrap[:])
+		w.bootstrap = nil
 	}
-	clear(w.bootstrap[:])
-	w.bootstrap = nil
-	w.bootstrapTimer.Stop()
-	w.bootstrapTimer = nil
+	if w.bootstrapTimer != nil {
+		w.bootstrapTimer.Stop()
+		w.bootstrapTimer = nil
+	}
 }
 
 // shutdown waits for at most the remainder of the shared caller budget.
@@ -255,8 +276,8 @@ func (w *worker) requestShutdown() time.Time {
 	defer w.supervisor.mu.Unlock()
 	if w.deadline.IsZero() {
 		now := time.Now()
-		if w.bootstrap != nil && !now.Before(w.bootstrapExpiry) {
-			w.expireBootstrapCredentialLocked()
+		if w.bootstrapTimer != nil && !now.Before(w.bootstrapExpiry) {
+			w.expireBootstrapLocked()
 		} else {
 			w.beginShutdownLocked(now.Add(shutdownBound))
 		}
@@ -265,7 +286,7 @@ func (w *worker) requestShutdown() time.Time {
 }
 
 func (w *worker) beginShutdownLocked(deadline time.Time) {
-	w.revokeBootstrapCredentialLocked()
+	w.retireBootstrapLocked()
 	w.deadline = deadline
 	close(w.stop)
 }
@@ -277,7 +298,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	go func() {
 		err := process.observeExit()
 		w.supervisor.mu.Lock()
-		w.revokeBootstrapCredentialLocked()
+		w.retireBootstrapLocked()
 		w.supervisor.mu.Unlock()
 		exited <- err
 	}()
@@ -329,12 +350,12 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		}
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
+	// Exit observation has revoked admission to the key and joined the
+	// observer above. Neither the timeout cause nor readiness can change.
 	var startupErr error
-	if reapErr == nil && w.state != nil {
+	if reapErr == nil && w.state != nil && !w.bootstrapReady {
 		startupErr = bootstrapExitFailure(w.state.ExitCode())
 	}
-	// Exit observation has revoked admission to the key and joined the
-	// observer above. The timeout cause can no longer change.
 	if w.bootstrapTimedOut {
 		startupErr = errors.Join(startupErr, errBootstrapExpired)
 	}

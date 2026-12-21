@@ -393,7 +393,9 @@
         "gopmgr/internal/interop/contract/interopv1"
       ],
       "notable_external_deps": [
+        "google.golang.org/grpc",
         "google.golang.org/grpc/codes",
+        "google.golang.org/grpc/metadata",
         "google.golang.org/grpc/status",
         "google.golang.org/protobuf/proto"
       ]
