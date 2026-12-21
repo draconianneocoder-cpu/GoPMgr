@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package supervisor
+
+/*
+#include <errno.h>
+#include <libproc.h>
+#include <signal.h>
+#include <sys/wait.h>
+
+static int check_worker_exit(pid_t pid, int options) {
+	siginfo_t info = {0};
+	if (waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT | options) == -1) {
+		return errno;
+	}
+	if (info.si_pid != pid || (info.si_code != CLD_EXITED &&
+	    info.si_code != CLD_KILLED && info.si_code != CLD_DUMPED)) {
+		return EIO;
+	}
+	return 0;
+}
+
+// POSIX kill on Darwin can return EPERM for a group containing only the
+// unreaped leader. Check both terminal status and group membership before
+// accepting that result. Two slots suffice to detect any additional member.
+static int signal_worker_group(pid_t pid) {
+	if (kill(-pid, SIGKILL) == 0) {
+		return 0;
+	}
+	int error = errno;
+	if (error == EPERM && check_worker_exit(pid, WNOHANG) == 0) {
+		pid_t members[2];
+		if (proc_listpgrppids(pid, members, sizeof(members)) == 1 &&
+		    members[0] == pid) {
+			return 0;
+		}
+	}
+	return error;
+}
+*/
+import "C"
+
+import (
+	"errors"
+	"fmt"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+func waitForWorkerExit(pid int) (observationErr error) {
+	// Darwin waitid can wake for a stop despite WEXITED. Use NOTE_EXIT to
+	// wait for exit to start, then waitid to confirm the child is reapable.
+	// An exiting child may already be unavailable for kqueue registration
+	// even though it has not yet reached the waitable state.
+	queue, err := unix.Kqueue()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := unix.Close(queue); err != nil && observationErr == nil {
+			observationErr = fmt.Errorf("close worker exit kqueue: %w", err)
+		}
+	}()
+
+	var change [1]unix.Kevent_t
+	unix.SetKevent(&change[0], pid, unix.EVFILT_PROC, unix.EV_ADD|unix.EV_ONESHOT)
+	change[0].Fflags = unix.NOTE_EXIT
+	_, err = unix.Kevent(queue, change[:], nil, nil)
+	if err == nil {
+		if err := waitForDarwinExitEvent(queue, pid); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, unix.ESRCH) {
+		return err
+	}
+	if code := C.check_worker_exit(C.pid_t(pid), 0); code != 0 {
+		return syscall.Errno(code)
+	}
+	return nil
+}
+
+func waitForDarwinExitEvent(queue, pid int) error {
+	var events [1]unix.Kevent_t
+	var n int
+	// A signal can interrupt the wait. The registration stays in place, so
+	// wait again on the same queue.
+	err := error(unix.EINTR)
+	for errors.Is(err, unix.EINTR) {
+		n, err = unix.Kevent(queue, nil, events[:], nil)
+	}
+	if err != nil {
+		return err
+	}
+	event := events[0]
+	if n != 1 || event.Ident != uint64(pid) || event.Filter != unix.EVFILT_PROC {
+		return unix.EIO
+	}
+	if event.Flags&unix.EV_ERROR != 0 {
+		return syscall.Errno(event.Data)
+	}
+	if event.Fflags&unix.NOTE_EXIT == 0 {
+		return unix.EIO
+	}
+	return nil
+}
+
+func signalWorkerGroup(pid int) error {
+	if code := C.signal_worker_group(C.pid_t(pid)); code != 0 {
+		return syscall.Errno(code)
+	}
+	return nil
+}
