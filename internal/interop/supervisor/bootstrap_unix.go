@@ -70,7 +70,7 @@ func prepareBootstrap(identity bootstrapIdentity, endpoint ipc.Descriptor, expir
 	if err != nil {
 		clear(frame[:cap(frame)])
 		clear(credential[:])
-		return nil, nil, errors.New("encode worker bootstrap")
+		return nil, nil, fmt.Errorf("encode worker bootstrap: %w", err)
 	}
 	return encoded, credential, nil
 }
