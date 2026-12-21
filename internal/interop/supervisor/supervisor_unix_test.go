@@ -536,7 +536,7 @@ func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
 				t.Fatal("key unavailable before expiry")
 			}
 			clear(key[:])
-			if test.ready && !run.confirmBootstrapReady() {
+			if test.ready && !run.confirmBootstrapReady(context.Background(), time.Now().Add(time.Minute)) {
 				t.Fatal("timely READY after key claim did not complete startup")
 			}
 			process.exit <- nil
