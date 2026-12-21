@@ -204,10 +204,22 @@ func dialPipeFixture(t *testing.T, address string) net.Conn {
 
 func waitPipeRefusal(t *testing.T, endpoint Endpoint, total uint64) {
 	t.Helper()
-	conn := dialPipeFixture(t, endpoint.Descriptor().Address)
-	defer conn.Close()
-	var payload [1]byte
-	n, err := conn.Read(payload[:])
+	ctx, cancel := context.WithTimeout(context.Background(), pipeTestTimeout)
+	defer cancel()
+	// The endpoint can refuse and disconnect the client between the client's
+	// CreateFile and the pipe query go-winio makes before DialPipeContext
+	// returns. That query then fails with ERROR_PIPE_NOT_CONNECTED, which is
+	// the same refusal seen earlier than a read would see it.
+	var n int
+	conn, err := winio.DialPipeContext(ctx, endpoint.Descriptor().Address)
+	if err == nil {
+		defer conn.Close()
+		if err = conn.SetDeadline(time.Now().Add(pipeTestTimeout)); err != nil {
+			t.Fatal(err)
+		}
+		var payload [1]byte
+		n, err = conn.Read(payload[:])
+	}
 	disconnected := errors.Is(err, io.EOF) || errors.Is(err, windows.ERROR_BROKEN_PIPE) ||
 		errors.Is(err, windows.ERROR_PIPE_NOT_CONNECTED) || errors.Is(err, windows.ERROR_NO_DATA)
 	if n != 0 || !disconnected || endpoint.Refused() != total {
