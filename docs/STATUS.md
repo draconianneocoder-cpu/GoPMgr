@@ -158,8 +158,9 @@ hands off one startup frame on private stdin. The reusable Java reader
 validates the frame and expiry before returning connection metadata.
 A Java startup adapter carries refusals and expiry to the process exit
 boundary in a subprocess fixture. Production worker entry-point wiring,
-authentication, Windows launch verification and packaged qualification
-remain open.
+authentication, the Windows supervisor (process launch, Job Object
+containment and diagnostic drains), opt-in redacted debug logging and
+packaged qualification remain open.
 
 ## Professional scheduling work packages
 

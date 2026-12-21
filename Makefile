@@ -172,7 +172,7 @@ race: ## Run Go tests with the race detector (concurrency gate).
 	# Bound package overlap, not t.Parallel or application goroutines. Always execute tests.
 	$(NATIVE_ENV) "$(GO)" -- $(GO) test -race -p=1 -count=1 -tags "$(GO_TEST_TAGS)" $(GO_PACKAGES)
 
-verify: memory-scan-tests release-native-env-tests native-go-env-tests wails-build-tests config-check docs-ledger-check license-check-tests installer-tool-pins windows-installer-scaffold required-font-assets clean-test-reset-tests native-isolation-launch-tests wails-version package-version-lib-test brand-assets coverage-go-cleanup-tests workspace-hygiene-tests pades-publish-test module-notices-check sbom-check module-notices-tests frontend-notices-check frontend-notices-tests package-tarball-tests test code-map-current frontend-stability frontend-build-budget coverage-ledger-current no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check ## Fast pre-commit gate: config + documentation ledger + packaging/toolchain/font/native-launch/reset/cleanup/code-map/notices contracts + Go tests + frontend checks.
+verify: memory-scan-tests release-native-env-tests native-go-env-tests wails-build-tests config-check docs-ledger-check license-check-tests installer-tool-pins windows-installer-scaffold required-font-assets clean-test-reset-tests native-isolation-launch-tests wails-version package-version-lib-test brand-assets coverage-go-cleanup-tests workspace-hygiene-tests pades-publish-test module-notices-check sbom-check module-notices-tests frontend-notices-check frontend-notices-tests package-tarball-tests test code-map-current frontend-stability frontend-build-budget coverage-ledger-current no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check linked-modules-check ## Fast pre-commit gate: config + documentation ledger + packaging/toolchain/font/native-launch/reset/cleanup/code-map/notices contracts + Go tests + frontend checks.
 	@echo "verify: configuration, documentation ledger, packaging/Wails/font/native-launch/reset/code-map contracts, Go tests, svelte-check, and frontend build all passed."
 
 code-map: ## Regenerate the portable first-party Go package dependency map.
@@ -211,6 +211,10 @@ pr-text-tests: ## Fail if pull request text can contain the copyright personal n
 agents-skills-check: ## Fail if the .claude/skills mirror differs from the .agents/skills source, or a skill exists only under .claude/skills.
 	@bash scripts/check-agents-skills_test.sh
 	@bash scripts/check-agents-skills.sh
+
+linked-modules-check: ## Fail if a tracked Go module that replaces the root module, such as a spike, no longer resolves its packages.
+	@bash scripts/check-linked-modules_test.sh
+	@bash scripts/check-linked-modules.sh
 
 agents-skills-sync: ## Regenerate the .claude/skills mirror from .agents/skills, where agent skills are written.
 	@bash scripts/sync-agents-skills.sh
