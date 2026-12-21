@@ -337,8 +337,30 @@ leaves the affected plugin unhealthy.
 Native Go tests exercise PID admission, launch rollback, normal and forced
 exit, stopped workers and group cleanup after leader exit. Virtual-time
 tests check the caller deadline and delayed-reap quarantine. Windows
-Job Objects, the stdin bootstrap, diagnostics and full G1-5 qualification
-remain open.
+Job Objects, the stdin bootstrap and full G1-5 qualification remain open.
+
+### G1-5 Unix worker diagnostics
+
+The supervisor gives stdout and stderr independent private pipes and
+drains both beyond the provisional 64 KiB limit. Each final summary
+reports bytes observed within the window, excess bytes, and whether the
+stream reached EOF. The host discards the worker text after reading it.
+No worker text is exposed through the summary, logged, or persisted.
+
+After process cleanup, both readers share one deadline: a provisional
+250 ms before the shutdown deadline, so the caller receives a drain error
+instead of a bare timeout. If cleanup has already passed that point, the
+drain stops at once and may report an incomplete count for a closed
+stream. On spontaneous exit the readers get one provisional kill-to-reap
+interval. An open writer at the drain deadline yields an incomplete count
+and a diagnostic error. If cleanup outlasts the shutdown deadline, the
+caller's timeout still comes before the final counts. A drain error leaves
+future launches eligible once process ownership has been resolved.
+
+Native tests verify distinct counts above pipe capacity and bounded worker
+cleanup when a writer stays open. The Unix increment covers the default
+host path. Windows diagnostic drains and opt-in redacted debug logging
+are not implemented.
 
 ## 5. Test plan
 

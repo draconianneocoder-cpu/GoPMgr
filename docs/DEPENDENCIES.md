@@ -14,7 +14,7 @@ posture, and validator coverage, so keep them intentional and verified.
 - Go: 1.27.5 minimum from `go.mod`; CI and release workflows select that version.
 - Wails: v3.1.0.
 - Node frontend: Node.js 26 in CI/release workflows, with Vite 8, Svelte 5,
-  TypeScript 6, and npm scripts in `frontend/package.json`. Browser storage
+  TypeScript 6 and 7, and npm scripts in `frontend/package.json`. Browser storage
   code uses `window.localStorage`, and Vitest workers disable Node's
   process-wide Web Storage so jsdom remains the authoritative per-test browser
   environment.
@@ -313,7 +313,7 @@ Runtime:
 
 Development:
 
-- Svelte 5, Vite 8, TypeScript 6, svelte-check, ESLint 10,
+- Svelte 5, Vite 8, TypeScript 6 and 7, svelte-check, ESLint 10,
   eslint-plugin-svelte 3, Tailwind CSS 4, PostCSS, and
   `@tailwindcss/postcss`.
 
@@ -447,6 +447,24 @@ regular-expression denial of service in range parsing. Its dependents declare
 `^7.6.3` or later, so only the lockfile entry changed. Afterwards `npm audit`
 and `make frontend-audit` reported zero vulnerabilities (macOS 27.3, npm
 12.0.2).
+
+### TypeScript 7 beside TypeScript 6, 2026-12-21
+
+TypeScript 7.1.2 is installed as `@typescript/native`, an npm alias of
+`typescript`, next to `typescript` 6.0.3. typescript-eslint 8.76.0 still needs
+the TypeScript 6 API and declares `<6.1.0`, so replacing `typescript` breaks
+`npm ci` and lint. svelte-check 4.8.1 documents this layout for its `--tsgo`
+mode, which reads `.svelte` files through `@sveltejs/ts-content-mapper`,
+registered in `frontend/tsconfig.json`.
+
+svelte-check calls its TypeScript 7 support experimental, so
+`npm --prefix frontend run check` and `make frontend-stability` run both
+compilers and require both to be clean. All three packages are development
+tools and are not in the application bundle.
+
+`.github/dependabot.yml` ignores new `typescript` majors while this holds.
+When typescript-eslint accepts TypeScript 7, make `typescript` 7 the only
+compiler and remove the alias, the `check:ts6` script and that ignore rule.
 
 ## External Tools
 

@@ -158,7 +158,7 @@ The current repository uses:
 - Go 1.27.5 or later;
 - Wails v3.1.0;
 - Svelte 5;
-- TypeScript 6;
+- TypeScript 6 and 7 ([why both](DEPENDENCIES.md#typescript-7-beside-typescript-6-2026-12-21));
 - Vite 8;
 - Node.js 26 in CI/release workflows;
 - SQLite-compatible storage with SQLCipher support;
