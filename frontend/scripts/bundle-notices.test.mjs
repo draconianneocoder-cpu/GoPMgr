@@ -65,6 +65,10 @@ put('node_modules/bare/i.js', 'export {}');
 const exempt = NO_LICENSE_FILE['worker-f'];
 pkg('worker-f', { name: 'worker-f', version: exempt.version, license: 'MIT', author: 'catamphetamine <x@example.invalid>' });
 put('node_modules/worker-f/i.js', 'export {}');
+pkg('read-excel-file', { name: 'read-excel-file', version: '9.0.0', license: 'MIT' }, { LICENSE: 'Reader terms' });
+put('node_modules/read-excel-file/modules/index.js', 'export {}');
+put('node_modules/read-excel-file/modules/xml/saxen/parser.js', 'export {}');
+pkg('saxen', { name: 'saxen', version: '12.0.0', license: 'MIT' }, { LICENSE: 'Parser terms' });
 const src = put('src/main.ts', 'export {}');
 
 const collect = (moduleIds, assetTexts = []) => collectPackages({ moduleIds, assetTexts, frontendDir, nodeModules });
@@ -169,6 +173,12 @@ describe('collectPackages', () => {
     assert.equal(runtime.files[0].text, wailsLicense);
     assert.match(runtime.files[0].text, /Copyright \(c\) 2018-Present Lea Anthony/);
     assert.doesNotMatch(runtime.files[0].text, /Copyright \(c\) The Wails Team/);
+  });
+  it('credits a parser that read-excel-file carries as its own copy', () => {
+    const file = (rel) => path.join(nodeModules, 'read-excel-file/modules', rel);
+    assert.deepEqual(collect([file('index.js')]).map((p) => p.name), ['read-excel-file']);
+    const got = collect([file('xml/saxen/parser.js')]);
+    assert.deepEqual(got.map((p) => [p.name, p.files[0].text]), [['read-excel-file', 'Reader terms\n'], ['saxen', 'Parser terms\n']]);
   });
   it('rejects a module outside the frontend', () => {
     assert.throws(() => collect([path.join(work, 'elsewhere.js')]), /outside the frontend/);
