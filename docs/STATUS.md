@@ -165,9 +165,12 @@ Go and JVM components implement the approved
 [host-proof encoding](design/adr-010-g1-implementation-plan.md#g1-host-proof-wire-format).
 The JVM can build a READY confirmation after validating the host proof
 and negotiated versions. The Go exchange waits for READY on the same
-gRPC stream before returning success. Production entry-point wiring,
-metadata admission, command-gate integration, Windows launch verification
-and packaged qualification remain open.
+gRPC stream before returning success. A per-launch interceptor checks the
+G0 worker proof before entering the Go Connect handler and admits one stream.
+The in-memory gRPC fixture checks invalid metadata, concurrent admission
+and replay after handshake failure. Supervisor registration, Java runtime
+wiring, command-gate integration, Windows launch verification and packaged
+qualification remain open.
 
 ## Professional scheduling work packages
 

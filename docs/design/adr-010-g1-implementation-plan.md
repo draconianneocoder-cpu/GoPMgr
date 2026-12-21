@@ -494,6 +494,18 @@ checks serialization and calculation for one input. Runtime
 authentication, deadline enforcement and platform qualification require
 separate execution evidence.
 
+The Go Connect interceptor uses the G0 metadata key `x-g0-proof` and
+the lowercase hexadecimal HMAC-SHA-256 tag over the UTF-8 bytes of
+`gopmgr-g0spike/connect/v1`, NUL, launch operation ID, NUL, launch
+worker ID, in that order. Each worker launch gets its own interceptor.
+Exactly one matching metadata value admits one Connect handler.
+Rejected metadata leaves admission available, and handler failure after
+admission leaves it spent. The gRPC fixture uses a literal tag computed
+independently from the G0 transcript. Supervisor registration must still
+put the interceptor behind OS peer admission and shut down the server
+when the worker's handshake budget expires. The Java startup adapter
+still needs to send this metadata on its real session.
+
 ## 5. Test plan
 
 **Pyramid.**
