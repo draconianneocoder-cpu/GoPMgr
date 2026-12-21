@@ -33,6 +33,8 @@ func TestMain(m *testing.M) {
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):
 		os.Exit(37)
+	case slices.Equal(os.Args[1:], []string{"worker-test-exit-20"}):
+		os.Exit(20)
 	case slices.Equal(os.Args[1:], []string{"worker-test-stop"}):
 		if err := unix.Kill(os.Getpid(), unix.SIGSTOP); err != nil {
 			os.Exit(93)
