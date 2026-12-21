@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import SigmaProjectView from './SigmaProjectView.svelte';
 import { session } from '../../session.svelte';
@@ -11,11 +11,16 @@ const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
   return state;
 });
+const excel = vi.hoisted(() => ({ rows: [] as unknown[][] }));
+vi.mock('read-excel-file/browser', () => ({ readSheet: async () => excel.rows }));
+const toasts = vi.hoisted(() => [] as string[]);
+vi.mock('../../toast.svelte', () => ({ showToast: (message: string) => toasts.push(message) }));
 vi.mock('../../desktop-api', () => ({ get desktopApi() { return desktopApiMock.current; } }));
 
 let app: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
+  toasts.length = 0;
   session.editingId = 'sig-1';
   app = {
     SigmaGetProject: vi.fn(async () => ({
@@ -79,5 +84,25 @@ describe('SigmaProjectView migrated header "&larr; Sigma Home" button', () => {
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
       'text-xs text-slate-400 hover:text-cyan-400 disabled:opacity-50'.split(/\s+/).sort(),
     );
+  });
+});
+
+describe('SigmaProjectView spreadsheet import', () => {
+  const day = new Date('2026-01-02T00:00:00Z');
+  it.each([
+    { name: 'mixed cells', rows: [[1.5, day], [2.5, day]], want: 'Imported 2 values from data.xlsx; skipped 2 date or time cells' },
+    { name: 'only dates', rows: [[day], [day], [day]], want: 'No valid numeric data found in file; skipped 3 date or time cells' },
+    { name: 'only numbers', rows: [[1.5], [2.5]], want: 'Imported 2 values from data.xlsx' },
+  ])('reports date and time cells it leaves out: $name', async ({ rows, want }) => {
+    excel.rows = rows;
+    app.SigmaGetProject.mockResolvedValue({ id: 'sig-1', gopmgr_project_id: 'p1', title: 'T', belt_level: 'green', phase: 'measure' });
+    const { container } = render(SigmaProjectView);
+    const input = await waitFor(() => {
+      const found = container.querySelector<HTMLInputElement>('input[type="file"]');
+      if (!found) throw new Error('file input not rendered');
+      return found;
+    });
+    await fireEvent.change(input, { target: { files: [new File([''], 'data.xlsx')] } });
+    await waitFor(() => expect(toasts).toContain(want));
   });
 });

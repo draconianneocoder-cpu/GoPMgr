@@ -67,6 +67,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # typescript-eslint does not accept TypeScript 7 yet, so a major bump of
+      # `typescript` fails `npm ci`. TypeScript 7 is installed beside it as
+      # `@typescript/native`; docs/DEPENDENCIES.md says when to remove this.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     # Other majors (e.g. vite, @sveltejs/vite-plugin-svelte) are deliberately
     # NOT grouped, so they arrive as individual PRs for careful, separately
     # verified review — and this keeps you notified the moment a new Vite

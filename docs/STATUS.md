@@ -183,8 +183,9 @@ before HostHello. The Unix session validates the host-assigned job ID
 and per-direction sequence before delivering worker payloads. It accepts
 job data only after Execute is sent, accepts one terminal result and
 fails a dispatched job that ends before a terminal result arrives.
-Application integration, the packaged Java worker and Windows launch
-verification remain open.
+Application integration, the packaged Java worker and the Windows
+supervisor (process launch, Job Object containment and diagnostic
+drains), opt-in redacted debug logging remain open.
 
 ## Professional scheduling work packages
 
