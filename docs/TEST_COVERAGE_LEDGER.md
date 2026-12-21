@@ -1028,7 +1028,7 @@ package has no direct test files or measured-package heading.
 | `internal/interop/ipc/unix_test.go` | Native Unix sockets, actual peer credentials and bounded shutdown checks | Private endpoint mode and ownership, refusal before PID registration and on mismatch, one-shot acceptance, connection ownership after closing the listener, and cleanup that preserves unrelated files and tolerates a tightened directory mode. |
 | `internal/interop/ipc/pipe_windows_test.go` | Windows preview named pipes, kernel attributes, and a child-process round trip | Single-instance and DACL attributes, refusal before registration and on PID mismatch, one-shot handoff, continued I/O after endpoint close, and cancellation of a pending connection. |
 
-## `internal/interop/supervisor` — 86.7%
+## `internal/interop/supervisor` — 86.5%
 
 | Test | Boundary | Critical evidence |
 | --- | --- | --- |

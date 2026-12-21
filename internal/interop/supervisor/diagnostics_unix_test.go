@@ -90,20 +90,24 @@ func TestSupervisorBoundsDrainOfHeldDiagnosticStream(t *testing.T) {
 			process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 			close(process.reapPermit)
 			process.exit <- nil
-			var deadline time.Time
 			if test.shutdownRequested {
-				deadline = run.requestShutdown()
+				deadline := run.requestShutdown()
+				go run.own(process, false)
+				// The caller must learn the cause, not only that time ran out.
+				if err := run.shutdown(); !errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("shutdown with a held stream = %v", err)
+				}
+				// The drain uses the shutdown budget, not a fresh interval.
+				if left := time.Until(deadline); left > 500*time.Millisecond {
+					t.Fatalf("drain ended %s before the shutdown deadline", left)
+				}
+			} else {
+				go run.own(process, false)
 			}
-			go run.own(process, false)
 			select {
 			case <-run.done:
 			case <-time.After(10 * time.Second):
 				t.Fatal("a held diagnostic stream blocked worker cleanup")
-			}
-			// A requested shutdown lends the drain its own deadline, not a
-			// fresh interval. Only a lower bound is safe on a loaded host.
-			if time.Now().Before(deadline) {
-				t.Fatalf("drain ended %s before the shutdown deadline", time.Until(deadline))
 			}
 			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
 				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
