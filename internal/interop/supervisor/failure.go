@@ -30,8 +30,7 @@ const (
 
 // Failure holds the facts of one failed launch or session. When several
 // apply, a quarantine comes first, then the host's own stop, then the order of
-// failureKind. The cause is for
-// diagnostics and must not be shown to users.
+// failureKind. The cause is for diagnostics and must not be shown to users.
 type Failure struct {
 	Kind     FailureKind
 	JobError v1.JobError // For FailureJob.
