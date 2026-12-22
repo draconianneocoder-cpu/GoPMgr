@@ -513,7 +513,8 @@ retry cannot help. Neither is a shutdown that the host requested.
 A refusal because the plugin is quarantined is not a startup failure, even
 when the quarantine begins while another worker is starting, because
 `PLUGIN_START_FAILED` allows a retry. The caller's own cancellation or
-deadline stays the caller's. If a failed launch is also not reaped in
+deadline stays the caller's in the error, although
+[its code](#g1-6-failure-codes) before READY is the same. If a failed launch is also not reaped in
 time, the error matches both the startup failure and the unhealthy
 worker. The unhealthy result takes precedence, and G1-6 must check it
 first.
@@ -762,10 +763,10 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 
 | Order | What the host saw | Code |
 |---|---|---|
-| 1 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
-| 1 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
-| 1 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
-| 2 | The plugin is quarantined | `PLUGIN_UNHEALTHY` |
+| 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
+| 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
+| 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
+| 2 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
 | 3 | The worker offered no usable protocol or record schema version | `PLUGIN_INCOMPATIBLE` |
 | 4 | The worker failed before READY | `PLUGIN_START_FAILED` |
 | 5 | The worker broke the session rules, including the message size limit | `PLUGIN_UNHEALTHY` |
@@ -799,7 +800,9 @@ review.
 
 Still open in G1-6:
 
-- the one bounded retry;
+- the one bounded retry. It must check the caller's deadline and cancel
+  itself, because `PLUGIN_START_FAILED` also covers a caller's deadline that
+  passed before READY;
 - whether a full host waits or reports "busy", which has no B.9 code;
 - the `STALE_SESSION` code. The caller's cancel cause is kept in the error,
   but nothing sets that cause yet;

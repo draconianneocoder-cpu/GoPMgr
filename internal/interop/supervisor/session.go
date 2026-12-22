@@ -138,13 +138,14 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 					// outcome alone reports it as a startup failure.
 					stream.rejected = rejected
 					err = continueSession(stream)
-					if raw.Context().Err() != nil {
-						// The continuation may notice only the context.
-						stream.note(blameWorkerLeft)
-					}
 					if err == nil {
 						err = stream.finishJob()
 					}
+				}
+				if raw.Context().Err() != nil {
+					// The worker can leave before the continuation starts, or
+					// while it is not using the stream.
+					stream.note(blameWorkerLeft)
 				}
 			}
 		}
@@ -244,16 +245,17 @@ func (w *worker) endSession(ctx context.Context, err error, startFailed bool, st
 		err = fmt.Errorf("%w: %w", workerNeverReady, err)
 	}
 	err = w.reportQuarantine(err)
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case stopped:
-		if cause := context.Cause(ctx); cause != nil && !errors.Is(err, cause) {
-			err = errors.Join(cause, err)
-		}
+	}
+	if cause := context.Cause(ctx); stopped && cause != nil && !errors.Is(err, cause) {
+		err = errors.Join(cause, err)
+	}
+	failure := w.sessionFailure(err, stream)
+	if stopped && failure.Kind != FailureUnhealthy {
 		return &Failure{Kind: stopKind, ExitCode: -1, cause: err}
 	}
-	return w.sessionFailure(err, stream)
+	return failure
 }
 
 type workerSessionServer struct {

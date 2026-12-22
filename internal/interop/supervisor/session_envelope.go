@@ -28,7 +28,7 @@ const (
 	jobFinished
 )
 
-// blame says whose fault the first error on a stream was.
+// blame says whose fault ended a stream.
 type blame uint8
 
 const (
@@ -172,8 +172,11 @@ func (s *jobStream) note(who blame) {
 	s.noteLocked(who)
 }
 
+// noteLocked keeps the first fault. A worker that left is a weaker reason:
+// refusing a message in one direction ends the stream, and the other direction
+// can report that as a departure first.
 func (s *jobStream) noteLocked(who blame) {
-	if s.blame == blameNone {
+	if s.blame == blameNone || s.blame == blameWorkerLeft {
 		s.blame = who
 	}
 }

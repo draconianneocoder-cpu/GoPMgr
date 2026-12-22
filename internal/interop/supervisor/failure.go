@@ -29,7 +29,8 @@ const (
 )
 
 // Failure holds the facts of one failed launch or session. When several
-// apply, Kind is the first in the order of failureKind. The cause is for
+// apply, a quarantine comes first, then the host's own stop, then the order of
+// failureKind. The cause is for
 // diagnostics and must not be shown to users.
 type Failure struct {
 	Kind     FailureKind
@@ -69,7 +70,7 @@ func (w *worker) hostStop(ctx context.Context, stream *jobStream) (FailureKind, 
 	stopped := !w.deadline.IsZero() && !w.bootstrapTimedOut
 	w.supervisor.mu.Unlock()
 	switch {
-	case ctx.Err() != nil && errors.Is(context.Cause(ctx), context.DeadlineExceeded):
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		if !ready {
 			// Nothing was sent, so this is not a limit that the job reached.
 			return FailureStart, true

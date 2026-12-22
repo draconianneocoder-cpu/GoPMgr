@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
@@ -50,6 +53,7 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 	errHost := errors.New("fixture host failure")
 	errStale := errors.New("fixture stale session")
+	errLate := errors.New("fixture deadline")
 	for _, tc := range []struct {
 		name, role string
 		// job runs after Execute was sent. By default the host reads until
@@ -96,7 +100,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 			},
 			want: Failure{Kind: FailureCanceled, ExitCode: -1}, cause: errStale},
 		{name: "caller deadline", role: "waiting", timeout: 2 * time.Second,
-			want: Failure{Kind: FailureDeadline, ExitCode: -1}, cause: context.DeadlineExceeded},
+			want: Failure{Kind: FailureDeadline, ExitCode: -1}, cause: errLate},
 		{name: "host sends a cancel", role: "waiting",
 			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3, Command: &v1.HostCommand_Cancel{
@@ -123,7 +127,8 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 			if tc.timeout == 0 {
 				tc.timeout = 8 * time.Second
 			}
-			timed, stop := context.WithTimeout(t.Context(), tc.timeout)
+			// A deadline with its own cause is still a deadline.
+			timed, stop := context.WithTimeoutCause(t.Context(), tc.timeout, errLate)
 			defer stop()
 			ctx, cancel := context.WithCancelCause(timed)
 			defer cancel(nil)
@@ -150,6 +155,22 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
 			}
 		})
+	}
+}
+
+// Refusing a message in one direction ends the stream, so the other direction
+// may report a lost worker before the refusal itself is recorded.
+func TestRefusedMessageOutranksLostWorker(t *testing.T) {
+	stream := &jobStream{jobID: "job", sent: 1, received: 2, stream: lifecycleTestStream{
+		ctx:  t.Context(),
+		send: func(*v1.HostCommand) error { return status.Error(codes.ResourceExhausted, "fixture limit") },
+		recv: func() (*v1.WorkerEvent, error) { return nil, status.Error(codes.Canceled, "fixture stream ended") },
+	}}
+	_, received := stream.Recv()
+	sent := stream.Send(&v1.HostCommand{JobId: "job", Sequence: 2,
+		Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}})
+	if received == nil || sent == nil || stream.blame != blameHost {
+		t.Fatalf("blame = %d after receive %v and send %v, want the host's refusal", stream.blame, received, sent)
 	}
 }
 
