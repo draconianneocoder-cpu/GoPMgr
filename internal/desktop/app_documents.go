@@ -390,7 +390,7 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	}
 	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
 	fail := func(stage string, err error) {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("%s: %v", stage, err), "")
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("%s: %v", stage, err), "")
 	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	outPath, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), fmt.Sprintf("%s-%s-signed.pdf", sanitizeFilename(reportTitle), stamp), ".pdf", "Export signed combined report")
@@ -416,11 +416,11 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	// provenance manifest. The timestamp-aware PAdES signature is its
 	// Finalize step, the final PDF mutation; keeping the TSA request inside
 	// InjectPAdESSignature's callback binds the token to the exact CMS
-	// signature that covers the declared PDF ByteRange.
+	// signature that covers the declared PDF ByteRange. Its audit entry comes
+	// before the file, so a signed report never exists without one.
 	// stage names the step an Export error came from in the audit log.
-	var padesResult signing.PAdESResult
 	stage := "build report"
-	_, err = reportService(d).Export(reporting.ExportRequest{
+	written, err := reportService(d).Export(reporting.ExportRequest{
 		ReportTitle:       reportTitle,
 		Subtitle:          subtitle,
 		Sections:          sections,
@@ -436,7 +436,12 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 			if err != nil {
 				return nil, fmt.Errorf("pades embedding: %w", err)
 			}
-			padesResult, stage = result, "write signed report"
+			stage = "record signature"
+			signatureStatus, details := padesAuditOutcome(result)
+			if err := recordCombinedReportSignature(d, proj.ID, reportID, reportTitle, subtitle, sections, signatureStatus, details, exportArtifactName(outPath)); err != nil {
+				return nil, fmt.Errorf("the signed report was not saved because its audit entry could not be recorded: %w", err)
+			}
+			stage = "write signed report"
 			return out, nil
 		},
 	})
@@ -444,37 +449,19 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 		switch {
 		case stage == "pades embedding":
 			// err already names the stage.
-			logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, err.Error(), "")
-		case stage == "write signed report" && pathExists(outPath):
+			logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, err.Error(), "")
+		case written != "":
 			// The signed PDF was written but a later step (its manifest)
 			// failed. The PDF stays, as an unsigned export's does; the log
 			// names it, and err says which step failed.
-			logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, err.Error(), exportArtifactName(outPath))
+			logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, err.Error(), exportArtifactName(written))
 		default:
 			fail(stage, err)
 		}
 		return "", err
 	}
 
-	signatureStatus, details := padesAuditOutcome(padesResult)
-	logCombinedReportSignatureEventWithStatus(
-		d,
-		proj.ID,
-		reportID,
-		reportTitle,
-		subtitle,
-		sections,
-		signatureStatus,
-		details,
-		exportArtifactName(outPath),
-	)
 	return outPath, nil
-}
-
-// pathExists reports whether something is stored at path.
-func pathExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 // ExportCombinedReportGnuPG writes an unsigned combined PDF plus a detached
@@ -501,18 +488,22 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	}
 	pdfPath, err = a.exportCombinedReportToPath(d, u, reportTitle, subtitle, sections, CombinedReportOptions{Mode: documents.ReportModeDraft}, pdfPath)
 	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("build report: %v", err), "")
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("build report: %v", err), "")
 		return GnuPGExportResult{}, err
 	}
 	signatureBytes, err := a.signFileWithGnuPG(pdfPath, keyID)
 	if err != nil {
-		logCombinedReportSignatureEvent(d, proj.ID, reportID, reportTitle, subtitle, sections, false, fmt.Sprintf("gpg detached signature: %v", err), "")
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("gpg detached signature: %v", err), "")
 		return GnuPGExportResult{}, err
+	}
+	// The signature file makes the report a signed one, so it comes last.
+	if err := recordCombinedReportSignature(d, proj.ID, reportID, reportTitle, subtitle, sections, "gpg_signed", "Detached GnuPG signature created.", exportArtifactName(sigPath)); err != nil {
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature because the audit entry for it could not be recorded: %w", exportArtifactName(pdfPath), err)
 	}
 	if err := writeNewPrivateExport(sigPath, signatureBytes); err != nil {
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("write gpg signature: %v", err), "")
 		return GnuPGExportResult{}, err
 	}
-	logCombinedReportSignatureEventWithStatus(d, proj.ID, reportID, reportTitle, subtitle, sections, "gpg_signed", "Detached GnuPG signature written.", exportArtifactName(sigPath))
 	return GnuPGExportResult{PDFPath: pdfPath, SignaturePath: sigPath, Method: db.SignatureMethodGnuPG}, nil
 }
 

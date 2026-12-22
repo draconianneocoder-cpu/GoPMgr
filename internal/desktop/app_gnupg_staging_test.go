@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,12 +113,34 @@ esac
 				if b, e := os.ReadFile(pdf); e != nil || !bytes.HasPrefix(b, []byte("%PDF-")) {
 					t.Fatalf("existing PDF retention changed: %v", e)
 				}
-				var signed int
-				if e := app.db.Conn.QueryRow("SELECT COUNT(*) FROM audit_events WHERE signature_status = 'gpg_signed'").Scan(&signed); e != nil {
+				rows, e := app.db.Conn.Query("SELECT signature_status FROM audit_events WHERE event_type LIKE '%.signature' ORDER BY sequence_number")
+				if e != nil {
 					t.Fatal(e)
 				}
-				if (mode == "race" && signed != 1) || (mode != "race" && signed != 0) {
-					t.Errorf("signed audit count=%d for %s", signed, mode)
+				defer func() { _ = rows.Close() }()
+				var statuses []string
+				for rows.Next() {
+					var status string
+					if e := rows.Scan(&status); e != nil {
+						t.Fatal(e)
+					}
+					statuses = append(statuses, status)
+				}
+				if e := rows.Err(); e != nil {
+					t.Fatal(e)
+				}
+				want := []string{"failed"}
+				switch {
+				case mode == "race":
+					want = []string{"gpg_signed"}
+				case mode == "collision" && kind == "combined":
+					// A combined report's entry comes before its signature file.
+					want = []string{"gpg_signed", "failed"}
+				case mode == "collision":
+					want = nil
+				}
+				if !slices.Equal(statuses, want) {
+					t.Errorf("signature statuses = %q for %s, want %q", statuses, mode, want)
 				}
 				switch mode {
 				case "race":
