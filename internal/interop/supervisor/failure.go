@@ -26,6 +26,7 @@ const (
 	FailureProtocol                        // The worker broke the session rules.
 	FailureJob                             // The worker reported JobError.
 	FailureExit                            // The worker left; see ExitCode.
+	FailureBusy                            // No worker slot came free in time.
 )
 
 // Failure holds the facts of one failed launch or session. When several
@@ -41,17 +42,18 @@ type Failure struct {
 func (f *Failure) Error() string { return f.cause.Error() }
 func (f *Failure) Unwrap() error { return f.cause }
 
-// launchFailure classifies an error from start. A full host is not a failure
-// of the launch, so it keeps its own error.
+// launchFailure classifies an error from a launch.
 func launchFailure(err error) error {
-	if err == nil || errors.Is(err, errWorkerCapacity) {
-		return err
+	if err == nil {
+		return nil
 	}
 	var startup workerStartupFailure
 	kind := FailureHost
 	switch {
 	case errors.Is(err, errWorkerUnhealthy):
 		kind = FailureUnhealthy
+	case errors.Is(err, errWorkerCapacity):
+		kind = FailureBusy
 	case errors.As(err, &startup):
 		kind = FailureStart
 	}

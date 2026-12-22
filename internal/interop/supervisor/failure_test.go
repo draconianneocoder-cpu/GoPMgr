@@ -148,7 +148,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
-			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-ends-"+tc.role))
+			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-ends-"+tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -226,7 +226,7 @@ func TestLaunchFailureKinds(t *testing.T) {
 				}
 				blocked.finish(true)
 			}
-			_, err := owner.start(fixtureTransport, tc.launch)
+			_, err := owner.start(t.Context(), 0, fixtureTransport, tc.launch)
 			requireFailure(t, err, Failure{Kind: tc.want})
 		})
 	}

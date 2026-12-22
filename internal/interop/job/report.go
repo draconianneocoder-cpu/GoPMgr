@@ -23,6 +23,7 @@ const (
 	InputProtected     Code = "INPUT_PROTECTED"
 	ResourceLimit      Code = "RESOURCE_LIMIT"
 	UserCancelled      Code = "USER_CANCELLED"
+	PluginBusy         Code = "PLUGIN_BUSY"
 	Internal           Code = "INTERNAL"
 )
 
@@ -43,6 +44,8 @@ func (c Code) Key() string {
 		return "interop.error.protected"
 	case ResourceLimit:
 		return "interop.error.resourceLimit"
+	case PluginBusy:
+		return "interop.error.busy"
 	case UserCancelled:
 		return "interop.status.cancelled"
 	}
@@ -63,6 +66,8 @@ func CodeFor(failure *supervisor.Failure) Code {
 		return PluginIncompatible
 	case supervisor.FailureStart:
 		return PluginStartFailed
+	case supervisor.FailureBusy:
+		return PluginBusy
 	case supervisor.FailureJob:
 		return reportedCode(failure.JobError)
 	case supervisor.FailureExit:

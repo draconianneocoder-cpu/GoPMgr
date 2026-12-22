@@ -42,6 +42,7 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 		timeout        time.Duration
 		want           FailureKind
 		launches, jobs int
+		full, canceled bool
 	}{
 		{name: "second start works", role: "worker-test-grpc-ends-completed", onRefuse: func(*supervisor, context.CancelFunc) {},
 			want: noFailure, launches: 2, jobs: 1},
@@ -60,6 +61,9 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 				owner.maxWorkers = 0
 			},
 			want: FailureStart, launches: 1},
+		{name: "no slot", role: "worker-test-grpc-ends-completed", full: true, want: FailureBusy},
+		{name: "canceled while waiting", role: "worker-test-grpc-ends-completed", full: true, canceled: true,
+			want: FailureCanceled},
 		{name: "caller deadline before READY", role: "worker-test-exit", timeout: time.Nanosecond,
 			want: FailureStart, launches: 1},
 	} {
@@ -71,12 +75,20 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), tc.timeout)
 			defer cancel()
+			if tc.full {
+				if _, err := owner.reserve("holder"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.canceled {
+				cancel()
+			}
 			if tc.onRefuse != nil {
 				transport.onRefuse = func() { tc.onRefuse(&owner, cancel) }
 			}
 			schema := max(tc.schema, 1)
 			jobs := 0
-			err := owner.runJob(ctx, transport, makeWorkerLaunch(t, tc.role), 4*time.Second, sessionOffer{
+			err := owner.runJob(ctx, transport, makeWorkerLaunch(t, tc.role), time.Millisecond, 4*time.Second, sessionOffer{
 				recordSchemas: &v1.RecordSchemaRange{Minimum: schema, Maximum: schema}, jobID: "fixture-job",
 			}, func(stream contract.SessionStream) error {
 				jobs++

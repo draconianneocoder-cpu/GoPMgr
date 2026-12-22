@@ -43,6 +43,8 @@ type supervisor struct {
 	// A run stays here, and counts against maxWorkers, until its worker is
 	// reaped and the worker's output has closed.
 	runs map[*worker]struct{}
+	// Closed when a run is removed. Nil if no job has waited since.
+	freed chan struct{}
 }
 
 // workerLaunch is supplied by trusted host code. Executable provenance and
@@ -114,17 +116,48 @@ func (s *supervisor) isUnhealthy(pluginID string) bool {
 	return false
 }
 
-// start launches one worker. Except for a full host, its error is a *Failure.
-func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worker, error) {
-	run, err := s.launch(transport, launch)
+// reserveWhenFree waits up to limit for a slot, or until ctx ends. A lost
+// worker keeps its slot until the host restarts, so the wait must end.
+func (s *supervisor) reserveWhenFree(ctx context.Context, pluginID string, limit time.Duration) (*worker, error) {
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	for expired := false; ; {
+		// Taken before the attempt, so a slot freed after it is not missed.
+		freed := s.slotFreed()
+		run, err := s.reserve(pluginID)
+		if expired || !errors.Is(err, errWorkerCapacity) {
+			return run, err
+		}
+		select {
+		case <-freed:
+		case <-timer.C:
+			// One last attempt also reports a quarantine that began meanwhile.
+			expired = true
+		case <-ctx.Done():
+			return nil, errors.Join(err, context.Cause(ctx))
+		}
+	}
+}
+
+func (s *supervisor) slotFreed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.freed == nil {
+		s.freed = make(chan struct{})
+	}
+	return s.freed
+}
+
+// start launches one worker once it has a slot. Its error is a *Failure.
+func (s *supervisor) start(ctx context.Context, slotWait time.Duration, transport ipc.Transport, launch workerLaunch) (*worker, error) {
+	run, err := s.reserveWhenFree(ctx, launch.pluginID, slotWait)
+	if err == nil {
+		run, err = s.launch(run, transport, launch)
+	}
 	return run, launchFailure(err)
 }
 
-func (s *supervisor) launch(transport ipc.Transport, launch workerLaunch) (*worker, error) {
-	run, err := s.reserve(launch.pluginID)
-	if err != nil {
-		return nil, err
-	}
+func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerLaunch) (*worker, error) {
 	endpoint, err := transport.Listen()
 	if err != nil {
 		run.finish(false)
@@ -449,7 +482,16 @@ func (w *worker) markUnhealthy() {
 func (w *worker) endQuarantine() {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
+	w.releaseSlotLocked()
+}
+
+// releaseSlotLocked wakes every waiting job. They compete for the slot again.
+func (w *worker) releaseSlotLocked() {
 	delete(w.supervisor.runs, w)
+	if w.supervisor.freed != nil {
+		close(w.supervisor.freed)
+		w.supervisor.freed = nil
+	}
 }
 
 func (w *worker) finish(unhealthy bool) {
@@ -457,7 +499,7 @@ func (w *worker) finish(unhealthy bool) {
 	defer w.supervisor.mu.Unlock()
 	w.unhealthy = unhealthy
 	if !unhealthy {
-		delete(w.supervisor.runs, w)
+		w.releaseSlotLocked()
 	}
 	close(w.done)
 }

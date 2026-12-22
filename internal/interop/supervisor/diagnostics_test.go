@@ -36,7 +36,7 @@ func writeWorkerNoise() int {
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
-	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
 	}

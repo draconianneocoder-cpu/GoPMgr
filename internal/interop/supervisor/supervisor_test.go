@@ -51,7 +51,7 @@ func connectTestWorker() int {
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
-	run, err := owner.start(fixtureTransport, launch)
+	run, err := owner.start(t.Context(), 0, fixtureTransport, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestSupervisorLimitsParallelWorkers(t *testing.T) {
 		go func() {
 			<-begin
 			transport := &capturingTransport{Transport: fixtureTransport}
-			run, err := owner.start(transport, launch)
+			run, err := owner.start(t.Context(), 0, transport, launch)
 			attempts <- attempt{transport: transport, run: run, err: err}
 		}()
 	}
@@ -225,12 +225,70 @@ func TestSupervisorWithoutLimitRefusesLaunch(t *testing.T) {
 	}
 }
 
+// Waiting ends when a slot comes free, at the limit, or when the caller stops.
+// A lost worker never frees its slot, so the limit is the only way out then.
+func TestSupervisorWaitsForFreeSlot(t *testing.T) {
+	const limit = 10 * time.Second
+	stale := errors.New("fixture stale session")
+	for name, tc := range map[string]struct {
+		after  time.Duration // When act runs.
+		act    func(holder *worker, cancel context.CancelCauseFunc)
+		caller time.Duration // The caller's own deadline, if any.
+		want   error         // Nil if the job gets the slot.
+		waited time.Duration
+	}{
+		"worker ends": {after: 3 * time.Second, waited: 3 * time.Second,
+			act: func(holder *worker, _ context.CancelCauseFunc) { holder.finish(false) }},
+		"quarantine ends": {after: 3 * time.Second, waited: 4 * time.Second,
+			act: func(holder *worker, _ context.CancelCauseFunc) {
+				holder.finish(true)
+				time.Sleep(time.Second)
+				holder.endQuarantine()
+			}},
+		"slot stays taken": {want: errWorkerCapacity, waited: limit},
+		"caller cancels": {after: 3 * time.Second, want: stale, waited: 3 * time.Second,
+			act: func(_ *worker, cancel context.CancelCauseFunc) { cancel(stale) }},
+		"caller deadline": {caller: 2 * time.Second, want: errWorkerCapacity, waited: 2 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				owner := supervisor{maxWorkers: 1}
+				holder, err := owner.reserve("holder")
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithCancelCause(t.Context())
+				defer cancel(nil)
+				if tc.caller != 0 {
+					timed, stop := context.WithTimeout(ctx, tc.caller)
+					defer stop()
+					ctx = timed
+				}
+				if tc.act != nil {
+					go func() {
+						time.Sleep(tc.after)
+						tc.act(holder, cancel)
+					}()
+				}
+				began := time.Now()
+				run, err := owner.reserveWhenFree(ctx, "fixture", limit)
+				if waited := time.Since(began); waited != tc.waited {
+					t.Errorf("waited %s, want %s", waited, tc.waited)
+				}
+				if !errors.Is(err, tc.want) || (run != nil) != (tc.want == nil) {
+					t.Fatalf("slot = %v, %v; want error %v", run, err, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	transport := &capturingTransport{Transport: fixtureTransport}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	launch.path += ".missing"
-	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, os.ErrNotExist) {
+	if run, err := owner.start(t.Context(), 0, transport, launch); run != nil || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed launch = %v, %v", run, err)
 	} else {
 		requireStartFailed(t, err)
@@ -252,7 +310,7 @@ func requireStartFailed(t *testing.T, err error) {
 func TestSupervisorReportsEndpointFailure(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	cause := errors.New("fixture endpoint failure")
-	run, err := owner.start(refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
+	run, err := owner.start(t.Context(), 0, refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
 	if run != nil || !errors.Is(err, cause) {
 		t.Fatalf("launch without an endpoint = %v, %v", run, err)
 	}
@@ -275,7 +333,7 @@ func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	transport := &capturingTransport{Transport: fixtureTransport, onExpect: sibling.markUnhealthy}
-	run, err := owner.start(transport, makeWorkerLaunch(t, "worker-test-descendant"))
+	run, err := owner.start(t.Context(), 0, transport, makeWorkerLaunch(t, "worker-test-descendant"))
 	if run != nil || !errors.Is(err, errWorkerUnhealthy) {
 		t.Fatalf("launch during quarantine = %v, %v", run, err)
 	}
@@ -290,7 +348,7 @@ func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	transport := &capturingTransport{Transport: fixtureTransport, closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
-	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
+	if run, err := owner.start(t.Context(), 0, transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("failed admission = %v, %v", run, err)
 	} else {
 		requireStartFailed(t, err)
