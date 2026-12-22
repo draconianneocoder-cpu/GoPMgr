@@ -49,7 +49,7 @@ func connectTestWorker() int {
 }
 
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	run, err := owner.start(t.Context(), 0, fixtureTransport, launch)
 	if err != nil {
@@ -128,7 +128,7 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 
 func TestSupervisorLimitsParallelWorkers(t *testing.T) {
 	const limit = 3
-	owner := supervisor{maxWorkers: limit}
+	owner := supervisor{maxWorkers: limit, limits: fixtureLimits}
 	type attempt struct {
 		transport *capturingTransport
 		run       *worker
@@ -223,6 +223,11 @@ func TestSupervisorWithoutLimitRefusesLaunch(t *testing.T) {
 	if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerCapacity) {
 		t.Fatalf("launch without a worker limit = %v", err)
 	}
+	owner.maxWorkers = 1
+	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-connect"))
+	if run != nil || !isFailure(err, FailureHost) || len(owner.runs) != 0 {
+		t.Fatalf("launch without a scratch limit = %v, %v with %d slots taken", run, err, len(owner.runs))
+	}
 }
 
 // Waiting ends when a slot comes free, at the limit, or when the caller stops.
@@ -252,7 +257,7 @@ func TestSupervisorWaitsForFreeSlot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				owner := supervisor{maxWorkers: 1}
+				owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 				holder, err := owner.reserve("holder")
 				if err != nil {
 					t.Fatal(err)
@@ -284,7 +289,7 @@ func TestSupervisorWaitsForFreeSlot(t *testing.T) {
 }
 
 func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	transport := &capturingTransport{Transport: fixtureTransport}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	launch.path += ".missing"
@@ -308,7 +313,7 @@ func requireStartFailed(t *testing.T, err error) {
 }
 
 func TestSupervisorReportsEndpointFailure(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	cause := errors.New("fixture endpoint failure")
 	run, err := owner.start(t.Context(), 0, refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
 	if run != nil || !errors.Is(err, cause) {
@@ -327,7 +332,7 @@ func (t refusingTransport) Listen() (ipc.Endpoint, error) { return nil, t.err }
 // A sibling can be quarantined while this worker starts. The launch must end
 // as unhealthy, because a startup failure invites a retry.
 func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	sibling, err := owner.reserve("fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -345,7 +350,7 @@ func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
 }
 
 func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	transport := &capturingTransport{Transport: fixtureTransport, closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
 	if run, err := owner.start(t.Context(), 0, transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
@@ -409,7 +414,6 @@ func makeWorkerLaunch(t *testing.T, role string) workerLaunch {
 		pluginID:  "fixture",
 		path:      executable,
 		argv:      []string{executable, role},
-		dir:       t.TempDir(),
 		bootstrap: bootstrapIdentity{operationID: "fixture-operation", workerID: "fixture-worker", maximumMinor: 2},
 	}
 }
@@ -449,7 +453,7 @@ func (e *observedEndpoint) Close() error {
 
 func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 2}
+		owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -465,6 +469,7 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 		defer close(process.reapPermit)
 		defer close(process.exit)
+		run.scratch = t.TempDir()
 		go run.own(process, false)
 
 		start := time.Now()
@@ -526,7 +531,7 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 
 func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 2}
+		owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -536,6 +541,7 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 		defer close(process.reapPermit)
 		process.exit <- syscall.ECHILD
+		run.scratch = t.TempDir()
 		go run.own(process, false)
 		<-run.done
 		if !errors.Is(run.err, syscall.ECHILD) || process.signals.Load() != 0 || process.reaps.Load() != 0 || !endpoint.closed.Load() {
@@ -579,7 +585,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				owner := supervisor{maxWorkers: 2}
+				owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)
@@ -597,6 +603,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 					run.bootstrapTimer.Stop()
 				}
 				owner.mu.Unlock()
+				run.scratch = t.TempDir()
 				go run.own(process, false)
 
 				if scenario.claim {
@@ -641,7 +648,7 @@ func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) 
 
 func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 2}
+		owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -654,6 +661,7 @@ func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 		owner.mu.Lock()
 		run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Second))
 		owner.mu.Unlock()
+		run.scratch = t.TempDir()
 		go run.own(process, false)
 
 		if run.confirmBootstrapReady(t.Context(), run.bootstrapExpiry) {
@@ -721,7 +729,7 @@ func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
 				t.Fatalf("fixture exit = %v, want %d", err, test.code)
 			}
 
-			owner := supervisor{maxWorkers: 2}
+			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
@@ -735,6 +743,7 @@ func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
 			owner.mu.Lock()
 			run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Minute))
 			owner.mu.Unlock()
+			run.scratch = t.TempDir()
 			go run.own(process, false)
 
 			key := run.claimBootstrapCredential()
@@ -778,7 +787,7 @@ func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				owner := supervisor{maxWorkers: 2}
+				owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)
@@ -790,6 +799,7 @@ func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
 				owner.mu.Lock()
 				run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Second))
 				owner.mu.Unlock()
+				run.scratch = t.TempDir()
 				go run.own(process, false)
 				key := run.claimBootstrapCredential()
 				if key == nil {

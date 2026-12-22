@@ -68,7 +68,7 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 			want: FailureStart, launches: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1}
+			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 			transport := &launchCounter{Transport: fixtureTransport}
 			if tc.timeout == 0 {
 				tc.timeout = 10 * time.Second

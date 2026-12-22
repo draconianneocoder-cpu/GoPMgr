@@ -27,6 +27,7 @@ const (
 	FailureJob                             // The worker reported JobError.
 	FailureExit                            // The worker left; see ExitCode.
 	FailureBusy                            // No worker slot came free in time.
+	FailureLimit                           // The worker used more than its share; see Resource.
 )
 
 // Failure holds the facts of one failed launch or session. When several
@@ -36,6 +37,7 @@ type Failure struct {
 	Kind     FailureKind
 	JobError v1.JobError // For FailureJob.
 	ExitCode int         // For FailureExit; -1 if there is none.
+	Resource Resource    // For FailureLimit.
 	cause    error
 }
 
@@ -68,7 +70,7 @@ func launchFailure(err error) error {
 func (w *worker) hostStop(ctx context.Context, stream *jobStream) (FailureKind, bool) {
 	w.supervisor.mu.Lock()
 	ready := w.bootstrapReady
-	stopped := !w.deadline.IsZero() && !w.bootstrapTimedOut
+	stopped := !w.deadline.IsZero() && !w.bootstrapTimedOut && w.enforced == nil
 	w.supervisor.mu.Unlock()
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
@@ -98,6 +100,8 @@ func (w *worker) sessionFailure(err error, stream *jobStream) *Failure {
 		if w.state != nil {
 			failure.ExitCode = w.state.ExitCode()
 		}
+	case FailureLimit:
+		failure.Resource = w.exceeded
 	}
 	return failure
 }
@@ -115,7 +119,9 @@ func (w *worker) failureKind(err error, stream *jobStream) FailureKind {
 		return FailureIncompatible
 	case errors.As(err, &startup):
 		return FailureStart
-	case errors.Is(err, errWorkerServer):
+	case errors.Is(err, errWorkerOverLimit):
+		return FailureLimit
+	case errors.Is(err, errWorkerServer), errors.Is(err, errWorkerUnmeasured):
 		return FailureHost
 	case stream != nil && stream.blame == blameProtocol:
 		return FailureProtocol

@@ -101,7 +101,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	outcome := make(chan result, 1)
 	rejected := make(chan error, 1)
 	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
-		stream := &jobStream{stream: raw, jobID: jobID}
+		stream := &jobStream{stream: raw, jobID: jobID, settle: w.settle}
 		admitted = stream
 		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
@@ -189,6 +189,10 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 		case <-w.stop:
 			return errors.New("worker shut down during session")
 		case <-w.done:
+			// The handler may still be about to say how the job ended. Stop
+			// waits for it.
+			listener.closeConnection()
+			server.Stop()
 			select {
 			case ended := <-outcome:
 				err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)

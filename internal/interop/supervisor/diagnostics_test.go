@@ -8,7 +8,9 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,7 +37,7 @@ func writeWorkerNoise() int {
 }
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
-	owner := supervisor{maxWorkers: 2}
+	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,12 +78,13 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // Pipe deadlines need real time.
-			owner := supervisor{maxWorkers: 2}
+			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
 			}
 			run.endpoint = &observedEndpoint{}
+			run.scratch = t.TempDir()
 			run.diagnostics, err = openWorkerDiagnostics()
 			if err != nil {
 				t.Fatal(err)
@@ -192,6 +195,10 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("a held stream blocked its writer after the drain")
 			}
+			// It can also still write files after the first deletion.
+			if err := os.MkdirAll(filepath.Join(run.scratch, "late"), 0o700); err != nil {
+				t.Fatal(err)
+			}
 			if err := held.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -199,6 +206,9 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			case <-owned:
 			case <-time.After(5 * time.Second):
 				t.Fatal("the owner did not notice that worker output closed")
+			}
+			if _, err := os.Stat(run.scratch); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("scratch written while the output was held = %v, want it deleted", err)
 			}
 			if _, err := owner.reserve("fixture"); !errors.Is(err, test.relaunch) {
 				t.Fatalf("launch after worker output closed = %v, want %v", err, test.relaunch)

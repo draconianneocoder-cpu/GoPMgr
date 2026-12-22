@@ -149,7 +149,8 @@ dependencies; nothing merges before its predecessor.
 Later slices may merge while G1-5's TPT-013, TPT-017 and TPT-021 remain
 open. All three must still pass before the G1 gate. TPT-017 needs the G1-7
 registry. TPT-013 needs enforcement of memory and scratch limits, tested
-with test budgets; the product's numbers come from G2 measurement. For
+with test budgets; the product's numbers come from G2 measurement. The
+[scratch limit](#g1-5-scratch-limit) is built and the memory limit is not. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 still has to pass with the G1-8 Java worker.
 
@@ -570,12 +571,53 @@ limit that the caller supplies, or when the caller cancels or its deadline
 passes. It must be bounded, because lost workers can hold every slot until
 the host restarts. Waiting jobs are not queued in order: when a slot comes
 free they all try again. A retry after a failed start does not wait again.
-The waiting time has no value yet, and the wording of the message is open
-to maintainer review.
+The waiting time has no value yet. The maintainer
+[approved the wording](../review/owner-decisions-2026-12-21.md) of the
+message.
 
 This covers the worker-count part of TPT-013 and cleanup after a crash or
-shutdown while other workers run. Memory and scratch budgets and their
-enforcement stay open, as does the limit's value.
+shutdown while other workers run. The [scratch limit](#g1-5-scratch-limit)
+is separate. The memory limit and the value of every limit stay open.
+
+### G1-5 scratch limit
+
+The host creates one private directory for each worker. It is the worker's
+working directory and, on Windows, also `TEMP` and `TMP`. The host supplies
+a limit in bytes; without one, no worker starts. All workers together can use
+the worker limit times this one. No number is set here, as for the worker
+limit.
+
+The worker's owner adds up the directory every 100 ms. It counts logical
+file sizes plus 4 KiB for each entry, so that many empty files also reach the
+limit, and it follows no links. A worker over the limit is ended at once,
+without the grace period. After READY the job reports `RESOURCE_LIMIT`; before
+READY no file was sent, so it is a failed start. A cancel or the caller's
+deadline outranks the limit. Once the host has the final result, the limit no
+longer applies, so it cannot turn a finished job into a failed one.
+
+If the directory cannot be measured ten times in a row, or is no longer
+where the host created it, the host ends the worker and reports its own
+fault. It never treats an unmeasured worker as one within its limit.
+
+The directory is deleted after the worker is reaped. If another program still
+holds a file in it, the job keeps its result, the plugin stays quarantined
+with its slot taken, and the host tries again until the directory is gone.
+
+This is a check at intervals, not containment:
+
+- a worker can pass the limit by what it writes between two checks, and
+  during the grace period, when nothing is measured;
+- a file that was deleted while still open is not counted, nor is anything
+  written outside the directory;
+- where the temporary directory is held in memory, as `/tmp` often is on
+  Linux, scratch uses memory that no worker process shows;
+- a host that crashes leaves the directory behind, with whatever plain text
+  the worker put there. Nothing sweeps it at the next start yet;
+- the directory has mode `0700` on Unix. On Windows it has the access rules
+  of the user's temporary directory.
+
+A JVM ignores the working directory for temporary files, so the launcher
+must pass [two flags](adr-010-g1-transport-design.md#6-process-tree-and-resources).
 
 ### G1 host-proof wire format
 
@@ -719,8 +761,9 @@ An invalid envelope before READY is a startup failure. After READY it ends
 the session with its own gRPC status.
 
 After its terminal result the worker keeps the stream open until the host
-closes it ([decision](../review/owner-decisions-2026-12-21.md)). A worker that exits first can
-fail the session although its result was delivered.
+closes it ([decision](../review/owner-decisions-2026-12-21.md)). A worker that exits first
+can fail the session if the host has not read its result yet. Once the host
+has read it, the host's own work on it decides the job.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
 on macOS, Linux and Windows. The native Go subprocess checks the host proof and
@@ -768,6 +811,7 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 | 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
 | 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
 | 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
+| 2 | The host ended the worker over its [scratch limit](#g1-5-scratch-limit) after READY, and the caller had not canceled | `RESOURCE_LIMIT` |
 | 2 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
 | 2 | No worker slot came free in time, or before the caller's deadline | `PLUGIN_BUSY` |
 | 3 | The worker offered no usable protocol or record schema version | `PLUGIN_INCOMPATIBLE` |
@@ -775,7 +819,7 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 | 5 | The worker broke the session rules, including the message size limit | `PLUGIN_UNHEALTHY` |
 | 6 | The worker reported `JobFailed` | From the table below |
 | 7 | The worker left | From its exit code, transport §5 |
-| 8 | Anything else, such as host faults while preparing a launch | `INTERNAL` |
+| 8 | Anything else, such as host faults while preparing a launch or a worker that cannot be measured | `INTERNAL` |
 
 | `JobFailed` code | Code |
 |---|---|

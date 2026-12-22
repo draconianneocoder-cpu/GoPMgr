@@ -58,7 +58,7 @@ func CodeFor(failure *supervisor.Failure) Code {
 	switch failure.Kind {
 	case supervisor.FailureCanceled:
 		return UserCancelled
-	case supervisor.FailureDeadline:
+	case supervisor.FailureDeadline, supervisor.FailureLimit:
 		return ResourceLimit
 	case supervisor.FailureUnhealthy, supervisor.FailureProtocol:
 		return PluginUnhealthy

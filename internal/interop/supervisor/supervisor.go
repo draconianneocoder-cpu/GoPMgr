@@ -36,8 +36,9 @@ var (
 
 type supervisor struct {
 	// maxWorkers is the host's resource policy, fixed before the first launch.
-	// Without one, no worker starts.
+	// Without all of it, no worker starts.
 	maxWorkers int
+	limits     workerLimits
 
 	mu sync.Mutex
 	// A run stays here, and counts against maxWorkers, until its worker is
@@ -53,7 +54,6 @@ type workerLaunch struct {
 	pluginID  string
 	path      string
 	argv      []string
-	dir       string
 	bootstrap bootstrapIdentity
 }
 
@@ -69,6 +69,7 @@ type worker struct {
 	identity    bootstrapIdentity
 	endpoint    ipc.Endpoint
 	diagnostics *workerDiagnostics
+	scratch     string
 	stop        chan struct{}
 	done        chan struct{}
 
@@ -79,7 +80,10 @@ type worker struct {
 	bootstrapExpiry   time.Time
 	bootstrapTimer    *time.Timer // Non-nil until startup completes or is revoked.
 	bootstrapTimedOut bool
-	bootstrapReady    bool // Exit codes 20 and 24 are reserved until READY.
+	bootstrapReady    bool  // Exit codes 20 and 24 are reserved until READY.
+	settled           bool  // The host has the job's final result.
+	enforced          error // Why the owner ended the worker; see enforce.
+	exceeded          Resource
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -158,10 +162,13 @@ func (s *supervisor) start(ctx context.Context, slotWait time.Duration, transpor
 }
 
 func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerLaunch) (*worker, error) {
+	if err := run.openScratch(); err != nil {
+		run.finish(false)
+		return nil, err
+	}
 	endpoint, err := transport.Listen()
 	if err != nil {
-		run.finish(false)
-		return nil, fmt.Errorf("%w: %w", workerEndpointFailed, err)
+		return nil, errors.Join(fmt.Errorf("%w: %w", workerEndpointFailed, err), run.releaseUnstarted())
 	}
 	run.endpoint = endpoint
 	run.identity = launch.bootstrap
@@ -171,9 +178,7 @@ func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerL
 	expires = expires.Add(-time.Duration(expires.Nanosecond() % int(time.Millisecond)))
 	frame, credential, err := prepareBootstrap(launch.bootstrap, endpoint.Descriptor(), expires)
 	if err != nil {
-		closeErr := closeAdmission(endpoint)
-		run.finish(false)
-		return nil, errors.Join(err, closeErr)
+		return nil, errors.Join(err, closeAdmission(endpoint), run.releaseUnstarted())
 	}
 	defer clear(frame)
 	defer func() {
@@ -183,23 +188,19 @@ func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerL
 	}()
 	diagnostics, err := openWorkerDiagnostics()
 	if err != nil {
-		closeErr := closeAdmission(endpoint)
-		run.finish(false)
-		return nil, errors.Join(err, closeErr)
+		return nil, errors.Join(err, closeAdmission(endpoint), run.releaseUnstarted())
 	}
 	reader, writer, err := openWorkerInput()
 	if err != nil {
-		cleanupErr := errors.Join(closeAdmission(endpoint), diagnostics.closeUnused())
-		run.finish(false)
-		return nil, errors.Join(fmt.Errorf("open worker bootstrap pipe: %w", err), cleanupErr)
+		return nil, errors.Join(fmt.Errorf("open worker bootstrap pipe: %w", err),
+			closeAdmission(endpoint), diagnostics.closeUnused(), run.releaseUnstarted())
 	}
 	stdio := [3]*os.File{reader, diagnostics.stdout.writer, diagnostics.stderr.writer}
-	process, err := startProcess(launch.path, launch.argv, launch.dir, stdio)
+	process, err := startProcess(launch.path, launch.argv, run.scratch, stdio)
 	readCloseErr := reader.Close()
 	if err != nil {
-		cleanupErr := errors.Join(readCloseErr, writer.Close(), closeAdmission(endpoint), diagnostics.closeUnused())
-		run.finish(false)
-		return nil, errors.Join(fmt.Errorf("%w: %w", workerProcessFailed, err), cleanupErr)
+		return nil, errors.Join(fmt.Errorf("%w: %w", workerProcessFailed, err), readCloseErr, writer.Close(),
+			closeAdmission(endpoint), diagnostics.closeUnused(), run.releaseUnstarted())
 	}
 	run.diagnostics = diagnostics
 	err = errors.Join(readCloseErr, diagnostics.start())
@@ -376,7 +377,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		default:
 		}
 	}
-	w.escalated = !abortStartup && !observed
+	w.escalated = !abortStartup && !observed && w.enforced == nil
 	var terminateErr error
 	if errors.Is(observeErr, syscall.ECHILD) {
 		w.markUnhealthy()
@@ -396,18 +397,19 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if !errors.Is(observeErr, syscall.ECHILD) {
 		w.state, reapErr = process.reap()
 	}
+	deleted := w.deleteScratch()
+	w.supervisor.mu.Lock()
+	deadline := w.deadline
+	w.supervisor.mu.Unlock()
+	if deadline.IsZero() {
+		deadline = time.Now().Add(shutdownBound - shutdownGrace)
+	} else {
+		deadline = deadline.Add(-diagnosticMargin)
+	}
 	var diagnosticErr error
 	// start always attaches diagnostics; only tests that own a simulated
 	// process without pipes leave them nil.
 	if w.diagnostics != nil {
-		w.supervisor.mu.Lock()
-		deadline := w.deadline
-		w.supervisor.mu.Unlock()
-		if deadline.IsZero() {
-			deadline = time.Now().Add(shutdownBound - shutdownGrace)
-		} else {
-			deadline = deadline.Add(-diagnosticMargin)
-		}
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
 	// Exit observation has revoked admission to the key and joined the
@@ -419,24 +421,61 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if w.bootstrapTimedOut {
 		startupErr = errors.Join(startupErr, errBootstrapExpired)
 	}
-	w.err = errors.Join(startupErr, terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
+	if w.enforced != nil && w.exceeded != ResourceNone && !w.bootstrapReady {
+		startupErr = errors.Join(startupErr, workerOverLimitEarly)
+	}
+	w.err = errors.Join(startupErr, w.enforced, terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
 	lost := terminateErr != nil || reapErr != nil || errors.Is(observeErr, syscall.ECHILD)
 	outputHeld := w.diagnostics != nil && (!w.stdout.complete || !w.stderr.complete)
-	w.finish(lost || outputHeld)
+	// The drain may have used up the time, or the worker may have come back
+	// late. Deleting usually takes less than the rest of the caller's margin.
+	if soonest := time.Now().Add(diagnosticMargin / 2); deadline.Before(soonest) {
+		deadline = soonest
+	}
+	scratchHeld := !closedBy(deleted, deadline)
+	w.finish(lost || outputHeld || scratchHeld)
 	// Whatever still holds the output outlived containment. The caller has its
-	// result; this owner stays to end the quarantine once the output closes,
-	// or until the host exits.
-	if outputHeld && w.diagnostics.waitClosed(w.stdout, w.stderr) && !lost {
+	// result; this owner stays to end the quarantine once the output has closed
+	// and the scratch directory is gone, or until the host exits.
+	released := !outputHeld || w.diagnostics.waitClosed(w.stdout, w.stderr)
+	<-deleted
+	if outputHeld {
+		<-w.deleteScratch() // What held the output could still write.
+	}
+	if (outputHeld || scratchHeld) && released && !lost {
 		w.endQuarantine()
 	}
 }
 
-// waitForGrace reports whether the observer finished before escalation.
-func (w *worker) waitForGrace(exited <-chan error) (bool, error) {
+func closedBy(done <-chan struct{}, deadline time.Time) bool {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
 	select {
-	case err := <-exited:
-		return true, err
-	case <-w.stop:
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// waitForGrace reports whether the observer finished before escalation. Until
+// shutdown begins it also holds the worker to its limits. A worker that breaks
+// them gets no grace.
+func (w *worker) waitForGrace(exited <-chan error) (bool, error) {
+	measure := time.NewTimer(limitInterval)
+	defer measure.Stop()
+	for running, failures := true, 0; running; {
+		select {
+		case err := <-exited:
+			return true, err
+		case <-w.stop:
+			running = false
+		case <-measure.C:
+			if w.overLimit(&failures) {
+				return false, nil
+			}
+			measure.Reset(limitInterval)
+		}
 	}
 	w.supervisor.mu.Lock()
 	graceEnd := w.deadline.Add(shutdownGrace - shutdownBound)
