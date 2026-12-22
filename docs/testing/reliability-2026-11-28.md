@@ -135,7 +135,9 @@ decided on 2026-11-30 (a version column) and is fixed: charts carry a
 with `db.ErrChartChanged` and writes nothing. The check is in the write itself
 (`WHERE charts.version = ?`), and a save that another connection overtook
 between its read and its write is retried and then refused, not reported as a
-locked database. The chart writer bases a queued save on the version its
+locked database. (Since 2026-12-22 a save waits for another
+connection's write instead, so the retry is gone: REL-13 in the
+[2026-12-22 report](reliability-2026-12-22.md).) The chart writer bases a queued save on the version its
 previous save stored, so an editor's own saves never refuse each other.
 
 The editor half is fixed too (2026-12-01). A refused save opens one prompt,

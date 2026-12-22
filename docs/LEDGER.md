@@ -354,6 +354,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0214 | [`release-race-package-policy.md`](testing/release-race-package-policy.md) | strategy | current | Explicit race-test package budget |
 | DOC-0215 | [`reliability-2026-10-12.md`](testing/reliability-2026-10-12.md) | evidence | historical | Reliability repairs, 2026-10-12 |
 | DOC-0257 | [`reliability-2026-11-28.md`](testing/reliability-2026-11-28.md) | evidence | current | Reliability repairs, 2026-11-28: chart editor request ordering |
+| DOC-0275 | [`reliability-2026-12-22.md`](testing/reliability-2026-12-22.md) | evidence | current | Reliability repairs, 2026-12-22: overlapping database saves, recovery codes and CI limits |
 | DOC-0216 | [`reporting-extension-assurance.md`](testing/reporting-extension-assurance.md) | strategy | current | Reporting and extension assurance strategy |
 | DOC-0218 | [`resource-overallocation-contract.md`](testing/resource-overallocation-contract.md) | strategy | current | Resource overallocation: legacy contract and test oracle |
 | DOC-0219 | [`resource-resilience-assurance.md`](testing/resource-resilience-assurance.md) | strategy | current | Resource resilience acceptance contract |
