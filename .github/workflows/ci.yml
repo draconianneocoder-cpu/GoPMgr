@@ -60,6 +60,7 @@ jobs:
   website:
     name: Website checks (source pins + output rules)
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # Read-only website verification: checker tests and a pinned production
     # Hugo build. No deployment permissions, secrets or publication.
     # Reviewed source objects require full history.
@@ -84,6 +85,7 @@ jobs:
   verify:
     name: Verify (config + Wails pin + code-map + Go tests + frontend checks)
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -216,6 +218,7 @@ jobs:
   windows-preview:
     name: Windows preview (CGO build and tests)
     runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -274,6 +277,7 @@ jobs:
     # a binary built for a newer macOS. Pin the versioned label, not the
     # moving macos-latest.
     runs-on: macos-26
+    timeout-minutes: 60
     # These checks are intentionally separate from `make verify`: the
     # coverage ledger is a Darwin/macOS baseline. A job-level failure blocks the workflow; no step here may
     # be allowed to fail without failing this job. Repository branch protection
@@ -338,6 +342,7 @@ jobs:
   pades-harnesses:
     name: PAdES harness regressions
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # This job is intentionally independent of the Wails/frontend jobs. The
     # generator imports only GoPMgr's signing and PDF packages, while fake
     # veraPDF/DSS tools exercise deterministic parser branches without network
@@ -370,6 +375,7 @@ jobs:
   build:
     name: Build (Wails, linux/amd64)
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -420,6 +426,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # Required gate: golangci-lint (v2.16.0) + npm run lint. The dependency graph
     # currently resolves golang.org/x/tools v0.53.0, so this passes cleanly;
     # a lint regression now fails the workflow. golangci-lint's own pin must be built
@@ -473,6 +480,7 @@ jobs:
   security:
     name: Security scan
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # A failed scan fails the job. Requiring this check on main is a branch-protection setting.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -501,6 +509,7 @@ jobs:
   shell-workflow:
     name: Shell and workflow checks
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # A failed check fails the job. Requiring this check on main is a branch-protection setting.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -535,6 +544,7 @@ jobs:
   vuln:
     name: Vulnerability scan (govulncheck)
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     # Real, blocking dependency-vulnerability gate. `make memory-scan` only runs
     # govulncheck when it happens to be installed and skips silently otherwise, so
     # nothing actually scanned dependencies in CI before this job. govulncheck does

@@ -28,6 +28,7 @@ MAVEN_HOSTS = (
     "https://repo.maven.apache.org/maven2/",
     "https://maven-central.storage-download.googleapis.com/maven2/",
 )
+STALL_SECONDS = 30
 NATIVE_TOOLS = {
     "protoc": (
         "com/google/protobuf/protoc/3.25.9/protoc-3.25.9-linux-x86_64.exe",
@@ -53,7 +54,10 @@ def download(path, name, digest):
     for host in MAVEN_HOSTS:
         # Some curl versions return 0 for a failed download when --retry is set, so the file
         # itself shows whether there was an answer. A wrong file is an error, not a refusal.
-        result = subprocess.run(["curl", "-fsSL", "--retry", "3", "--output", path, host + name])
+        # A host that sends nothing for STALL_SECONDS counts as no answer, so the next one is tried.
+        result = subprocess.run(["curl", "-fsSL", "--retry", "3", "--connect-timeout", str(STALL_SECONDS),
+                                 "--speed-limit", "1", "--speed-time", str(STALL_SECONDS),
+                                 "--output", path, host + name])
         if result.returncode == 0 and path.exists():
             require_digest(path, digest)
             return
