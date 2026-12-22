@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -50,8 +51,8 @@ func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 		t.Cleanup(func() { _ = run.shutdown() })
 		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
 			recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
-			sequence:      1,
-		}, func(v1.WorkerSession_ConnectServer) error {
+			jobID:         "fixture-job",
+		}, func(contract.SessionStream) error {
 			continued = true
 			return nil
 		})
@@ -95,7 +96,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			defer cancel()
 			continued := false
 			deadline := time.Now().Add(8 * time.Second)
-			continueSession := func(stream v1.WorkerSession_ConnectServer) error {
+			continueSession := func(stream contract.SessionStream) error {
 				continued = true
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
@@ -110,21 +111,28 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 					ack.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
 					return errors.New("Java fixture did not acknowledge the command")
 				}
+				result, err := stream.Recv()
+				if err != nil {
+					return err
+				}
+				if result.GetSequence() != 4 || result.GetCompleted() == nil {
+					return errors.New("Java fixture did not send completion")
+				}
 				return nil
 			}
 			if tc.continues {
 				err = run.serveNegotiatedSession(ctx, deadline, sessionOffer{
 					recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 2},
-					sequence:      1,
+					jobID:         "fixture-job",
 					limits:        &v1.SessionLimits{MaxMessageBytes: 4096},
 				}, continueSession)
 			} else {
 				// The Java verifier must independently reject a host that
 				// ignores negotiation and sends an unsupported version.
-				err = run.serveSession(ctx, deadline, func(*v1.WorkerHello) (*v1.HostCommand, error) {
-					return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{
+				err = run.serveSession(ctx, deadline, "fixture-job", func(*v1.WorkerHello) (*v1.HostHello, error) {
+					return &v1.HostHello{
 						Protocol: &v1.ProtocolVersion{Major: 1, Minor: 3}, RecordSchemaVersion: 1,
-					}}}, nil
+					}, nil
 				}, continueSession)
 			}
 			if run.state == nil || run.state.ExitCode() != tc.exitCode || run.escalated {

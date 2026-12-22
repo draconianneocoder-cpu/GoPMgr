@@ -29,32 +29,33 @@ var errWorkerHandshakeExpired = fmt.Errorf("%w: %w", workerHandshakeExpired, con
 
 type sessionOffer struct {
 	recordSchemas *v1.RecordSchemaRange
-	sequence      uint64
+	jobID         string
 	limits        *v1.SessionLimits
 }
 
 // serveNegotiatedSession selects versions within the range sent at launch
-// and adds the host's session limits and hello sequence before the exchange.
+// and adds the host's session limits before the exchange.
 func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time, offer sessionOffer,
-	continueSession func(v1.WorkerSession_ConnectServer) error) error {
-	return w.serveSession(ctx, deadline, func(workerHello *v1.WorkerHello) (*v1.HostCommand, error) {
+	continueSession func(contract.SessionStream) error) error {
+	return w.serveSession(ctx, deadline, offer.jobID, func(workerHello *v1.WorkerHello) (*v1.HostHello, error) {
 		hello, err := contract.NegotiateHostVersions(workerHello, w.identity.minimumMinor,
 			w.identity.maximumMinor, offer.recordSchemas)
 		if err != nil {
 			return nil, err
 		}
 		hello.Limits = offer.limits
-		return &v1.HostCommand{Sequence: offer.sequence, Command: &v1.HostCommand_Hello{Hello: hello}}, nil
+		return hello, nil
 	}, continueSession)
 }
 
 // serveSession owns the server for one launch. The caller supplies the
-// handshake deadline and owns negotiation and envelope policy. The hello
-// selector must return promptly, and the continuation must exit on stream
-// cancellation. The return value describes the host-observed outcome.
-func (w *worker) serveSession(ctx context.Context, deadline time.Time,
-	selectHello func(*v1.WorkerHello) (*v1.HostCommand, error),
-	continueSession func(v1.WorkerSession_ConnectServer) error) (err error) {
+// handshake deadline and host-assigned job ID. The hello selector must return
+// promptly. The continuation must stop on stream cancellation and join its
+// send and receive goroutines before returning. The return value describes
+// the host-observed outcome.
+func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID string,
+	selectHello func(*v1.WorkerHello) (*v1.HostHello, error),
+	continueSession func(contract.SessionStream) error) (err error) {
 	key := w.claimBootstrapCredential()
 	if key == nil {
 		return w.sessionUnavailable(ctx)
@@ -66,6 +67,9 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 		clear(key[:])
 		err = w.endSession(err, startFailed)
 	}()
+	if jobID == "" {
+		return status.Error(codes.Internal, "worker session requires a host-assigned job ID")
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -89,15 +93,17 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 		hostSide bool // The host's own hello selection ended the handshake.
 	}
 	outcome := make(chan result, 1)
-	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(stream v1.WorkerSession_ConnectServer) error {
+	rejected := make(chan error, 1)
+	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
+		stream := &jobStream{stream: raw, jobID: jobID}
 		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
 			if hello.GetWorkerId() != identity.workerID {
 				return nil, status.Error(codes.PermissionDenied, "worker hello identity differs from launch")
 			}
 			selected, err := selectHello(hello)
-			hostSide = err != nil || selected.GetHello() == nil
-			return selected, err
+			hostSide = err != nil || selected == nil
+			return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: selected}}, err
 		})
 		if err == nil {
 			switch {
@@ -121,9 +127,20 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 					err = stream.Context().Err()
 				}
 				if err == nil {
+					// Until here a rejection ended the handshake, and the
+					// outcome alone reports it as a startup failure.
+					stream.rejected = rejected
 					err = continueSession(stream)
+					if err == nil {
+						err = stream.finishJob()
+					}
 				}
 			}
+		}
+		// The outcome can win the race with rejected below, so it must not
+		// hide a rejection that the continuation ignored.
+		if failure := stream.failure(); failure != nil {
+			err = failure
 		}
 		outcome <- result{err, hostSide}
 		return err
@@ -145,6 +162,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 		select {
 		case ended := <-outcome:
 			err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
+			return err
+		case err := <-rejected:
 			return err
 		case err := <-serveErr:
 			// The one-shot listener closes after transferring its connection.

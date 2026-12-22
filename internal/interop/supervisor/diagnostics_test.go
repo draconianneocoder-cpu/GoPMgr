@@ -114,7 +114,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			// A failed start allows a retry, unless the plugin is blocked too.
 			requireBlockedStart := func(deadline time.Time, reason workerStartupFailure) {
 				t.Helper()
-				err := run.serveSession(t.Context(), deadline, nil, nil)
+				err := run.serveSession(t.Context(), deadline, "fixture-job", nil, nil)
 				if !errors.Is(err, reason) || !errors.Is(err, errWorkerUnhealthy) {
 					t.Fatalf("session of a quarantined worker = %v, want %q and unhealthy", err, reason)
 				}

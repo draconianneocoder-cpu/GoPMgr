@@ -336,6 +336,11 @@ GoPMgr stops waiting after M.
 Codes 20 and 24 belong to the bootstrap only until the host confirms READY.
 After that, the host does not report them as `PLUGIN_START_FAILED`.
 
+Two [maintainer decisions of 2026-12-21](../review/owner-decisions-2026-12-21.md) complete
+this table. It applies only after READY: a worker that ends by itself before
+READY is `PLUGIN_START_FAILED`, whatever its code. A worker that has sent its
+final result keeps the stream open until the host closes it, then exits.
+
 ## 6. Process tree and resources
 
 **Windows:**

@@ -1,5 +1,5 @@
 {
-  "next_id": 274,
+  "next_id": 275,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2607,6 +2607,14 @@
       "status": "current",
       "status_evidence": "docs/engineering/codebase-quality-audit.md",
       "summary": "Incremental codebase quality audit plan and remediation evidence"
+    },
+    {
+      "id": "DOC-0274",
+      "path": "docs/review/owner-decisions-2026-12-21.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-21.md",
+      "summary": "Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules"
     }
   ],
   "planned": [

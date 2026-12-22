@@ -179,16 +179,20 @@ mutual proof exchange over JDK NIO Unix sockets, acknowledges a
 same-stream command after READY and withholds READY for an unsupported
 protocol selection. The Go negotiation entry point selects the highest
 shared protocol minor and record schema, and rejects disjoint ranges
-before HostHello. Application integration, job-envelope validation, the
-packaged Java worker, opt-in redacted debug logging and packaged
-qualification remain open. On Windows the same supervisor
+before HostHello. The session validates the host-assigned job ID and
+per-direction sequence before delivering worker payloads. It accepts job
+data only after Execute is sent, accepts one terminal result and fails a
+dispatched job that ends before a terminal result arrives. Application
+integration, the packaged Java worker and packaged qualification remain
+open. G1 offers [no debug logs](review/owner-decisions-2026-12-21.md). On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
 and uses private pipes for its standard streams. Native tests run on the
 Windows Server preview runner only. A worker that cannot launch, exits
 early, fails its proof or misses the handshake deadline
 [reports a typed startup failure](design/adr-010-g1-implementation-plan.md#g1-5-typed-startup-failures).
 The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit);
-its value, and memory and scratch budgets, are not decided.
+its value and the memory and scratch budgets come from G2 measurement.
+Enforcement of the memory and scratch limits is not built yet.
 Mapping of worker exits and gRPC statuses after READY remains open.
 
 ## Professional scheduling work packages

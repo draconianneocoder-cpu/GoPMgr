@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.gopmgr.interop.v1.Session.HostCommand;
+import org.gopmgr.interop.v1.Session.JobCompleted;
 import org.gopmgr.interop.v1.Session.RecordSchemaRange;
 import org.gopmgr.interop.v1.Session.WorkerEvent;
 import org.gopmgr.interop.v1.Session.WorkerHealth;
@@ -134,7 +135,11 @@ public final class UnixSessionFixture {
           .setHealth(WorkerHealth.newBuilder().setState(WorkerState.WORKER_STATE_DRAINING)).build())) {
         return UNEXPECTED_MESSAGE;
       }
-      // The Go side verifies delivery of the acknowledgement before closing.
+      if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(4)
+          .setCompleted(JobCompleted.getDefaultInstance()).build())) {
+        return UNEXPECTED_MESSAGE;
+      }
+      // The Go side verifies delivery of the acknowledgement and completion.
       try {
         return stream.read() == null ? 0 : UNEXPECTED_MESSAGE;
       } catch (StatusException ended) {
