@@ -38,13 +38,10 @@ const (
 // purposefully flat so the Wails bridge can pass them as a single JSON
 // object from the Settings GUI.
 type ExportOptions struct {
-	Format           ExportFormat
-	Title            string
-	Encrypted        bool
-	Password         string
-	DigitalSignature bool
-	CertPath         string
-	CertPassword     string
+	Format    ExportFormat
+	Title     string
+	Encrypted bool
+	Password  string
 }
 
 // ReportPayload is the kernel-level data the export engine renders.

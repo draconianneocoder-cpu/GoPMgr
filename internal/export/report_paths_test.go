@@ -98,15 +98,6 @@ func TestHTMLScheduleWithoutTitleOrTasks(t *testing.T) {
 	}
 }
 
-// Asking for a signature without a way to load the certificate fails
-// rather than exporting an unsigned PDF.
-func TestSignedPDFNeedsACertificateLoader(t *testing.T) {
-	out, err := renderPDFWithSignerLoader(ReportPayload{Tasks: scheduleTasks()}, ExportOptions{Format: FormatPDF, Title: "Demo", DigitalSignature: true}, nil)
-	if err == nil || out != nil || !strings.Contains(err.Error(), "certificate loader is required") {
-		t.Fatalf("signed PDF without a loader = %d bytes, %v", len(out), err)
-	}
-}
-
 // truncate counts characters, so a Japanese or Korean title is shortened
 // between characters. It used to count bytes, cutting a character in half
 // (which then printed as a replacement mark) and shortening CJK titles

@@ -1331,15 +1331,21 @@ func (a *App) ExportDocumentPDFGnuPG(id, keyID string) (GnuPGExportResult, error
 	if err := writeNewPrivateExport(pdfPath, bytes); err != nil {
 		return GnuPGExportResult{}, err
 	}
+	audit := admin.NewService(d)
 	signatureBytes, err := a.signFileWithGnuPG(pdfPath, keyID)
 	if err != nil {
-		admin.NewService(d).LogSignatureEvent(id, false, err)
+		audit.LogSignatureFailure(doc.ID, err)
 		return GnuPGExportResult{}, err
+	}
+	// The signature file makes the document a signed one, so it comes last.
+	if err := audit.RecordSignature(doc.ID, "gpg_signed", "Detached GnuPG signature created.", exportArtifactName(sigPath)); err != nil {
+		audit.LogSignatureFailure(doc.ID, fmt.Errorf("record gpg signature: %w", err))
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature because the audit entry for it could not be recorded: %w", exportArtifactName(pdfPath), err)
 	}
 	if err := writeNewPrivateExport(sigPath, signatureBytes); err != nil {
+		audit.LogSignatureFailure(doc.ID, fmt.Errorf("write gpg signature: %w", err))
 		return GnuPGExportResult{}, err
 	}
-	admin.NewService(d).LogDocumentSignatureOutcome(id, "gpg_signed", "Detached GnuPG signature written.", exportArtifactName(sigPath))
 	return GnuPGExportResult{PDFPath: pdfPath, SignaturePath: sigPath, Method: db.SignatureMethodGnuPG}, nil
 }
 
@@ -1383,20 +1389,21 @@ func (a *App) exportDocumentPDFSignedWithRuntime(
 		return "", err
 	}
 
+	audit := admin.NewService(d)
 	timestampConfig, err := runtime.timestamp(d)
 	if err != nil {
-		admin.NewService(d).LogSignatureEvent(doc.ID, false, err)
+		audit.LogSignatureFailure(doc.ID, err)
 		return "", fmt.Errorf("timestamp settings: %w", err)
 	}
 	bytes, err := documents.Render(documents.Kind(doc.Kind), doc.Content, proj.Name, proj.CurrencyCode)
 	if err != nil {
-		admin.NewService(d).LogSignatureEvent(doc.ID, false, err)
+		audit.LogSignatureFailure(doc.ID, err)
 		return "", err
 	}
 	signer, err := runtime.signer(certPath, certPassword)
 	if err != nil {
 		err = fmt.Errorf("documents: load certificate for signing: %w", err)
-		admin.NewService(d).LogSignatureEvent(doc.ID, false, err)
+		audit.LogSignatureFailure(doc.ID, err)
 		return "", err
 	}
 	signedBytes, padesResult, err := signing.ApplyPAdES(
@@ -1406,15 +1413,18 @@ func (a *App) exportDocumentPDFSignedWithRuntime(
 		timestampConfig,
 	)
 	if err != nil {
-		admin.NewService(d).LogSignatureEvent(doc.ID, false, err)
+		audit.LogSignatureFailure(doc.ID, err)
 		return "", err
 	}
 
+	signatureStatus, details := padesAuditOutcome(padesResult)
+	if err := audit.RecordSignature(doc.ID, signatureStatus, details, exportArtifactName(outPath)); err != nil {
+		audit.LogSignatureFailure(doc.ID, fmt.Errorf("record signature: %w", err))
+		return "", fmt.Errorf("the signed document was not saved because its audit entry could not be recorded: %w", err)
+	}
 	if err := writeNewPrivateExport(outPath, signedBytes); err != nil {
-		admin.NewService(d).LogSignatureEvent(doc.ID, false, err)
+		audit.LogSignatureFailure(doc.ID, fmt.Errorf("write signed document: %w", err))
 		return "", err
 	}
-	signatureStatus, details := padesAuditOutcome(padesResult)
-	admin.NewService(d).LogDocumentSignatureOutcome(doc.ID, signatureStatus, details, exportArtifactName(outPath))
 	return outPath, nil
 }

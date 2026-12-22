@@ -348,8 +348,7 @@
         "gopmgr/internal/kernel",
         "gopmgr/internal/pdfdoc",
         "gopmgr/internal/pdfmeta",
-        "gopmgr/internal/sigma/domain",
-        "gopmgr/internal/signing"
+        "gopmgr/internal/sigma/domain"
       ],
       "notable_external_deps": [
         "github.com/gomutex/godocx",
@@ -625,8 +624,7 @@
     "gopmgr/internal/signing": {
       "dir": "internal/signing",
       "imported_by_internal": [
-        "gopmgr/internal/desktop",
-        "gopmgr/internal/export"
+        "gopmgr/internal/desktop"
       ],
       "imports_internal": [
         "gopmgr/internal/crypto",

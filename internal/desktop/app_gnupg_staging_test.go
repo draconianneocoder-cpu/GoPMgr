@@ -133,11 +133,9 @@ esac
 				switch {
 				case mode == "race":
 					want = []string{"gpg_signed"}
-				case mode == "collision" && kind == "combined":
-					// A combined report's entry comes before its signature file.
-					want = []string{"gpg_signed", "failed"}
 				case mode == "collision":
-					want = nil
+					// The entry comes before the signature file.
+					want = []string{"gpg_signed", "failed"}
 				}
 				if !slices.Equal(statuses, want) {
 					t.Errorf("signature statuses = %q for %s, want %q", statuses, mode, want)

@@ -2630,7 +2630,7 @@
       "kind": "decision",
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-22.md",
-      "summary": "Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages"
+      "summary": "Owner decisions, 2026-12-22: audit entry before a signed export, and G1 worker limits, rollout stages, cancel and codes"
     }
   ],
   "planned": [

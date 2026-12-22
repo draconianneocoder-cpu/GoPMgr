@@ -12,7 +12,9 @@ mkdir -p "$root/.tmp"
 scratch="$(mktemp -d "$root/.tmp/interop-java.XXXXXX")"
 trap 'rm -r "$scratch"' EXIT
 
-mvn -B -f "$root/workers/contract/pom.xml" -Dinterop.build.directory="$scratch/classes" \
+# Maven Central sometimes refuses requests for a while (HTTP 429). Maven waits 5
+# seconds longer before each retry, so 8 retries last three minutes.
+mvn -B -Daether.connector.http.retryHandler.count=8 -f "$root/workers/contract/pom.xml" -Dinterop.build.directory="$scratch/classes" \
 	test-compile org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
 	-Dmdep.outputFile="$scratch/classpath"
 classpath="$(cat "$scratch/classpath")"

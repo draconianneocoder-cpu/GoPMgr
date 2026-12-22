@@ -163,10 +163,11 @@ func exportedFiles(t *testing.T, app *App) []string {
 	return names
 }
 
-func combinedReportSignatureStatuses(t *testing.T, app *App, reportID string) []string {
+// signatureStatuses returns what the audit trail says of a report or document.
+func signatureStatuses(t *testing.T, app *App, entityID string) []string {
 	t.Helper()
 	rows, err := app.requireDB().Conn.Query(`SELECT signature_status FROM audit_events
-		WHERE event_type = 'combined_report.signature' AND entity_id = ? ORDER BY sequence_number`, reportID)
+		WHERE event_type LIKE '%.signature' AND entity_id = ? ORDER BY sequence_number`, entityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 		if files := exportedFiles(t, app); len(files) != 0 {
 			t.Errorf("files without an audit entry: %q", files)
 		}
-		if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
+		if got := signatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
 			t.Errorf("signature statuses = %q, want only the failure", got)
 		}
 	})
@@ -227,7 +228,7 @@ func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") || !strings.Contains(err.Error(), "fixture audit refusal") {
 			t.Errorf("export = %+v, %v, want the refused audit entry", result, err)
 		}
-		if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
+		if got := signatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
 			t.Errorf("signature statuses = %q, want only the failure", got)
 		}
 	})
@@ -248,20 +249,7 @@ func TestSignedCombinedReportThatCannotBeWrittenEndsAsFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, sections, projectID, reportID := openSignedReportProject(t)
 			exports := filepath.Join(app.requireUser().DataDir, "exports")
-			begin := time.Now().UTC()
-			signing := newAppPAdESTestRuntime(t, rfc3161.TrustVerified, begin.Truncate(time.Second))
-			load := signing.loadCertificate
-			signing.loadCertificate = func(path, password string) (*pmcrypto.Signer, error) {
-				// Another program takes the name after GoPMgr found it free. The
-				// name holds the second in which the export began.
-				for at := begin; !at.After(time.Now().Add(time.Second)); at = at.Add(time.Second) {
-					name := sanitizeFilename("Pack") + "-" + at.Format("20060102-150405") + "-signed.pdf" + tc.taken
-					if err := os.WriteFile(filepath.Join(exports, name), []byte(other), 0o600); err != nil {
-						t.Fatal(err)
-					}
-				}
-				return load(path, password)
-			}
+			signing := signingWhileNameIsTaken(t, exports, "Pack", tc.taken, other)
 			path, err := app.exportCombinedReportSignedWithRuntime("Pack", "", sections, "test-signer.p12", "test-password", signing)
 			if !errors.Is(err, ErrExportDestinationExists) {
 				t.Fatalf("export = %q, %v, want %v", path, err, ErrExportDestinationExists)
@@ -277,7 +265,7 @@ func TestSignedCombinedReportThatCannotBeWrittenEndsAsFailed(t *testing.T) {
 			if got := written != "" && !strings.HasSuffix(written, ".manifest.json"); got != tc.signed {
 				t.Fatalf("files that GoPMgr wrote = %q, want a signed report: %v", written, tc.signed)
 			}
-			if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"pades_t_verified", "failed"}) {
+			if got := signatureStatuses(t, app, reportID); !slices.Equal(got, []string{"pades_t_verified", "failed"}) {
 				t.Fatalf("signature statuses = %q, want the signature and then the failure", got)
 			}
 			_, payload := combinedReportSignatureEvent(t, app, projectID, reportID)
@@ -285,6 +273,95 @@ func TestSignedCombinedReportThatCannotBeWrittenEndsAsFailed(t *testing.T) {
 				t.Fatalf("failure entry = %s, want the file %q", payload, written)
 			}
 		})
+	}
+}
+
+// signingWhileNameIsTaken lets another program take the export's name after
+// GoPMgr found it free. The name holds the second in which the export began.
+func signingWhileNameIsTaken(t *testing.T, exports, title, suffix, content string) padesExportRuntime {
+	t.Helper()
+	begin := time.Now().UTC()
+	signing := newAppPAdESTestRuntime(t, rfc3161.TrustVerified, begin.Truncate(time.Second))
+	load := signing.loadCertificate
+	signing.loadCertificate = func(path, password string) (*pmcrypto.Signer, error) {
+		for at := begin; !at.After(time.Now().Add(time.Second)); at = at.Add(time.Second) {
+			name := sanitizeFilename(title) + "-" + at.Format("20060102-150405") + "-signed.pdf" + suffix
+			if err := os.WriteFile(filepath.Join(exports, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return load(path, password)
+	}
+	return signing
+}
+
+// Owner decision 2026-12-22: the rule for combined reports holds for single
+// documents too. A document's signature goes into two logs, and a refusal by
+// either must hold the signed file back.
+func TestSignedDocumentIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
+	for _, refused := range []struct {
+		log, when string
+		statuses  func(signed string) []string
+	}{
+		{"audit_events", "NEW.event_type = 'document.signature' AND NEW.signature_status <> 'failed'",
+			func(string) []string { return []string{"failed"} }},
+		{"audit_log", "NEW.action = 'SIGNATURE_EVENT' AND NEW.details NOT LIKE '[FAILED]%'",
+			func(signed string) []string { return []string{signed, "failed"} }},
+	} {
+		open := func(t *testing.T) (*App, string) {
+			app, sections, _, _ := openSignedReportProject(t)
+			if _, err := app.requireDB().Conn.Exec("CREATE TRIGGER refuse_signature BEFORE INSERT ON " + refused.log +
+				" WHEN " + refused.when + " BEGIN SELECT RAISE(ABORT, 'fixture audit refusal'); END"); err != nil {
+				t.Fatal(err)
+			}
+			return app, sections[0].DocumentID
+		}
+		t.Run("PAdES/"+refused.log, func(t *testing.T) {
+			app, docID := open(t)
+			path, err := app.exportDocumentPDFSignedWithRuntime(docID, "test-signer.p12", "test-password",
+				newAppPAdESTestRuntime(t, rfc3161.TrustVerified, time.Now().UTC().Truncate(time.Second)))
+			if err == nil || !strings.Contains(err.Error(), "document was not saved") {
+				t.Errorf("export = %q, %v, want the refused audit entry", path, err)
+			}
+			if files := exportedFiles(t, app); len(files) != 0 {
+				t.Errorf("files without an audit entry: %q", files)
+			}
+			if got, want := signatureStatuses(t, app, docID), refused.statuses("pades_t_verified"); !slices.Equal(got, want) {
+				t.Errorf("signature statuses = %q, want %q", got, want)
+			}
+		})
+		t.Run("GnuPG/"+refused.log, func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Unix executable fixture")
+			}
+			app, docID := open(t)
+			useFixtureGnuPG(t)
+			result, err := app.ExportDocumentPDFGnuPG(docID, "fixture-key")
+			files := exportedFiles(t, app)
+			if len(files) != 1 || !strings.HasSuffix(files[0], ".pdf") {
+				t.Fatalf("files = %q, want only the unsigned PDF", files)
+			}
+			if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") {
+				t.Errorf("export = %+v, %v, want the refused audit entry", result, err)
+			}
+			if got, want := signatureStatuses(t, app, docID), refused.statuses("gpg_signed"); !slices.Equal(got, want) {
+				t.Errorf("signature statuses = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestSignedDocumentThatCannotBeWrittenEndsAsFailed(t *testing.T) {
+	app, sections, _, _ := openSignedReportProject(t)
+	docID := sections[0].DocumentID
+	exports := filepath.Join(app.requireUser().DataDir, "exports")
+	path, err := app.exportDocumentPDFSignedWithRuntime(docID, "test-signer.p12", "test-password",
+		signingWhileNameIsTaken(t, exports, "Charter", "", "other program's file"))
+	if !errors.Is(err, ErrExportDestinationExists) {
+		t.Fatalf("export = %q, %v, want %v", path, err, ErrExportDestinationExists)
+	}
+	if got := signatureStatuses(t, app, docID); !slices.Equal(got, []string{"pades_t_verified", "failed"}) {
+		t.Errorf("signature statuses = %q, want the signature and then the failure", got)
 	}
 }
 

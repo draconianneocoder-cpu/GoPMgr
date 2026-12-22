@@ -15,6 +15,7 @@ import (
 type Code string
 
 const (
+	PluginNotAvailable Code = "PLUGIN_NOT_AVAILABLE"
 	PluginNotInstalled Code = "PLUGIN_NOT_INSTALLED"
 	PluginSignature    Code = "PLUGIN_SIGNATURE_INVALID"
 	PluginIncompatible Code = "PLUGIN_INCOMPATIBLE"
@@ -32,6 +33,8 @@ const (
 // Key returns the code's ADR-008 translation key.
 func (c Code) Key() string {
 	switch c {
+	case PluginNotAvailable:
+		return "interop.error.notAvailable"
 	case PluginNotInstalled:
 		return "interop.error.notInstalled"
 	case PluginSignature:
@@ -68,6 +71,8 @@ func CodeFor(failure *supervisor.Failure) Code {
 		return ResourceLimit
 	case supervisor.FailureUnhealthy, supervisor.FailureProtocol:
 		return PluginUnhealthy
+	case supervisor.FailureNotAvailable:
+		return PluginNotAvailable
 	case supervisor.FailureNotInstalled:
 		return PluginNotInstalled
 	case supervisor.FailureFilesDiffer:

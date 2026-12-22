@@ -36,7 +36,7 @@ as written; later decisions are new records, not edits.
 | DOC-0270 | [`owner-decisions-2026-12-09.md`](owner-decisions-2026-12-09.md) | decision | accepted | Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1) |
 | DOC-0271 | [`owner-decisions-2026-12-15.md`](owner-decisions-2026-12-15.md) | decision | accepted | Owner decisions, 2026-12-14 and 2026-12-15: alpha.3 blocks, target platforms and plugin direction |
 | DOC-0274 | [`owner-decisions-2026-12-21.md`](owner-decisions-2026-12-21.md) | decision | accepted | Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules |
-| DOC-0276 | [`owner-decisions-2026-12-22.md`](owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages |
+| DOC-0276 | [`owner-decisions-2026-12-22.md`](owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed export, and G1 worker limits, rollout stages, cancel and codes |
 | DOC-0272 | [`ps00-s0v2-owner-decision-2026-12-16.md`](ps00-s0v2-owner-decision-2026-12-16.md) | decision | accepted | PS-00 owner decision, 2026-12-16: S0-v2 fixture and Layer A harness |
 | DOC-0131 | [`ADR-010-G1-authorization-clarification-2026-10-28.md`](ADR-010-G1-authorization-clarification-2026-10-28.md) | review | historical | ADR-010 G1: authorization clarification, 2026-10-28 |
 | DOC-0134 | [`ADR-010-v2.2-integration-review.md`](ADR-010-v2.2-integration-review.md) | review | historical | ADR-010 v2.2 integration review |

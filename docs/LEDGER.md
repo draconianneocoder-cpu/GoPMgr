@@ -291,7 +291,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0270 | [`owner-decisions-2026-12-09.md`](review/owner-decisions-2026-12-09.md) | decision | accepted | Owner decision, 2026-12-09: a scoped read-only GitHub token for CI tool provisioning (ADR-013 P1) |
 | DOC-0271 | [`owner-decisions-2026-12-15.md`](review/owner-decisions-2026-12-15.md) | decision | accepted | Owner decisions, 2026-12-14 and 2026-12-15: alpha.3 blocks, target platforms and plugin direction |
 | DOC-0274 | [`owner-decisions-2026-12-21.md`](review/owner-decisions-2026-12-21.md) | decision | accepted | Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules |
-| DOC-0276 | [`owner-decisions-2026-12-22.md`](review/owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages |
+| DOC-0276 | [`owner-decisions-2026-12-22.md`](review/owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed export, and G1 worker limits, rollout stages, cancel and codes |
 | DOC-0263 | [`pre-plugin-audit-response-plan-2026-12-05.md`](review/pre-plugin-audit-response-plan-2026-12-05.md) | review | proposed | Response plan for the 2026-12-04 pre-plugin readiness audit |
 | DOC-0262 | [`pre-plugin-readiness-audit-2026-12-04.md`](review/pre-plugin-readiness-audit-2026-12-04.md) | review | historical | GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04) |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](review/provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |
