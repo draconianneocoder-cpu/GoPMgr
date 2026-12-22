@@ -348,6 +348,23 @@ func TestLaunchNeedsAUsableWorkerAndItsOwnBundle(t *testing.T) {
 	}
 }
 
+// The system follows a link that a separator comes after, and joining paths
+// removes that separator. The check must look at what the launch would start.
+func TestLaunchChecksTheDirectoryItStartsFrom(t *testing.T) {
+	bundle := installBundle(t, fixtureRelease, "", []byte("program"))
+	moved := bundle.Dir + "-moved"
+	must(t, os.Rename(bundle.Dir, moved))
+	must(t, os.Symlink(moved, bundle.Dir))
+	bundle.Dir += string(filepath.Separator)
+	launch, err := newLaunch(fixtureHost(nil), fixtureWorker(), bundle, "fixture-operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := launch.verify(); !errors.Is(err, ErrFilesDiffer) {
+		t.Fatalf("verify = %v, want %v", err, ErrFilesDiffer)
+	}
+}
+
 func TestLaunchWithoutAFileCheckIsRefused(t *testing.T) {
 	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 	launch := makeWorkerLaunch(t, "worker-test-exit")

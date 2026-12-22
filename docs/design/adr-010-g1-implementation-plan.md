@@ -971,8 +971,9 @@ read from the manifest or from the worker's directory.
 
 The supervisor checks the directory before every start, also before a retry
 and after a wait for a slot. It does so before it creates an endpoint, a
-credential or a process. A trimmed Java runtime of 47 MB took about 25 ms on
-an Apple Silicon Mac with its files cached, so no result is kept.
+credential or a process. Reading and hashing a trimmed Java runtime of 47 MB
+took about 25 ms on an Apple Silicon Mac with its files cached, so no result
+is kept.
 
 | What the host finds | Result |
 |---|---|

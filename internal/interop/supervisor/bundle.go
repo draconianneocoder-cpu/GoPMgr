@@ -61,6 +61,8 @@ func newLaunch(host registry.Host, worker registry.Worker, bundle Bundle, operat
 	if _, listed := bundle.Files[bundle.Program]; !listed || !filepath.IsAbs(bundle.Dir) {
 		return refuse(FailureHost, fmt.Errorf("worker %v has no listed program in an absolute directory", worker.Release))
 	}
+	// The check and the launch must name the same directory.
+	bundle.Dir = filepath.Clean(bundle.Dir)
 	program := filepath.Join(bundle.Dir, filepath.FromSlash(bundle.Program))
 	return workerLaunch{
 		pluginID: worker.ID,
