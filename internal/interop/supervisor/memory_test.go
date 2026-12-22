@@ -10,8 +10,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"gopmgr/internal/interop/contract"
 )
 
 const (
@@ -56,7 +54,7 @@ func TestWorkerOverMemoryLimitIsEndedAlone(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	greedy := startWithMemory(t, &owner, "worker-test-grpc-ends-overuse", fixtureMemoryBudget)
 	modest := startFixture(t, &owner, "worker-test-grpc-ends-completed")
-	err := serveFixtureJob(t.Context(), modest, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), modest, func(stream *jobStream) error {
 		requireFailure(t, serveFixtureJob(t.Context(), greedy, readUntilEnd),
 			Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1})
 		_, err := stream.Recv()

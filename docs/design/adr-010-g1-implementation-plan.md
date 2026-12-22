@@ -849,6 +849,39 @@ Both cases use synthetic job data and fixed fixture versions. The
 packaged Java worker, application integration and Windows desktop
 qualification still require their own evidence.
 
+### G1-6 flow control
+
+Each side sends source blocks or records only
+against credit from the other. The [contract](../../proto/gopmgr/interop/v1/session.proto)
+states what each message costs (TPT-012). `transfer.go` in the supervisor runs one job
+on these rules:
+
+- One goroutine sends and one receives. The receiver returns a record's credit
+  after the host has accepted it, so a slow host slows the worker, and the
+  records under way never exceed the host's window.
+- The sender never waits for source credit while it holds a grant for the
+  worker. The worker may need that grant before it can return source credit,
+  and both would then wait forever.
+- The host refuses its own message without credit before it is sent. A worker's
+  record without credit, or a zero or overflowing grant, is `PROTOCOL_ERROR`.
+- A send can wait in the transport because the worker stopped reading. The
+  receiver closes the connection when the job ends, which releases it. What the
+  host was still sending when the final result arrived is dropped without a
+  fault on either side.
+- `JobCompleted` before the last source block is sent is `PROTOCOL_ERROR`: the
+  worker cannot have read the whole source. This is an interpretation of the
+  contract, which was silent. `JobFailed` can come at any time.
+
+The caller must give a window of at least the largest message. Its source must
+not block without end, because Go cannot interrupt a `Read`; a file is fine.
+Nothing calls `transfer` in the app yet, and the size of the window is a G2
+measurement. The other `SessionLimits` are sent to the worker but not enforced.
+
+| Peer | Where it ran | What it shows |
+|---|---|---|
+| Native Go worker that keeps its own account of both credits | macOS, Linux; Windows in CI's preview job | A source of 1 MiB with three records per block and a window of two. Cancel, worker crash, refused record, truncated source and early results while the other side waits or a write is stuck |
+| Java worker with a 32 MiB heap | Linux | A source of 48 MiB, 1 MiB of diagnostics and a slow host. Cancel while both sides wait |
+
 ### G1-6 failure codes
 
 Every failed launch or session ends in one plan B.9 code and its
@@ -1089,8 +1122,9 @@ took Maven's place, and the wire fixture, which needs JDK 21, did not run.
 Still open in G1-8:
 
 - Java on Windows, which needs the pipe bridge (BR-1 to BR-8);
-- flow control (TPT-012), and the measured cancel, crash and repeat scenarios
-  of [section 5](#5-test-plan);
+- [flow control](#g1-6-flow-control) (TPT-012) with Java on Windows, and the bridge rows of [transport
+  design section 8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized);
+- the measured cancel, crash and repeat scenarios of [section 5](#5-test-plan);
 - the fake worker's own directory, `workers/fake-worker/`. Until the bridge
   gives it code of its own, it is a test class in `workers/contract/`;
 - the approved Netty condition, [the latest 4.2.x patch when G1-8

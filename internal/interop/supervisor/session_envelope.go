@@ -13,12 +13,21 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
-var errWorkerJobFailed = errors.New("worker reported a failed job")
+// transportMessageLimit is the largest message that gRPC sends or accepts here.
+const transportMessageLimit = 4 << 20
+
+var (
+	errWorkerJobFailed = errors.New("worker reported a failed job")
+	// errJobFinished is nobody's fault: the worker's final result can arrive
+	// while the host is still sending.
+	errJobFinished = errors.New("worker job has already finished")
+)
 
 type jobState uint8
 
@@ -27,6 +36,31 @@ const (
 	jobRunning
 	jobFinished
 )
+
+// credit counts what one side may still send: message data and messages.
+type credit struct{ bytes, messages uint64 }
+
+// messageCost charges at least one byte, so that credit for any message can be
+// granted again: a grant without bytes is invalid.
+func messageCost(size int) credit { return credit{bytes: uint64(max(size, 1)), messages: 1} }
+
+func (c *credit) add(grant *v1.StreamCredit) bool {
+	bytes, messages := c.bytes+grant.GetBytes(), c.messages+grant.GetMessages()
+	if bytes <= c.bytes || messages <= c.messages {
+		return false // Zero, or more than the counter can hold.
+	}
+	c.bytes, c.messages = bytes, messages
+	return true
+}
+
+func (c *credit) take(cost credit) bool {
+	if cost.bytes > c.bytes || cost.messages > c.messages {
+		return false
+	}
+	c.bytes -= cost.bytes
+	c.messages -= cost.messages
+	return true
+}
 
 // blame says whose fault ended a stream.
 type blame uint8
@@ -45,17 +79,22 @@ type jobStream struct {
 	jobID    string
 	rejected chan<- error // Nil until READY is confirmed.
 	settle   func()       // Called with the final result, before it is released.
-	sent     uint64       // Owned by the sender.
-	received uint64       // Owned by the receiver.
+	// disconnect closes the worker's connection, which releases a blocked send.
+	disconnect func()
+	maxMessage int    // The limit that the host stated. Zero means the transport's.
+	sent       uint64 // Owned by the sender.
+	received   uint64 // Owned by the receiver.
 
-	mu          sync.Mutex
-	err         error
-	state       jobState
-	dispatching chan struct{}
-	blame       blame
-	cancelSent  v1.CancelReason
-	jobFailed   bool
-	jobError    v1.JobError
+	mu           sync.Mutex
+	err          error
+	state        jobState
+	dispatching  chan struct{}
+	blame        blame
+	cancelSent   v1.CancelReason
+	sourceCredit credit // Granted by the worker for source blocks.
+	recordCredit credit // Granted by the host for records.
+	jobFailed    bool
+	jobError     v1.JobError
 }
 
 func (s *jobStream) Context() context.Context { return s.stream.Context() }
@@ -70,6 +109,12 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 	if command.GetCommand() == nil || (s.sent != 0 && command.GetHello() != nil) {
 		return s.reject(blameHost, status.Error(codes.InvalidArgument, "invalid host command envelope"))
 	}
+	if proto.Size(command) > s.messageLimit() {
+		return s.reject(blameHost, status.Error(codes.ResourceExhausted, "host command is over the message limit"))
+	}
+	if err := s.bookCredit(command); err != nil {
+		return err
+	}
 	_, execute := command.GetCommand().(*v1.HostCommand_Execute)
 	if execute {
 		if err := s.beginExecute(); err != nil {
@@ -81,7 +126,7 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 	}
 	err := s.stream.Send(command)
 	if err != nil {
-		s.note(sendBlame(err))
+		s.noteUnfinished(sendBlame(err))
 	}
 	if execute {
 		s.endExecute(err)
@@ -112,11 +157,57 @@ func (s *jobStream) Recv() (*v1.WorkerEvent, error) {
 		(event.GetHello() != nil || event.GetHealth().GetState() == v1.WorkerState_WORKER_STATE_READY)) {
 		return nil, s.reject(blameProtocol, status.Error(codes.InvalidArgument, "invalid worker event envelope"))
 	}
+	if proto.Size(event) > s.messageLimit() {
+		return nil, s.reject(blameProtocol, status.Error(codes.ResourceExhausted, "worker event is over the message limit"))
+	}
 	if err := s.acceptJobEvent(event); err != nil {
 		return nil, err
 	}
 	s.received = event.GetSequence()
 	return event, nil
+}
+
+// sendNext numbers a command and sends it.
+func (s *jobStream) sendNext(command *v1.HostCommand) error {
+	command.JobId, command.Sequence = s.jobID, s.sent+1
+	return s.Send(command)
+}
+
+func (s *jobStream) messageLimit() int {
+	if s.maxMessage == 0 {
+		return transportMessageLimit
+	}
+	return s.maxMessage
+}
+
+// sourceRoom is what the sender may still send. Only the sender reduces it.
+func (s *jobStream) sourceRoom() credit {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sourceCredit
+}
+
+// bookCredit runs before the command is sent, because the worker can use a
+// grant before Send returns. It refuses a block without credit and never
+// waits: the caller may be the one that has to grant the worker its own credit.
+func (s *jobStream) bookCredit(command *v1.HostCommand) error {
+	source, grant := command.GetSource(), command.GetRecordCredit()
+	if source == nil && grant == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.err != nil:
+		return s.err
+	case s.state == jobFinished:
+		return errJobFinished
+	case source != nil && !s.sourceCredit.take(messageCost(len(source.GetChunk()))):
+		return s.rejectLocked(blameHost, status.Error(codes.ResourceExhausted, "host sent source data without credit"))
+	case grant != nil && !s.recordCredit.add(grant):
+		return s.rejectLocked(blameHost, status.Error(codes.InvalidArgument, "invalid record credit"))
+	}
+	return nil
 }
 
 func (s *jobStream) expectedJob(startup bool) string {
@@ -185,11 +276,13 @@ func (s *jobStream) noteLocked(who blame) {
 // noteDeparture records a worker that left before the continuation started or
 // while it was not using the stream. After a final result that ended nothing,
 // so what fails next is not the worker's fault.
-func (s *jobStream) noteDeparture() {
+func (s *jobStream) noteDeparture() { s.noteUnfinished(blameWorkerLeft) }
+
+func (s *jobStream) noteUnfinished(who blame) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != jobFinished {
-		s.noteLocked(blameWorkerLeft)
+		s.noteLocked(who)
 	}
 }
 
@@ -271,8 +364,17 @@ func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
 	if s.state != jobRunning {
 		return s.rejectLocked(blameProtocol, status.Error(codes.FailedPrecondition, "worker job is not running"))
 	}
+	if record := event.GetRecord(); record != nil && !s.recordCredit.take(messageCost(proto.Size(record))) {
+		return s.rejectLocked(blameProtocol, status.Error(codes.ResourceExhausted, "worker sent a record without credit"))
+	}
+	if grant := event.GetSourceCredit(); grant != nil && !s.sourceCredit.add(grant) {
+		return s.rejectLocked(blameProtocol, status.Error(codes.InvalidArgument, "invalid source credit"))
+	}
 	if event.GetCompleted() != nil || event.GetFailed() != nil {
 		s.state = jobFinished
+		if s.blame == blameWorkerLeft {
+			s.blame = blameNone // A send can fail before this result is read.
+		}
 		if s.settle != nil {
 			s.settle()
 		}

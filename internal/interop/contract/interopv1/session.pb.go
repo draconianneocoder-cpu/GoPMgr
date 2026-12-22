@@ -1082,16 +1082,18 @@ func (x *HostHello) GetRecordSchemaVersion() uint32 {
 }
 
 type SessionLimits struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	MaxMessageBytes        uint32                 `protobuf:"varint,1,opt,name=max_message_bytes,json=maxMessageBytes,proto3" json:"max_message_bytes,omitempty"`
-	MaxStreamBytes         uint64                 `protobuf:"varint,2,opt,name=max_stream_bytes,json=maxStreamBytes,proto3" json:"max_stream_bytes,omitempty"`
-	MaxSourceBytes         uint64                 `protobuf:"varint,3,opt,name=max_source_bytes,json=maxSourceBytes,proto3" json:"max_source_bytes,omitempty"`
-	MaxExpandedSourceBytes uint64                 `protobuf:"varint,4,opt,name=max_expanded_source_bytes,json=maxExpandedSourceBytes,proto3" json:"max_expanded_source_bytes,omitempty"`
-	MaxRecords             uint64                 `protobuf:"varint,5,opt,name=max_records,json=maxRecords,proto3" json:"max_records,omitempty"`
-	MaxTasks               uint64                 `protobuf:"varint,6,opt,name=max_tasks,json=maxTasks,proto3" json:"max_tasks,omitempty"`
-	MaxSeries              uint64                 `protobuf:"varint,7,opt,name=max_series,json=maxSeries,proto3" json:"max_series,omitempty"`
-	MaxScratchBytes        uint64                 `protobuf:"varint,8,opt,name=max_scratch_bytes,json=maxScratchBytes,proto3" json:"max_scratch_bytes,omitempty"`
-	MaxNestingDepth        uint32                 `protobuf:"varint,9,opt,name=max_nesting_depth,json=maxNestingDepth,proto3" json:"max_nesting_depth,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+	// job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+	MaxMessageBytes        uint32 `protobuf:"varint,1,opt,name=max_message_bytes,json=maxMessageBytes,proto3" json:"max_message_bytes,omitempty"`
+	MaxStreamBytes         uint64 `protobuf:"varint,2,opt,name=max_stream_bytes,json=maxStreamBytes,proto3" json:"max_stream_bytes,omitempty"`
+	MaxSourceBytes         uint64 `protobuf:"varint,3,opt,name=max_source_bytes,json=maxSourceBytes,proto3" json:"max_source_bytes,omitempty"`
+	MaxExpandedSourceBytes uint64 `protobuf:"varint,4,opt,name=max_expanded_source_bytes,json=maxExpandedSourceBytes,proto3" json:"max_expanded_source_bytes,omitempty"`
+	MaxRecords             uint64 `protobuf:"varint,5,opt,name=max_records,json=maxRecords,proto3" json:"max_records,omitempty"`
+	MaxTasks               uint64 `protobuf:"varint,6,opt,name=max_tasks,json=maxTasks,proto3" json:"max_tasks,omitempty"`
+	MaxSeries              uint64 `protobuf:"varint,7,opt,name=max_series,json=maxSeries,proto3" json:"max_series,omitempty"`
+	MaxScratchBytes        uint64 `protobuf:"varint,8,opt,name=max_scratch_bytes,json=maxScratchBytes,proto3" json:"max_scratch_bytes,omitempty"`
+	MaxNestingDepth        uint32 `protobuf:"varint,9,opt,name=max_nesting_depth,json=maxNestingDepth,proto3" json:"max_nesting_depth,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -1191,6 +1193,12 @@ func (x *SessionLimits) GetMaxNestingDepth() uint32 {
 
 // Positive byte and message increments for the named direction. This grants
 // application-level capacity in addition to the transport's flow control.
+//
+// Each message uses one message of credit and at least one byte: a SourceBlock
+// the length of its chunk, a ScheduleRecord its encoded length. Other messages
+// need no credit. Both sides start with none. A side that sends more than it was
+// granted ends the session, and so does a zero or overflowing grant. A side that
+// waits for credit must keep reading, because the credit arrives there.
 type StreamCredit struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Bytes         uint64                 `protobuf:"varint,1,opt,name=bytes,proto3" json:"bytes,omitempty"`
@@ -1546,6 +1554,8 @@ func (x *WorkerHealth) GetState() WorkerState {
 
 // The sole successful terminal event. A partial assessment is informational
 // and terminates with JobFailed. It never carries a complete logical digest.
+// It is valid only after the last source block. JobFailed is valid at any time.
+// After either, the worker discards what the host was still sending.
 type JobCompleted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	LogicalDigest *LogicalDigest         `protobuf:"bytes,1,opt,name=logical_digest,json=logicalDigest,proto3" json:"logical_digest,omitempty"`

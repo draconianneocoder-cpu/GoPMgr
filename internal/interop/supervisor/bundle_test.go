@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/registry"
 )
@@ -190,7 +189,7 @@ func runBundleJob(ctx context.Context, owner *supervisor, transport *launchCount
 	capability string, slotWait time.Duration) (jobs int, err error) {
 	err = owner.runJob(ctx, transport, launch, slotWait, 8*time.Second, sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
-	}, func(stream contract.SessionStream) error {
+	}, func(stream *jobStream) error {
 		jobs++
 		if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: capability}},
@@ -266,7 +265,7 @@ func TestEachReleaseIsHeldToItsOwnLimits(t *testing.T) {
 	roomy := start("1.1.0", 4*fixtureScratchFill)
 	tight := start("1.0.0", fixtureScratchFill/4)
 	stayed := errors.New("worker stayed")
-	err := serveFixtureJob(t.Context(), roomy, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), roomy, func(stream *jobStream) error {
 		requireFailure(t, serveFixtureJob(t.Context(), tight, readUntilEnd),
 			Failure{Kind: FailureLimit, Resource: ResourceScratch, ExitCode: -1})
 		if err := staysWithFullScratch(stream, roomy); err != nil {

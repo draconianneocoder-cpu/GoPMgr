@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"gopmgr/internal/interop/contract"
 	"gopmgr/internal/interop/ipc"
 )
 
@@ -71,7 +70,7 @@ func TestUnmeasurableScratchEndsWorker(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-waiting")
 	var release func()
-	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), run, func(stream *jobStream) error {
 		release = holdScratch(t, run.scratch)
 		awaitStop(t, run)
 		release()

@@ -9,9 +9,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path"
@@ -23,7 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -82,7 +83,7 @@ func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
 			recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
 			jobID:         "fixture-job",
-		}, func(contract.SessionStream) error {
+		}, func(*jobStream) error {
 			continued = true
 			return nil
 		})
@@ -116,7 +117,7 @@ func TestUnixJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
 		return &v1.HostHello{
 			Protocol: &v1.ProtocolVersion{Major: 1, Minor: 3}, RecordSchemaVersion: 1,
 		}, nil
-	}, func(contract.SessionStream) error {
+	}, func(*jobStream) error {
 		continued = true
 		return nil
 	})
@@ -132,34 +133,34 @@ func TestUnixJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
 // In all of them the worker has printed text from the user's project (TPT-021).
 func TestUnixJavaWorkerOutcomes(t *testing.T) {
 	const noFailure = FailureKind(255)
-	sendSource := func(stream contract.SessionStream) error {
+	sendSource := func(stream *jobStream) error {
 		return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 			Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{Last: true}}})
 	}
 	for _, tc := range []struct {
 		name, capability string
-		act              func(stream contract.SessionStream, pid int, cancel context.CancelFunc) error
+		act              func(stream *jobStream, pid int, cancel context.CancelFunc) error
 		want             FailureKind
 		exitCode         int
 	}{
-		{"completes", "schedule.inspect", func(stream contract.SessionStream, pid int, _ context.CancelFunc) error {
+		{"completes", "schedule.inspect", func(stream *jobStream, pid int, _ context.CancelFunc) error {
 			return errors.Join(refusesToAttach(pid), sendSource(stream))
 		}, noFailure, 0},
-		{"out of memory", "fixture-out-of-memory", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
+		{"out of memory", "fixture-out-of-memory", func(stream *jobStream, _ int, _ context.CancelFunc) error {
 			return sendSource(stream)
 		}, FailureExit, 3},
-		{"uncaught exception", "fixture-exception", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
+		{"uncaught exception", "fixture-exception", func(stream *jobStream, _ int, _ context.CancelFunc) error {
 			return sendSource(stream)
 		}, FailureExit, 1},
 		// A runtime that aborts leaves a core file and has no exit code.
-		{"crash of the runtime", "schedule.inspect", func(_ contract.SessionStream, pid int, _ context.CancelFunc) error {
+		{"crash of the runtime", "schedule.inspect", func(_ *jobStream, pid int, _ context.CancelFunc) error {
 			return syscall.Kill(pid, syscall.SIGSEGV)
 		}, FailureExit, 1},
-		{"caller cancels", "schedule.inspect", func(_ contract.SessionStream, _ int, cancel context.CancelFunc) error {
+		{"caller cancels", "schedule.inspect", func(_ *jobStream, _ int, cancel context.CancelFunc) error {
 			cancel()
 			return nil
 		}, FailureCanceled, 21},
-		{"cancel command", "schedule.inspect", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
+		{"cancel command", "schedule.inspect", func(stream *jobStream, _ int, _ context.CancelFunc) error {
 			return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 				Command: &v1.HostCommand_Cancel{Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}})
 		}, FailureCanceled, 21},
@@ -186,7 +187,7 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 				recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 2},
 				jobID:         "fixture-job",
 				limits:        &v1.SessionLimits{MaxMessageBytes: 4096},
-			}, func(stream contract.SessionStream) error {
+			}, func(stream *jobStream) error {
 				pid, err := startJavaJob(stream, tc.capability, run.scratch)
 				if err != nil {
 					checks = err
@@ -199,7 +200,7 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if result.GetSequence() != 4 || result.GetCompleted() == nil {
+				if result.GetSequence() != 5 || result.GetCompleted() == nil {
 					checks = errors.New("Java fixture did not send completion")
 				}
 				return checks
@@ -239,9 +240,78 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 	}
 }
 
+// The source is larger than the worker's heap, the host is slower than the
+// worker, and the worker prints more than the host keeps (TPT-012).
+func TestUnixJavaWorkerMovesMoreThanItsHeap(t *testing.T) {
+	owner := supervisor{maxWorkers: 1}
+	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = run.shutdown() })
+	content := make([]byte, javaFixtureHeap+javaFixtureHeap/2)
+	_, _ = rand.NewChaCha8([32]byte{2}).Read(content)
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	var records uint64
+	completed, err := runTransfer(ctx, run, "fixture-flow", transfer{
+		source: bytes.NewReader(content), window: flowWindow,
+		accept: func(_ context.Context, event *v1.WorkerEvent) error {
+			if event.GetRecord() != nil {
+				records++
+				time.Sleep(2 * time.Millisecond)
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("transfer: %v (worker exit %v)", err, run.state)
+	}
+	sum := sha256.Sum256(content)
+	if got := completed.GetLogicalDigest().GetDigest().GetSha256Hex(); got != hex.EncodeToString(sum[:]) {
+		t.Errorf("worker read a source with digest %s, want %x", got, sum)
+	}
+	if records == 0 || records != completed.GetRecordCount() {
+		t.Errorf("host accepted %d records, worker sent %d", records, completed.GetRecordCount())
+	}
+	if run.stderr.excess == 0 {
+		t.Errorf("worker's diagnostics = %+v, want more than the host keeps", run.stderr)
+	}
+	if run.state == nil || run.state.ExitCode() != 0 || run.escalated {
+		t.Errorf("Java worker exit = %v, escalated = %t", run.state, run.escalated)
+	}
+}
+
+func TestUnixJavaWorkerEndsWhileBothSidesWait(t *testing.T) {
+	owner := supervisor{maxWorkers: 1}
+	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = run.shutdown() })
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	_, err = runTransfer(ctx, run, "fixture-flow", transfer{
+		source: endlessSource{}, window: flowWindow,
+		accept: func(ctx context.Context, event *v1.WorkerEvent) error {
+			if event.GetRecord() == nil {
+				return nil
+			}
+			// By then the worker has used the window and waits for credit.
+			time.AfterFunc(time.Second, cancel)
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	})
+	requireFailure(t, err, Failure{Kind: FailureCanceled, ExitCode: -1})
+	if run.state == nil || run.state.ExitCode() != 21 || run.escalated {
+		t.Errorf("Java worker exit = %v, escalated = %t, want status 21 by itself", run.state, run.escalated)
+	}
+}
+
 // startJavaJob starts a job and returns the process ID that the worker put in
 // the name of a temporary file.
-func startJavaJob(stream contract.SessionStream, capability, scratch string) (int, error) {
+func startJavaJob(stream *jobStream, capability, scratch string) (int, error) {
 	if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 		Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: capability}},
 	}); err != nil {
@@ -254,6 +324,9 @@ func startJavaJob(stream contract.SessionStream, capability, scratch string) (in
 	if ack.GetJobId() != "fixture-job" || ack.GetSequence() != 3 ||
 		ack.GetHealth().GetState() != v1.WorkerState_WORKER_STATE_DRAINING {
 		return 0, errors.New("Java fixture did not acknowledge the command")
+	}
+	if credit, err := stream.Recv(); err != nil || credit.GetSourceCredit() == nil {
+		return 0, errors.Join(errors.New("Java fixture granted no source credit"), err)
 	}
 	found, err := filepath.Glob(filepath.Join(scratch, "pid-*"))
 	if err != nil || len(found) != 1 {

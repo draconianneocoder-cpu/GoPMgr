@@ -39,12 +39,15 @@ type sessionOffer struct {
 // serveNegotiatedSession selects versions within the range sent at launch
 // and adds the host's session limits before the exchange.
 func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time, offer sessionOffer,
-	continueSession func(contract.SessionStream) error) error {
+	continueSession func(*jobStream) error) error {
 	return w.serveSession(ctx, deadline, offer.jobID, func(workerHello *v1.WorkerHello) (*v1.HostHello, error) {
 		hello, err := contract.NegotiateHostVersions(workerHello, w.identity.minimumMinor,
 			w.identity.maximumMinor, offer.recordSchemas)
 		if err != nil {
 			return nil, err
+		}
+		if offer.limits.GetMaxMessageBytes() > transportMessageLimit {
+			return nil, status.Error(codes.Internal, "stated message limit is over the transport's")
 		}
 		hello.Limits = offer.limits
 		return hello, nil
@@ -59,7 +62,7 @@ func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time,
 // describes the host-observed outcome.
 func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID string,
 	selectHello func(*v1.WorkerHello) (*v1.HostHello, error),
-	continueSession func(contract.SessionStream) error) (err error) {
+	continueSession func(*jobStream) error) (err error) {
 	key := w.claimBootstrapCredential()
 	if key == nil {
 		return w.sessionUnavailable(ctx)
@@ -89,9 +92,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	if err != nil {
 		return err
 	}
-	const messageLimit = 4 << 20
 	server := grpc.NewServer(grpc.StreamInterceptor(admit), grpc.WaitForHandlers(true),
-		grpc.ConnectionTimeout(time.Until(deadline)), grpc.MaxRecvMsgSize(messageLimit), grpc.MaxSendMsgSize(messageLimit))
+		grpc.ConnectionTimeout(time.Until(deadline)), grpc.MaxRecvMsgSize(transportMessageLimit), grpc.MaxSendMsgSize(transportMessageLimit))
 	expired := make(chan struct{})
 	timer := time.AfterFunc(time.Until(deadline), func() { close(expired) })
 	defer timer.Stop()
@@ -101,8 +103,9 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	}
 	outcome := make(chan result, 1)
 	rejected := make(chan error, 1)
+	listener := &workerSessionListener{Listener: w.endpoint.Listener()}
 	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
-		stream := &jobStream{stream: raw, jobID: jobID, settle: w.settle}
+		stream := &jobStream{stream: raw, jobID: jobID, settle: w.settle, disconnect: listener.closeConnection}
 		admitted = stream
 		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
@@ -110,6 +113,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 				return nil, status.Error(codes.PermissionDenied, "worker hello identity differs from launch")
 			}
 			selected, err := selectHello(hello)
+			stream.maxMessage = int(selected.GetLimits().GetMaxMessageBytes())
 			hostSide = err != nil || selected == nil
 			return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: selected}}, err
 		})
@@ -157,7 +161,6 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 		return err
 	}})
 
-	listener := &workerSessionListener{Listener: w.endpoint.Listener()}
 	serveDone := make(chan struct{})
 	serveErr := make(chan error, 1)
 	go func() {

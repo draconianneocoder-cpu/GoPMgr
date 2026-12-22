@@ -17,7 +17,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
@@ -86,8 +85,8 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 }
 
 func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
-	sendCancel := func(reason v1.CancelReason) func(contract.SessionStream, context.CancelCauseFunc) error {
-		return func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+	sendCancel := func(reason v1.CancelReason) func(*jobStream, context.CancelCauseFunc) error {
+		return func(stream *jobStream, _ context.CancelCauseFunc) error {
 			if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 				Command: &v1.HostCommand_Cancel{Cancel: &v1.CancelCommand{Reason: reason}}}); err != nil {
 				return err
@@ -107,7 +106,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		name, role string
 		// job runs after Execute was sent. By default the host reads until
 		// the stream ends and returns the reason.
-		job     func(contract.SessionStream, context.CancelCauseFunc) error
+		job     func(*jobStream, context.CancelCauseFunc) error
 		timeout time.Duration
 		schema  uint32
 		want    Failure
@@ -116,33 +115,34 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		// A disconnect reaches the host as gRPC "Canceled". Nobody canceled.
 		{name: "crash", role: "crash", want: Failure{Kind: FailureExit, ExitCode: 37}},
 		{name: "crash while the host is busy", role: "crash",
-			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+			job: func(stream *jobStream, _ context.CancelCauseFunc) error {
 				<-stream.Context().Done()
 				return nil
 			},
 			want: Failure{Kind: FailureExit, ExitCode: 37}},
 		{name: "out of memory", role: "memory", want: Failure{Kind: FailureExit, ExitCode: 3}},
 		{name: "reported failure", role: "reported",
-			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+			job: func(stream *jobStream, _ context.CancelCauseFunc) error {
 				_, err := stream.Recv()
 				return err
 			},
 			want: Failure{Kind: FailureJob, JobError: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED, ExitCode: -1}},
 		{name: "message over the limit", role: "oversize", want: Failure{Kind: FailureProtocol, ExitCode: -1}},
 		{name: "host cannot use the data", role: "waiting",
-			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return errHost },
+			job:  func(*jobStream, context.CancelCauseFunc) error { return errHost },
 			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
 		{name: "host leaves early", role: "waiting",
-			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return nil },
+			job:  func(*jobStream, context.CancelCauseFunc) error { return nil },
 			want: Failure{Kind: FailureHost, ExitCode: -1}},
 		{name: "host command over the limit", role: "waiting",
-			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+			job: func(stream *jobStream, _ context.CancelCauseFunc) error {
+				stream.sourceCredit = credit{bytes: 5 << 20, messages: 1}
 				return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{Chunk: make([]byte, 5<<20)}}})
 			},
 			want: Failure{Kind: FailureHost, ExitCode: -1}},
 		{name: "caller cancels", role: "waiting",
-			job: func(stream contract.SessionStream, cancel context.CancelCauseFunc) error {
+			job: func(stream *jobStream, cancel context.CancelCauseFunc) error {
 				cancel(errStale)
 				<-stream.Context().Done()
 				return nil
@@ -179,7 +179,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 			schema := max(tc.schema, 1)
 			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 				recordSchemas: &v1.RecordSchemaRange{Minimum: schema, Maximum: schema}, jobID: "fixture-job",
-			}, func(stream contract.SessionStream) error {
+			}, func(stream *jobStream) error {
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 				}); err != nil {
@@ -210,12 +210,13 @@ func TestHostOutlastsTheWorker(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
 			run := startFixture(t, &owner, "worker-test-grpc-ends-completed")
-			err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+			err := serveFixtureJob(t.Context(), run, func(stream *jobStream) error {
 				if _, err := stream.Recv(); err != nil {
 					return err
 				}
-				// The worker leaves once it knows that its result arrived.
-				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+				// The worker leaves once it knows that its result arrived. The
+				// guard would hold back such a late command.
+				if err := stream.stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
 					return err
 				}
@@ -236,7 +237,7 @@ func TestHostOutlastsTheWorker(t *testing.T) {
 // Refusing a message in one direction ends the stream, so the other direction
 // may report a lost worker before the refusal itself is recorded.
 func TestRefusedMessageOutranksLostWorker(t *testing.T) {
-	stream := &jobStream{jobID: "job", sent: 1, received: 2, stream: lifecycleTestStream{
+	stream := &jobStream{jobID: "job", sent: 1, received: 2, sourceCredit: credit{bytes: 1, messages: 1}, stream: lifecycleTestStream{
 		ctx:  t.Context(),
 		send: func(*v1.HostCommand) error { return status.Error(codes.ResourceExhausted, "fixture limit") },
 		recv: func() (*v1.WorkerEvent, error) { return nil, status.Error(codes.Canceled, "fixture stream ended") },
