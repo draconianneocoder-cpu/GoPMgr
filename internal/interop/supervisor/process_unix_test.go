@@ -40,9 +40,10 @@ func TestWorkerReceivesNoneOfTheUsersEnvironment(t *testing.T) {
 	process, pipe, exited := startTestProcess(t, "worker-test-environment")
 	expectWorkerExit(t, exited)
 	got, err := io.ReadAll(pipe)
-	terminateAndReapTestProcess(t, process, pipe)
-	if err != nil || string(got) != want {
-		t.Fatalf("worker's environment = %q, %v, want %q", got, err, want)
+	// A worker that the loader ended before it ran would report nothing.
+	code := terminateAndReapTestProcess(t, process, pipe).ExitCode()
+	if err != nil || code != 0 || string(got) != want {
+		t.Fatalf("worker's environment = %q, %v, exit code %d, want %q", got, err, code, want)
 	}
 }
 
