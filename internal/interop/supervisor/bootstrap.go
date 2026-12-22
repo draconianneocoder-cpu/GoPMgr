@@ -92,12 +92,19 @@ func sendBootstrap(writer *os.File, frame []byte, expires time.Time) error {
 	return nil
 }
 
+// workerStartupFailure is a classified failure before READY, joined with its
+// cause. If cleanup also fails, the error can match errWorkerUnhealthy too.
+// That takes precedence, because a startup failure allows a retry.
 type workerStartupFailure string
 
 const (
 	errBootstrapExpired    workerStartupFailure = "worker bootstrap expired"
 	workerBootstrapRefused workerStartupFailure = "worker refused the bootstrap"
 	workerBootstrapExpired workerStartupFailure = "worker rejected an expired bootstrap"
+	workerEndpointFailed   workerStartupFailure = "worker endpoint did not open"
+	workerProcessFailed    workerStartupFailure = "worker process did not start"
+	workerAdmissionFailed  workerStartupFailure = "worker could not be admitted"
+	workerHandshakeExpired workerStartupFailure = "worker handshake timed out"
 )
 
 func (failure workerStartupFailure) Error() string { return string(failure) }

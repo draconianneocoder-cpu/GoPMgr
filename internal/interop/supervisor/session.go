@@ -23,6 +23,10 @@ import (
 
 var errWorkerSessionExited = errors.New("worker exited before completing session")
 
+// Only the handshake deadline returns this. The caller's own deadline and a
+// timeout after READY stay plain context errors.
+var errWorkerHandshakeExpired = fmt.Errorf("%w: %w", workerHandshakeExpired, context.DeadlineExceeded)
+
 // serveSession owns the server for one launch. The caller supplies the
 // handshake deadline and owns negotiation and envelope policy. The hello
 // selector must return promptly, and the continuation must exit on stream
@@ -42,7 +46,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 		return err
 	}
 	if remaining := time.Until(deadline); remaining <= 0 {
-		return context.DeadlineExceeded
+		return errWorkerHandshakeExpired
 	}
 
 	identity := w.identity
@@ -69,13 +73,13 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 			case ctx.Err() != nil:
 				err = ctx.Err()
 			case !timer.Stop():
-				err = context.DeadlineExceeded
+				err = errWorkerHandshakeExpired
 			case !w.confirmBootstrapReady(ctx, deadline):
 				switch {
 				case ctx.Err() != nil:
 					err = ctx.Err()
 				case !time.Now().Before(deadline):
-					err = context.DeadlineExceeded
+					err = errWorkerHandshakeExpired
 				default:
 					err = errors.New("worker startup no longer pending")
 				}
@@ -118,7 +122,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 			}
 			serveErr = nil
 		case <-expired:
-			return context.DeadlineExceeded
+			return errWorkerHandshakeExpired
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-w.stop:

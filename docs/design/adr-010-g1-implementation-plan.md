@@ -473,6 +473,43 @@ production worker entry point and the mutual authentication exchange
 remain open. Claim handles key ownership only. Session code must
 still enforce the peer and proof checks before processing operations.
 
+### G1-5 typed startup failures
+
+These failures before READY report `PLUGIN_START_FAILED` with a fixed
+reason, joined with its cause, in addition to refusal and expiry of the
+bootstrap:
+
+- the endpoint did not open;
+- the worker process did not start, which includes a missing worker
+  executable and a failed containment step;
+- the started worker could not be registered or given its bootstrap;
+- the handshake deadline passed before READY.
+
+A refusal because the plugin is quarantined is not a startup failure, even
+when the quarantine begins while another worker is starting, because
+`PLUGIN_START_FAILED` allows a retry. The caller's own cancellation or
+deadline stays the caller's. If a failed launch is also not reaped in
+time, the error matches both the startup failure and the unhealthy
+worker. The unhealthy result takes precedence, and G1-6 must check it
+first.
+
+This covers the missing-executable and handshake-timeout parts of TPT-014
+on the host. Still open there:
+
+- a Java launcher that starts but whose runtime is broken: it exits
+  before READY, and that exit has no code yet (G1-6);
+- mapping the other exit codes in transport §5 and the gRPC statuses,
+  including failed proof and version mismatch (G1-6);
+- host faults while preparing a launch, such as incomplete bootstrap
+  metadata or standard streams that cannot be opened (G1-6);
+- the one bounded retry (G1-6);
+- `PLUGIN_NOT_INSTALLED`, which the verified launcher decides (G1-7). A
+  missing file at launch is not proof that the plugin is not installed.
+
+Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
+§5 maps a worker that starts and then exits with an unlisted code to
+`PLUGIN_UNHEALTHY`. G1-6 must settle which applies before READY.
+
 ### G1 host-proof wire format
 
 **Approved 2026-12-20.** The maintainer approved the encoding below for
