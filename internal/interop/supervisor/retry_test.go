@@ -68,7 +68,7 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 			want: FailureStart, launches: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			transport := &launchCounter{Transport: fixtureTransport}
 			if tc.timeout == 0 {
 				tc.timeout = 10 * time.Second
@@ -93,7 +93,7 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 			}, func(stream contract.SessionStream) error {
 				jobs++
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 				}); err != nil {
 					return err
 				}

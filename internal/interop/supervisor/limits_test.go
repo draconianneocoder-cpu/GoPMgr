@@ -16,12 +16,13 @@ import (
 
 	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
+	"gopmgr/internal/interop/registry"
 )
 
 // Test budgets. They say nothing about what a product worker needs.
 // The memory budget is generous because the race detector multiplies what a
 // fixture uses; tests of that limit set their own.
-var fixtureLimits = workerLimits{memory: 8 << 30, scratch: 1 << 20}
+var fixtureLimits = registry.Limits{Memory: 8 << 30, Scratch: 1 << 20}
 
 // fixtureScratchFill is well over the test budget.
 const fixtureScratchFill = 4 << 20
@@ -59,7 +60,19 @@ func requireNoScratch(t *testing.T, parent string) {
 
 func startFixture(t *testing.T, owner *supervisor, role string) *worker {
 	t.Helper()
-	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, role))
+	return startLaunch(t, owner, makeWorkerLaunch(t, role))
+}
+
+func startWithMemory(t *testing.T, owner *supervisor, role string, memory int64) *worker {
+	t.Helper()
+	launch := makeWorkerLaunch(t, role)
+	launch.limits.Memory = memory
+	return startLaunch(t, owner, launch)
+}
+
+func startLaunch(t *testing.T, owner *supervisor, launch workerLaunch) *worker {
+	t.Helper()
+	run, err := owner.start(t.Context(), 0, fixtureTransport, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +86,7 @@ func serveFixtureJob(ctx context.Context, run *worker, job func(contract.Session
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
 	}, func(stream contract.SessionStream) error {
 		if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 		}); err != nil {
 			return err
 		}
@@ -103,7 +116,7 @@ func readUntilEnd(stream contract.SessionStream) error {
 // ended, at once, and nothing of it stays behind.
 func TestWorkerOverScratchLimitIsEndedAlone(t *testing.T) {
 	parent := scratchParent(t)
-	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 2}
 	greedy := startFixture(t, &owner, "worker-test-grpc-ends-scratch")
 	modest := startFixture(t, &owner, "worker-test-grpc-ends-completed")
 	err := serveFixtureJob(t.Context(), modest, func(stream contract.SessionStream) error {
@@ -135,7 +148,7 @@ func TestWorkerOverScratchLimitIsEndedAlone(t *testing.T) {
 // Before READY no file was sent, so the file cannot be what is too large.
 func TestScratchLimitBeforeReadyIsAFailedStart(t *testing.T) {
 	parent := scratchParent(t)
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-scratch-early")
 	err := serveFixtureJob(t.Context(), run, readUntilEnd)
 	requireFailure(t, err, Failure{Kind: FailureStart, ExitCode: -1})
@@ -146,7 +159,7 @@ func TestScratchLimitBeforeReadyIsAFailedStart(t *testing.T) {
 }
 
 func TestCancelOutranksScratchLimit(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-scratch")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -158,11 +171,35 @@ func TestCancelOutranksScratchLimit(t *testing.T) {
 	requireFailure(t, err, Failure{Kind: FailureCanceled, ExitCode: -1})
 }
 
+// staysWithFullScratch waits until the worker has filled its scratch, and then
+// through several measurements that do not end it.
+func staysWithFullScratch(stream contract.SessionStream, run *worker) error {
+	for {
+		info, err := os.Stat(filepath.Join(run.scratch, "spool"))
+		if err == nil && info.Size() == fixtureScratchFill {
+			break
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := stream.Context().Err(); err != nil {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case <-run.stop:
+		return errors.New("worker was stopped for its scratch")
+	case <-time.After(5 * limitInterval):
+		return nil
+	}
+}
+
 // The host has the whole result, so what the worker writes next cannot make
 // the job fail.
 func TestScratchLimitDoesNotUndoFinalResult(t *testing.T) {
 	parent := scratchParent(t)
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-completed-scratch")
 	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
 		if _, err := stream.Recv(); err != nil {
@@ -172,25 +209,7 @@ func TestScratchLimitDoesNotUndoFinalResult(t *testing.T) {
 			Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
 			return err
 		}
-		for {
-			info, err := os.Stat(filepath.Join(run.scratch, "spool"))
-			if err == nil && info.Size() == fixtureScratchFill {
-				break
-			}
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			if err := stream.Context().Err(); err != nil {
-				return err
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		select {
-		case <-run.stop:
-			return errors.New("worker was stopped after its final result")
-		case <-time.After(5 * limitInterval):
-			return nil
-		}
+		return staysWithFullScratch(stream, run)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +221,7 @@ func TestScratchLimitDoesNotUndoFinalResult(t *testing.T) {
 // result stands, and the slot returns once the files are gone.
 func TestScratchThatCannotBeDeletedKeepsTheSlot(t *testing.T) {
 	parent := scratchParent(t)
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-completed")
 	var release func()
 	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
@@ -230,7 +249,7 @@ func TestFailedLaunchLeavesNoScratch(t *testing.T) {
 	missing := makeWorkerLaunch(t, "worker-test-exit")
 	missing.path = filepath.Join(t.TempDir(), "missing")
 	parent := scratchParent(t)
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	if _, err := owner.start(t.Context(), 0, fixtureTransport, missing); err == nil {
 		t.Fatal("missing executable started")
 	}

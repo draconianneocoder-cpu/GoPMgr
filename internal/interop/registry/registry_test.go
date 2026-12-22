@@ -28,62 +28,100 @@ const (
 				{"id": "mspdi", "families": ["2019"]}]}
 		]
 	}`
-	writerManifest = `{
+	importerManifest = `{
 		"api_version": "gopmgr.plugin/v1",
-		"id": "com.example.writer",
+		"id": "com.example.importer",
 		"version": "0.9.0",
 		"protocol": {"minimum": {"major": 1, "minor": 0}, "maximum": {"major": 1, "minor": 0}},
 		"record_schemas": {"minimum": 1, "maximum": 3},
 		"transports": {"linux": "uds"},
 		"capabilities": [
 			{"id": "schedule.inspect", "direction": "read", "formats": [{"id": "mspdi", "families": ["2019"]}]},
-			{"id": "schedule.export", "direction": "write", "formats": [{"id": "mspdi", "families": ["2019"]}]}
+			{"id": "schedule.import", "direction": "read", "formats": [{"id": "mspdi", "families": ["2019"]}]}
 		]
 	}`
 )
 
 var (
-	reader = Release{ID: "org.example.reader", Version: "1.2.0"}
-	writer = Release{ID: "com.example.writer", Version: "0.9.0"}
+	reader   = Release{ID: "org.example.reader", Version: "1.2.0"}
+	importer = Release{ID: "com.example.importer", Version: "0.9.0"}
 
-	readMPP14    = Capability{"schedule.inspect", Read, "mpp", "mpp14"}
-	readMSPDI    = Capability{"schedule.inspect", Read, "mspdi", "2019"}
-	readOldMSPDI = Capability{"schedule.inspect", Read, "mspdi", "2003"}
-	writeMPP14   = Capability{"schedule.export", Write, "mpp", "mpp14"}
-	writeMSPDI   = Capability{"schedule.export", Write, "mspdi", "2019"}
+	inspectMPP14    = Capability{"schedule.inspect", Read, "mpp", "mpp14"}
+	inspectMSPDI    = Capability{"schedule.inspect", Read, "mspdi", "2019"}
+	inspectOldMSPDI = Capability{"schedule.inspect", Read, "mspdi", "2003"}
+	importMSPDI     = Capability{"schedule.import", Read, "mspdi", "2019"}
+	exportMPP14     = Capability{"schedule.export", Write, "mpp", "mpp14"}
+	exportMSPDI     = Capability{"schedule.export", Write, "mspdi", "2019"}
+
+	readerLimits   = Limits{Memory: 1 << 20, Scratch: 2 << 20}
+	importerLimits = Limits{Memory: 3 << 20, Scratch: 4 << 20}
 )
 
 func testHost() Host {
 	return Host{
 		Platform: "linux", Transport: "uds", MaximumMinor: 1,
 		RecordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 2},
-		Tested: map[Release][]Capability{
-			reader: {readOldMSPDI, writeMPP14, readMPP14},
-			writer: {writeMSPDI},
+		Releases: map[Release]Policy{
+			reader:   {StageImport, readerLimits, []Capability{inspectOldMSPDI, exportMPP14, inspectMPP14}},
+			importer: {StageImport, importerLimits, []Capability{importMSPDI}},
 		},
 	}
 }
 
-// Two workers share the claims to read and write MSPDI 2019, and each has
-// evidence that the other lacks. Neither may use the other's.
+// Two workers share the claim to inspect MSPDI 2019, and each has evidence
+// that the other lacks. Neither may use the other's evidence or limits.
 func TestWorkersOfferOnlyWhatTheyClaimAndPassed(t *testing.T) {
 	host := testHost()
-	host.Tested[writer] = append(host.Tested[writer],
-		readMPP14, // The other worker claims this one.
-		Capability{"schedule.inspect", Write, "mspdi", "2019"}) // It claims only to read.
-	host.Tested[Release{ID: reader.ID, Version: "1.1.0"}] = []Capability{readMSPDI} // Another version's evidence.
+	host.Releases[importer] = Policy{StageImport, importerLimits, []Capability{importMSPDI,
+		inspectMPP14, // The other worker claims this one.
+		{"schedule.import", Read, "mspdi", "2003"}}} // No worker claims this one.
+	host.Releases[Release{ID: reader.ID, Version: "1.1.0"}] = Policy{StageImport, importerLimits,
+		[]Capability{inspectMSPDI}} // Another version's evidence.
+	// It passed this only as a reader, but claims it as a writer.
+	claimsToWrite := strings.Replace(readerManifest, `"id": "schedule.export"`, `"id": "schedule.import"`, 1)
+	policy := host.Releases[reader]
+	policy.Tested = append(policy.Tested, importMSPDI)
+	host.Releases[reader] = policy
 
-	got, err := Load(host, []byte(readerManifest), []byte(writerManifest))
+	got, err := Load(host, []byte(claimsToWrite), []byte(importerManifest))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Worker{
-		{Release: writer, Capabilities: []Capability{writeMSPDI}},
-		// It also claims to write MPP and has evidence for it. The host never does.
-		{Release: reader, Capabilities: []Capability{readMPP14, readOldMSPDI}},
+		{Release: importer, Limits: importerLimits, Capabilities: []Capability{importMSPDI}},
+		{Release: reader, Limits: readerLimits, Capabilities: []Capability{inspectMPP14, inspectOldMSPDI}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("workers = %+v\nwant %+v", got, want)
+	}
+}
+
+// The release claims and passed everything here, so only its stage decides.
+func TestStageDecidesWhatAReleaseOffers(t *testing.T) {
+	manifest := strings.Replace(readerManifest, `"capabilities": [`,
+		`"capabilities": [{"id": "schedule.import", "direction": "read", "formats": [{"id": "mspdi", "families": ["2019"]}]},`, 1)
+	tested := []Capability{inspectMSPDI, importMSPDI, exportMSPDI, exportMPP14}
+	for name, tc := range map[string]struct {
+		releases map[Release]Policy
+		want     []Capability
+	}{
+		"not listed":    {nil, nil},
+		"no stage":      {map[Release]Policy{reader: {Tested: tested}}, nil},
+		"inspect only":  {map[Release]Policy{reader: {Stage: StageInspect, Tested: tested}}, []Capability{inspectMSPDI}},
+		"import":        {map[Release]Policy{reader: {Stage: StageImport, Tested: tested}}, []Capability{importMSPDI, inspectMSPDI}},
+		"unknown stage": {map[Release]Policy{reader: {Stage: StageImport + 1, Tested: tested}}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := testHost()
+			host.Releases = tc.releases
+			got, err := Load(host, []byte(manifest))
+			if err != nil || len(got) != 1 {
+				t.Fatalf("workers = %+v, %v", got, err)
+			}
+			if !reflect.DeepEqual(got[0].Capabilities, tc.want) {
+				t.Fatalf("capabilities = %+v, want %+v", got[0].Capabilities, tc.want)
+			}
+		})
 	}
 }
 
@@ -98,14 +136,14 @@ func TestIncompatibleWorkerOffersNothing(t *testing.T) {
 		"transport":       {`"linux": "uds"`, `"linux": "tcp"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := Load(testHost(), edited(t, edit), []byte(writerManifest))
+			got, err := Load(testHost(), edited(t, edit), []byte(importerManifest))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(got) != 2 || got[1].ID != reader.ID || got[1].Incompatible == nil || got[1].Capabilities != nil {
 				t.Fatalf("workers = %+v, want the reader last, incompatible and without capabilities", got)
 			}
-			if want := (Worker{Release: writer, Capabilities: []Capability{writeMSPDI}}); !reflect.DeepEqual(got[0], want) {
+			if want := (Worker{Release: importer, Limits: importerLimits, Capabilities: []Capability{importMSPDI}}); !reflect.DeepEqual(got[0], want) {
 				t.Fatalf("other worker = %+v, want %+v", got[0], want)
 			}
 		})
@@ -128,10 +166,10 @@ func TestMalformedManifestIsRefused(t *testing.T) {
 		"format in upper case":  {`{"id": "mpp", "families": ["mpp14"]}`, `{"id": "MPP", "families": ["mpp14"]}`},
 		"format without family": {`{"id": "mpp", "families": ["mpp14"]}`, `{"id": "mpp"}`},
 		"blank family":          {`"families": ["mpp14"]`, `"families": [""]`},
-		"ID already taken":      {`"id": "org.example.reader"`, `"id": "com.example.writer"`},
+		"ID already taken":      {`"id": "org.example.reader"`, `"id": "com.example.importer"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got, err := Load(testHost(), []byte(writerManifest), edited(t, edit)); err == nil {
+			if got, err := Load(testHost(), []byte(importerManifest), edited(t, edit)); err == nil {
 				t.Fatalf("workers = %+v, want an error", got)
 			}
 		})

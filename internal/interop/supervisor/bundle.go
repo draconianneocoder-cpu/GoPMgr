@@ -66,6 +66,7 @@ func newLaunch(host registry.Host, worker registry.Worker, bundle Bundle, operat
 	program := filepath.Join(bundle.Dir, filepath.FromSlash(bundle.Program))
 	return workerLaunch{
 		pluginID: worker.ID,
+		limits:   worker.Limits,
 		verify:   bundle.verify,
 		path:     program,
 		argv:     append([]string{program}, bundle.Arguments...),

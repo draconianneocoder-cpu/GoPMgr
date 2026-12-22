@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gopmgr/internal/interop/ipc"
+	"gopmgr/internal/interop/registry"
 )
 
 // P04-D4 engineering budgets. Final values depend on representative hardware.
@@ -35,10 +36,9 @@ var (
 )
 
 type supervisor struct {
-	// maxWorkers is the host's resource policy, fixed before the first launch.
-	// Without all of it, no worker starts.
+	// maxWorkers is fixed before the first launch. Without it, no worker
+	// starts.
 	maxWorkers int
-	limits     workerLimits
 
 	mu sync.Mutex
 	// A run stays here, and counts against maxWorkers, until its worker is
@@ -51,6 +51,7 @@ type supervisor struct {
 // workerLaunch says how to start a worker. newLaunch makes one from a release.
 type workerLaunch struct {
 	pluginID  string
+	limits    registry.Limits
 	verify    func() error // Runs before every start. Without it, none happens.
 	path      string
 	argv      []string
@@ -77,6 +78,7 @@ type worker struct {
 	identity    bootstrapIdentity
 	endpoint    ipc.Endpoint
 	diagnostics *workerDiagnostics
+	limits      registry.Limits
 	scratch     string
 	stop        chan struct{}
 	done        chan struct{}
@@ -171,7 +173,8 @@ func (s *supervisor) start(ctx context.Context, slotWait time.Duration, transpor
 }
 
 func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerLaunch) (*worker, error) {
-	err := s.limits.check()
+	run.limits = launch.limits
+	err := checkLimits(run.limits)
 	if err == nil {
 		err = launch.checkFiles()
 	}
@@ -213,7 +216,7 @@ func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerL
 			closeAdmission(endpoint), diagnostics.closeUnused(), run.releaseUnstarted())
 	}
 	stdio := [3]*os.File{reader, diagnostics.stdout.writer, diagnostics.stderr.writer}
-	process, err := startProcess(launch.path, launch.argv, run.scratch, s.limits.memory, stdio)
+	process, err := startProcess(launch.path, launch.argv, run.scratch, run.limits.Memory, stdio)
 	readCloseErr := reader.Close()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: %w", workerProcessFailed, err), readCloseErr, writer.Close(),
@@ -398,7 +401,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		// Windows refuses memory above its cap. A worker that fails over that
 		// has left, but the job still knows the most it asked for.
 		used, err := process.memoryUse()
-		w.leftOverMemory = err == nil && used > w.supervisor.limits.memory
+		w.leftOverMemory = err == nil && used > w.limits.Memory
 	}
 	w.escalated = !abortStartup && !observed && w.enforced == nil
 	var terminateErr error

@@ -154,7 +154,7 @@ func TestWorkerLaunchRefusesMissingStream(t *testing.T) {
 	for missing := range 3 {
 		stdio := [3]*os.File{null, null, null}
 		stdio[missing] = nil
-		process, err := startProcess(executable, []string{executable, "worker-test-exit"}, t.TempDir(), fixtureLimits.memory, stdio)
+		process, err := startProcess(executable, []string{executable, "worker-test-exit"}, t.TempDir(), fixtureLimits.Memory, stdio)
 		if process != nil || err == nil {
 			t.Fatalf("launch without stream %d = %v, %v", missing, process, err)
 		}
@@ -198,7 +198,7 @@ func startWindowsWorker(t *testing.T, args ...string) (*ownedProcess, *os.File) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	process, err := startProcess(executable, append([]string{executable}, args...), t.TempDir(), fixtureLimits.memory, [3]*os.File{null, writer, null})
+	process, err := startProcess(executable, append([]string{executable}, args...), t.TempDir(), fixtureLimits.Memory, [3]*os.File{null, writer, null})
 	if err != nil {
 		t.Fatal(err)
 	}

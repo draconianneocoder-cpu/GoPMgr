@@ -39,14 +39,40 @@ type Host struct {
 	// Protocol minors and record schemas, as offered to a worker at launch.
 	MinimumMinor, MaximumMinor uint32
 	RecordSchemas              *v1.RecordSchemaRange
-	// Tested holds what each worker release has passed. Evidence for one
-	// release says nothing about another.
-	Tested map[Release][]Capability
+	// Releases holds the policy for each worker release that GoPMgr knows.
+	// One release's policy says nothing about another. A release that is not
+	// here is off.
+	Releases map[Release]Policy
+}
+
+// Policy is what this build of GoPMgr allows one worker release. A manifest
+// has no part in it.
+type Policy struct {
+	Stage  Stage
+	Limits Limits
+	Tested []Capability // What the release has passed.
+}
+
+// Stage is how far a worker release is turned on. Each stage includes the one
+// before it.
+type Stage uint8
+
+const (
+	StageOff Stage = iota
+	StageInspect
+	StageImport
+)
+
+// Limits holds for one running worker. Without both, none starts.
+type Limits struct {
+	Memory  int64 // Bytes used by the worker and everything it started.
+	Scratch int64 // Bytes in the worker's private directory.
 }
 
 // Worker is a bundled worker and what it may be used for.
 type Worker struct {
 	Release
+	Limits       Limits
 	Capabilities []Capability
 	// Incompatible says why the worker must not be started, or is nil. The
 	// release may be incomplete, because the manifest may not be readable.
@@ -54,8 +80,8 @@ type Worker struct {
 }
 
 // Load reads the workers' manifests, which must come from the signed release.
-// A manifest grants nothing: a worker offers only what it claims and the host
-// has tested. A worker that this host cannot use is returned as incompatible.
+// A manifest grants nothing: a worker offers only what it claims, the host has
+// tested and the release's stage turns on. A worker that this host cannot use is returned as incompatible.
 // A malformed manifest is an error, because the release itself is broken.
 func Load(host Host, manifests ...[]byte) ([]Worker, error) {
 	workers := make([]Worker, 0, len(manifests))
@@ -102,9 +128,11 @@ func loadWorker(host Host, data []byte) (Worker, error) {
 		return worker, nil
 	}
 
+	policy := host.Releases[worker.Release]
+	worker.Limits = policy.Limits
 	claimed := m.claims()
-	for _, tested := range host.Tested[worker.Release] {
-		if claimed[tested] && !neverOffered(tested) {
+	for _, tested := range policy.Tested {
+		if claimed[tested] && policy.Stage.turnsOn(tested) && !neverOffered(tested) {
 			worker.Capabilities = append(worker.Capabilities, tested)
 		}
 	}
@@ -112,8 +140,23 @@ func loadWorker(host Host, data []byte) (Worker, error) {
 	return worker, nil
 }
 
+// turnsOn knows every operation that a stage may offer. Any other, such as an
+// export, needs a stage of its own first.
+func (s Stage) turnsOn(c Capability) bool {
+	if c.Direction != Read {
+		return false
+	}
+	switch c.ID {
+	case "schedule.inspect":
+		return s == StageInspect || s == StageImport
+	case "schedule.import":
+		return s == StageImport
+	}
+	return false
+}
+
 // GoPMgr never writes native Microsoft Project files, whatever a worker claims
-// (TPT-016).
+// (TPT-016). No stage offers any writing yet, and a later one must keep this.
 func neverOffered(c Capability) bool { return c.Direction == Write && c.Format == "mpp" }
 
 func compareCapabilities(a, b Capability) int {

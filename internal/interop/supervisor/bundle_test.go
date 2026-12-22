@@ -31,7 +31,7 @@ const (
 
 var (
 	fixtureRelease = registry.Release{ID: "fixture-worker", Version: "1.0.0"}
-	otherRelease   = registry.Release{ID: "com.example.writer", Version: "0.9.0"}
+	otherRelease   = registry.Release{ID: "com.example.importer", Version: "0.9.0"}
 )
 
 // installBundle installs a worker as a release would, and lists its files
@@ -171,13 +171,18 @@ func fixtureManifest(release registry.Release, capability string) []byte {
 		"capabilities": [{"id": "` + capability + `", "direction": "read", "formats": [{"id": "mspdi", "families": ["2019"]}]}]}`)
 }
 
-func fixtureHost(tested map[registry.Release][]registry.Capability) registry.Host {
+func fixtureHost(releases map[registry.Release]registry.Policy) registry.Host {
 	return registry.Host{Platform: runtime.GOOS, Transport: fixtureTransport.ID(), MaximumMinor: 2,
-		RecordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, Tested: tested}
+		RecordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, Releases: releases}
+}
+
+func fixturePolicy(capability string, limits registry.Limits) registry.Policy {
+	return registry.Policy{Stage: registry.StageImport, Limits: limits,
+		Tested: []registry.Capability{{ID: capability, Direction: registry.Read, Format: "mspdi", Family: "2019"}}}
 }
 
 func fixtureWorker() registry.Worker {
-	return registry.Worker{Release: fixtureRelease, Capabilities: []registry.Capability{{ID: "fixture-capability"}}}
+	return registry.Worker{Release: fixtureRelease, Limits: fixtureLimits, Capabilities: []registry.Capability{{ID: "schedule.inspect"}}}
 }
 
 // runBundleJob runs one job on capability and counts how often it was sent.
@@ -207,23 +212,23 @@ func runBundleJob(ctx context.Context, owner *supervisor, transport *launchCount
 // capability, so a mix-up of the two would fail.
 func TestTwoUnrelatedWorkersRunThroughOneHost(t *testing.T) {
 	releases := []registry.Release{fixtureRelease, otherRelease}
-	capabilities := []string{"fixture-capability", "fixture-other-capability"}
+	capabilities := []string{"schedule.inspect", "schedule.import"}
 	roles := []string{"worker-test-grpc-ends-completed", otherWorkerRole}
 	program := testProgram(t)
 	bundles := map[registry.Release]Bundle{}
-	tested := map[registry.Release][]registry.Capability{}
+	policies := map[registry.Release]registry.Policy{}
 	var manifests [][]byte
 	for i, release := range releases {
 		bundles[release] = installBundle(t, release, roles[i], program)
-		tested[release] = []registry.Capability{{ID: capabilities[i], Direction: registry.Read, Format: "mspdi", Family: "2019"}}
+		policies[release] = fixturePolicy(capabilities[i], fixtureLimits)
 		manifests = append(manifests, fixtureManifest(release, capabilities[i]))
 	}
-	host := fixtureHost(tested)
+	host := fixtureHost(policies)
 	workers, err := registry.Load(host, manifests...)
 	if err != nil || len(workers) != 2 {
 		t.Fatalf("workers = %v, %v", workers, err)
 	}
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	for _, worker := range workers {
 		launch, err := newLaunch(host, worker, bundles[worker.Release], "fixture-operation")
 		if err != nil {
@@ -236,6 +241,41 @@ func TestTwoUnrelatedWorkersRunThroughOneHost(t *testing.T) {
 		if err != nil || jobs != 1 {
 			t.Fatalf("%s: jobs = %d, error = %v", worker.ID, jobs, err)
 		}
+	}
+}
+
+// Two releases of one plugin use the same scratch at the same time. Only the
+// one whose own policy allows less is ended.
+func TestEachReleaseIsHeldToItsOwnLimits(t *testing.T) {
+	program := testProgram(t)
+	owner := supervisor{maxWorkers: 2}
+	start := func(version string, scratch int64) *worker {
+		release := registry.Release{ID: fixtureRelease.ID, Version: version}
+		limits := registry.Limits{Memory: fixtureLimits.Memory, Scratch: scratch}
+		host := fixtureHost(map[registry.Release]registry.Policy{release: fixturePolicy("schedule.inspect", limits)})
+		workers, err := registry.Load(host, fixtureManifest(release, "schedule.inspect"))
+		if err != nil || len(workers) != 1 {
+			t.Fatalf("workers = %v, %v", workers, err)
+		}
+		launch, err := newLaunch(host, workers[0], installBundle(t, release, "worker-test-grpc-ends-scratch", program), "fixture-operation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return startLaunch(t, &owner, launch)
+	}
+	roomy := start("1.1.0", 4*fixtureScratchFill)
+	tight := start("1.0.0", fixtureScratchFill/4)
+	stayed := errors.New("worker stayed")
+	err := serveFixtureJob(t.Context(), roomy, func(stream contract.SessionStream) error {
+		requireFailure(t, serveFixtureJob(t.Context(), tight, readUntilEnd),
+			Failure{Kind: FailureLimit, Resource: ResourceScratch, ExitCode: -1})
+		if err := staysWithFullScratch(stream, roomy); err != nil {
+			return err
+		}
+		return stayed
+	})
+	if !errors.Is(err, stayed) {
+		t.Fatalf("worker within its own limits: %v", err)
 	}
 }
 
@@ -253,18 +293,18 @@ func TestChangedBundleIsNeverStarted(t *testing.T) {
 		launches int
 	}{
 		{"between two jobs", func(ctx context.Context, owner *supervisor, transport *launchCounter, launch workerLaunch, bundle Bundle) (int, error) {
-			if jobs, err := runBundleJob(ctx, owner, transport, launch, "fixture-capability", 0); jobs != 1 || err != nil {
+			if jobs, err := runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 0); jobs != 1 || err != nil {
 				return jobs, errors.Join(errors.New("first job failed"), err)
 			}
 			if err := tamper(bundle); err != nil {
 				return 0, err
 			}
-			return runBundleJob(ctx, owner, transport, launch, "fixture-capability", 0)
+			return runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 0)
 		}, FailureFilesDiffer, 1},
 		{"before the retry", func(ctx context.Context, owner *supervisor, transport *launchCounter, launch workerLaunch, bundle Bundle) (int, error) {
 			var changed error
 			transport.onRefuse = func() { changed = tamper(bundle) }
-			jobs, err := runBundleJob(ctx, owner, transport, launch, "fixture-capability", 0)
+			jobs, err := runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 0)
 			return jobs, errors.Join(err, changed)
 		}, FailureFilesDiffer, 1},
 		{"while waiting for a slot", func(ctx context.Context, owner *supervisor, transport *launchCounter, launch workerLaunch, bundle Bundle) (int, error) {
@@ -277,7 +317,7 @@ func TestChangedBundleIsNeverStarted(t *testing.T) {
 				changed <- tamper(bundle)
 				holder.finish(false)
 			})
-			jobs, err := runBundleJob(ctx, owner, transport, launch, "fixture-capability", 5*time.Second)
+			jobs, err := runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 5*time.Second)
 			return jobs, errors.Join(err, <-changed)
 		}, FailureFilesDiffer, 0},
 		// The user should learn of a changed release even if they canceled.
@@ -287,13 +327,13 @@ func TestChangedBundleIsNeverStarted(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(ctx)
 			cancel()
-			return runBundleJob(ctx, owner, transport, launch, "fixture-capability", 0)
+			return runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 0)
 		}, FailureFilesDiffer, 0},
 		{"removed", func(ctx context.Context, owner *supervisor, transport *launchCounter, launch workerLaunch, bundle Bundle) (int, error) {
 			if err := os.RemoveAll(bundle.Dir); err != nil {
 				return 0, err
 			}
-			return runBundleJob(ctx, owner, transport, launch, "fixture-capability", 0)
+			return runBundleJob(ctx, owner, transport, launch, "schedule.inspect", 0)
 		}, FailureNotInstalled, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,7 +342,7 @@ func TestChangedBundleIsNeverStarted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			transport := &launchCounter{Transport: fixtureTransport}
 			jobs, err := tc.run(t.Context(), &owner, transport, launch, bundle)
 			var failure *Failure
@@ -366,7 +406,7 @@ func TestLaunchChecksTheDirectoryItStartsFrom(t *testing.T) {
 }
 
 func TestLaunchWithoutAFileCheckIsRefused(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	launch := makeWorkerLaunch(t, "worker-test-exit")
 	launch.verify = nil
 	transport := &launchCounter{Transport: fixtureTransport}

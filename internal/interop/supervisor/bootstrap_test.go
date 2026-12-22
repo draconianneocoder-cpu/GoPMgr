@@ -136,7 +136,7 @@ func TestUnclaimedBootstrapCredentialIsRevoked(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+				owner := supervisor{maxWorkers: 2}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)
@@ -160,7 +160,7 @@ func TestUnclaimedBootstrapCredentialIsRevoked(t *testing.T) {
 
 func TestBootstrapClaimRejectsExpiredCredentialBeforeTimerRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -233,7 +233,7 @@ func rejectFixtureBootstrap(exitCode int) int {
 }
 
 func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
-	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 2}
 	closeFault := errors.New("fixture endpoint cleanup failure")
 	for _, test := range []struct {
 		role     string

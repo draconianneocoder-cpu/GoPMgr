@@ -68,7 +68,7 @@ func holdScratch(t *testing.T, dir string) func() {
 // A budget that cannot be checked is not a budget, so the host ends the
 // worker and takes the blame.
 func TestUnmeasurableScratchEndsWorker(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-waiting")
 	var release func()
 	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
