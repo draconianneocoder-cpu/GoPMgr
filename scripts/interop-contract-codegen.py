@@ -22,14 +22,19 @@ FILES = (
     "gopmgr/interop/v1/session.proto",
     "gopmgr/interop/v1/bootstrap.proto",
 )
-MAVEN = "https://repo.maven.apache.org/maven2/"
+# Maven Central, then Google's mirror of it for when Central refuses a busy address. The
+# digests below decide what is accepted, so it does not matter which one answers.
+MAVEN_HOSTS = (
+    "https://repo.maven.apache.org/maven2/",
+    "https://maven-central.storage-download.googleapis.com/maven2/",
+)
 NATIVE_TOOLS = {
     "protoc": (
-        MAVEN + "com/google/protobuf/protoc/3.25.9/protoc-3.25.9-linux-x86_64.exe",
+        "com/google/protobuf/protoc/3.25.9/protoc-3.25.9-linux-x86_64.exe",
         "277c8548ead748ac3e600d3b860f114d36a1311dff29568cd95115ad65f59e2f",
     ),
     "protoc-gen-grpc-java": (
-        MAVEN + "io/grpc/protoc-gen-grpc-java/1.85.1/protoc-gen-grpc-java-1.85.1-linux-x86_64.exe",
+        "io/grpc/protoc-gen-grpc-java/1.85.1/protoc-gen-grpc-java-1.85.1-linux-x86_64.exe",
         "e0701e7a47cc8e486c62a4abedecdecc2ae9a8cadd66a690f5a35f56b1d4a540",
     ),
 }
@@ -44,16 +49,27 @@ def require_digest(path, expected):
         raise ValueError(f"checksum mismatch for {path.name}")
 
 
+def download(path, name, digest):
+    for host in MAVEN_HOSTS:
+        # Some curl versions return 0 for a failed download when --retry is set, so the file
+        # itself shows whether there was an answer. A wrong file is an error, not a refusal.
+        result = subprocess.run(["curl", "-fsSL", "--retry", "3", "--output", path, host + name])
+        if result.returncode == 0 and path.exists():
+            require_digest(path, digest)
+            return
+        path.unlink(missing_ok=True)
+    raise ValueError(f"no host served {path.name}")
+
+
 def provision(tools):
     # Provision in disposable scratch. Never replace an existing tools directory.
     tools.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=tools.parent) as scratch:
         staging = Path(scratch) / "bin"
         staging.mkdir()
-        for name, (url, digest) in NATIVE_TOOLS.items():
+        for name, (artifact, digest) in NATIVE_TOOLS.items():
             path = staging / name
-            subprocess.run(["curl", "-fsSL", "--output", path, url], check=True)
-            require_digest(path, digest)
+            download(path, artifact, digest)
             path.chmod(0o755)
         for module, subpackage, version in GO_TOOLS.values():
             subprocess.run(["go", "install", f"{module}{subpackage}@{version}"], check=True,
