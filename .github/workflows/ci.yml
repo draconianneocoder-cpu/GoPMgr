@@ -13,6 +13,8 @@
 #   lint     -> golangci-lint + `npm run lint`, blocking.
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
 #               Branch protection, not this file, decides whether that failure blocks a merge.
+#   license  -> `make license-check` (REUSE). A failed check fails the job.
+#   assurance -> `make coverage-ledger-drift` on macOS, on pushes to main only.
 #   shell-workflow -> pinned ShellCheck, shfmt, actionlint and zizmor after
 #               `make tools-bootstrap` and `make tools-install`. A failed check fails the job.
 #               Branch protection, not this file, decides whether that failure blocks a merge.
@@ -42,9 +44,10 @@ on:
   pull_request:
     branches: [main, master]
 
-# Cancel superseded runs on the same ref to save runner minutes.
+# A new commit on a pull request cancels the run it replaces. Every push to main
+# has a run of its own, so that no merge loses its macOS check.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -269,18 +272,44 @@ jobs:
       - name: Run native Windows worker pipe and supervisor tests
         run: go test -race -count=1 -timeout=3m ./internal/interop/ipc ./internal/interop/job ./internal/interop/supervisor
 
+  license:
+    name: License check (REUSE)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    # The only license check on pull requests. A failed check fails the job.
+    # Requiring this check on main is a branch-protection setting.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install pinned REUSE
+        # The charset-normalizer extra is required, not cosmetic. reuse depends
+        # on python-magic, a binding to the native libmagic library that pip
+        # does not ship, and stops at import time when no encoding module
+        # loads. charset_normalizer is pure Python and needs no system library.
+        run: |
+          command -v pipx >/dev/null
+          pipx install 'reuse[charset-normalizer]==6.2.0'
+          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+
+      - name: REUSE license check
+        run: make license-check
+
   assurance:
-    name: Assurance checks (REUSE + coverage ledger)
+    name: Assurance checks (coverage ledger)
+    # GitHub often has no free macOS machine and then cancels this job
+    # unstarted, so it runs after each merge and not on pull requests (CI-02 in
+    # docs/STATUS.md). `make coverage-ledger-drift` runs on a local Mac before
+    # each pull request. A canceled run is no pass: rerun it.
+    if: github.event_name == 'push'
     # GitHub's image with macOS 27, the oldest macOS the app supports. It is
     # named after its Xcode version, so check its macOS version when it moves.
-    # GitHub often had no free machine for macos-26 (CI-02 in docs/STATUS.md).
     # Pin a versioned label, not the moving macos-latest.
     runs-on: xcode-27
     timeout-minutes: 60
-    # These checks are intentionally separate from `make verify`: the
-    # coverage ledger is a Darwin/macOS baseline. A job-level failure blocks the workflow; no step here may
-    # be allowed to fail without failing this job. Repository branch protection
-    # must require this check separately if it is to block merges.
+    # Separate from `make verify`, because the coverage ledger is a macOS
+    # baseline. No step here may be allowed to fail without failing this job.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -298,20 +327,6 @@ jobs:
           node-version: "26"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install pinned REUSE
-        # The charset-normalizer extra is required, not cosmetic. reuse depends
-        # unconditionally on python-magic, a ctypes binding to the *native*
-        # libmagic library that pip does not ship; reuse/extract.py tries
-        # python-magic, file-magic, charset_normalizer, chardet in that order
-        # and raises NoEncodingModuleError at import time if none load. Ubuntu
-        # runners preinstall libmagic1, macOS runners do not -- so on this
-        # macOS assurance job a bare `reuse==6.2.0` makes every reuse invocation exit
-        # 1. charset_normalizer is pure Python and needs no system library.
-        run: |
-          command -v pipx >/dev/null
-          pipx install 'reuse[charset-normalizer]==6.2.0'
-          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
 
       - name: Download Go modules
         run: go mod download
@@ -331,9 +346,6 @@ jobs:
       - name: Build frontend (creates frontend/dist for //go:embed)
         working-directory: frontend
         run: npm run build
-
-      - name: REUSE license check
-        run: make license-check
 
       # The restored Go cache can hold test results from another macOS version,
       # and Go does not tell them apart.

@@ -2118,7 +2118,7 @@ reason.
 | `make code-map` | Regenerate first-party package dependency/API maps |
 | `make code-map-current` | Fail if checked-in code map is stale |
 | `make coverage-ledger-current` | Fail if `TEST_COVERAGE_LEDGER.md` disagrees with the live test-file set |
-| `make coverage-ledger-drift` | Fail if a ledger coverage-percentage heading no longer matches live `go test -cover` output (separate from local `verify`; a failing-on-error CI assurance job runs it on the pinned macOS ledger baseline) |
+| `make coverage-ledger-drift` | Fail if a ledger coverage-percentage heading no longer matches live `go test -cover` output (separate from local `verify`; run it on a Mac before each pull request; a failing-on-error CI assurance job runs it on the pinned macOS ledger baseline after each merge) |
 | `make coverage-ratchet` | Check recorded coverage high-water marks (not in `verify`; it runs the full coverage pass) |
 | `make coverage-ratchet-update` | Record legitimate improved coverage marks |
 
@@ -2256,7 +2256,7 @@ These are high-value rules that should remain easy to find.
 | Frontend types disagree with backend behavior | Regenerate actual `frontend/bindings/`, compare the Go method and editor normalization (4.3), and resolve the explicit DTO mismatch |
 | `make verify` fails on generated map/ledger | Regenerate only through the repository-owned target; inspect the diff before committing |
 | Release documentation claims fail the scope gate | Reduce/correct the claim or supply the required gate-backed evidence |
-| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux; its only macOS job (`assurance`) runs the license and coverage-ledger checks. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
+| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux; its only macOS job (`assurance`) runs the coverage-ledger check on `main` after each merge. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
 | Shell gate fails only on Linux CI, intermittently | Ubuntu 26.04's uutils coreutils differ from macOS; `mkdir` is not a lock (15.8) |
 
 ------------------------------------------------------------------------
