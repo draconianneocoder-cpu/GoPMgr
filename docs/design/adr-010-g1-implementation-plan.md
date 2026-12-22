@@ -815,7 +815,9 @@ reached READY, so the job runs at most once.
 Each attempt has its own process, endpoint, credential and handshake time,
 and the first worker must be reaped before the second starts. A plugin that
 could not be reaped is quarantined instead. The caller's deadline covers
-both attempts together. The second attempt's result is the one reported.
+both attempts together. The second attempt's result is reported, unless the
+host had no room left for it; then the first failure is. A cancel that
+arrives during a failed launch is reported as a cancel.
 The retry starts at once: a missing file or a broken runtime will not
 recover by waiting, and the caller sees the failure sooner.
 

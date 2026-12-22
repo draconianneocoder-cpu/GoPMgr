@@ -17,16 +17,17 @@ import (
 )
 
 // launchCounter counts launches, each of which opens one endpoint, and can
-// refuse the first of them.
+// refuse the first of them after running onRefuse.
 type launchCounter struct {
 	ipc.Transport
-	refuseFirst bool
-	launches    int
+	onRefuse func() // Nil if no launch is refused.
+	launches int
 }
 
 func (c *launchCounter) Listen() (ipc.Endpoint, error) {
 	c.launches++
-	if c.refuseFirst && c.launches == 1 {
+	if c.onRefuse != nil && c.launches == 1 {
+		c.onRefuse()
 		return nil, errors.New("fixture endpoint failure")
 	}
 	return c.Transport.Listen()
@@ -36,30 +37,43 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 	const noFailure = FailureKind(255)
 	for _, tc := range []struct {
 		name, role     string
-		refuseFirst    bool
+		onRefuse       func(*supervisor, context.CancelFunc)
 		schema         uint32
 		timeout        time.Duration
 		want           FailureKind
 		launches, jobs int
 	}{
-		{name: "second start works", role: "worker-test-grpc-ends-completed", refuseFirst: true,
+		{name: "second start works", role: "worker-test-grpc-ends-completed", onRefuse: func(*supervisor, context.CancelFunc) {},
 			want: noFailure, launches: 2, jobs: 1},
 		// With room for one worker, the retry also needs the first one gone.
 		{name: "never starts", role: "worker-test-exit-after-bootstrap", want: FailureStart, launches: 2},
 		{name: "crash after READY", role: "worker-test-grpc-ends-crash", want: FailureExit, launches: 1, jobs: 1},
 		{name: "incompatible", role: "worker-test-grpc-ends-completed", schema: 2,
 			want: FailureIncompatible, launches: 1},
+		{name: "canceled during a failed launch", role: "worker-test-grpc-ends-completed",
+			onRefuse: func(_ *supervisor, cancel context.CancelFunc) { cancel() },
+			want:     FailureCanceled, launches: 1},
+		{name: "slot taken before the retry", role: "worker-test-grpc-ends-completed",
+			onRefuse: func(owner *supervisor, _ context.CancelFunc) {
+				owner.mu.Lock()
+				defer owner.mu.Unlock()
+				owner.maxWorkers = 0
+			},
+			want: FailureStart, launches: 1},
 		{name: "caller deadline before READY", role: "worker-test-exit", timeout: time.Nanosecond,
 			want: FailureStart, launches: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
-			transport := &launchCounter{Transport: fixtureTransport, refuseFirst: tc.refuseFirst}
+			transport := &launchCounter{Transport: fixtureTransport}
 			if tc.timeout == 0 {
 				tc.timeout = 10 * time.Second
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), tc.timeout)
 			defer cancel()
+			if tc.onRefuse != nil {
+				transport.onRefuse = func() { tc.onRefuse(&owner, cancel) }
+			}
 			schema := max(tc.schema, 1)
 			jobs := 0
 			err := owner.runJob(ctx, transport, makeWorkerLaunch(t, tc.role), 4*time.Second, sessionOffer{

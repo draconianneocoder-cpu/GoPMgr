@@ -28,10 +28,22 @@ func (s *supervisor) runJob(ctx context.Context, transport ipc.Transport, launch
 		return run.serveNegotiatedSession(ctx, time.Now().Add(handshake), offer, continueSession)
 	}
 	err := attempt()
-	var failure *Failure
-	// FailureStart also covers a caller's deadline that passed before READY.
-	if errors.As(err, &failure) && failure.Kind == FailureStart && ctx.Err() == nil {
-		return attempt()
+	// A failed start also covers a caller's deadline that passed before READY.
+	if isStartFailure(err) && ctx.Err() == nil {
+		// Another worker may have taken the slot. The first failure then says
+		// more than a full host does.
+		if second := attempt(); !errors.Is(second, errWorkerCapacity) {
+			err = second
+		}
+	}
+	// A launch does not watch ctx, so it can fail after the caller canceled.
+	if isStartFailure(err) && errors.Is(ctx.Err(), context.Canceled) {
+		return &Failure{Kind: FailureCanceled, ExitCode: -1, cause: errors.Join(context.Cause(ctx), err)}
 	}
 	return err
+}
+
+func isStartFailure(err error) bool {
+	var failure *Failure
+	return errors.As(err, &failure) && failure.Kind == FailureStart
 }
