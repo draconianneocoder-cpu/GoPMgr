@@ -123,8 +123,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	for {
 		select {
 		case ended := <-outcome:
-			startFailed = !ended.hostSide && w.awaitingReady(ctx)
-			return ended.err
+			err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
+			return err
 		case err := <-serveErr:
 			// The one-shot listener closes after transferring its connection.
 			// Serve can return while the accepted stream is still running.
@@ -141,23 +141,30 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 		case <-w.done:
 			select {
 			case ended := <-outcome:
-				startFailed = !ended.hostSide && w.awaitingReady(ctx)
-				return ended.err
+				err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
+				return err
 			default:
-				startFailed = w.awaitingReady(ctx)
-				return errWorkerSessionExited
+				err, startFailed = w.startupResult(ctx, errWorkerSessionExited, false)
+				return err
 			}
 		}
 	}
 }
 
-// awaitingReady reports whether startup is still open, so that a session
-// ending now is a startup failure. It is not one once READY was confirmed,
-// the caller gave up or shutdown began.
-func (w *worker) awaitingReady(ctx context.Context) bool {
+// startupResult reports whether a session ending now with err is a startup
+// failure. It is not one once READY was confirmed, the host refused the
+// worker or shutdown began. If the caller gave up before READY, the result
+// says so even when the worker's end was noticed first.
+func (w *worker) startupResult(ctx context.Context, err error, hostSide bool) (error, bool) {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
-	return !w.bootstrapReady && w.deadline.IsZero() && ctx.Err() == nil
+	if w.bootstrapReady {
+		return err, false
+	}
+	if ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err), false
+	}
+	return err, !hostSide && w.deadline.IsZero()
 }
 
 // sessionUnavailable explains a missing launch key. A worker that exits at
@@ -171,19 +178,25 @@ func (w *worker) sessionUnavailable(ctx context.Context) error {
 		// Another session holds the key and owns the worker's shutdown.
 		return err
 	}
-	if ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	return w.endSession(err, w.awaitingReady(ctx))
+	return w.endSession(w.startupResult(ctx, err, false))
 }
 
 // endSession shuts the worker down and adds its result. A failed start gets
-// the general reason only if nothing more specific is known.
+// the general reason only if nothing more specific is known. If the plugin is
+// now quarantined, the error says so too, because a retry would be refused.
 func (w *worker) endSession(err error, startFailed bool) error {
 	err = errors.Join(err, w.shutdown())
+	if !startFailed {
+		return err
+	}
 	var known workerStartupFailure
-	if startFailed && !errors.As(err, &known) {
+	if !errors.As(err, &known) {
 		err = fmt.Errorf("%w: %w", workerNeverReady, err)
+	}
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.unhealthy && !errors.Is(err, errWorkerUnhealthy) {
+		err = errors.Join(errWorkerUnhealthy, err)
 	}
 	return err
 }

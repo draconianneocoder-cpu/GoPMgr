@@ -204,9 +204,12 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 		selectHello func(*v1.WorkerHello) (*v1.HostCommand, error)
 		before      func(*testing.T, *worker)
 		canceled    bool
-		cause       error
-		want        workerStartupFailure // Empty when it is not a startup failure.
-		exit        int
+		// The refusal and the cancel are ready together, so either may be
+		// noticed first.
+		cancelInHello bool
+		cause         error
+		want          workerStartupFailure // Empty when it is not a startup failure.
+		exit          int
 	}{
 		{name: "exits without connecting", role: "worker-test-exit-after-bootstrap", want: workerNeverReady, exit: 37},
 		{name: "already exited", role: "worker-test-exit-after-bootstrap", before: waitForExit, want: workerNeverReady, exit: 37},
@@ -216,6 +219,7 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 		{name: "leaves the handshake", role: "worker-test-grpc-half-close", want: workerNeverReady, exit: 21},
 		{name: "host refuses the hello", role: "worker-test-grpc-half-close",
 			selectHello: func(*v1.WorkerHello) (*v1.HostCommand, error) { return nil, refused }, cause: refused, exit: 84},
+		{name: "caller gives up as the handshake fails", role: "worker-test-grpc-half-close", cancelInHello: true, cause: context.Canceled, exit: 84},
 		{name: "job fails after READY", role: "worker-test-grpc-ready", cause: failed, exit: 88},
 		{name: "host already shut it down", role: "worker-test-grpc-raw",
 			before: func(t *testing.T, run *worker) {
@@ -241,6 +245,12 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 			defer cancel()
 			if tc.canceled {
 				cancel()
+			}
+			if tc.cancelInHello {
+				tc.selectHello = func(*v1.WorkerHello) (*v1.HostCommand, error) {
+					cancel()
+					return nil, refused
+				}
 			}
 			err = run.serveSession(ctx, time.Now().Add(7*time.Second), tc.selectHello,
 				func(v1.WorkerSession_ConnectServer) error { return failed })

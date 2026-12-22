@@ -121,6 +121,13 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
 				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
 			}
+			if !test.shutdownRequested {
+				// The worker never became ready, but a retry would be refused.
+				err := run.serveSession(t.Context(), time.Now().Add(time.Second), nil, nil)
+				if !errors.Is(err, workerNeverReady) || !errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("session of a quarantined worker = %v", err)
+				}
+			}
 			// Whatever holds the pipe outlived containment, so the plugin must
 			// not start again until it lets go.
 			if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {

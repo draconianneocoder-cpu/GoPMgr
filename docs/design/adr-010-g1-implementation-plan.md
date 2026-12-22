@@ -522,8 +522,10 @@ source has been sent and a retry is safe. This includes code 3 (JVM out of
 memory), whose `RESOURCE_LIMIT` message would blame a file that was never
 read. After READY, §5 applies unchanged.
 
-If the caller cancels at the moment a worker fails, either result may be
-reported.
+If the caller cancels at the moment a worker fails, the error can match both
+the cancel and a startup reason. The cancel takes precedence. A startup
+failure that leaves the plugin quarantined also matches the unhealthy worker,
+which takes precedence over a retry.
 
 ### G1-5 worker limit
 
