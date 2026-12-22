@@ -154,7 +154,7 @@ TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 still has to pass with the G1-8 Java worker.
 
 G1-5's TPT-014 is also only partly complete. Its remainder is assigned to
-later slices: status mapping and the bounded retry in G1-6, and
+later slices: the bounded retry in G1-6, and
 `PLUGIN_NOT_INSTALLED` in G1-7.
 
 | # | Slice | Content | Exit tests |
@@ -513,7 +513,8 @@ retry cannot help. Neither is a shutdown that the host requested.
 A refusal because the plugin is quarantined is not a startup failure, even
 when the quarantine begins while another worker is starting, because
 `PLUGIN_START_FAILED` allows a retry. The caller's own cancellation or
-deadline stays the caller's. If a failed launch is also not reaped in
+deadline stays the caller's in the error, although
+[its code](#g1-6-failure-codes) before READY is the same. If a failed launch is also not reaped in
 time, the error matches both the startup failure and the unhealthy
 worker. The unhealthy result takes precedence, and G1-6 must check it
 first.
@@ -521,12 +522,10 @@ first.
 This covers the missing-executable, handshake-timeout and broken-runtime
 parts of TPT-014 on the host. The last uses a real Java launcher that
 cannot create its VM, on Unix only, through
-`scripts/check-interop-java.sh --unix-session`. Still open there:
+`scripts/check-interop-java.sh --unix-session`. Failures after READY and
+version mismatch are covered under
+[G1-6 failure codes](#g1-6-failure-codes). Still open:
 
-- mapping exits and gRPC statuses after READY, and version mismatch before
-  it (G1-6);
-- host faults while preparing a launch, such as incomplete bootstrap
-  metadata or standard streams that cannot be opened (G1-6);
 - the one bounded retry (G1-6);
 - `PLUGIN_NOT_INSTALLED`, which the verified launcher decides (G1-7). A
   missing file at launch is not proof that the plugin is not installed.
@@ -753,6 +752,62 @@ Linux.
 Both cases use synthetic job data and fixed fixture versions. The
 packaged Java worker, application integration and Windows desktop
 qualification still require their own evidence.
+
+### G1-6 failure codes
+
+Every failed launch or session ends in one plan B.9 code and its
+translation key, except a launch refused because the host is at its worker
+limit. The supervisor records who ended the work, and
+`internal/interop/job` maps that to the code. Neither uses text from the
+worker or from gRPC. If several reasons apply, the first one here wins:
+
+| Order | What the host saw | Code |
+|---|---|---|
+| 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
+| 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
+| 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
+| 2 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
+| 3 | The worker offered no usable protocol or record schema version | `PLUGIN_INCOMPATIBLE` |
+| 4 | The worker failed before READY | `PLUGIN_START_FAILED` |
+| 5 | The worker broke the session rules, including the message size limit | `PLUGIN_UNHEALTHY` |
+| 6 | The worker reported `JobFailed` | From the table below |
+| 7 | The worker left | From its exit code, transport §5 |
+| 8 | Anything else, such as host faults while preparing a launch | `INTERNAL` |
+
+| `JobFailed` code | Code |
+|---|---|
+| Unsupported format | `INPUT_UNSUPPORTED` |
+| Unreadable source, invalid record | `INPUT_INVALID` |
+| Password required | `INPUT_PROTECTED` |
+| Resource limit | `RESOURCE_LIMIT` |
+| Unsupported capability or record schema | `PLUGIN_INCOMPATIBLE` |
+| Worker failure, unspecified or unknown | `PLUGIN_UNHEALTHY` |
+| Cancelled or deadline, when the host sent neither | `PLUGIN_UNHEALTHY` |
+
+Three points follow from the transport:
+
+- The worker is the gRPC client, so it cannot send a status. "Typed gRPC
+  status if one arrived" in transport §5 can only mean `JobFailed`.
+- gRPC reports a lost worker as `Canceled`. Only the host's own cancel
+  counts as one, so a crash is never shown as "Import cancelled".
+- An exit code counts only if the worker left first, before its final
+  result. A worker often exits because the host closed the session.
+
+The choices for invalid record, capability, record
+schema and unasked cancel or deadline, and the split of the caller's
+deadline at READY, are interpretations of 2026-12-21, open to maintainer
+review.
+
+Still open in G1-6:
+
+- the one bounded retry. It must check the caller's deadline and cancel
+  itself, because `PLUGIN_START_FAILED` also covers a caller's deadline that
+  passed before READY;
+- whether a full host waits or reports "busy", which has no B.9 code;
+- the `STALE_SESSION` code. The caller's cancel cause is kept in the error,
+  but nothing sets that cause yet;
+- the values that some messages need, such as `{resource}`, `{needed}` and
+  `{formats}`. `JobFailed` does not carry them.
 
 ## 5. Test plan
 

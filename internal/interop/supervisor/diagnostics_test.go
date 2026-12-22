@@ -6,6 +6,7 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -62,11 +63,13 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	tests := map[string]struct {
 		shutdownRequested bool
 		handshakeExpired  bool
+		callerCanceled    bool
 		exit, relaunch    error
 	}{
 		"spontaneous exit":   {},
 		"requested shutdown": {shutdownRequested: true},
 		"handshake timeout":  {handshakeExpired: true},
+		"canceled caller":    {callerCanceled: true},
 		// A worker that was never reaped stays blocked for its own reason.
 		"lost ownership": {exit: syscall.ECHILD, relaunch: errWorkerUnhealthy},
 	}
@@ -95,7 +98,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			}
 			process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 			close(process.reapPermit)
-			if test.handshakeExpired {
+			if test.handshakeExpired || test.callerCanceled {
 				owner.mu.Lock()
 				run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Minute))
 				owner.mu.Unlock()
@@ -118,6 +121,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 				if !errors.Is(err, reason) || !errors.Is(err, errWorkerUnhealthy) {
 					t.Fatalf("session of a quarantined worker = %v, want %q and unhealthy", err, reason)
 				}
+				requireFailure(t, err, Failure{Kind: FailureUnhealthy, ExitCode: -1})
 			}
 			if test.shutdownRequested {
 				deadline := run.requestShutdown()
@@ -136,6 +140,15 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if test.handshakeExpired {
 				requireBlockedStart(time.Now(), workerHandshakeExpired)
 			}
+			if test.callerCanceled {
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				err := run.serveSession(ctx, time.Now().Add(time.Minute), "fixture-job", nil, nil)
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("canceled session = %v, want the cancel too", err)
+				}
+				requireFailure(t, err, Failure{Kind: FailureUnhealthy, ExitCode: -1})
+			}
 			select {
 			case <-run.done:
 			case <-time.After(10 * time.Second):
@@ -144,7 +157,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
 				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
 			}
-			if !test.shutdownRequested && !test.handshakeExpired {
+			if !test.shutdownRequested && !test.handshakeExpired && !test.callerCanceled {
 				requireBlockedStart(time.Now().Add(time.Second), workerNeverReady)
 			}
 			// Whatever holds the pipe outlived containment, so the plugin must

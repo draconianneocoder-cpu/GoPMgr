@@ -265,7 +265,7 @@ func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
 			}
 			err = run.shutdown()
 			var failure workerStartupFailure
-			if !errors.As(err, &failure) || failure != test.reason || failure.Code() != "PLUGIN_START_FAILED" {
+			if !errors.As(err, &failure) || failure != test.reason {
 				t.Fatalf("exit %d did not produce its typed startup failure", test.exitCode)
 			}
 			if test.closeErr != nil && !errors.Is(err, test.closeErr) {

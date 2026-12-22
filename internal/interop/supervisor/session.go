@@ -21,7 +21,10 @@ import (
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
-var errWorkerSessionExited = errors.New("worker exited before completing session")
+var (
+	errWorkerSessionExited = errors.New("worker exited before completing session")
+	errWorkerServer        = errors.New("serve worker session")
+)
 
 // Only the handshake deadline returns this. The caller's own deadline and a
 // timeout after READY stay plain context errors.
@@ -63,9 +66,12 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	// Decided before teardown: closing the connection can itself make the
 	// worker exit, and that exit is not the worker's failure.
 	startFailed := false
+	// Set by the handler. Stopping the server waits for the handler, so the
+	// session's end may read it.
+	var admitted *jobStream
 	defer func() {
 		clear(key[:])
-		err = w.endSession(err, startFailed)
+		err = w.endSession(ctx, err, startFailed, admitted)
 	}()
 	if jobID == "" {
 		return status.Error(codes.Internal, "worker session requires a host-assigned job ID")
@@ -96,6 +102,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	rejected := make(chan error, 1)
 	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
 		stream := &jobStream{stream: raw, jobID: jobID}
+		admitted = stream
 		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
 			if hello.GetWorkerId() != identity.workerID {
@@ -135,6 +142,9 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 						err = stream.finishJob()
 					}
 				}
+				if raw.Context().Err() != nil {
+					stream.noteDeparture()
+				}
 			}
 		}
 		// The outcome can win the race with rejected below, so it must not
@@ -169,7 +179,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 			// The one-shot listener closes after transferring its connection.
 			// Serve can return while the accepted stream is still running.
 			if !errors.Is(err, net.ErrClosed) {
-				return fmt.Errorf("serve worker session: %w", err)
+				return fmt.Errorf("%w: %w", errWorkerServer, err)
 			}
 			serveErr = nil
 		case <-expired:
@@ -218,18 +228,32 @@ func (w *worker) sessionUnavailable(ctx context.Context) error {
 		// Another session holds the key and owns the worker's shutdown.
 		return err
 	}
-	return w.endSession(w.startupResult(ctx, err, false))
+	err, startFailed := w.startupResult(ctx, err, false)
+	return w.endSession(ctx, err, startFailed, nil)
 }
 
 // endSession shuts the worker down and adds its result. A failed start gets
-// the general reason only if nothing more specific is known.
-func (w *worker) endSession(err error, startFailed bool) error {
+// the general reason only if nothing more specific is known. Any error it
+// returns is a *Failure.
+func (w *worker) endSession(ctx context.Context, err error, startFailed bool, stream *jobStream) error {
+	stopKind, stopped := w.hostStop(ctx, stream)
 	err = errors.Join(err, w.shutdown())
 	var known workerStartupFailure
 	if startFailed && !errors.As(err, &known) {
 		err = fmt.Errorf("%w: %w", workerNeverReady, err)
 	}
-	return w.reportQuarantine(err)
+	err = w.reportQuarantine(err)
+	if err == nil {
+		return nil
+	}
+	if cause := context.Cause(ctx); stopped && cause != nil && !errors.Is(err, cause) {
+		err = errors.Join(cause, err)
+	}
+	failure := w.sessionFailure(err, stream)
+	if stopped && failure.Kind != FailureUnhealthy {
+		return &Failure{Kind: stopKind, ExitCode: -1, cause: err}
+	}
+	return failure
 }
 
 type workerSessionServer struct {

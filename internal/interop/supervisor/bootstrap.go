@@ -110,8 +110,6 @@ const (
 
 func (failure workerStartupFailure) Error() string { return string(failure) }
 
-func (workerStartupFailure) Code() string { return "PLUGIN_START_FAILED" }
-
 // The transport contract reserves these process exit codes for bootstrap.
 func bootstrapExitFailure(exitCode int) error {
 	switch exitCode {

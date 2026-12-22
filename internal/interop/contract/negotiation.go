@@ -10,6 +10,17 @@ import (
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
+// IncompatibleWorkerError refuses a worker because of the versions it offered.
+// Offering the same versions again cannot succeed.
+type IncompatibleWorkerError struct{ status *status.Status }
+
+func (e *IncompatibleWorkerError) Error() string              { return e.status.Err().Error() }
+func (e *IncompatibleWorkerError) GRPCStatus() *status.Status { return e.status }
+
+func incompatibleWorker(code codes.Code, reason string) error {
+	return &IncompatibleWorkerError{status.New(code, reason)}
+}
+
 // NegotiateHostVersions selects the highest shared V1 minor and record schema.
 // The host minor bounds are the ones published in the private bootstrap.
 func NegotiateHostVersions(offer *v1.WorkerHello, hostMinMinor, hostMaxMinor uint32,
@@ -21,20 +32,20 @@ func NegotiateHostVersions(offer *v1.WorkerHello, hostMinMinor, hostMaxMinor uin
 	workerMin, workerMax := offer.GetMinimumProtocol(), offer.GetMaximumProtocol()
 	workerSchemas := offer.GetRecordSchemas()
 	if workerMin == nil || workerMax == nil || !validRecordSchemas(workerSchemas) {
-		return nil, status.Error(codes.InvalidArgument, "missing or invalid worker version ranges")
+		return nil, incompatibleWorker(codes.InvalidArgument, "missing or invalid worker version ranges")
 	}
 	if workerMin.GetMajor() != 1 || workerMax.GetMajor() != 1 {
-		return nil, status.Error(codes.FailedPrecondition, "unsupported worker protocol major")
+		return nil, incompatibleWorker(codes.FailedPrecondition, "unsupported worker protocol major")
 	}
 	if workerMin.GetMinor() > workerMax.GetMinor() {
-		return nil, status.Error(codes.InvalidArgument, "invalid worker protocol range")
+		return nil, incompatibleWorker(codes.InvalidArgument, "invalid worker protocol range")
 	}
 
 	minor := min(hostMaxMinor, workerMax.GetMinor())
 	schema := min(hostSchemas.GetMaximum(), workerSchemas.GetMaximum())
 	if minor < max(hostMinMinor, workerMin.GetMinor()) ||
 		schema < max(hostSchemas.GetMinimum(), workerSchemas.GetMinimum()) {
-		return nil, status.Error(codes.FailedPrecondition, "no compatible worker protocol or record schema")
+		return nil, incompatibleWorker(codes.FailedPrecondition, "no compatible worker protocol or record schema")
 	}
 
 	return &v1.HostHello{
