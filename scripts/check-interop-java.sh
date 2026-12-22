@@ -25,6 +25,6 @@ if [[ ${1:-} == "--unix-session" ]]; then
     cd "$root"
     GOPMGR_INTEROP_JAVA="$java_path" \
       GOPMGR_INTEROP_JAVA_CLASSPATH="$scratch/classes/test-classes:$scratch/classes/classes:$classpath" \
-      go test -race -count=1 -v ./internal/interop/supervisor -run '^TestUnixJavaWorkerSession$'
+      go test -race -count=1 -v ./internal/interop/supervisor -run '^TestUnixJavaWorker'
   )
 fi

@@ -17,9 +17,11 @@ import (
 	"gopmgr/internal/interop/ipc"
 )
 
-func TestUnixJavaWorkerSession(t *testing.T) {
-	java := os.Getenv("GOPMGR_INTEROP_JAVA")
-	classpath := os.Getenv("GOPMGR_INTEROP_JAVA_CLASSPATH")
+// javaFixture returns the Java executable and test classpath, or skips.
+func javaFixture(t *testing.T) (java, classpath string) {
+	t.Helper()
+	java = os.Getenv("GOPMGR_INTEROP_JAVA")
+	classpath = os.Getenv("GOPMGR_INTEROP_JAVA_CLASSPATH")
 	if java == "" && classpath == "" {
 		t.Skip("run scripts/check-interop-java.sh --unix-session for the Java subprocess")
 	}
@@ -31,7 +33,46 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			t.Fatal("Java fixture classpath must use absolute entries")
 		}
 	}
+	return java, classpath
+}
 
+// The real launcher runs but cannot create a Java VM, so it exits by itself
+// before it can read the bootstrap or connect.
+func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
+	java, classpath := javaFixture(t)
+	owner := supervisor{maxWorkers: 1}
+	launch := makeWorkerLaunch(t, "java-fixture")
+	launch.path = java
+	launch.argv = []string{java, "-XX:NoSuchGoPMgrOption", "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", "ready"}
+	continued := false
+	run, err := owner.start(ipc.UnixTransport{}, launch)
+	if err == nil {
+		t.Cleanup(func() { _ = run.shutdown() })
+		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
+			recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
+			sequence:      1,
+		}, func(v1.WorkerSession_ConnectServer) error {
+			continued = true
+			return nil
+		})
+		if run.state == nil || run.state.ExitCode() != 1 || run.escalated {
+			t.Fatalf("Java launcher exit = %v, escalated=%t, want its own status 1", run.state, run.escalated)
+		}
+	}
+	// The launcher can also exit while start is still writing the bootstrap.
+	var failure workerStartupFailure
+	if !errors.As(err, &failure) || failure == workerHandshakeExpired || continued {
+		t.Fatalf("broken Java runtime: failure=%q continued=%t error=%v", failure, continued, err)
+	}
+	next, err := owner.reserve("fixture")
+	if err != nil {
+		t.Fatalf("later launch refused: %v", err)
+	}
+	next.finish(false)
+}
+
+func TestUnixJavaWorkerSession(t *testing.T) {
+	java, classpath := javaFixture(t)
 	for _, tc := range []struct {
 		name      string
 		exitCode  int

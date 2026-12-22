@@ -151,6 +151,10 @@ the other two await maintainer decisions. All three stay listed as open and
 must pass before the G1 gate. The decision waives no test and changes no
 other slice's exit tests.
 
+G1-5's TPT-014 is also only partly complete. Its remainder is assigned to
+later slices: status mapping and the bounded retry in G1-6, and
+`PLUGIN_NOT_INSTALLED` in G1-7.
+
 | # | Slice | Content | Exit tests |
 |---|---|---|---|
 | G1-1 | Dependencies (OWN-11) | `go.mod` additions per the dependency review; `docs/DEPENDENCIES.md` entries; govulncheck clean on the default and DuckDB builds plus `GOOS=windows,darwin` | `go mod verify`, govulncheck, `make license-check` |
@@ -512,11 +516,11 @@ time, the error matches both the startup failure and the unhealthy
 worker. The unhealthy result takes precedence, and G1-6 must check it
 first.
 
-This covers the missing-executable and handshake-timeout parts of TPT-014
-on the host. Still open there:
+This covers the missing-executable, handshake-timeout and broken-runtime
+parts of TPT-014 on the host. The last uses a real Java launcher that
+cannot create its VM, on Unix only, through
+`scripts/check-interop-java.sh --unix-session`. Still open there:
 
-- a check with a real broken Java runtime. The host side is tested with a
-  Go worker that runs and then exits before it connects;
 - mapping exits and gRPC statuses after READY, and version mismatch before
   it (G1-6);
 - host faults while preparing a launch, such as incomplete bootstrap
@@ -702,7 +706,8 @@ after READY and checks the Java acknowledgement on that stream. The
 negative fixture supplies a deliberately unsupported protocol selection
 through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit
-status and confirms the continuation never ran.
+status and confirms the continuation never ran. CI runs this check on
+Linux.
 
 Both cases use synthetic job data and fixed fixture versions. The
 packaged Java worker, application integration, general job-envelope

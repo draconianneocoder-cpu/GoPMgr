@@ -153,7 +153,7 @@ jobs:
           fi
           go test -count=1 ./internal/interop/contract
 
-      - name: Check Java worker wire fixtures
+      - name: Check Java worker wire fixtures and Unix session
         run: |
           bash spikes/adr010-g0-transport/scripts/toolchain.sh linux-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
           JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
@@ -162,7 +162,7 @@ jobs:
           test -x "$maven_bin/mvn"
           export JAVA_HOME
           export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
-          bash scripts/check-interop-java.sh
+          bash scripts/check-interop-java.sh --unix-session
 
       - name: Install frontend dependencies
         working-directory: frontend
