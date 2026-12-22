@@ -200,8 +200,8 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
 					string(files[".github/workflows/ci.yml"]),
-					"    runs-on: macos-26\n    steps:\n",
-					"    runs-on: macos-26\n    defaults:\n      run:\n        shell: echo {0}\n    steps:\n",
+					"    runs-on: xcode-27\n    steps:\n",
+					"    runs-on: xcode-27\n    defaults:\n      run:\n        shell: echo {0}\n    steps:\n",
 					1,
 				))
 			},
@@ -224,12 +224,12 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
 					string(files[".github/workflows/ci.yml"]),
-					"    runs-on: macos-26\n",
+					"    runs-on: xcode-27\n",
 					"    runs-on: macos-15\n",
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must run on macos-26",
+			wantErrText: ".github/workflows/ci.yml: jobs.assurance must run on xcode-27",
 		},
 		{
 			name: "rejects missing pipx availability check",
@@ -378,7 +378,7 @@ jobs:
         run: make frontend-audit
   assurance:
     name: Assurance checks
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/setup-go@v7
         with:

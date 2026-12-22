@@ -69,11 +69,11 @@ func TestValidateRepositoryConfigsEnforcesEachPolicyRule(t *testing.T) {
 
 		// The CI assurance job.
 		{"rejects CI without an assurance job", replaceIn(ci, "  assurance:\n", "  assured:\n"), ci + ": jobs.assurance is required"},
-		{"rejects a non-mapping assurance job", setFile(ci, "name: CI\non: push\njobs:\n  verify: {}\n  assurance: macos-26\n"), ci + ": jobs.assurance must be a mapping"},
+		{"rejects a non-mapping assurance job", setFile(ci, "name: CI\non: push\njobs:\n  verify: {}\n  assurance: xcode-27\n"), ci + ": jobs.assurance must be a mapping"},
 		{"rejects a conditional assurance job", replaceIn(ci, "    name: Assurance checks\n", "    name: Assurance checks\n    if: false\n"), ci + ": jobs.assurance must not define if"},
 		{"accepts an explicit continue-on-error false", replaceIn(ci, "    name: Assurance checks\n", "    name: Assurance checks\n    continue-on-error: false\n"), ""},
-		{"rejects an assurance job without steps", setFile(ci, "name: CI\non: push\njobs:\n  assurance:\n    runs-on: macos-26\n    steps: []\n"), ci + ": jobs.assurance.steps must contain at least one step"},
-		{"rejects a non-mapping assurance step", replaceIn(ci, "    name: Assurance checks\n    runs-on: macos-26\n    steps:\n", "    name: Assurance checks\n    runs-on: macos-26\n    steps:\n      - make license-check\n"), ci + ": jobs.assurance.steps[0] must be a mapping"},
+		{"rejects an assurance job without steps", setFile(ci, "name: CI\non: push\njobs:\n  assurance:\n    runs-on: xcode-27\n    steps: []\n"), ci + ": jobs.assurance.steps must contain at least one step"},
+		{"rejects a non-mapping assurance step", replaceIn(ci, "    name: Assurance checks\n    runs-on: xcode-27\n    steps:\n", "    name: Assurance checks\n    runs-on: xcode-27\n    steps:\n      - make license-check\n"), ci + ": jobs.assurance.steps[0] must be a mapping"},
 		{"rejects a continue-on-error assurance step", replaceIn(ci, "        run: make license-check\n", "        run: make license-check\n        continue-on-error: true\n"), ci + ": jobs.assurance steps continue-on-error must be absent or false"},
 		{"rejects a license gate run from a subdirectory", replaceIn(ci, "        run: make license-check\n", "        working-directory: frontend\n        run: make license-check\n"), ci + ": jobs.assurance must have an exact make license-check step"},
 		{"accepts workflow defaults without a run section", replaceIn(ci, "name: CI\non:\n", "name: CI\ndefaults: {}\non:\n"), ""},

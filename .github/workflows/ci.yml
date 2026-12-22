@@ -271,12 +271,11 @@ jobs:
 
   assurance:
     name: Assurance checks (REUSE + coverage ledger)
-    # GitHub's newest macOS image. The app requires macOS 27, but
-    # `make coverage-ledger-drift` builds tests with a 26.0 deployment target
-    # (scripts/native-go-env.py) so they launch here; macOS refuses to launch
-    # a binary built for a newer macOS. Pin the versioned label, not the
-    # moving macos-latest.
-    runs-on: macos-26
+    # GitHub's image with macOS 27, the oldest macOS the app supports. It is
+    # named after its Xcode version, so check its macOS version when it moves.
+    # GitHub often had no free machine for macos-26 (CI-02 in docs/STATUS.md).
+    # Pin a versioned label, not the moving macos-latest.
+    runs-on: xcode-27
     timeout-minutes: 60
     # These checks are intentionally separate from `make verify`: the
     # coverage ledger is a Darwin/macOS baseline. A job-level failure blocks the workflow; no step here may
