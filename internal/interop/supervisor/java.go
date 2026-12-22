@@ -43,8 +43,8 @@ func (b Bundle) JavaArguments(maxHeap int64, mainClass string, jars ...string) (
 		"-Xmx" + strconv.FormatInt(maxHeap, 10),
 		// Exit code 3 tells the host that the heap was too small.
 		"-XX:+ExitOnOutOfMemoryError",
-		// A core file can hold project data and the launch credential, and the
-		// system keeps it. The crash report goes to the scratch directory.
+		// A core file can hold project data and the launch credential, and it
+		// goes to the system. Java's crash report stays in scratch.
 		"-XX:-CreateCoredumpOnCrash",
 		"-XX:+DisableAttachMechanism",
 		// Java puts both of these in the system's temporary directory.
