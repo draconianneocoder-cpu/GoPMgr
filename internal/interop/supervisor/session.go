@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -23,6 +23,10 @@ import (
 
 var errWorkerSessionExited = errors.New("worker exited before completing session")
 
+// Only the handshake deadline returns this. The caller's own deadline and a
+// timeout after READY stay plain context errors.
+var errWorkerHandshakeExpired = fmt.Errorf("%w: %w", workerHandshakeExpired, context.DeadlineExceeded)
+
 type sessionOffer struct {
 	recordSchemas *v1.RecordSchemaRange
 	jobID         string
@@ -30,35 +34,38 @@ type sessionOffer struct {
 }
 
 // serveNegotiatedSession selects versions within the range sent at launch
-// and adds the host's session limits and hello sequence before the exchange.
+// and adds the host's session limits before the exchange.
 func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time, offer sessionOffer,
 	continueSession func(contract.SessionStream) error) error {
-	return w.serveSession(ctx, deadline, offer.jobID, func(workerHello *v1.WorkerHello) (*v1.HostCommand, error) {
+	return w.serveSession(ctx, deadline, offer.jobID, func(workerHello *v1.WorkerHello) (*v1.HostHello, error) {
 		hello, err := contract.NegotiateHostVersions(workerHello, w.identity.minimumMinor,
 			w.identity.maximumMinor, offer.recordSchemas)
 		if err != nil {
 			return nil, err
 		}
 		hello.Limits = offer.limits
-		return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: hello}}, nil
+		return hello, nil
 	}, continueSession)
 }
 
 // serveSession owns the server for one launch. The caller supplies the
-// handshake deadline and host-assigned job ID. The hello
-// selector must return promptly. The continuation must stop on stream
-// cancellation and join its send and receive goroutines before returning.
-// The return value describes the host-observed outcome.
+// handshake deadline and host-assigned job ID. The hello selector must return
+// promptly. The continuation must stop on stream cancellation and join its
+// send and receive goroutines before returning. The return value describes
+// the host-observed outcome.
 func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID string,
-	selectHello func(*v1.WorkerHello) (*v1.HostCommand, error),
+	selectHello func(*v1.WorkerHello) (*v1.HostHello, error),
 	continueSession func(contract.SessionStream) error) (err error) {
 	key := w.claimBootstrapCredential()
 	if key == nil {
-		return errors.New("worker session credential unavailable")
+		return w.sessionUnavailable(ctx)
 	}
+	// Decided before teardown: closing the connection can itself make the
+	// worker exit, and that exit is not the worker's failure.
+	startFailed := false
 	defer func() {
 		clear(key[:])
-		err = errors.Join(err, w.shutdown())
+		err = w.endSession(err, startFailed)
 	}()
 	if jobID == "" {
 		return status.Error(codes.Internal, "worker session requires a host-assigned job ID")
@@ -67,7 +74,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 		return err
 	}
 	if remaining := time.Until(deadline); remaining <= 0 {
-		return context.DeadlineExceeded
+		return errWorkerHandshakeExpired
 	}
 
 	identity := w.identity
@@ -81,28 +88,35 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	expired := make(chan struct{})
 	timer := time.AfterFunc(time.Until(deadline), func() { close(expired) })
 	defer timer.Stop()
-	outcome := make(chan error, 1)
+	type result struct {
+		err      error
+		hostSide bool // The host's own hello selection ended the handshake.
+	}
+	outcome := make(chan result, 1)
 	rejected := make(chan error, 1)
-	v1.RegisterWorkerSessionServer(server, &unixWorkerSession{connect: func(raw v1.WorkerSession_ConnectServer) error {
-		stream := &jobStream{stream: raw, jobID: jobID, rejected: rejected}
+	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
+		stream := &jobStream{stream: raw, jobID: jobID}
+		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
 			if hello.GetWorkerId() != identity.workerID {
 				return nil, status.Error(codes.PermissionDenied, "worker hello identity differs from launch")
 			}
-			return selectHello(hello)
+			selected, err := selectHello(hello)
+			hostSide = err != nil || selected == nil
+			return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: selected}}, err
 		})
 		if err == nil {
 			switch {
 			case ctx.Err() != nil:
 				err = ctx.Err()
 			case !timer.Stop():
-				err = context.DeadlineExceeded
+				err = errWorkerHandshakeExpired
 			case !w.confirmBootstrapReady(ctx, deadline):
 				switch {
 				case ctx.Err() != nil:
 					err = ctx.Err()
 				case !time.Now().Before(deadline):
-					err = context.DeadlineExceeded
+					err = errWorkerHandshakeExpired
 				default:
 					err = errors.New("worker startup no longer pending")
 				}
@@ -113,6 +127,9 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 					err = stream.Context().Err()
 				}
 				if err == nil {
+					// Until here a rejection ended the handshake, and the
+					// outcome alone reports it as a startup failure.
+					stream.rejected = rejected
 					err = continueSession(stream)
 					if err == nil {
 						err = stream.finishJob()
@@ -123,7 +140,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 		if failure := stream.failure(); failure != nil {
 			err = failure
 		}
-		outcome <- err
+		outcome <- result{err, hostSide}
 		return err
 	}})
 
@@ -141,7 +158,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	}()
 	for {
 		select {
-		case err := <-outcome:
+		case ended := <-outcome:
+			err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
 			return err
 		case err := <-rejected:
 			return err
@@ -153,28 +171,71 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 			}
 			serveErr = nil
 		case <-expired:
-			return context.DeadlineExceeded
+			return errWorkerHandshakeExpired
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-w.stop:
 			return errors.New("worker shut down during session")
 		case <-w.done:
 			select {
-			case err := <-outcome:
+			case ended := <-outcome:
+				err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
 				return err
 			default:
-				return errWorkerSessionExited
+				err, startFailed = w.startupResult(ctx, errWorkerSessionExited, false)
+				return err
 			}
 		}
 	}
 }
 
-type unixWorkerSession struct {
+// startupResult reports whether a session ending now with err is a startup
+// failure. It is not one once READY was confirmed, the host refused the
+// worker or shutdown began. If the caller gave up before READY, the result
+// says so even when the worker's end was noticed first.
+func (w *worker) startupResult(ctx context.Context, err error, hostSide bool) (error, bool) {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.bootstrapReady {
+		return err, false
+	}
+	if ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err), false
+	}
+	return err, !hostSide && w.deadline.IsZero()
+}
+
+// sessionUnavailable explains a missing launch key. A worker that exits at
+// once, or runs out of time, loses its key before the session can claim it.
+func (w *worker) sessionUnavailable(ctx context.Context) error {
+	err := errors.New("worker session credential unavailable")
+	w.supervisor.mu.Lock()
+	claimed := w.bootstrapTimer != nil || w.bootstrapReady
+	w.supervisor.mu.Unlock()
+	if claimed {
+		// Another session holds the key and owns the worker's shutdown.
+		return err
+	}
+	return w.endSession(w.startupResult(ctx, err, false))
+}
+
+// endSession shuts the worker down and adds its result. A failed start gets
+// the general reason only if nothing more specific is known.
+func (w *worker) endSession(err error, startFailed bool) error {
+	err = errors.Join(err, w.shutdown())
+	var known workerStartupFailure
+	if startFailed && !errors.As(err, &known) {
+		err = fmt.Errorf("%w: %w", workerNeverReady, err)
+	}
+	return w.reportQuarantine(err)
+}
+
+type workerSessionServer struct {
 	v1.UnimplementedWorkerSessionServer
 	connect func(v1.WorkerSession_ConnectServer) error
 }
 
-func (s *unixWorkerSession) Connect(stream v1.WorkerSession_ConnectServer) error {
+func (s *workerSessionServer) Connect(stream v1.WorkerSession_ConnectServer) error {
 	return s.connect(stream)
 }
 

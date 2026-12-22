@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -14,11 +14,10 @@ import (
 	"os"
 	"os/exec"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"gopmgr/internal/interop/ipc"
 )
@@ -28,7 +27,9 @@ func connectTestWorker() int {
 	if bootstrap == nil {
 		return 80
 	}
-	conn, err := net.DialTimeout("unix", bootstrap.Address, 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := dialFixture(ctx, bootstrap.Address)
 	if err != nil {
 		return 81
 	}
@@ -48,9 +49,9 @@ func connectTestWorker() int {
 }
 
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
-	run, err := owner.start(ipc.UnixTransport{}, launch)
+	run, err := owner.start(fixtureTransport, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,41 +123,183 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	if run.state.ExitCode() != 21 || run.escalated {
 		t.Fatalf("graceful worker status = %v, escalated = %v", run.state, run.escalated)
 	}
-	if _, err := os.Lstat(descriptor.Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after shutdown: %v, want not exist", err)
+	requireEndpointGone(t, descriptor.Address)
+}
+
+func TestSupervisorLimitsParallelWorkers(t *testing.T) {
+	const limit = 3
+	owner := supervisor{maxWorkers: limit}
+	type attempt struct {
+		transport *capturingTransport
+		run       *worker
+		err       error
+	}
+	attempts := make(chan attempt)
+	begin := make(chan struct{})
+	for range limit + 2 {
+		launch := makeWorkerLaunch(t, "worker-test-connect")
+		go func() {
+			<-begin
+			transport := &capturingTransport{Transport: fixtureTransport}
+			run, err := owner.start(transport, launch)
+			attempts <- attempt{transport: transport, run: run, err: err}
+		}()
+	}
+	close(begin)
+	var started []attempt
+	for range limit + 2 {
+		result := <-attempts
+		if result.err == nil {
+			t.Cleanup(func() { _ = result.run.shutdown() })
+			started = append(started, result)
+			continue
+		}
+		if !errors.Is(result.err, errWorkerCapacity) || result.transport.endpoint != nil {
+			t.Errorf("launch beyond the limit = %v, opened endpoint %v", result.err, result.transport.endpoint)
+		}
+	}
+	if len(started) != limit || t.Failed() {
+		t.Fatalf("%d workers started at once, want %d", len(started), limit)
+	}
+
+	crashed, stopped, sibling := started[0], started[1], started[2]
+	process, err := os.FindProcess(crashed.transport.expectedPID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-crashed.run.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("crashed worker was not cleaned up")
+	}
+	requireOneFreeSlot(t, &owner)
+	_ = stopped.run.shutdown()
+	requireOneFreeSlot(t, &owner)
+	for _, ended := range []attempt{crashed, stopped} {
+		// Output that ends while a sibling runs shows that the sibling did not
+		// inherit it.
+		if ended.run.err != nil || !ended.run.stdout.complete || !ended.run.stderr.complete {
+			t.Fatalf("ended worker: stdout = %+v, stderr = %+v, error %v", ended.run.stdout, ended.run.stderr, ended.run.err)
+		}
+		requireProcessGone(t, ended.transport.expectedPID)
+		requireEndpointGone(t, ended.transport.endpoint.Descriptor().Address)
+	}
+
+	// The fixture exits with 21 only after its own connection closes normally.
+	conn, err := sibling.run.endpoint.Listener().Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, sha256.Size)); err != nil {
+		t.Errorf("read from the surviving worker: %v", err)
+	}
+	if err := errors.Join(conn.Close(), sibling.run.shutdown()); err != nil {
+		t.Fatal(err)
+	}
+	if sibling.run.state.ExitCode() != 21 {
+		t.Fatalf("surviving worker status = %v", sibling.run.state)
+	}
+	requireProcessGone(t, sibling.transport.expectedPID)
+	requireEndpointGone(t, sibling.transport.endpoint.Descriptor().Address)
+}
+
+// requireOneFreeSlot also takes the slot, so each call needs one more to have
+// been released.
+func requireOneFreeSlot(t *testing.T, owner *supervisor) {
+	t.Helper()
+	if _, err := owner.reserve("replacement"); err != nil {
+		t.Fatalf("launch after a worker ended = %v", err)
+	}
+	if _, err := owner.reserve("replacement"); !errors.Is(err, errWorkerCapacity) {
+		t.Fatalf("launch beyond the limit = %v", err)
+	}
+}
+
+func TestSupervisorWithoutLimitRefusesLaunch(t *testing.T) {
+	var owner supervisor
+	if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerCapacity) {
+		t.Fatalf("launch without a worker limit = %v", err)
 	}
 }
 
 func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
-	var owner supervisor
-	transport := &capturingTransport{}
+	owner := supervisor{maxWorkers: 2}
+	transport := &capturingTransport{Transport: fixtureTransport}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	launch.path += ".missing"
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed launch = %v, %v", run, err)
+	} else {
+		requireStartFailed(t, err)
 	}
-	if _, err := os.Lstat(transport.endpoint.Descriptor().Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after failed start: %v, want not exist", err)
+	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
+	if len(owner.runs) != 0 {
+		t.Fatal("failed launch blocks a later one")
 	}
 }
 
+func requireStartFailed(t *testing.T, err error) {
+	t.Helper()
+	var failure workerStartupFailure
+	if !errors.As(err, &failure) || failure.Code() != "PLUGIN_START_FAILED" {
+		t.Fatalf("launch error = %v, want PLUGIN_START_FAILED", err)
+	}
+}
+
+func TestSupervisorReportsEndpointFailure(t *testing.T) {
+	owner := supervisor{maxWorkers: 2}
+	cause := errors.New("fixture endpoint failure")
+	run, err := owner.start(refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
+	if run != nil || !errors.Is(err, cause) {
+		t.Fatalf("launch without an endpoint = %v, %v", run, err)
+	}
+	requireStartFailed(t, err)
+}
+
+type refusingTransport struct {
+	ipc.Transport
+	err error
+}
+
+func (t refusingTransport) Listen() (ipc.Endpoint, error) { return nil, t.err }
+
+// A sibling can be quarantined while this worker starts. The launch must end
+// as unhealthy, because a startup failure invites a retry.
+func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
+	owner := supervisor{maxWorkers: 2}
+	sibling, err := owner.reserve("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &capturingTransport{Transport: fixtureTransport, onExpect: sibling.markUnhealthy}
+	run, err := owner.start(transport, makeWorkerLaunch(t, "worker-test-descendant"))
+	if run != nil || !errors.Is(err, errWorkerUnhealthy) {
+		t.Fatalf("launch during quarantine = %v, %v", run, err)
+	}
+	var failure workerStartupFailure
+	if errors.As(err, &failure) {
+		t.Fatalf("quarantine reported as a startup failure: %v", err)
+	}
+	requireProcessGone(t, transport.expectedPID)
+}
+
 func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
-	var owner supervisor
-	transport := &capturingTransport{closeBeforeRegistration: true}
+	owner := supervisor{maxWorkers: 2}
+	transport := &capturingTransport{Transport: fixtureTransport, closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("failed admission = %v, %v", run, err)
+	} else {
+		requireStartFailed(t, err)
 	}
-	if _, err := os.Lstat(transport.endpoint.Descriptor().Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after failed admission: %v, want not exist", err)
-	}
+	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
 	if transport.expectedPID <= 0 {
 		t.Fatal("fixture did not reach child PID registration")
 	}
-	// Signal zero checks for the child without consuming a wait status.
-	if err := unix.Kill(transport.expectedPID, 0); !errors.Is(err, unix.ESRCH) {
-		t.Fatalf("failed startup retained child PID %d: %v", transport.expectedPID, err)
-	}
+	requireProcessGone(t, transport.expectedPID)
 	owner.mu.Lock()
 	defer owner.mu.Unlock()
 	if len(owner.runs) != 0 {
@@ -165,30 +308,36 @@ func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 }
 
 type capturingTransport struct {
-	ipc.UnixTransport
+	ipc.Transport
 	endpoint                ipc.Endpoint
 	closeBeforeRegistration bool
+	onExpect                func()
 	expectedPID             int
 }
 
 func (t *capturingTransport) Listen() (ipc.Endpoint, error) {
 	var err error
-	t.endpoint, err = t.UnixTransport.Listen()
+	t.endpoint, err = t.Transport.Listen()
 	if err == nil && t.closeBeforeRegistration {
-		if err = t.endpoint.Close(); err == nil {
-			return &recordedAdmission{Endpoint: t.endpoint, pid: &t.expectedPID}, nil
-		}
+		err = t.endpoint.Close()
 	}
-	return t.endpoint, err
+	if err != nil {
+		return t.endpoint, err
+	}
+	return &recordedAdmission{Endpoint: t.endpoint, pid: &t.expectedPID, onExpect: t.onExpect}, nil
 }
 
 type recordedAdmission struct {
 	ipc.Endpoint
-	pid *int
+	pid      *int
+	onExpect func()
 }
 
 func (e *recordedAdmission) Expect(pid int) error {
 	*e.pid = pid
+	if e.onExpect != nil {
+		e.onExpect()
+	}
 	return e.Endpoint.Expect(pid)
 }
 
@@ -242,7 +391,7 @@ func (e *observedEndpoint) Close() error {
 
 func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -319,7 +468,7 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 
 func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -328,10 +477,10 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 		run.endpoint = endpoint
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 		defer close(process.reapPermit)
-		process.exit <- unix.ECHILD
+		process.exit <- syscall.ECHILD
 		go run.own(process, false)
 		<-run.done
-		if !errors.Is(run.err, unix.ECHILD) || process.signals.Load() != 0 || process.reaps.Load() != 0 || !endpoint.closed.Load() {
+		if !errors.Is(run.err, syscall.ECHILD) || process.signals.Load() != 0 || process.reaps.Load() != 0 || !endpoint.closed.Load() {
 			t.Fatalf("lost ownership: err = %v, signals = %d, reaps = %d, IPC closed = %v", run.err, process.signals.Load(), process.reaps.Load(), endpoint.closed.Load())
 		}
 		if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {
@@ -372,7 +521,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var owner supervisor
+				owner := supervisor{maxWorkers: 2}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)
@@ -435,7 +584,7 @@ func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) 
 
 func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -515,7 +664,7 @@ func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
 				t.Fatalf("fixture exit = %v, want %d", err, test.code)
 			}
 
-			var owner supervisor
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
@@ -572,7 +721,7 @@ func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var owner supervisor
+				owner := supervisor{maxWorkers: 2}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)

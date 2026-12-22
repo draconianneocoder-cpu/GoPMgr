@@ -145,6 +145,16 @@ unauthenticated host-to-worker channel is not accepted.
 Each slice is one small PR with its own tests. The order follows the
 dependencies; nothing merges before its predecessor.
 
+**Maintainer decision, 2026-12-21.** Later slices may merge while G1-5's
+TPT-013, TPT-017 and TPT-021 remain open. TPT-017 needs the G1-7 registry;
+the other two await maintainer decisions. All three stay listed as open and
+must pass before the G1 gate. The decision waives no test and changes no
+other slice's exit tests.
+
+G1-5's TPT-014 is also only partly complete. Its remainder is assigned to
+later slices: status mapping and the bounded retry in G1-6, and
+`PLUGIN_NOT_INSTALLED` in G1-7.
+
 | # | Slice | Content | Exit tests |
 |---|---|---|---|
 | G1-1 | Dependencies (OWN-11) | `go.mod` additions per the dependency review; `docs/DEPENDENCIES.md` entries; govulncheck clean on the default and DuckDB builds plus `GOOS=windows,darwin` | `go mod verify`, govulncheck, `make license-check` |
@@ -337,14 +347,54 @@ cancel their admitted RPC stream before requesting shutdown.
 Shutdown callers share the provisional one-second grace and two-second
 wait bounds. After the bound expires, the supervisor continues cleanup
 and refuses new launches of that plugin until the overdue child is
-reaped. Other plugins and healthy concurrent runs remain eligible.
+reaped. Other plugins and healthy concurrent runs remain eligible within
+the [worker limit](#g1-5-worker-limit).
 A confirmed ownership loss prevents numeric process-group signaling and
 leaves the affected plugin unhealthy.
 
 Native Go tests exercise PID admission, launch rollback, normal and forced
 exit, stopped workers and group cleanup after leader exit. Virtual-time
-tests check the caller deadline and delayed-reap quarantine. Windows
-Job Object launch and full G1-5 qualification remain open.
+tests check the caller deadline and delayed-reap quarantine. Full G1-5
+qualification remains open.
+
+### G1-5 Windows process ownership
+
+The bootstrap, diagnostic and session sections below describe code shared
+by both platforms, except where they say Unix. Windows supplies its own
+launch, termination and pipes.
+
+The supervisor creates a kill-on-close Job Object, creates the worker
+suspended, assigns it to the job and only then resumes it. A failed
+assignment or resume ends the worker and fails the launch. The worker
+gets the fixed argv, three standard streams and three variables:
+`SystemRoot`, which Winsock needs, and `TEMP` and `TMP`, both set to the
+launch directory. No other handle is inherited. Escalation is
+`TerminateJobObject`, which also reaches descendants of a worker that has
+exited. The job handle stays open until the worker is reaped, so a host
+that dies first still ends the tree. One gap remains: a host that dies
+between creating the worker and assigning it leaves a suspended process
+that never ran and that no job ends.
+
+Transport §6 asked G1 to evaluate assigning the job at creation. Go
+1.27.5 does not offer that in `syscall.SysProcAttr`, and calling
+`CreateProcess` directly with an attribute list needs `unsafe.Pointer`,
+which this repository forbids. The approved suspended sequence therefore
+stays. The one call that needs the address of a structure, setting
+kill-on-close, is a short C function; a build without cgo refuses every
+launch.
+
+`os.Pipe` has no deadlines on Windows, and the bootstrap write and the
+diagnostic drain rely on them. Both use a private pipe with the same
+name, access and single-instance rules as the worker endpoint. The host
+end is overlapped, so deadlines work; the worker end is an ordinary
+blocking handle. The input pipe is created for both directions, because
+Go cannot detect overlapped mode on a write-only handle. The worker still
+gets a read-only end.
+
+The shared supervisor tests run on Windows, with native tests for the
+tree, the launch inputs and the pipes. The Windows preview job runs them
+under the race detector. This is Windows Server evidence: Windows 11
+desktop and packaged qualification stay open (§7).
 
 ### G1-5 Unix worker diagnostics
 
@@ -374,8 +424,8 @@ descendant that holds neither stream is not detected.
 Native tests verify distinct counts above pipe capacity, bounded worker
 cleanup when a writer stays open, and the block on launches until it
 closes. The Unix increment covers the default
-host path. Windows diagnostic drains and opt-in redacted debug logging
-are not implemented.
+host path, which Windows shares over its own pipes. Opt-in redacted debug
+logging is not implemented.
 
 ### G1-5 Unix worker bootstrap
 
@@ -438,6 +488,90 @@ stdin and OS process exit, including empty stdout and stderr. The
 production worker entry point and the mutual authentication exchange
 remain open. Claim handles key ownership only. Session code must
 still enforce the peer and proof checks before processing operations.
+
+### G1-5 typed startup failures
+
+These failures before READY report `PLUGIN_START_FAILED` with a fixed
+reason, joined with its cause, in addition to refusal and expiry of the
+bootstrap:
+
+- the endpoint did not open;
+- the worker process did not start, which includes a missing worker
+  executable and a failed containment step;
+- the started worker could not be registered or given its bootstrap;
+- the handshake deadline passed before READY;
+- the worker exited by itself, left the stream, broke the message sequence
+  or failed its proof before READY.
+
+The host decides this before it closes the connection, because closing it
+can make a healthy worker exit too. The host's own refusal of a worker's
+hello, such as a version mismatch, is not a startup failure, because a
+retry cannot help. Neither is a shutdown that the host requested.
+
+A refusal because the plugin is quarantined is not a startup failure, even
+when the quarantine begins while another worker is starting, because
+`PLUGIN_START_FAILED` allows a retry. The caller's own cancellation or
+deadline stays the caller's. If a failed launch is also not reaped in
+time, the error matches both the startup failure and the unhealthy
+worker. The unhealthy result takes precedence, and G1-6 must check it
+first.
+
+This covers the missing-executable, handshake-timeout and broken-runtime
+parts of TPT-014 on the host. The last uses a real Java launcher that
+cannot create its VM, on Unix only, through
+`scripts/check-interop-java.sh --unix-session`. Still open there:
+
+- mapping exits and gRPC statuses after READY, and version mismatch before
+  it (G1-6);
+- host faults while preparing a launch, such as incomplete bootstrap
+  metadata or standard streams that cannot be opened (G1-6);
+- the one bounded retry (G1-6);
+- `PLUGIN_NOT_INSTALLED`, which the verified launcher decides (G1-7). A
+  missing file at launch is not proof that the plugin is not installed.
+
+Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
+§5 maps a worker that starts and then exits with an unlisted code to
+`PLUGIN_UNHEALTHY`. Interpretation of 2026-12-21, open to maintainer
+review: B.9 applies before READY, whatever the exit code, because no job or
+source has been sent and a retry is safe. This includes code 3 (JVM out of
+memory), whose `RESOURCE_LIMIT` message would blame a file that was never
+read. After READY, §5 applies unchanged.
+
+If the caller cancels at the moment a worker fails, the error can match both
+the cancel and a startup reason. The cancel takes precedence. A startup
+failure that leaves the plugin quarantined also matches the unhealthy worker,
+which takes precedence over a retry.
+
+### G1-5 worker limit
+
+The supervisor refuses a launch once the host's limit of simultaneous
+workers is reached. The check and the reservation are one step, before the
+endpoint opens or a process starts. The host supplies the limit; without
+one, every launch is refused. No number is set here: it depends on the
+memory budget, which
+[OWN-10](../review/ADR-010-v2.2-ACCEPTED-OWNER-DECISIONS.md) reserves for
+a decision based on measurement.
+
+A worker counts until it is reaped and its output has closed
+([MEM-07](resource-resilience.md)). A quarantined worker therefore keeps
+its slot, and one that is lost for good keeps it until the host restarts.
+Other plugins stay eligible during a quarantine only while a slot is free.
+At the limit, a quarantined plugin is still refused as unhealthy, because
+waiting for a slot would not help it.
+
+Two leftovers are not counted: an escaped descendant that holds neither
+output stream, and, on Windows, a suspended worker that never ran and
+could not be ended after its launch failed.
+
+The refusal has its own error and no plan B.9 code. It is not a startup
+failure, because nothing started, and the `RESOURCE_LIMIT` message blames
+the file. G1-6 must choose between waiting and reporting it. Any wait must
+be bounded and cancellable, because lost workers can hold every slot until
+the host restarts.
+
+This covers the worker-count part of TPT-013 and cleanup after a crash or
+shutdown while other workers run. Memory and scratch budgets and their
+enforcement stay open, as does the limit's value.
 
 ### G1 host-proof wire format
 
@@ -577,8 +711,16 @@ owns its application-level handling, including payload and digest
 validation. Stream cancellation still follows the supervisor's shutdown
 path.
 
-Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
-on macOS and Linux. The native Go subprocess checks the host proof and
+An invalid envelope before READY is a startup failure. After READY it ends
+the session with its own gRPC status.
+
+Interpretation of 2026-12-21, open to maintainer review: after its terminal
+result the worker keeps the stream open until the host closes it. Transport
+§5 lists exit 0 as "Done" but does not say which side closes first. A worker
+that exits at once can fail the session although its result was delivered.
+
+Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
+on macOS, Linux and Windows. The native Go subprocess checks the host proof and
 acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup
 and cancellation after the server starts reading the preface. A native
@@ -601,15 +743,15 @@ opens a generated Connect RPC over a JDK NIO Unix socket with the
 worker metadata proof, verifies the host proof, checks the negotiated
 selection and limits, and sends READY. The host sends a fixture command
 after READY and checks the Java acknowledgement and completion on that
-stream. The
-negative fixture supplies a deliberately unsupported protocol selection
+stream. The negative fixture supplies a deliberately unsupported protocol selection
 through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit
-status and confirms the continuation never ran.
+status and confirms the continuation never ran. CI runs this check on
+Linux.
 
 Both cases use synthetic job data and fixed fixture versions. The
-packaged Java worker, application integration and Windows qualification
-still require their own evidence.
+packaged Java worker, application integration and Windows desktop
+qualification still require their own evidence.
 
 ## 5. Test plan
 

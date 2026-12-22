@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -29,9 +29,9 @@ const (
 type jobStream struct {
 	stream   contract.SessionStream
 	jobID    string
-	rejected chan<- error
-	sent     uint64 // Owned by the sender.
-	received uint64 // Owned by the receiver.
+	rejected chan<- error // Nil until READY is confirmed.
+	sent     uint64       // Owned by the sender.
+	received uint64       // Owned by the receiver.
 
 	mu          sync.Mutex
 	err         error
@@ -126,7 +126,9 @@ func (s *jobStream) reject(err error) error {
 func (s *jobStream) rejectLocked(err error) error {
 	if s.err == nil {
 		s.err = err
-		s.rejected <- err
+		if s.rejected != nil {
+			s.rejected <- err
+		}
 	}
 	return s.err
 }

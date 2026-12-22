@@ -9,8 +9,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"slices"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -18,50 +16,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestMain(m *testing.M) {
-	switch {
-	case slices.Equal(os.Args[1:], []string{"worker-test-noise"}):
-		os.Exit(writeWorkerNoise())
-	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-refused"}):
-		os.Exit(rejectFixtureBootstrap(20))
-	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-expired"}):
-		os.Exit(rejectFixtureBootstrap(24))
-	case len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "worker-test-grpc-lifecycle-"):
-		os.Exit(grpcFixtureWorker(os.Args[1]))
-	case len(os.Args) == 2 && slices.Contains([]string{"worker-test-grpc-ready", "worker-test-grpc-stall", "worker-test-grpc-no-proof", "worker-test-grpc-disjoint", "worker-test-grpc-wrong-job", "worker-test-grpc-missing-job", "worker-test-grpc-duplicate", "worker-test-grpc-gap", "worker-test-grpc-bad-host"}, os.Args[1]):
-		os.Exit(grpcFixtureWorker(os.Args[1]))
-	case slices.Equal(os.Args[1:], []string{"worker-test-grpc-raw"}):
-		os.Exit(rawFixtureWorker())
-	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
-		os.Exit(connectTestWorker())
-	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):
-		os.Exit(37)
-	case slices.Equal(os.Args[1:], []string{"worker-test-exit-20"}):
-		os.Exit(20)
-	case slices.Equal(os.Args[1:], []string{"worker-test-stop"}):
-		if err := unix.Kill(os.Getpid(), unix.SIGSTOP); err != nil {
-			os.Exit(93)
-		}
-		os.Exit(94)
-	case slices.Equal(os.Args[1:], []string{"worker-test-leader"}):
-		// The descendant inherits the group and the pipe's writer. The
-		// leader exits while the descendant is still using the writer.
-		_, err := os.StartProcess(os.Args[0], []string{os.Args[0], "worker-test-descendant"}, &os.ProcAttr{
-			Files: []*os.File{nil, os.Stdout, nil},
-		})
-		if err != nil {
-			os.Exit(90)
-		}
-		os.Exit(37)
-	case slices.Equal(os.Args[1:], []string{"worker-test-descendant"}):
-		if _, err := os.Stdout.Write([]byte{'R'}); err != nil {
-			os.Exit(91)
-		}
-		// Give a broken test a bounded lifetime independently of group kill.
-		time.Sleep(30 * time.Second)
-		os.Exit(92)
+const platformRole = "worker-test-stop"
+
+func runPlatformRole() int {
+	if err := unix.Kill(os.Getpid(), unix.SIGSTOP); err != nil {
+		return 93
 	}
-	os.Exit(m.Run())
+	return 94
 }
 
 func TestTerminateGroupAfterLeaderExit(t *testing.T) {
@@ -130,7 +91,7 @@ func TestTerminateGroupWhileObservingExit(t *testing.T) {
 }
 
 func TestObserveExitDoesNotReportStoppedWorker(t *testing.T) {
-	process, _, exited := startTestProcess(t, "worker-test-stop")
+	process, _, exited := startTestProcess(t, platformRole)
 	var status unix.WaitStatus
 	// Darwin's Go WaitStatus.Stopped excludes SIGSTOP. Check the native
 	// wait status directly for the explicit stop requested by the fixture.

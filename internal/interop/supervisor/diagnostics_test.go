@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -9,12 +9,9 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
-
-	"gopmgr/internal/interop/ipc"
 )
 
 func writeWorkerNoise() int {
@@ -37,8 +34,8 @@ func writeWorkerNoise() int {
 }
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
-	var owner supervisor
-	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-noise"))
+	owner := supervisor{maxWorkers: 2}
+	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,22 +56,24 @@ func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 	}
 }
 
-// A descendant that left the process group can keep a pipe open after the
+// A process outside the worker's containment can keep a pipe open after the
 // worker is reaped. The caller still hears back on time, with an error.
 func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	tests := map[string]struct {
 		shutdownRequested bool
+		handshakeExpired  bool
 		exit, relaunch    error
 	}{
 		"spontaneous exit":   {},
 		"requested shutdown": {shutdownRequested: true},
+		"handshake timeout":  {handshakeExpired: true},
 		// A worker that was never reaped stays blocked for its own reason.
-		"lost ownership": {exit: unix.ECHILD, relaunch: errWorkerUnhealthy},
+		"lost ownership": {exit: syscall.ECHILD, relaunch: errWorkerUnhealthy},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // Pipe deadlines need real time.
-			var owner supervisor
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
@@ -84,15 +83,11 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fd, err := unix.Dup(int(run.diagnostics.stdout.writer.Fd()))
+			held, err := duplicateWriter(run.diagnostics.stdout.writer)
 			if err != nil {
 				_ = run.diagnostics.closeUnused()
 				t.Fatal(err)
 			}
-			if err := unix.SetNonblock(fd, true); err != nil { // For the write deadline.
-				t.Fatal(err)
-			}
-			held := os.NewFile(uintptr(fd), "held diagnostic fixture")
 			t.Cleanup(func() { _ = held.Close() })
 			if err := run.diagnostics.start(); err != nil {
 				_, _, _ = run.diagnostics.finish(time.Now())
@@ -100,11 +95,29 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			}
 			process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 			close(process.reapPermit)
-			process.exit <- test.exit
+			if test.handshakeExpired {
+				owner.mu.Lock()
+				run.retainBootstrapCredentialLocked(&[32]byte{1}, time.Now().Add(time.Minute))
+				owner.mu.Unlock()
+				go func() {
+					<-run.stop
+					process.exit <- nil
+				}()
+			} else {
+				process.exit <- test.exit
+			}
 			owned := make(chan struct{})
 			own := func() {
 				run.own(process, false)
 				close(owned)
+			}
+			// A failed start allows a retry, unless the plugin is blocked too.
+			requireBlockedStart := func(deadline time.Time, reason workerStartupFailure) {
+				t.Helper()
+				err := run.serveSession(t.Context(), deadline, "fixture-job", nil, nil)
+				if !errors.Is(err, reason) || !errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("session of a quarantined worker = %v, want %q and unhealthy", err, reason)
+				}
 			}
 			if test.shutdownRequested {
 				deadline := run.requestShutdown()
@@ -120,6 +133,9 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			} else {
 				go own()
 			}
+			if test.handshakeExpired {
+				requireBlockedStart(time.Now(), workerHandshakeExpired)
+			}
 			select {
 			case <-run.done:
 			case <-time.After(10 * time.Second):
@@ -127,6 +143,9 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			}
 			if !errors.Is(run.err, os.ErrDeadlineExceeded) || run.stdout != (diagnosticCounts{}) || !run.stderr.complete {
 				t.Fatalf("held stdout = %+v, stderr = %+v, error %v", run.stdout, run.stderr, run.err)
+			}
+			if !test.shutdownRequested && !test.handshakeExpired {
+				requireBlockedStart(time.Now().Add(time.Second), workerNeverReady)
 			}
 			// Whatever holds the pipe outlived containment, so the plugin must
 			// not start again until it lets go.
@@ -136,14 +155,29 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if other, err := owner.reserve("other"); err != nil {
 				t.Fatalf("launch of another plugin = %v", err)
 			} else {
+				// The held worker still counts against the limit, and its own
+				// plugin still learns the reason that a wait cannot fix.
+				if _, err := owner.reserve("third"); !errors.Is(err, errWorkerCapacity) {
+					t.Fatalf("launch beyond the limit = %v", err)
+				}
+				if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("launch of the held plugin at the limit = %v", err)
+				}
 				other.finish(false)
 			}
 			// More than a pipe holds: its writer must not be left blocked.
-			if err := held.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := held.Write(make([]byte, 1<<20)); err != nil {
-				t.Fatalf("write to a held stream after the drain = %v", err)
+			wrote := make(chan error, 1)
+			go func() {
+				_, err := held.Write(make([]byte, 1<<20))
+				wrote <- err
+			}()
+			select {
+			case err := <-wrote:
+				if err != nil {
+					t.Fatalf("write to a held stream after the drain = %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("a held stream blocked its writer after the drain")
 			}
 			if err := held.Close(); err != nil {
 				t.Fatal(err)

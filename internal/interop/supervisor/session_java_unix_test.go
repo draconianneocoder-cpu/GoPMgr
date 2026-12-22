@@ -18,9 +18,11 @@ import (
 	"gopmgr/internal/interop/ipc"
 )
 
-func TestUnixJavaWorkerSession(t *testing.T) {
-	java := os.Getenv("GOPMGR_INTEROP_JAVA")
-	classpath := os.Getenv("GOPMGR_INTEROP_JAVA_CLASSPATH")
+// javaFixture returns the Java executable and test classpath, or skips.
+func javaFixture(t *testing.T) (java, classpath string) {
+	t.Helper()
+	java = os.Getenv("GOPMGR_INTEROP_JAVA")
+	classpath = os.Getenv("GOPMGR_INTEROP_JAVA_CLASSPATH")
 	if java == "" && classpath == "" {
 		t.Skip("run scripts/check-interop-java.sh --unix-session for the Java subprocess")
 	}
@@ -32,7 +34,46 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			t.Fatal("Java fixture classpath must use absolute entries")
 		}
 	}
+	return java, classpath
+}
 
+// The real launcher runs but cannot create a Java VM, so it exits by itself
+// before it can read the bootstrap or connect.
+func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
+	java, classpath := javaFixture(t)
+	owner := supervisor{maxWorkers: 1}
+	launch := makeWorkerLaunch(t, "java-fixture")
+	launch.path = java
+	launch.argv = []string{java, "-XX:NoSuchGoPMgrOption", "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", "ready"}
+	continued := false
+	run, err := owner.start(ipc.UnixTransport{}, launch)
+	if err == nil {
+		t.Cleanup(func() { _ = run.shutdown() })
+		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
+			recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
+			jobID:         "fixture-job",
+		}, func(contract.SessionStream) error {
+			continued = true
+			return nil
+		})
+		if run.state == nil || run.state.ExitCode() != 1 || run.escalated {
+			t.Fatalf("Java launcher exit = %v, escalated=%t, want its own status 1", run.state, run.escalated)
+		}
+	}
+	// The launcher can also exit while start is still writing the bootstrap.
+	var failure workerStartupFailure
+	if !errors.As(err, &failure) || failure == workerHandshakeExpired || continued {
+		t.Fatalf("broken Java runtime: failure=%q continued=%t error=%v", failure, continued, err)
+	}
+	next, err := owner.reserve("fixture")
+	if err != nil {
+		t.Fatalf("later launch refused: %v", err)
+	}
+	next.finish(false)
+}
+
+func TestUnixJavaWorkerSession(t *testing.T) {
+	java, classpath := javaFixture(t)
 	for _, tc := range []struct {
 		name      string
 		exitCode  int
@@ -42,7 +83,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 		{"incompatible", 31, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var owner supervisor
+			owner := supervisor{maxWorkers: 1}
 			launch := makeWorkerLaunch(t, "java-fixture")
 			launch.path = java
 			launch.argv = []string{java, "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", tc.name}
@@ -88,10 +129,10 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			} else {
 				// The Java verifier must independently reject a host that
 				// ignores negotiation and sends an unsupported version.
-				err = run.serveSession(ctx, deadline, "fixture-job", func(*v1.WorkerHello) (*v1.HostCommand, error) {
-					return &v1.HostCommand{Sequence: 1, Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{
+				err = run.serveSession(ctx, deadline, "fixture-job", func(*v1.WorkerHello) (*v1.HostHello, error) {
+					return &v1.HostHello{
 						Protocol: &v1.ProtocolVersion{Major: 1, Minor: 3}, RecordSchemaVersion: 1,
-					}}}, nil
+					}, nil
 				}, continueSession)
 			}
 			if run.state == nil || run.state.ExitCode() != tc.exitCode || run.escalated {
