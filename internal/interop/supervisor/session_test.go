@@ -77,6 +77,16 @@ func grpcFixtureWorker(role string) int {
 	if hello.GetProofHex() != hex.EncodeToString(host.Sum(nil)) || hello.GetOperationId() != bootstrap.OperationId {
 		return 85
 	}
+	if role == "worker-test-grpc-half-close" {
+		// Leave the handshake but stay alive until the host ends the session.
+		if err := stream.CloseSend(); err != nil {
+			return 90
+		}
+		if _, err := stream.Recv(); err == nil || ctx.Err() != nil {
+			return 91
+		}
+		return 21
+	}
 	if role == "worker-test-grpc-stall" {
 		if _, err := stream.Recv(); err == nil || ctx.Err() != nil {
 			return 86
@@ -109,11 +119,12 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 		selected   bool
 		continued  bool
 		wantErr    error
+		failure    workerStartupFailure // Empty when it is not a startup failure.
 	}{
-		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, 8 * time.Second, true, true, nil},
-		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, 8 * time.Second, true, false, workerHandshakeExpired},
-		{"caller deadline before ready", "worker-test-grpc-stall", 7 * time.Second, 2 * time.Second, true, false, context.DeadlineExceeded},
-		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited},
+		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, 8 * time.Second, true, true, nil, ""},
+		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, 8 * time.Second, true, false, context.DeadlineExceeded, workerHandshakeExpired},
+		{"caller deadline before ready", "worker-test-grpc-stall", 7 * time.Second, 2 * time.Second, true, false, context.DeadlineExceeded, ""},
+		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited, workerNeverReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 2}
@@ -145,8 +156,9 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("session result = %v, want %v", err, tc.wantErr)
 			}
-			if !errors.Is(tc.wantErr, workerHandshakeExpired) && errors.Is(err, workerHandshakeExpired) {
-				t.Fatalf("reported as a handshake timeout: %v", err)
+			var failure workerStartupFailure
+			if errors.As(err, &failure); failure != tc.failure {
+				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.failure, err)
 			}
 			if selected != tc.selected || continued != tc.continued {
 				t.Fatalf("callback entry: selected=%t continued=%t", selected, continued)
@@ -177,6 +189,90 @@ func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	case <-run.done:
 	default:
 		t.Fatal("pre-canceled session left the child running")
+	}
+}
+
+// The host decides the reason before it tears the session down, because
+// teardown can make a healthy worker exit too.
+func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
+	hello := func(*v1.WorkerHello) (*v1.HostCommand, error) {
+		return &v1.HostCommand{Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil
+	}
+	refused, failed := errors.New("fixture version refusal"), errors.New("fixture job failure")
+	for _, tc := range []struct {
+		name, role  string
+		selectHello func(*v1.WorkerHello) (*v1.HostCommand, error)
+		before      func(*testing.T, *worker)
+		canceled    bool
+		cause       error
+		want        workerStartupFailure // Empty when it is not a startup failure.
+		exit        int
+	}{
+		{name: "exits without connecting", role: "worker-test-exit-after-bootstrap", want: workerNeverReady, exit: 37},
+		{name: "already exited", role: "worker-test-exit-after-bootstrap", before: waitForExit, want: workerNeverReady, exit: 37},
+		{name: "already exited when the caller gives up", role: "worker-test-exit-after-bootstrap", before: waitForExit,
+			canceled: true, cause: context.Canceled, exit: 37},
+		{name: "already refused the bootstrap", role: "worker-test-bootstrap-refused", before: waitForExit, want: workerBootstrapRefused, exit: 20},
+		{name: "leaves the handshake", role: "worker-test-grpc-half-close", want: workerNeverReady, exit: 21},
+		{name: "host refuses the hello", role: "worker-test-grpc-half-close",
+			selectHello: func(*v1.WorkerHello) (*v1.HostCommand, error) { return nil, refused }, cause: refused, exit: 84},
+		{name: "job fails after READY", role: "worker-test-grpc-ready", cause: failed, exit: 88},
+		{name: "host already shut it down", role: "worker-test-grpc-raw",
+			before: func(t *testing.T, run *worker) {
+				if err := run.shutdown(); err != nil {
+					t.Fatal(err)
+				}
+			}, exit: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 1}
+			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			if tc.before != nil {
+				tc.before(t, run)
+			}
+			if tc.selectHello == nil {
+				tc.selectHello = hello
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.canceled {
+				cancel()
+			}
+			err = run.serveSession(ctx, time.Now().Add(7*time.Second), tc.selectHello,
+				func(v1.WorkerSession_ConnectServer) error { return failed })
+			if err == nil {
+				t.Fatal("failed session reported success")
+			}
+			var failure workerStartupFailure
+			if errors.As(err, &failure); failure != tc.want {
+				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.want, err)
+			}
+			if tc.cause != nil && !errors.Is(err, tc.cause) {
+				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
+			}
+			if run.state == nil || (tc.exit >= 0 && run.state.ExitCode() != tc.exit) {
+				t.Fatalf("worker exit = %v, want %d", run.state, tc.exit)
+			}
+			// None of these is a reason to block the plugin.
+			next, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatalf("later launch refused: %v", err)
+			}
+			next.finish(false)
+		})
+	}
+}
+
+func waitForExit(t *testing.T, run *worker) {
+	t.Helper()
+	select {
+	case <-run.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not exit")
 	}
 }
 

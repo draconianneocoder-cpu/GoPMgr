@@ -24,13 +24,19 @@ func TestMain(m *testing.M) {
 		os.Exit(rejectFixtureBootstrap(20))
 	case slices.Equal(os.Args[1:], []string{"worker-test-bootstrap-expired"}):
 		os.Exit(rejectFixtureBootstrap(24))
-	case len(os.Args) == 2 && slices.Contains([]string{"worker-test-grpc-ready", "worker-test-grpc-stall", "worker-test-grpc-no-proof"}, os.Args[1]):
+	case len(os.Args) == 2 && slices.Contains([]string{"worker-test-grpc-ready", "worker-test-grpc-stall", "worker-test-grpc-no-proof", "worker-test-grpc-half-close"}, os.Args[1]):
 		os.Exit(grpcFixtureWorker(os.Args[1]))
 	case slices.Equal(os.Args[1:], []string{"worker-test-grpc-raw"}):
 		os.Exit(rawFixtureWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):
+		os.Exit(37)
+	case slices.Equal(os.Args[1:], []string{"worker-test-exit-after-bootstrap"}):
+		// Like a Java launcher with a broken runtime: it runs, then fails
+		// while the host is waiting for its connection.
+		_ = readFixtureBootstrap()
+		time.Sleep(300 * time.Millisecond)
 		os.Exit(37)
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit-20"}):
 		os.Exit(20)

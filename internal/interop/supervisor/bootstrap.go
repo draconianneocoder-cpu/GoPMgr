@@ -105,6 +105,7 @@ const (
 	workerProcessFailed    workerStartupFailure = "worker process did not start"
 	workerAdmissionFailed  workerStartupFailure = "worker could not be admitted"
 	workerHandshakeExpired workerStartupFailure = "worker handshake timed out"
+	workerNeverReady       workerStartupFailure = "worker failed before it was ready"
 )
 
 func (failure workerStartupFailure) Error() string { return string(failure) }

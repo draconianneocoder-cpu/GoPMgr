@@ -484,7 +484,14 @@ bootstrap:
 - the worker process did not start, which includes a missing worker
   executable and a failed containment step;
 - the started worker could not be registered or given its bootstrap;
-- the handshake deadline passed before READY.
+- the handshake deadline passed before READY;
+- the worker exited by itself, left the stream or failed its proof before
+  READY.
+
+The host decides this before it closes the connection, because closing it
+can make a healthy worker exit too. The host's own refusal of a worker's
+hello, such as a version mismatch, is not a startup failure, because a
+retry cannot help. Neither is a shutdown that the host requested.
 
 A refusal because the plugin is quarantined is not a startup failure, even
 when the quarantine begins while another worker is starting, because
@@ -497,10 +504,10 @@ first.
 This covers the missing-executable and handshake-timeout parts of TPT-014
 on the host. Still open there:
 
-- a Java launcher that starts but whose runtime is broken: it exits
-  before READY, and that exit has no code yet (G1-6);
-- mapping the other exit codes in transport §5 and the gRPC statuses,
-  including failed proof and version mismatch (G1-6);
+- a check with a real broken Java runtime. The host side is tested with a
+  Go worker that runs and then exits before it connects;
+- mapping exits and gRPC statuses after READY, and version mismatch before
+  it (G1-6);
 - host faults while preparing a launch, such as incomplete bootstrap
   metadata or standard streams that cannot be opened (G1-6);
 - the one bounded retry (G1-6);
@@ -509,7 +516,14 @@ on the host. Still open there:
 
 Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
 §5 maps a worker that starts and then exits with an unlisted code to
-`PLUGIN_UNHEALTHY`. G1-6 must settle which applies before READY.
+`PLUGIN_UNHEALTHY`. Interpretation of 2026-12-21, open to maintainer
+review: B.9 applies before READY, whatever the exit code, because no job or
+source has been sent and a retry is safe. This includes code 3 (JVM out of
+memory), whose `RESOURCE_LIMIT` message would blame a file that was never
+read. After READY, §5 applies unchanged.
+
+If the caller cancels at the moment a worker fails, either result may be
+reported.
 
 ### G1-5 worker limit
 
