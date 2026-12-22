@@ -29,6 +29,8 @@ func TestCodeForFollowsPlanTables(t *testing.T) {
 		{"canceled", supervisor.Failure{Kind: supervisor.FailureCanceled}, "USER_CANCELLED", "interop.status.cancelled"},
 		{"deadline", supervisor.Failure{Kind: supervisor.FailureDeadline}, "RESOURCE_LIMIT", "interop.error.resourceLimit"},
 		{"quarantined", supervisor.Failure{Kind: supervisor.FailureUnhealthy}, "PLUGIN_UNHEALTHY", "interop.error.unhealthy"},
+		{"not installed", supervisor.Failure{Kind: supervisor.FailureNotInstalled}, "PLUGIN_NOT_INSTALLED", "interop.error.notInstalled"},
+		{"files differ", supervisor.Failure{Kind: supervisor.FailureFilesDiffer}, "PLUGIN_SIGNATURE_INVALID", "interop.error.signature"},
 		{"incompatible", supervisor.Failure{Kind: supervisor.FailureIncompatible}, "PLUGIN_INCOMPATIBLE", "interop.error.incompatible"},
 		{"never ready", supervisor.Failure{Kind: supervisor.FailureStart}, "PLUGIN_START_FAILED", "interop.error.startFailed"},
 		{"no free slot", supervisor.Failure{Kind: supervisor.FailureBusy}, "PLUGIN_BUSY", "interop.error.busy"},

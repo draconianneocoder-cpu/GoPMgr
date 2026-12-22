@@ -61,7 +61,7 @@ These narrow plan §1.2 to what G1 needs. No `common` or `util` package
 | `proto/gopmgr/interop/v1/` | The authoritative `.proto` sources | — |
 | `internal/interop/contract` | Generated Go code and the descriptor set; schema lint | protobuf-go |
 | `internal/interop/ipc` | `Transport` and `Endpoint` (design §3.1); admission (§3.3); one implementation per platform, chosen at build time | grpc-go, x/sys, go-winio (Windows) |
-| `internal/interop/supervisor` | Process launch, Job Object or process group, clean environment, bootstrap, captured output, the §5.1 grace and escalation | ipc, x/sys |
+| `internal/interop/supervisor` | Process launch, Job Object or process group, clean environment, bootstrap, captured output, the §5.1 grace and escalation; the check of a worker's files before each start | ipc, registry, x/sys |
 | `internal/interop/job` | The D-06 lifecycle states, cancellation, exit-code and gRPC-status mapping to typed `interop.*` codes | supervisor, contract |
 | `internal/interop/registry` | Manifests, capability filtering by version and direction, protocol compatibility | contract |
 | `workers/fake-worker/` (Java, test only) | A grpc-java worker with scripted behaviors (crash, hang, slow exit, oversize, flood, bad proof) | grpc-java, Netty NIO |
@@ -147,16 +147,17 @@ dependencies; nothing merges before its predecessor.
 
 **[Maintainer decisions, 2026-12-21](../review/owner-decisions-2026-12-21.md).**
 Later slices may merge while G1-5's TPT-013, TPT-017 and TPT-021 remain
-open. All three must still pass before the G1 gate. TPT-017 needs the G1-7
-registry. TPT-013 needs enforcement of memory and scratch limits, tested
+open. All three must still pass before the G1 gate. TPT-017 passes for the
+[installed files and the environment](#g1-7-verified-launch), and stays open
+for signed installs. TPT-013 needs enforcement of memory and scratch limits, tested
 with test budgets; the product's numbers come from G2 measurement. The
 [scratch limit](#g1-5-scratch-limit) and the
 [memory limit](#g1-5-memory-limit) are built with test budgets. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 still has to pass with the G1-8 Java worker.
 
-G1-5's TPT-014 is also only partly complete. Its remainder,
-`PLUGIN_NOT_INSTALLED`, is assigned to G1-7.
+G1-5's TPT-014 left `PLUGIN_NOT_INSTALLED` to G1-7, where it is now
+[built](#g1-7-verified-launch).
 
 | # | Slice | Content | Exit tests |
 |---|---|---|---|
@@ -526,10 +527,8 @@ cannot create its VM, on Unix only, through
 `scripts/check-interop-java.sh --unix-session`. Failures after READY and
 version mismatch are covered under
 [G1-6 failure codes](#g1-6-failure-codes), and the retry under
-[G1-6 bounded retry](#g1-6-bounded-retry). Still open:
-
-- `PLUGIN_NOT_INSTALLED`, which the verified launcher decides (G1-7). A
-  missing file at launch is not proof that the plugin is not installed.
+[G1-6 bounded retry](#g1-6-bounded-retry). `PLUGIN_NOT_INSTALLED` comes from
+the [verified launch](#g1-7-verified-launch).
 
 Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
 §5 maps a worker that starts and then exits with an unlisted code to
@@ -618,8 +617,8 @@ This is a check at intervals, not containment:
 - the directory has mode `0700` on Unix. On Windows it has the access rules
   of the user's temporary directory.
 
-A JVM ignores the working directory for temporary files, so the launcher
-must pass [two flags](adr-010-g1-transport-design.md#6-process-tree-and-resources).
+A JVM ignores the working directory for temporary files, so a Java worker's
+fixed arguments must include [two flags](adr-010-g1-transport-design.md#6-process-tree-and-resources).
 
 ### G1-5 memory limit
 
@@ -664,7 +663,8 @@ This is a check at intervals on macOS and Linux, not containment:
 
 cgroup v2, which the v2.1 plan names for Linux, stays with
 [later security work](adr-010-g1-transport-design.md#6-process-tree-and-resources).
-The Java heap limit (`-Xmx`) belongs to the launcher, which is not built.
+The Java heap limit (`-Xmx`) belongs to a Java worker's fixed arguments,
+which come with G1-8.
 
 ### G1 host-proof wire format
 
@@ -856,6 +856,8 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 | Order | What the host saw | Code |
 |---|---|---|
 | 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
+| 1 | The worker's directory is absent, also when the caller canceled | `PLUGIN_NOT_INSTALLED` |
+| 1 | The worker's files are not those of the release, also when the caller canceled | `PLUGIN_SIGNATURE_INVALID` |
 | 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
 | 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
 | 2 | The worker passed its [scratch](#g1-5-scratch-limit) or [memory limit](#g1-5-memory-limit) after READY and the host ended it, and the caller had not canceled | `RESOURCE_LIMIT` |
@@ -920,8 +922,8 @@ recover by waiting, and the caller sees the failure sooner.
 ### G1-7 worker registry
 
 `internal/interop/registry` decides what each bundled worker may be used
-for. The launcher that verifies and starts a worker is the second part of
-G1-7 and is not built, so nothing calls the registry yet.
+for. The [verified launch](#g1-7-verified-launch) takes a worker from it. No
+product code calls either yet.
 
 The host passes in the manifests from its own signed release. The registry
 searches no directory. A manifest grants nothing: a worker offers a
@@ -949,14 +951,69 @@ names is handled:
 | Attribute | Where |
 |---|---|
 | Worker ID, version, protocol range, capabilities, transport per platform | This registry |
-| Executable location, trusted provenance | Launcher, with TPT-017 |
-| Vendor | Launcher, with the bundled files it describes |
-| Resource policy | **Open.** The supervisor's limits hold for all workers alike. A policy per worker has to be settled with the launcher |
+| Executable location, trusted provenance | [Verified launch](#g1-7-verified-launch) |
+| Vendor | Host code, beside the list of the worker's files. No worker is bundled yet, so none is recorded |
+| Resource policy | **Open.** The supervisor's limits hold for all workers alike. A policy per worker is to be settled before G1-7 closes |
 | Lifecycle status | Supervisor |
 | Rollout state | **Open.** Not designed, and to be settled before G1-7 closes |
 
-TPT-016 passes at this level. TPT-015 also needs both workers to run through
-the supervisor, which comes with the launcher.
+TPT-016 passes at this level. For TPT-015, two test workers with different
+IDs and capabilities go from their manifests through this registry and the
+verified launch, and each runs a job in the same supervisor. No code in it
+knows either worker.
+
+### G1-7 verified launch
+
+A worker starts only from files that match the release. For each worker, host
+code supplies a `Bundle`: the release, an absolute directory, the size and
+SHA-256 of every file, the program and its fixed arguments. Nothing in it is
+read from the manifest or from the worker's directory.
+
+The supervisor checks the directory before every start, also before a retry
+and after a wait for a slot. It does so before it creates an endpoint, a
+credential or a process. Reading and hashing a trimmed Java runtime of 47 MB
+took about 25 ms on an Apple Silicon Mac with its files cached, so no result
+is kept.
+
+| What the host finds | Result |
+|---|---|
+| No directory | `PLUGIN_NOT_INSTALLED` |
+| A link or file in place of the directory. In it, a changed, missing, extra or renamed file, an extra directory, or a link, wherever it leads | `PLUGIN_SIGNATURE_INVALID` |
+| A file that cannot be read | `INTERNAL`, because the files may be right |
+| A worker that the registry calls incompatible, or that offers nothing | `PLUGIN_INCOMPATIBLE`, before any file is read |
+| Files of another release, a relative directory, or a program that is not listed | `INTERNAL`. The host's own data is wrong |
+
+None of these starts a worker or is retried. The worker gets no variable
+from the user's environment, such as `JAVA_TOOL_OPTIONS` or `LD_PRELOAD`.
+TPT-017 says that an injected environment refuses the launch. Plan §3.4 and
+ADR10-005 say to strip it, and the host does that, because a user may have
+such a variable for another program.
+
+**What this does not protect against.** A program that runs as the same user
+can change a file after the check and before the worker opens it. A JVM opens
+its files by path, so the host cannot close that gap by holding them open.
+The operating system's own signature check is separate and is not tested
+here. The version and digest in the worker's hello are its own claim, and the
+host does not use them.
+
+**What packaging must do.** No worker is bundled yet. Two facts were measured
+on 2026-12-22 with OpenJDK 27.0.1.1 on macOS:
+
+- Signing changes a program's digest. So the worker's files are signed first,
+  then listed, then the list is built into GoPMgr, and the app is signed last
+  without signing the worker again. `scripts/package-macos.sh` and
+  `scripts/wails-build.sh` sign with `codesign --deep --force`, which can
+  sign nested programs again. They have to change before a worker is bundled.
+- `jlink` puts links in the runtime's `legal` directory. Packaging has to
+  replace them with copies and keep every license text.
+
+Still open:
+
+- plan B.9 asks for a security event when files do not match. The failure
+  names the first difference, but no product code receives it yet;
+- signed installs on each system, which TPT-017 also needs;
+- a Java worker's fixed arguments, with G1-8;
+- the resource policy and rollout state in the table above.
 
 ## 5. Test plan
 

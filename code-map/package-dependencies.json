@@ -441,7 +441,9 @@
     },
     "gopmgr/internal/interop/registry": {
       "dir": "internal/interop/registry",
-      "imported_by_internal": [],
+      "imported_by_internal": [
+        "gopmgr/internal/interop/supervisor"
+      ],
       "imports_internal": [
         "gopmgr/internal/interop/contract",
         "gopmgr/internal/interop/contract/interopv1"
@@ -456,7 +458,8 @@
       "imports_internal": [
         "gopmgr/internal/interop/contract",
         "gopmgr/internal/interop/contract/interopv1",
-        "gopmgr/internal/interop/ipc"
+        "gopmgr/internal/interop/ipc",
+        "gopmgr/internal/interop/registry"
       ],
       "notable_external_deps": [
         "golang.org/x/sys/unix",

@@ -25,6 +25,20 @@ func runPlatformRole() int {
 	return 94
 }
 
+// ADR10-005: the user's environment can make a JVM or the system's loader run
+// other code inside the worker.
+func TestWorkerReceivesNoEnvironment(t *testing.T) {
+	for _, name := range []string{"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH",
+		"LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "HTTPS_PROXY"} {
+		t.Setenv(name, "/fixture")
+	}
+	process, pipe, exited := startTestProcess(t, "worker-test-environment")
+	expectWorkerExit(t, exited)
+	if got := terminateAndReapTestProcess(t, process, pipe).ExitCode(); got != 0 {
+		t.Fatalf("worker found %d environment variables, want none", got)
+	}
+}
+
 func TestTerminateGroupAfterLeaderExit(t *testing.T) {
 	process, pipe, exited := startTestProcess(t, "worker-test-leader")
 	workerPID := process.pid()
