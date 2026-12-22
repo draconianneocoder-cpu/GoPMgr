@@ -202,7 +202,7 @@ event logging.
 | `admin_test.go` | 15 | `NewService`, `SecureArchive` (incl. the `GoPMgr_Archive_` prefix — renamed from `PMForge_Archive_`, see `b1c8336`; settings-load failure; `CertPath`-bundling failure), `LogSignatureEvent`, `LogDocumentSignatureOutcome` (incl. empty-string defaulting) | fault-injection, fixture, closed-DB | `SecureArchive` must fail closed on every stage that can fail: if settings can't be loaded, if the saved certificate can't be bundled, or if the success audit row can't be written (in which case the just-created archive file must be deleted rather than left as an unaudited artifact). Signature-event logging must never panic regardless of success/failure/nil-error combinations, since it runs on the signing hot path. A blocked tamper-evident audit write is proven to leave no partial row behind, though this can't distinguish the log-only guard specifically running from the write simply failing outright — the same disclosed limit as `applog`'s `pruneOldLogs` test. One `os.Remove` double-fault line (removing an unaudited archive fails too) is knowingly untested: forcing it needs a directory permission that would also block archive creation itself, so no portable test reaches it — see the in-code comment at `workflow.go`'s `SecureArchive`. **2026-09-01**: `TestSecureArchive_CertBundlingError_PreservesStructuredReport` pins the fix changing the `ARCHIVAL_BUNDLE_ERROR` branch from `fmt.Errorf("...: %s", report.Message)` to `%w` on `report.ToError()` — without it, `debug.Report(err)` returned `false` for the one branch covering every `debug.Wrap` site inside `CreateArchivalBundle` (`internal/db/backup.go`), silently defeating the new diagnostics wiring for its most likely real failure (disk full, unreadable cert, zip write error). |
 | `admin_test.go` (2026-11-11 addition) | 1 of the 15 | `SecureArchive`'s `includeSigningCert` | integration, fault-seeded | The signing certificate file holds the private key. Without the opt-in the archive has no `certs/` entry, the certificate bytes appear in no entry, the manifest lists none and the audit record does not mention one; with it, all three carry it. Ignoring the flag, or dropping the audit note, each fails the test. |
 
-## `internal/agile` — 97.5%
+## `internal/agile` — 97.3%
 
 Agile/Software-Dev Pack: Kanban boards, backlog, sprints, DORA metrics.
 
@@ -442,7 +442,7 @@ which errors mean a drive has no hard links, run only on such a drive,
 such as ExFAT or FAT, which the test temporary folder is not; it was
 verified on such volumes on macOS with a throwaway test.
 
-## `internal/db` — 79.6%
+## `internal/db` — 79.4%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
