@@ -98,9 +98,14 @@ func TestWorkersOfferOnlyWhatTheyClaimAndPassed(t *testing.T) {
 
 // The release claims and passed everything here, so only its stage decides.
 func TestStageDecidesWhatAReleaseOffers(t *testing.T) {
-	manifest := strings.Replace(readerManifest, `"capabilities": [`,
-		`"capabilities": [{"id": "schedule.import", "direction": "read", "formats": [{"id": "mspdi", "families": ["2019"]}]},`, 1)
-	tested := []Capability{inspectMSPDI, importMSPDI, exportMSPDI, exportMPP14}
+	claim := func(id string, direction Direction) string {
+		return `{"id": "` + id + `", "direction": "` + string(direction) + `", "formats": [{"id": "mspdi", "families": ["2019"]}]},`
+	}
+	// The last two are not what any stage means by its operations.
+	manifest := strings.Replace(readerManifest, `"capabilities": [`, `"capabilities": [`+
+		claim("schedule.import", Read)+claim("schedule.import", Write)+claim("schedule.merge", Read), 1)
+	tested := []Capability{inspectMSPDI, importMSPDI, exportMSPDI, exportMPP14,
+		{"schedule.import", Write, "mspdi", "2019"}, {"schedule.merge", Read, "mspdi", "2019"}}
 	for name, tc := range map[string]struct {
 		releases map[Release]Policy
 		want     []Capability

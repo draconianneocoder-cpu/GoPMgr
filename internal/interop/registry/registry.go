@@ -81,8 +81,9 @@ type Worker struct {
 
 // Load reads the workers' manifests, which must come from the signed release.
 // A manifest grants nothing: a worker offers only what it claims, the host has
-// tested and the release's stage turns on. A worker that this host cannot use is returned as incompatible.
-// A malformed manifest is an error, because the release itself is broken.
+// tested and the release's stage turns on. A worker that this host cannot use
+// is returned as incompatible. A malformed manifest is an error, because the
+// release itself is broken.
 func Load(host Host, manifests ...[]byte) ([]Worker, error) {
 	workers := make([]Worker, 0, len(manifests))
 	for i, data := range manifests {
