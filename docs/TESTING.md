@@ -164,7 +164,8 @@ classified. It also checks the CI assurance job's pinned macOS runner, pinned
 REUSE tool in the license job, runner-provided `pipx` binary path, frontend embed preparation,
 default-shell execution, independence from upstream job skip propagation, and
 blocking coverage/license commands. The assurance job must run on every push to
-`main`, and each push must have a run of its own.
+`main`, and each push must have a run of its own. No job may have a concurrency
+group of its own or set `MAKEFLAGS`, `GNUMAKEFLAGS` or `MAKEFILES`.
 GitHub Actions is the CI authority; the retired `.gitlab-ci.yml` must
 not be reintroduced accidentally.
 

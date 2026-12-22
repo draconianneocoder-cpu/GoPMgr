@@ -197,7 +197,7 @@ coverage-ledger-current: ## Fail if a *_test.go/*.{test,spec}.{ts,js} file exist
 	@bash scripts/check-coverage-ledger-current_test.sh
 	@bash scripts/check-coverage-ledger-current.sh
 
-coverage-ledger-drift: ## Fail if a package-coverage heading in TEST_COVERAGE_LEDGER.md no longer matches live `go test -cover` output. Runs separately from local `verify` because it runs the full coverage pass; the blocking CI assurance job runs it on the pinned macOS baseline used by the ledger.
+coverage-ledger-drift: ## Fail if a package-coverage heading in TEST_COVERAGE_LEDGER.md no longer matches live `go test -cover` output. Runs separately from local `verify` because it runs the full coverage pass; run it on a Mac before each pull request. The CI assurance job runs it on the pinned macOS baseline after each merge.
 	@bash scripts/check-coverage-ledger-drift_test.sh
 	@$(NATIVE_ENV) go -- bash scripts/check-coverage-ledger-drift.sh
 

@@ -450,6 +450,9 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if err := validateCILicenseJob(config); err != nil {
 		return err
 	}
+	if err := validateCIJobOverrides(jobs); err != nil {
+		return err
+	}
 	if err := validateCIMemoryScanJob(config); err != nil {
 		return err
 	}
@@ -483,11 +486,40 @@ func validateCIAssuranceTrigger(config, assurance map[string]any) error {
 	if concurrency["group"] != "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}" {
 		return fmt.Errorf("concurrency.group must give every push a run of its own")
 	}
+	if concurrency["cancel-in-progress"] != true {
+		return fmt.Errorf("concurrency.cancel-in-progress must be true")
+	}
 	return nil
 }
 
-// The license job is the only license check on pull requests, so nothing may
-// skip it or tolerate its failure.
+// Two settings undo the rules for a single job. A concurrency group of its own
+// lets one run cancel the job of another, and make -i in MAKEFLAGS turns a
+// failed check into a pass. The website and workflow scopes have their own rule.
+func validateCIJobOverrides(jobs map[string]any) error {
+	ids := make([]string, 0, len(jobs))
+	for id := range jobs {
+		if id != "website" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		job, _ := stringMap(jobs[id])
+		if _, ok := job["concurrency"]; ok {
+			return fmt.Errorf("jobs.%s must not define concurrency", id)
+		}
+		scopes := []any{job}
+		steps, _ := job["steps"].([]any)
+		for _, scope := range append(scopes, steps...) {
+			if key := makeOverride(scope); key != "" {
+				return fmt.Errorf("jobs.%s must not set %s", id, key)
+			}
+		}
+	}
+	return nil
+}
+
+// The license job is the only license check on pull requests.
 func validateCILicenseJob(config map[string]any) error {
 	jobs, _ := stringMap(config["jobs"])
 	raw, ok := jobs["license"]
@@ -503,6 +535,9 @@ func validateCILicenseJob(config map[string]any) error {
 	}
 	if value, ok := job["continue-on-error"]; ok && value != false {
 		return fmt.Errorf("jobs.license continue-on-error must be absent or false")
+	}
+	if job["runs-on"] != "ubuntu-26.04" {
+		return fmt.Errorf("jobs.license must run on ubuntu-26.04")
 	}
 	if hasDefaultRunShell(job) {
 		return fmt.Errorf("jobs.license defaults.run.shell must not be defined")
@@ -923,13 +958,23 @@ func validateCIWebsiteWorkflow(config map[string]any) error {
 }
 
 func validateWebsiteMakeEnvironment(scope map[string]any) error {
-	env, _ := stringMap(scope["env"])
-	for _, key := range []string{"MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES"} {
-		if _, present := env[key]; present {
-			return fmt.Errorf("website Make execution override %s is forbidden", key)
-		}
+	if key := makeOverride(scope); key != "" {
+		return fmt.Errorf("website Make execution override %s is forbidden", key)
 	}
 	return nil
+}
+
+// makeOverride names the first variable in a scope's env that changes what
+// make runs or reports, or returns "".
+func makeOverride(scope any) string {
+	mapping, _ := stringMap(scope)
+	env, _ := stringMap(mapping["env"])
+	for _, key := range []string{"MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES"} {
+		if _, present := env[key]; present {
+			return key
+		}
+	}
+	return ""
 }
 
 func validateWebsiteAction(step map[string]any, action string, expected map[string]any) error {
