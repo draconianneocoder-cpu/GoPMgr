@@ -195,7 +195,10 @@ early, fails its proof or misses the handshake deadline
 The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit),
 and a job at that limit waits for a free worker, then reports that plugins are busy;
 its value and the memory and scratch budgets come from G2 measurement.
-Enforcement of the memory and scratch limits is not built yet.
+The supervisor also ends a worker that exceeds a
+[host-supplied scratch limit](design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit).
+It checks at intervals, which is not containment. Enforcement of the memory
+limit is not built yet.
 
 ## Professional scheduling work packages
 

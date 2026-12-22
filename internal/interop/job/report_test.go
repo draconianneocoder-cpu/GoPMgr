@@ -32,6 +32,7 @@ func TestCodeForFollowsPlanTables(t *testing.T) {
 		{"incompatible", supervisor.Failure{Kind: supervisor.FailureIncompatible}, "PLUGIN_INCOMPATIBLE", "interop.error.incompatible"},
 		{"never ready", supervisor.Failure{Kind: supervisor.FailureStart}, "PLUGIN_START_FAILED", "interop.error.startFailed"},
 		{"no free slot", supervisor.Failure{Kind: supervisor.FailureBusy}, "PLUGIN_BUSY", "interop.error.busy"},
+		{"over a limit", supervisor.Failure{Kind: supervisor.FailureLimit, Resource: supervisor.ResourceScratch}, "RESOURCE_LIMIT", "interop.error.resourceLimit"},
 		{"broke the protocol", supervisor.Failure{Kind: supervisor.FailureProtocol}, "PLUGIN_UNHEALTHY", "interop.error.unhealthy"},
 
 		{"reported nothing", reported(0), "PLUGIN_UNHEALTHY", "interop.error.unhealthy"},

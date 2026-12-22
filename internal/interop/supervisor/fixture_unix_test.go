@@ -10,10 +10,12 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
+	"gopmgr/internal/interop/contract"
 	"gopmgr/internal/interop/ipc"
 )
 
@@ -44,4 +46,36 @@ func duplicateWriter(writer *os.File) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(fd), "held diagnostic fixture"), nil
+}
+
+// holdScratch makes the directory impossible to delete until released.
+func holdScratch(t *testing.T, dir string) func() {
+	t.Helper()
+	locked := filepath.Join(dir, "locked")
+	if err := os.MkdirAll(filepath.Join(locked, "inner"), 0o700); err != nil {
+		t.Error(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Error(err)
+	}
+	return func() {
+		if err := os.Chmod(locked, 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A budget that cannot be checked is not a budget, so the host ends the
+// worker and takes the blame.
+func TestUnmeasurableScratchEndsWorker(t *testing.T) {
+	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	run := startFixture(t, &owner, "worker-test-grpc-ends-waiting")
+	var release func()
+	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+		release = holdScratch(t, run.scratch)
+		awaitStop(t, run)
+		release()
+		return readUntilEnd(stream)
+	})
+	requireFailure(t, err, Failure{Kind: FailureHost, ExitCode: -1})
 }

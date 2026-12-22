@@ -338,6 +338,27 @@ until the owner confirms them.
 | Residual | Arrow's per-column and per-chunk set-up is bounded, not removed. Honest files whose footer would cost more than 128 MiB to parse (about 6,900 row groups of 10 columns, or 700 of 100, with statistics) are refused, though a preview reads only their first groups. The estimate is measured for the shapes tried (forged lists, declared children, deep and wide schemas, long writer names, honest files), not proved for every footer; it counts heap allocation only, and a 12,000-deep schema also grows the goroutine stack by about 4 MB. CPU is not bounded separately: a writer name near the limit (about 6 MB) took Arrow 0.2 s to parse. The footer walk and its estimate track arrow-go v18.9.0: an upgrade that changes the footer's list fields, its struct sizes or its parse cost fails `TestFooterLayoutMatchesArrowDecoder` or `TestFooterCostBoundsArrow`, and `footerLayout` or the cost terms must then be updated. JSON decoding allocates about six short-lived copies of each value. Parquet codec allocations (H5) remain unverified. |
 | Prohibited effects | No silent cap: an oversized or costly file is refused with an error naming its rows, columns, row groups or metadata size, never truncated. Forged row counts are refused as malformed. |
 
+### Worker scratch limit (TPT-013, 2026-12-21)
+
+Ends a plugin worker whose private directory exceeds a host-supplied limit
+([behavior](../design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit)),
+under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+
+| Item | Record |
+| --- | --- |
+| Path and phase | The existing G1 supervisor, MR-2 groundwork. No product code starts a worker yet. |
+| MEM IDs | MEM-07 (the slot returns only after the worker is reaped and its directory is gone). MEM-06 stays open: this is a check at intervals, not a bound on the process tree. MEM-03 and MEM-04 are not claimed: nothing is reserved in advance. |
+| Owners | Plan reviewed by a separate model on 2026-12-21. No independent human review. |
+| Input and output bounds | Bytes per worker: logical sizes plus 4 KiB per entry. The aggregate is the worker limit times this. Overshoot between checks is not bounded. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. Tests use 1 MiB. |
+| Peak and estimate | NOT MEASURED. The entry charge bounds how many entries one check reads. |
+| Admission, queue, cancellation | Not changed. A cancel stops a check that is running. |
+| Cleanup and retry | Deletion repeats until it succeeds, with the plugin quarantined meanwhile. A host crash leaves the directory. Exceeding the limit is not retried after READY; before READY it is a failed start, which is retried once. |
+| Identity and durability | Nothing durable is written. |
+| MEM-T results | MEM-T06, MEM-T07 and MEM-T12 NOT RUN as qualification cases. |
+| Prohibited effects | No unmeasured worker continues as if within its limit. No finished job is failed by the limit. |
+
 ### KRN-05 resource histogram baseline
 
 MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.

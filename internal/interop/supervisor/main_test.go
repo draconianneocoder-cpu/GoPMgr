@@ -32,6 +32,12 @@ func TestMain(m *testing.M) {
 		os.Exit(grpcFixtureWorker(os.Args[1]))
 	case slices.Equal(os.Args[1:], []string{"worker-test-grpc-raw"}):
 		os.Exit(rawFixtureWorker())
+	case slices.Equal(os.Args[1:], []string{"worker-test-scratch-early"}):
+		if readFixtureBootstrap() == nil || !fillFixtureScratch() {
+			os.Exit(92)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(93)
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):

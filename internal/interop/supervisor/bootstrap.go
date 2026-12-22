@@ -106,6 +106,8 @@ const (
 	workerAdmissionFailed  workerStartupFailure = "worker could not be admitted"
 	workerHandshakeExpired workerStartupFailure = "worker handshake timed out"
 	workerNeverReady       workerStartupFailure = "worker failed before it was ready"
+	workerScratchFailed    workerStartupFailure = "worker scratch directory was not created"
+	workerOverLimitEarly   workerStartupFailure = "worker exceeded a limit before it was ready"
 )
 
 func (failure workerStartupFailure) Error() string { return string(failure) }

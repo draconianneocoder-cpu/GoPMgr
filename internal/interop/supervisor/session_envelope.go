@@ -44,6 +44,7 @@ type jobStream struct {
 	stream   contract.SessionStream
 	jobID    string
 	rejected chan<- error // Nil until READY is confirmed.
+	settle   func()       // Called with the final result, before it is released.
 	sent     uint64       // Owned by the sender.
 	received uint64       // Owned by the receiver.
 
@@ -272,6 +273,9 @@ func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
 	}
 	if event.GetCompleted() != nil || event.GetFailed() != nil {
 		s.state = jobFinished
+		if s.settle != nil {
+			s.settle()
+		}
 	}
 	if failed := event.GetFailed(); failed != nil {
 		s.jobFailed, s.jobError = true, failed.GetCode()

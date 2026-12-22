@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -60,4 +61,22 @@ func duplicateWriter(writer *os.File) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(duplicate), "held diagnostic fixture"), nil
+}
+
+// holdScratch keeps a file open without sharing it, as a scanner may.
+func holdScratch(t *testing.T, dir string) func() {
+	t.Helper()
+	name, err := windows.UTF16PtrFromString(filepath.Join(dir, "held"))
+	if err != nil {
+		t.Error(err)
+	}
+	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, nil, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Error(err)
+	}
+	return func() {
+		if err := windows.CloseHandle(handle); err != nil {
+			t.Error(err)
+		}
+	}
 }

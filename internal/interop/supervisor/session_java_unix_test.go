@@ -41,7 +41,7 @@ func javaFixture(t *testing.T) (java, classpath string) {
 // before it can read the bootstrap or connect.
 func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 	java, classpath := javaFixture(t)
-	owner := supervisor{maxWorkers: 1}
+	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 	launch := makeWorkerLaunch(t, "java-fixture")
 	launch.path = java
 	launch.argv = []string{java, "-XX:NoSuchGoPMgrOption", "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", "ready"}
@@ -83,7 +83,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 		{"incompatible", 31, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1}
+			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 			launch := makeWorkerLaunch(t, "java-fixture")
 			launch.path = java
 			launch.argv = []string{java, "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", tc.name}

@@ -28,6 +28,22 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		return 37
 	case "worker-test-grpc-ends-memory":
 		return 3
+	case "worker-test-grpc-ends-scratch":
+		if !fillFixtureScratch() {
+			return 92
+		}
+		time.Sleep(30 * time.Second) // Leaves only when the host ends it.
+		return 21
+	case "worker-test-grpc-ends-completed-scratch":
+		event.Event = &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}
+		if err := stream.Send(event); err != nil {
+			return 90
+		}
+		if command, err := stream.Recv(); err != nil || command.GetSource() == nil || !fillFixtureScratch() {
+			return 92
+		}
+		_, _ = stream.Recv()
+		return 21
 	case "worker-test-grpc-ends-reported":
 		event.Event = &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{Code: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED}}
 	case "worker-test-grpc-ends-oversize":
@@ -147,7 +163,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		{name: "no shared schema", role: "waiting", schema: 2, want: Failure{Kind: FailureIncompatible, ExitCode: -1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1}
+			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-ends-"+tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -218,7 +234,7 @@ func TestLaunchFailureKinds(t *testing.T) {
 		"quarantined plugin":  {launch: missing, quarantine: true, want: FailureUnhealthy},
 	} {
 		t.Run(name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 2}
+			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
 			if tc.quarantine {
 				blocked, err := owner.reserve(tc.launch.pluginID)
 				if err != nil {
@@ -238,8 +254,8 @@ func requireFailure(t *testing.T, err error, want Failure) {
 	if !errors.As(err, &got) {
 		t.Fatalf("result = %v, want a classified failure", err)
 	}
-	if got.Kind != want.Kind || got.JobError != want.JobError || got.ExitCode != want.ExitCode {
-		t.Fatalf("failure = kind %d, job error %v, exit %d; want %d, %v, %d: %v",
-			got.Kind, got.JobError, got.ExitCode, want.Kind, want.JobError, want.ExitCode, err)
+	if got.Kind != want.Kind || got.JobError != want.JobError || got.ExitCode != want.ExitCode || got.Resource != want.Resource {
+		t.Fatalf("failure = kind %d, job error %v, exit %d, resource %d; want %d, %v, %d, %d: %v",
+			got.Kind, got.JobError, got.ExitCode, got.Resource, want.Kind, want.JobError, want.ExitCode, want.Resource, err)
 	}
 }
