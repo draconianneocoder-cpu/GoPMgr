@@ -8,6 +8,8 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -34,6 +36,17 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		}
 		time.Sleep(30 * time.Second) // Leaves only when the host ends it.
 		return 21
+	case "worker-test-grpc-ends-overuse":
+		// The worker stays small. What it started does not.
+		if exec.Command(os.Args[0], "worker-test-memory-growing").Start() != nil {
+			return 92
+		}
+		time.Sleep(30 * time.Second)
+		return 21
+	case "worker-test-grpc-ends-burst":
+		// Too fast for the host to see, and gone before it looks again.
+		holdFixtureMemory(fixtureMemoryBudget * 2)
+		return 23
 	case "worker-test-grpc-ends-completed-scratch":
 		event.Event = &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}
 		if err := stream.Send(event); err != nil {

@@ -19,7 +19,9 @@ import (
 )
 
 // Test budgets. They say nothing about what a product worker needs.
-var fixtureLimits = workerLimits{scratch: 1 << 20}
+// The memory budget is generous because the race detector multiplies what a
+// fixture uses; tests of that limit set their own.
+var fixtureLimits = workerLimits{memory: 8 << 30, scratch: 1 << 20}
 
 // fixtureScratchFill is well over the test budget.
 const fixtureScratchFill = 4 << 20

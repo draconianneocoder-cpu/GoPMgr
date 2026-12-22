@@ -80,3 +80,29 @@ func holdScratch(t *testing.T, dir string) func() {
 		}
 	}
 }
+
+// startReadyFixture starts a process that says when it has done its work.
+func startReadyFixture(t *testing.T, role string) *ownedProcess {
+	t.Helper()
+	process, output := startWindowsWorker(t, role)
+	requireWorkerReady(t, process, output)
+	return process
+}
+
+// Windows refuses memory above a hard cap, so a worker that asks for too much
+// at once fails by itself before the host looks. The user still has to learn
+// that the job was too large, not that the plugin crashed.
+func TestWorkerRefusedMemoryReportsTheLimit(t *testing.T) {
+	owner := supervisor{maxWorkers: 1, limits: workerLimits{memory: fixtureMemoryBudget, scratch: fixtureLimits.scratch}}
+	// The host can still look in the moment between the refusal and the exit.
+	// The result is the same then, but it shows nothing about the refusal.
+	for range 5 {
+		run := startFixture(t, &owner, "worker-test-grpc-ends-burst")
+		requireFailure(t, serveFixtureJob(t.Context(), run, readUntilEnd),
+			Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1})
+		if run.enforced == nil {
+			return
+		}
+	}
+	t.Fatal("the host ended the worker each time, before it could leave by itself")
+}

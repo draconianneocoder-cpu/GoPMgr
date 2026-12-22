@@ -359,6 +359,25 @@ under the
 | MEM-T results | MEM-T06, MEM-T07 and MEM-T12 NOT RUN as qualification cases. |
 | Prohibited effects | No unmeasured worker continues as if within its limit. No finished job is failed by the limit. |
 
+### Worker memory limit (TPT-013, 2026-12-21)
+
+Ends a plugin worker that uses more memory than a host-supplied limit
+([behavior](../design/adr-010-g1-implementation-plan.md#g1-5-memory-limit)).
+
+| Item | Record |
+| --- | --- |
+| Path and phase | The existing G1 supervisor, MR-2 groundwork. No product code starts a worker yet. |
+| MEM IDs | MEM-06 stays open. On macOS and Linux this is a check at intervals. On Windows the Job Object also refuses memory above a cap, which is not qualified as containment. MEM-03 and MEM-04 are not claimed: nothing is reserved in advance. |
+| Owners | Plan reviewed by a separate model on 2026-12-21. No independent human review. |
+| Input and output bounds | Bytes for a worker and its descendants, measured differently on each system. The aggregate is the worker limit times this. Overshoot between checks is not bounded on macOS and Linux. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. Tests use 400 MiB. |
+| Peak and estimate | NOT MEASURED for a Java worker. An idle Go fixture uses 4 MiB on macOS, 22 MiB with the race detector. |
+| Admission, queue, cancellation | Not changed. |
+| Cleanup and retry | As for the scratch limit. |
+| Identity and durability | Nothing durable is written. |
+| MEM-T results | MEM-T06, MEM-T07 and MEM-T12 NOT RUN as qualification cases. |
+| Prohibited effects | No unmeasured worker continues as if within its limit. No finished job is failed by the limit. Other workers are not ended. |
+
 ### KRN-05 resource histogram baseline
 
 MR-0 evidence for MEM-02 and MEM-12 on base `92990c812eed039e95a1407703c13fe86ccf1d74`.

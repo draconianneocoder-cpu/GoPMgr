@@ -61,6 +61,7 @@ type workerProcess interface {
 	observeExit() error
 	terminate() error
 	reap() (*os.ProcessState, error)
+	memoryUse() (int64, error)
 }
 
 type worker struct {
@@ -84,6 +85,7 @@ type worker struct {
 	settled           bool  // The host has the job's final result.
 	enforced          error // Why the owner ended the worker; see enforce.
 	exceeded          Resource
+	leftOverMemory    bool // It left by itself after passing its memory limit.
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -162,6 +164,10 @@ func (s *supervisor) start(ctx context.Context, slotWait time.Duration, transpor
 }
 
 func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerLaunch) (*worker, error) {
+	if err := s.limits.check(); err != nil {
+		run.finish(false)
+		return nil, err
+	}
 	if err := run.openScratch(); err != nil {
 		run.finish(false)
 		return nil, err
@@ -196,7 +202,7 @@ func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerL
 			closeAdmission(endpoint), diagnostics.closeUnused(), run.releaseUnstarted())
 	}
 	stdio := [3]*os.File{reader, diagnostics.stdout.writer, diagnostics.stderr.writer}
-	process, err := startProcess(launch.path, launch.argv, run.scratch, stdio)
+	process, err := startProcess(launch.path, launch.argv, run.scratch, s.limits.memory, stdio)
 	readCloseErr := reader.Close()
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: %w", workerProcessFailed, err), readCloseErr, writer.Close(),
@@ -367,7 +373,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	observed := false
 	var observeErr error
 	if !abortStartup {
-		observed, observeErr = w.waitForGrace(exited)
+		observed, observeErr = w.waitForGrace(process, exited)
 	}
 	// Prefer a result already available at escalation or startup abort.
 	if !observed {
@@ -376,6 +382,12 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 			observed = true
 		default:
 		}
+	}
+	if observed && observeErr == nil {
+		// Windows refuses memory above its cap. A worker that fails over that
+		// has left, but the job still knows the most it asked for.
+		used, err := process.memoryUse()
+		w.leftOverMemory = err == nil && used > w.supervisor.limits.memory
 	}
 	w.escalated = !abortStartup && !observed && w.enforced == nil
 	var terminateErr error
@@ -461,17 +473,18 @@ func closedBy(done <-chan struct{}, deadline time.Time) bool {
 // waitForGrace reports whether the observer finished before escalation. Until
 // shutdown begins it also holds the worker to its limits. A worker that breaks
 // them gets no grace.
-func (w *worker) waitForGrace(exited <-chan error) (bool, error) {
+func (w *worker) waitForGrace(process workerProcess, exited <-chan error) (bool, error) {
 	measure := time.NewTimer(limitInterval)
 	defer measure.Stop()
-	for running, failures := true, 0; running; {
+	var watch limitWatch
+	for running := true; running; {
 		select {
 		case err := <-exited:
 			return true, err
 		case <-w.stop:
 			running = false
 		case <-measure.C:
-			if w.overLimit(&failures) {
+			if w.overLimit(process, &watch) {
 				return false, nil
 			}
 			measure.Reset(limitInterval)

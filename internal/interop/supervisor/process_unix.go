@@ -23,7 +23,7 @@ type ownedProcess struct {
 	terminationErr       error
 }
 
-func startProcess(path string, argv []string, dir string, stdio [3]*os.File) (*ownedProcess, error) {
+func startProcess(path string, argv []string, dir string, _ int64, stdio [3]*os.File) (*ownedProcess, error) {
 	process, err := os.StartProcess(path, argv, &os.ProcAttr{
 		Dir:   dir,
 		Env:   []string{},
@@ -37,6 +37,19 @@ func startProcess(path string, argv []string, dir string, stdio [3]*os.File) (*o
 }
 
 func (p *ownedProcess) pid() int { return p.process.Pid }
+
+// memoryUse adds up the worker's process group. Only the lifecycle owner calls
+// it, before reap, so the group's ID is still the worker's.
+func (p *ownedProcess) memoryUse() (int64, error) {
+	if p.process == nil {
+		return 0, os.ErrProcessDone
+	}
+	used, err := groupMemory(p.pid())
+	if err != nil {
+		return 0, fmt.Errorf("measure worker memory: %w", err)
+	}
+	return used, nil
+}
 
 func (p *ownedProcess) observeExit() error {
 	err := error(unix.EINTR)

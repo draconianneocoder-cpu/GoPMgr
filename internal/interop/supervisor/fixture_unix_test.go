@@ -79,3 +79,11 @@ func TestUnmeasurableScratchEndsWorker(t *testing.T) {
 	})
 	requireFailure(t, err, Failure{Kind: FailureHost, ExitCode: -1})
 }
+
+// startReadyFixture starts a process that says when it has done its work.
+func startReadyFixture(t *testing.T, role string) *ownedProcess {
+	t.Helper()
+	process, output, _ := startTestProcess(t, role)
+	expectWorkerReady(t, output)
+	return process
+}

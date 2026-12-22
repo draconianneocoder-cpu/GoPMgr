@@ -23,7 +23,7 @@ type ownedProcess struct {
 
 // startProcess creates the worker suspended, assigns it to its job and only
 // then lets it run, so no worker code executes outside containment.
-func startProcess(path string, argv []string, dir string, stdio [3]*os.File) (*ownedProcess, error) {
+func startProcess(path string, argv []string, dir string, memory int64, stdio [3]*os.File) (*ownedProcess, error) {
 	for _, stream := range stdio {
 		// os.StartProcess turns a nil file into the pseudo-handle for this
 		// process, and the worker would inherit access to the host.
@@ -39,8 +39,10 @@ func startProcess(path string, argv []string, dir string, stdio [3]*os.File) (*o
 	if err != nil {
 		return nil, fmt.Errorf("create worker job: %w", err)
 	}
-	if err := setKillOnJobClose(job); err != nil {
-		return nil, errors.Join(fmt.Errorf("set worker job to kill on close: %w", err), windows.CloseHandle(job))
+	// The host ends a worker over its limit when it next looks. The cap holds
+	// until then. It is higher, so that a breach shows before it is refused.
+	if err := limitWorkerJob(job, memory+memory/4); err != nil {
+		return nil, errors.Join(fmt.Errorf("limit worker job: %w", err), windows.CloseHandle(job))
 	}
 	process, err := os.StartProcess(path, argv, &os.ProcAttr{
 		Dir: dir,
@@ -127,6 +129,19 @@ func resumeThread(id uint32) (suspended bool, err error) {
 }
 
 func (p *ownedProcess) pid() int { return p.process.Pid }
+
+// memoryUse returns the most memory that the job's processes ever had
+// committed together. That can include a request that Windows refused.
+func (p *ownedProcess) memoryUse() (int64, error) {
+	if p.job == 0 {
+		return 0, os.ErrProcessDone
+	}
+	used, err := peakJobMemory(p.job)
+	if err != nil {
+		return 0, fmt.Errorf("measure worker memory: %w", err)
+	}
+	return used, nil
+}
 
 func (p *ownedProcess) observeExit() error {
 	var event uint32

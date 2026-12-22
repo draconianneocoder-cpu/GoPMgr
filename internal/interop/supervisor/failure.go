@@ -93,6 +93,9 @@ func (w *worker) hostStop(ctx context.Context, stream *jobStream) (FailureKind, 
 func (w *worker) sessionFailure(err error, stream *jobStream) *Failure {
 	failure := &Failure{ExitCode: -1, cause: err}
 	failure.Kind = w.failureKind(err, stream)
+	if failure.Kind == FailureExit && w.leftOverMemory {
+		return &Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1, cause: err}
+	}
 	switch failure.Kind {
 	case FailureJob:
 		failure.JobError = stream.jobError

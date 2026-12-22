@@ -156,7 +156,7 @@ func startTestProcess(t *testing.T, role string) (*ownedProcess, *os.File, *work
 		_ = writer.Close()
 		t.Fatal(err)
 	}
-	process, err := startProcess(worker, []string{worker, role}, t.TempDir(), [3]*os.File{nil, writer, nil})
+	process, err := startProcess(worker, []string{worker, role}, t.TempDir(), fixtureLimits.memory, [3]*os.File{nil, writer, nil})
 	_ = writer.Close()
 	if err != nil {
 		t.Fatal(err)

@@ -150,7 +150,8 @@ Later slices may merge while G1-5's TPT-013, TPT-017 and TPT-021 remain
 open. All three must still pass before the G1 gate. TPT-017 needs the G1-7
 registry. TPT-013 needs enforcement of memory and scratch limits, tested
 with test budgets; the product's numbers come from G2 measurement. The
-[scratch limit](#g1-5-scratch-limit) is built and the memory limit is not. For
+[scratch limit](#g1-5-scratch-limit) and the
+[memory limit](#g1-5-memory-limit) are built with test budgets. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 still has to pass with the G1-8 Java worker.
 
@@ -577,7 +578,8 @@ message.
 
 This covers the worker-count part of TPT-013 and cleanup after a crash or
 shutdown while other workers run. The [scratch limit](#g1-5-scratch-limit)
-is separate. The memory limit and the value of every limit stay open.
+and the [memory limit](#g1-5-memory-limit) are separate. The value of every
+limit stays open.
 
 ### G1-5 scratch limit
 
@@ -618,6 +620,49 @@ This is a check at intervals, not containment:
 
 A JVM ignores the working directory for temporary files, so the launcher
 must pass [two flags](adr-010-g1-transport-design.md#6-process-tree-and-resources).
+
+### G1-5 memory limit
+
+The host supplies a second limit in bytes, for the memory of a worker and
+everything it started. Without it, no worker starts. All workers together can
+use the worker limit times this one. No number is set here.
+
+The worker's owner measures memory in the same check as scratch, before it.
+Most rules are the same: the worker is ended at once, the job reports
+`RESOURCE_LIMIT`, a breach before READY is a failed start, a cancel or the
+caller's deadline outranks it, and a final result that the host has stands.
+Ten measurements that fail in a row end the worker as a host fault. Memory
+and scratch are counted apart, so that one that works cannot hide the other.
+
+Each system counts something different, so G2 needs a number for each:
+
+| System | What is measured | Shared memory |
+|---|---|---|
+| macOS | The physical footprint of each process in the worker's group, as Activity Monitor shows it. It includes compressed and swapped memory | As the system attributes it |
+| Linux | `VmRSS` plus `VmSwap` of each process in the group | Counted once for each process |
+| Windows | The most memory that the Job Object's processes ever had committed together | Commit, not use: a process can commit memory that it never touches |
+
+Windows also refuses memory above a hard cap, a quarter over the limit. A
+worker that asks for too much at once then fails by itself before the next
+check. So the host reads the figure once more after the worker has left. If
+the worker left by itself after READY and was over its limit, the job reports
+`RESOURCE_LIMIT` instead of a crash. This last look applies on every system.
+The Windows figure can include a request that was refused
+([observed by Microsoft support staff](https://learn.microsoft.com/answers/a/13094597),
+not documented), which is what this needs.
+
+This is a check at intervals on macOS and Linux, not containment:
+
+- a worker can pass the limit by what it takes between two checks, and a
+  large scratch directory makes that time longer;
+- a descendant that left the group is not counted;
+- scratch held in memory, as described above, is not counted;
+- the system can end a process for lack of memory before the host looks. The
+  last look then finds nothing, and the job reports a crash.
+
+cgroup v2, which the v2.1 plan names for Linux, stays with
+[later security work](adr-010-g1-transport-design.md#6-process-tree-and-resources).
+The Java heap limit (`-Xmx`) belongs to the launcher, which is not built.
 
 ### G1 host-proof wire format
 
@@ -810,7 +855,7 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 | 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
 | 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
 | 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
-| 2 | The host ended the worker over its [scratch limit](#g1-5-scratch-limit) after READY, and the caller had not canceled | `RESOURCE_LIMIT` |
+| 2 | The worker passed its [scratch](#g1-5-scratch-limit) or [memory limit](#g1-5-memory-limit) after READY and the host ended it, and the caller had not canceled | `RESOURCE_LIMIT` |
 | 2 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
 | 2 | No worker slot came free in time, or before the caller's deadline | `PLUGIN_BUSY` |
 | 3 | The worker offered no usable protocol or record schema version | `PLUGIN_INCOMPATIBLE` |

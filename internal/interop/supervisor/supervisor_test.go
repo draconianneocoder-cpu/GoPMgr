@@ -224,9 +224,15 @@ func TestSupervisorWithoutLimitRefusesLaunch(t *testing.T) {
 		t.Fatalf("launch without a worker limit = %v", err)
 	}
 	owner.maxWorkers = 1
-	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-connect"))
-	if run != nil || !isFailure(err, FailureHost) || len(owner.runs) != 0 {
-		t.Fatalf("launch without a scratch limit = %v, %v with %d slots taken", run, err, len(owner.runs))
+	for name, limits := range map[string]workerLimits{
+		"scratch": {memory: fixtureLimits.memory},
+		"memory":  {scratch: fixtureLimits.scratch},
+	} {
+		owner.limits = limits
+		run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-connect"))
+		if run != nil || !isFailure(err, FailureHost) || len(owner.runs) != 0 {
+			t.Fatalf("launch without a %s limit = %v, %v with %d slots taken", name, run, err, len(owner.runs))
+		}
 	}
 }
 
@@ -424,6 +430,8 @@ type controlledProcess struct {
 	state      *os.ProcessState // Returned by reap; nil unless a test sets it.
 	signals    atomic.Int32
 	reaps      atomic.Int32
+	memory     atomic.Int64 // Returned by memoryUse, with memoryErr.
+	memoryErr  error
 }
 
 func (p *controlledProcess) observeExit() error { return <-p.exit }
@@ -431,6 +439,8 @@ func (p *controlledProcess) terminate() error {
 	p.signals.Add(1)
 	return nil
 }
+func (p *controlledProcess) memoryUse() (int64, error) { return p.memory.Load(), p.memoryErr }
+
 func (p *controlledProcess) reap() (*os.ProcessState, error) {
 	p.reaps.Add(1)
 	<-p.reapPermit
