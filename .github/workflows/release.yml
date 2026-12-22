@@ -42,6 +42,7 @@ jobs:
   preflight:
     name: Tag preflight
     runs-on: ubuntu-26.04
+    timeout-minutes: 120
     # Installer jobs must consume only a checkout that passed the complete
     # release gate. This job builds an unshipped Linux smoke artifact; no
     # installer is created or uploaded until the dependent matrix starts.
@@ -101,6 +102,7 @@ jobs:
     name: Package ${{ matrix.label }}
     needs: preflight
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -317,6 +319,7 @@ jobs:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: write
     steps:

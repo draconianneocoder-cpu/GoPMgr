@@ -54,28 +54,26 @@ fi
 
 echo "fetch  sRGB.icc"
 
+# A download that stops part-way must not replace the profile.
+tmp="$(mktemp "$DEST.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
 if command -v curl >/dev/null 2>&1; then
-	curl -fsSL "$URL" -o "$DEST"
+	curl -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "$URL" -o "$tmp"
 elif command -v wget >/dev/null 2>&1; then
-	wget -q "$URL" -O "$DEST"
+	wget -q "$URL" -O "$tmp"
 else
 	echo "ERROR: neither curl nor wget is installed" >&2
 	exit 1
 fi
 
-if [ -s "$DEST" ]; then
-	# Basic sanity: ICC profiles start with "acsp" at offset 36
-	if head -c 40 "$DEST" | tail -c 4 | grep -q "acsp"; then
-		echo "ok     sRGB.icc"
-		echo "Rebuild with 'make build' to embed the ICC profile for PDF/A."
-		exit 0
-	else
-		echo "FAIL   sRGB.icc (not a valid ICC profile)"
-		rm -f "$DEST"
-		exit 1
-	fi
+# Basic sanity: ICC profiles have "acsp" at offset 36
+if head -c 40 "$tmp" | tail -c 4 | grep -q "acsp"; then
+	chmod 644 "$tmp"
+	mv -f "$tmp" "$DEST"
+	echo "ok     sRGB.icc"
+	echo "Rebuild with 'make build' to embed the ICC profile for PDF/A."
 else
-	echo "FAIL   sRGB.icc (download error or empty file)"
-	rm -f "$DEST"
+	echo "FAIL   sRGB.icc (empty or not a valid ICC profile)"
 	exit 1
 fi
