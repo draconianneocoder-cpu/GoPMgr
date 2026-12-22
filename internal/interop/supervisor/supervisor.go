@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 // Package supervisor owns local worker process lifecycles.
 package supervisor
@@ -12,9 +12,8 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"gopmgr/internal/interop/ipc"
 )
@@ -135,7 +134,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 		run.finish(false)
 		return nil, errors.Join(err, closeErr)
 	}
-	reader, writer, err := os.Pipe()
+	reader, writer, err := openWorkerInput()
 	if err != nil {
 		cleanupErr := errors.Join(closeAdmission(endpoint), diagnostics.closeUnused())
 		run.finish(false)
@@ -322,7 +321,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	}
 	w.escalated = !abortStartup && !observed
 	var terminateErr error
-	if errors.Is(observeErr, unix.ECHILD) {
+	if errors.Is(observeErr, syscall.ECHILD) {
 		w.markUnhealthy()
 	} else {
 		terminateErr = process.terminate()
@@ -337,7 +336,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	// No other part of the host may reap this child. If ownership has
 	// nevertheless been lost, its numeric process ID is no longer ours.
 	var reapErr error
-	if !errors.Is(observeErr, unix.ECHILD) {
+	if !errors.Is(observeErr, syscall.ECHILD) {
 		w.state, reapErr = process.reap()
 	}
 	var diagnosticErr error
@@ -364,7 +363,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		startupErr = errors.Join(startupErr, errBootstrapExpired)
 	}
 	w.err = errors.Join(startupErr, terminateErr, closeErr, observeErr, reapErr, diagnosticErr)
-	lost := terminateErr != nil || reapErr != nil || errors.Is(observeErr, unix.ECHILD)
+	lost := terminateErr != nil || reapErr != nil || errors.Is(observeErr, syscall.ECHILD)
 	outputHeld := w.diagnostics != nil && (!w.stdout.complete || !w.stderr.complete)
 	w.finish(lost || outputHeld)
 	// Whatever still holds the output outlived containment. The caller has its

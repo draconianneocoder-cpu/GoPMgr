@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -9,12 +9,9 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
-
-	"gopmgr/internal/interop/ipc"
 )
 
 func writeWorkerNoise() int {
@@ -38,7 +35,7 @@ func writeWorkerNoise() int {
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 	var owner supervisor
-	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-noise"))
+	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +56,7 @@ func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
 	}
 }
 
-// A descendant that left the process group can keep a pipe open after the
+// A process outside the worker's containment can keep a pipe open after the
 // worker is reaped. The caller still hears back on time, with an error.
 func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	tests := map[string]struct {
@@ -69,7 +66,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 		"spontaneous exit":   {},
 		"requested shutdown": {shutdownRequested: true},
 		// A worker that was never reaped stays blocked for its own reason.
-		"lost ownership": {exit: unix.ECHILD, relaunch: errWorkerUnhealthy},
+		"lost ownership": {exit: syscall.ECHILD, relaunch: errWorkerUnhealthy},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -84,15 +81,11 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fd, err := unix.Dup(int(run.diagnostics.stdout.writer.Fd()))
+			held, err := duplicateWriter(run.diagnostics.stdout.writer)
 			if err != nil {
 				_ = run.diagnostics.closeUnused()
 				t.Fatal(err)
 			}
-			if err := unix.SetNonblock(fd, true); err != nil { // For the write deadline.
-				t.Fatal(err)
-			}
-			held := os.NewFile(uintptr(fd), "held diagnostic fixture")
 			t.Cleanup(func() { _ = held.Close() })
 			if err := run.diagnostics.start(); err != nil {
 				_, _, _ = run.diagnostics.finish(time.Now())
@@ -139,11 +132,18 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 				other.finish(false)
 			}
 			// More than a pipe holds: its writer must not be left blocked.
-			if err := held.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := held.Write(make([]byte, 1<<20)); err != nil {
-				t.Fatalf("write to a held stream after the drain = %v", err)
+			wrote := make(chan error, 1)
+			go func() {
+				_, err := held.Write(make([]byte, 1<<20))
+				wrote <- err
+			}()
+			select {
+			case err := <-wrote:
+				if err != nil {
+					t.Fatalf("write to a held stream after the drain = %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("a held stream blocked its writer after the drain")
 			}
 			if err := held.Close(); err != nil {
 				t.Fatal(err)

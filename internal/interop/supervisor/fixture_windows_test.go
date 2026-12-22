@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package supervisor
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/Microsoft/go-winio"
+	"golang.org/x/sys/windows"
+
+	"gopmgr/internal/interop/ipc"
+)
+
+var fixtureTransport ipc.Transport = ipc.PipeTransport{}
+
+func dialFixture(ctx context.Context, address string) (net.Conn, error) {
+	return winio.DialPipeContext(ctx, address)
+}
+
+func requireEndpointGone(t *testing.T, address string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := winio.DialPipeContext(ctx, address)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("worker endpoint after cleanup: %v, want not exist", err)
+	}
+}
+
+func requireProcessGone(t *testing.T, pid int) {
+	t.Helper()
+	process, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		return // No process has this ID.
+	}
+	if err != nil {
+		t.Fatalf("open child PID %d after cleanup: %v", pid, err)
+	}
+	defer func() { _ = windows.CloseHandle(process) }()
+	// Another program, such as a scanner, can keep an exited process open.
+	if event, err := windows.WaitForSingleObject(process, 0); err != nil || event != windows.WAIT_OBJECT_0 {
+		t.Fatalf("child PID %d still runs after cleanup: wait result %#x, %v", pid, event, err)
+	}
+}
+
+func duplicateWriter(writer *os.File) (*os.File, error) {
+	current := windows.CurrentProcess()
+	var duplicate windows.Handle
+	if err := windows.DuplicateHandle(current, windows.Handle(writer.Fd()), current, &duplicate,
+		0, false, windows.DUPLICATE_SAME_ACCESS); err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(duplicate), "held diagnostic fixture"), nil
+}

@@ -175,9 +175,11 @@ handshake deadline and releases the admitted stream after verified READY.
 A native Go child verifies the host proof before sending READY. The
 fixture also covers missing credentials, a stalled handshake and
 cancellation during HTTP/2 setup. Java runtime wiring, application
-negotiation and job-envelope validation, the Windows supervisor (process
-launch, Job Object containment and diagnostic drains), opt-in redacted
-debug logging and packaged qualification remain open.
+negotiation and job-envelope validation, opt-in redacted debug logging
+and packaged qualification remain open. On Windows the same supervisor
+[launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
+and uses private pipes for its standard streams. Native tests run on the
+Windows Server preview runner only.
 
 ## Professional scheduling work packages
 

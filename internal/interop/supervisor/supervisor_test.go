@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -14,11 +14,10 @@ import (
 	"os"
 	"os/exec"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"gopmgr/internal/interop/ipc"
 )
@@ -28,7 +27,9 @@ func connectTestWorker() int {
 	if bootstrap == nil {
 		return 80
 	}
-	conn, err := net.DialTimeout("unix", bootstrap.Address, 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := dialFixture(ctx, bootstrap.Address)
 	if err != nil {
 		return 81
 	}
@@ -50,7 +51,7 @@ func connectTestWorker() int {
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	var owner supervisor
 	launch := makeWorkerLaunch(t, "worker-test-connect")
-	run, err := owner.start(ipc.UnixTransport{}, launch)
+	run, err := owner.start(fixtureTransport, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,41 +123,32 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	if run.state.ExitCode() != 21 || run.escalated {
 		t.Fatalf("graceful worker status = %v, escalated = %v", run.state, run.escalated)
 	}
-	if _, err := os.Lstat(descriptor.Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after shutdown: %v, want not exist", err)
-	}
+	requireEndpointGone(t, descriptor.Address)
 }
 
 func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
 	var owner supervisor
-	transport := &capturingTransport{}
+	transport := &capturingTransport{Transport: fixtureTransport}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	launch.path += ".missing"
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed launch = %v, %v", run, err)
 	}
-	if _, err := os.Lstat(transport.endpoint.Descriptor().Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after failed start: %v, want not exist", err)
-	}
+	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
 }
 
 func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 	var owner supervisor
-	transport := &capturingTransport{closeBeforeRegistration: true}
+	transport := &capturingTransport{Transport: fixtureTransport, closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("failed admission = %v, %v", run, err)
 	}
-	if _, err := os.Lstat(transport.endpoint.Descriptor().Address); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("worker socket after failed admission: %v, want not exist", err)
-	}
+	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
 	if transport.expectedPID <= 0 {
 		t.Fatal("fixture did not reach child PID registration")
 	}
-	// Signal zero checks for the child without consuming a wait status.
-	if err := unix.Kill(transport.expectedPID, 0); !errors.Is(err, unix.ESRCH) {
-		t.Fatalf("failed startup retained child PID %d: %v", transport.expectedPID, err)
-	}
+	requireProcessGone(t, transport.expectedPID)
 	owner.mu.Lock()
 	defer owner.mu.Unlock()
 	if len(owner.runs) != 0 {
@@ -165,7 +157,7 @@ func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 }
 
 type capturingTransport struct {
-	ipc.UnixTransport
+	ipc.Transport
 	endpoint                ipc.Endpoint
 	closeBeforeRegistration bool
 	expectedPID             int
@@ -173,7 +165,7 @@ type capturingTransport struct {
 
 func (t *capturingTransport) Listen() (ipc.Endpoint, error) {
 	var err error
-	t.endpoint, err = t.UnixTransport.Listen()
+	t.endpoint, err = t.Transport.Listen()
 	if err == nil && t.closeBeforeRegistration {
 		if err = t.endpoint.Close(); err == nil {
 			return &recordedAdmission{Endpoint: t.endpoint, pid: &t.expectedPID}, nil
@@ -328,10 +320,10 @@ func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.
 		run.endpoint = endpoint
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
 		defer close(process.reapPermit)
-		process.exit <- unix.ECHILD
+		process.exit <- syscall.ECHILD
 		go run.own(process, false)
 		<-run.done
-		if !errors.Is(run.err, unix.ECHILD) || process.signals.Load() != 0 || process.reaps.Load() != 0 || !endpoint.closed.Load() {
+		if !errors.Is(run.err, syscall.ECHILD) || process.signals.Load() != 0 || process.reaps.Load() != 0 || !endpoint.closed.Load() {
 			t.Fatalf("lost ownership: err = %v, signals = %d, reaps = %d, IPC closed = %v", run.err, process.signals.Load(), process.reaps.Load(), endpoint.closed.Load())
 		}
 		if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {

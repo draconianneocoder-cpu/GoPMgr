@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -58,7 +58,7 @@ func openWorkerDiagnostics() (*workerDiagnostics, error) {
 }
 
 func openDiagnosticStream(name string) (diagnosticStream, error) {
-	reader, writer, err := os.Pipe()
+	reader, writer, err := openWorkerOutput()
 	if err != nil {
 		return diagnosticStream{}, fmt.Errorf("open worker %s pipe: %w", name, err)
 	}

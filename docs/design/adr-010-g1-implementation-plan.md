@@ -338,8 +338,47 @@ leaves the affected plugin unhealthy.
 
 Native Go tests exercise PID admission, launch rollback, normal and forced
 exit, stopped workers and group cleanup after leader exit. Virtual-time
-tests check the caller deadline and delayed-reap quarantine. Windows
-Job Object launch and full G1-5 qualification remain open.
+tests check the caller deadline and delayed-reap quarantine. Full G1-5
+qualification remains open.
+
+### G1-5 Windows process ownership
+
+The bootstrap, diagnostic and session sections below describe code shared
+by both platforms, except where they say Unix. Windows supplies its own
+launch, termination and pipes.
+
+The supervisor creates a kill-on-close Job Object, creates the worker
+suspended, assigns it to the job and only then resumes it. A failed
+assignment or resume ends the worker and fails the launch. The worker
+gets the fixed argv, three standard streams and three variables:
+`SystemRoot`, which Winsock needs, and `TEMP` and `TMP`, both set to the
+launch directory. No other handle is inherited. Escalation is
+`TerminateJobObject`, which also reaches descendants of a worker that has
+exited. The job handle stays open until the worker is reaped, so a host
+that dies first still ends the tree. One gap remains: a host that dies
+between creating the worker and assigning it leaves a suspended process
+that never ran and that no job ends.
+
+Transport §6 asked G1 to evaluate assigning the job at creation. Go
+1.27.5 does not offer that in `syscall.SysProcAttr`, and calling
+`CreateProcess` directly with an attribute list needs `unsafe.Pointer`,
+which this repository forbids. The approved suspended sequence therefore
+stays. The one call that needs the address of a structure, setting
+kill-on-close, is a short C function; a build without cgo refuses every
+launch.
+
+`os.Pipe` has no deadlines on Windows, and the bootstrap write and the
+diagnostic drain rely on them. Both use a private pipe with the same
+name, access and single-instance rules as the worker endpoint. The host
+end is overlapped, so deadlines work; the worker end is an ordinary
+blocking handle. The input pipe is created for both directions, because
+Go cannot detect overlapped mode on a write-only handle. The worker still
+gets a read-only end.
+
+The shared supervisor tests run on Windows, with native tests for the
+tree, the launch inputs and the pipes. The Windows preview job runs them
+under the race detector. This is Windows Server evidence: Windows 11
+desktop and packaged qualification stay open (§7).
 
 ### G1-5 Unix worker diagnostics
 
@@ -369,8 +408,8 @@ descendant that holds neither stream is not detected.
 Native tests verify distinct counts above pipe capacity, bounded worker
 cleanup when a writer stays open, and the block on launches until it
 closes. The Unix increment covers the default
-host path. Windows diagnostic drains and opt-in redacted debug logging
-are not implemented.
+host path, which Windows shares over its own pipes. Opt-in redacted debug
+logging is not implemented.
 
 ### G1-5 Unix worker bootstrap
 
@@ -547,14 +586,14 @@ the server and handler before returning and requests bounded worker
 shutdown. The caller owns negotiation and envelope policy and supplies
 a continuation that returns on stream cancellation.
 
-Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
-on macOS and Linux. The native Go subprocess checks the host proof and
+Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
+on macOS, Linux and Windows. The native Go subprocess checks the host proof and
 acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup
 and cancellation after the server starts reading the preface.
-The fixture covers Go Unix lifecycle wiring. The packaged Go-to-Java
+The fixture covers Go lifecycle wiring. The packaged Go-to-Java
 session, application negotiation, job-envelope validation and Windows
-qualification still require their own evidence.
+desktop qualification still require their own evidence.
 
 ## 5. Test plan
 
