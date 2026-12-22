@@ -192,7 +192,7 @@ on real outcomes rather than mocking collaborators.
 | `wails-build-config_test.py` | Canonical build metadata extraction refuses legacy schema and invalid version values. |
 
 
-## `internal/admin` — 91.9%
+## `internal/admin` — 94.3%
 
 Administrative Pack: secure archive creation and tamper-evident signature
 event logging.
@@ -442,7 +442,7 @@ which errors mean a drive has no hard links, run only on such a drive,
 such as ExFAT or FAT, which the test temporary folder is not; it was
 verified on such volumes on macOS with a throwaway test.
 
-## `internal/db` — 79.4%
+## `internal/db` — 79.3%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
@@ -682,7 +682,7 @@ this connection pool's public surface.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `audit_events_test.go` | 13 | Tamper-evident audit chain (hash-linked events) across every mutating operation | fault-injection, fixture | `VerifyAuditChain` must detect tampering (a modified historical row breaks the hash chain) — this is the compliance guarantee's actual enforcement mechanism, tested by deliberately corrupting a row and confirming detection. Since 2026-12-22 `TestAppendAuditEventIsSyncedAndRestoresTheConnection` checks the SQLite settings that sync an entry to the disk before a signed file is released, and that other saves keep the faster ones. It does not cut the power. |
+| `audit_events_test.go` | 13 | Tamper-evident audit chain (hash-linked events) across every mutating operation | fault-injection, fixture | `VerifyAuditChain` must detect tampering (a modified historical row breaks the hash chain) — this is the compliance guarantee's actual enforcement mechanism, tested by deliberately corrupting a row and confirming detection. Since 2026-12-22 `TestAppendAuditEventIsSyncedAndRestoresTheConnection` checks the SQLite settings that sync an entry to the disk before a signed file is released, and that other saves keep the faster ones. It does not cut the power. The branches for a setting that SQLite refuses or ignores are untested, because nothing outside the code can cause them. |
 | `audit_bridge_test.go` | 1 with 2 subtests | ADR-011 mixed legacy and compact audit chain on a disposable encrypted project (DB-016 and DB-017) | SQLCipher integration, reopened readback, fault injection | Compares every legacy row field and the frozen source bytes, checks the compact body against a literal after reopening, and verifies sequence, previous hash and tip. A mutation that writes the revision as a JSON number loses precision and fails. A changed legacy row in the mixed chain identifies the exact bad event, and a trigger-rejected insert leaves the old chain intact. |
 | `audit_read_test.go` | 4 | `ListAuditEvents` (previously 0%, never referenced by any test in the repository) | fixture, table-driven | Sequence-order and `WHERE project_id = ?` scoping are both fault-seeded. The headline test tampers a stored row's `before_canonical_json` into non-canonical JSON and `signature_status` into an empty string (deliberately not `event_hash`, since this function never recomputes hashes and a hash-only tamper would pass even if it normalized other fields) and confirms the raw, uncorrected values come back — matching the function's own doc comment that it "must not attempt to repair or normalize damaged rows." Paired with `VerifyAuditChain` on the same corrupted row to confirm the chain check (a different code path) does flag it. Also pins that a project with no events returns a nil slice, not an allocated empty one — required using a raw-inserted project row rather than the normal creation path, since that path itself appends an audit event. |
 | `audit_test.go` | 6 | CSV audit export (`ExportAuditCSV`) | real SQLite fixtures, fault-seeded | Covers private permissions, complete and ordered rows, an empty log, and formula neutralization at all four user-influenced columns. A missing destination parent returns `fs.ErrNotExist`, and leaves no file. A legacy-shaped SQLite fixture with a NULL actor after a valid row proves scan failure releases the cursor and leaves neither an output nor a temporary file. |
