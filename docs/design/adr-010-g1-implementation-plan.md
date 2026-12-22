@@ -876,6 +876,9 @@ The caller must give a window of at least the largest message. Its source must
 not block without end, because Go cannot interrupt a `Read`; a file is fine.
 Nothing calls `transfer` in the app yet, and the size of the window is a G2
 measurement. The other `SessionLimits` are sent to the worker but not enforced.
+The host counts a message's size after decoding it. A worker that repeats a
+field on the wire can therefore send more than it is charged for, up to the
+transport's 4 MiB for each message.
 
 | Peer | Where it ran | What it shows |
 |---|---|---|

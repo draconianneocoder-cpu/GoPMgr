@@ -32,7 +32,8 @@ type transfer struct {
 	window credit
 	// accept takes everything except credit, health and the final result. The
 	// worker gets its credit back when accept returns, so a slow accept slows
-	// the worker. It must return when its context ends.
+	// the worker. When its context ends it must return the context's error:
+	// any other error is taken for the host's own failure.
 	accept func(context.Context, *v1.WorkerEvent) error
 }
 

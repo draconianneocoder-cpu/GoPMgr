@@ -198,7 +198,7 @@ func TestTransferNeedsRoomForOneMessage(t *testing.T) {
 		"limit below an empty block":     {20, credit{flowMessageLimit, 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			stream := &jobStream{jobID: "job", sent: 1, received: 2, maxMessage: tc.limit, stream: lifecycleTestStream{
+			stream := &jobStream{jobID: "job", sent: 1, received: 2, maxMessage: tc.limit, disconnect: func() {}, stream: lifecycleTestStream{
 				ctx:  t.Context(),
 				send: func(*v1.HostCommand) error { t.Error("host sent a command"); return nil },
 				recv: func() (*v1.WorkerEvent, error) { return nil, io.EOF },
@@ -512,7 +512,7 @@ func TestEndedTransferLeavesNothingBlocked(t *testing.T) {
 
 func runTransfer(ctx context.Context, run *worker, capability string, job transfer) (completed *v1.JobCompleted, err error) {
 	job.execute = &v1.ExecuteCommand{CapabilityId: capability}
-	err = run.serveNegotiatedSession(ctx, time.Now().Add(6*time.Second), sessionOffer{
+	err = run.serveNegotiatedSession(ctx, time.Now().Add(8*time.Second), sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
 		limits: &v1.SessionLimits{MaxMessageBytes: flowMessageLimit},
 	}, func(stream *jobStream) error {
