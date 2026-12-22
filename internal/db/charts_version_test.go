@@ -119,8 +119,8 @@ func TestSaveChartAcceptsUnchangedContentFromAnOlderVersion(t *testing.T) {
 	}
 }
 
-// A chart saved by another connection between this save's read and its
-// write is reported as changed, not as a database error, and is kept.
+// A chart another connection is saving when this save starts is reported as
+// changed, not as a database error, and is kept.
 func TestSaveChartRefusesAChangeMadeDuringTheSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "race.pmforge")
 	d, err := InitDB(path)
@@ -135,23 +135,16 @@ func TestSaveChartRefusesAChangeMadeDuringTheSave(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 	c := versionedChart(t, d)
 
-	old := beforeChartWrite
-	t.Cleanup(func() { beforeChartWrite = old })
-	ran := false
-	beforeChartWrite = func() {
-		if ran {
-			return
-		}
-		ran = true
-		theirs := c
-		theirs.Title = "Saved elsewhere"
-		if _, err := other.SaveChart(theirs); err != nil {
-			t.Errorf("other connection's save: %v", err)
-		}
-	}
 	mine := c
 	mine.Title = "Saved here"
-	if _, err := d.SaveChart(mine); !errors.Is(err, ErrChartChanged) {
+	err = saveBehindWrite(t, other, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE charts SET title = 'Saved elsewhere', version = version + 1 WHERE id = ?`, c.ID)
+		return err
+	}, func() error {
+		_, err := d.SaveChart(mine)
+		return err
+	})
+	if !errors.Is(err, ErrChartChanged) {
 		t.Fatalf("save across another connection's save = %v, want ErrChartChanged", err)
 	}
 	got, err := d.GetChart(c.ID)
@@ -183,22 +176,22 @@ func TestImportedScheduleRechecksAfterAnotherConnectionWrites(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = other.Close() })
 
-			old := beforeChartWrite
-			t.Cleanup(func() { beforeChartWrite = old })
-			ran := false
-			beforeChartWrite = func() {
-				if ran {
-					return
+			tc.edit(&project)
+			err = saveBehindWrite(t, other, func(tx *sql.Tx) error {
+				if _, err := tx.Exec(`UPDATE project SET start_date = ?, country_code = ? WHERE id = ?`,
+					project.StartDate, project.CountryCode, project.ID); err != nil {
+					return err
 				}
-				ran = true
-				tc.edit(&project)
-				if _, err := other.UpsertProject(project); err != nil {
-					t.Fatalf("concurrent project edit: %v", err)
-				}
-			}
-			_, err = d.SaveImportedCPMChart(Chart{ProjectID: project.ID, Kind: "cpm", Title: "Imported"}, tc.adoptedDate, tc.matches)
-			if !ran || !errors.Is(err, errImportedScheduleChanged) {
-				t.Fatalf("save across another connection's edit = %v (edit ran: %t), want scheduling conflict", err, ran)
+				_, err := appendAuditEventTx(tx, AuditEventInput{
+					ProjectID: project.ID, EventType: "project.update", EntityType: "project", EntityID: project.ID,
+				})
+				return err
+			}, func() error {
+				_, err := d.SaveImportedCPMChart(Chart{ProjectID: project.ID, Kind: "cpm", Title: "Imported"}, tc.adoptedDate, tc.matches)
+				return err
+			})
+			if !errors.Is(err, errImportedScheduleChanged) {
+				t.Fatalf("save across another connection's edit = %v, want scheduling conflict", err)
 			}
 			stored, err := d.GetProject()
 			if err != nil || stored.StartDate != project.StartDate || stored.CountryCode != project.CountryCode {

@@ -1,5 +1,5 @@
 {
-  "next_id": 275,
+  "next_id": 276,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2615,6 +2615,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-21.md",
       "summary": "Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules"
+    },
+    {
+      "id": "DOC-0275",
+      "path": "docs/testing/reliability-2026-12-22.md",
+      "kind": "evidence",
+      "status": "current",
+      "status_evidence": "docs/testing/reliability-2026-12-22.md",
+      "summary": "Reliability repairs, 2026-12-22: overlapping database saves, recovery codes and CI limits"
     }
   ],
   "planned": [

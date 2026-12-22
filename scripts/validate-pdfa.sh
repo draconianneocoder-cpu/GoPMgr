@@ -104,7 +104,7 @@ install_verapdf_cli() {
 		rm -f "$VERAPDF_INSTALLER_ZIP"
 		tmp_zip="${VERAPDF_INSTALLER_ZIP}.$$"
 		if command -v curl >/dev/null 2>&1; then
-			curl -fsSL "$VERAPDF_INSTALLER_URL" -o "$tmp_zip" 2>/dev/null || rm -f "$tmp_zip"
+			curl -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "$VERAPDF_INSTALLER_URL" -o "$tmp_zip" 2>/dev/null || rm -f "$tmp_zip"
 		elif command -v wget >/dev/null 2>&1; then
 			wget -q "$VERAPDF_INSTALLER_URL" -O "$tmp_zip" || rm -f "$tmp_zip"
 		fi

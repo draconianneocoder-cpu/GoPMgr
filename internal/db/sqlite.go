@@ -101,12 +101,20 @@ func restoreForeignKeys(ctx context.Context, conn *sql.Conn) error {
 // silently run with foreign keys OFF. journal_mode is also included even
 // though WAL persists in the file, so brand-new files are WAL from the
 // first connection regardless of which one touches them first.
+//
+// _txlock=immediate makes every transaction take the write lock when it
+// begins. Almost all of them read before they write, and SQLite applies its
+// busy timeout only while no transaction is open: a transaction that has
+// read and then writes while another connection writes fails at once with
+// "database is locked". Taking the lock first, it waits its turn, and what it
+// read still holds when it writes. The few transactions that only read wait
+// too; plain queries never do.
 func withConnPragmas(dsn string) string {
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	return dsn + sep + "_foreign_keys=on&_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000"
+	return dsn + sep + "_foreign_keys=on&_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000&_txlock=immediate"
 }
 
 // applyStandardPragmas applies the pragmas that have no DSN form.

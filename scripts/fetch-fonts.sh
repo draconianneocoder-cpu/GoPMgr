@@ -67,7 +67,7 @@ fi
 download() {
 	# $1 = url, $2 = output path. Returns non-zero on HTTP/transport error.
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$1" -o "$2"
+		curl -fsSL --connect-timeout 30 --speed-limit 1 --speed-time 30 "$1" -o "$2"
 	elif command -v wget >/dev/null 2>&1; then
 		wget -q "$1" -O "$2"
 	else
