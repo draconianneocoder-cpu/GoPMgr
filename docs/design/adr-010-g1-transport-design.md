@@ -355,8 +355,10 @@ here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
   version in use supports before relying on it. *Evaluated 2026-12-21: Go
   1.27.5 does not support it, so G1-5 keeps the suspended sequence
   ([record](adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)).*
-- The job can also carry memory and active-process limits. These are
-  candidates for D-06 resource policy, set from G2 measurement.
+- The job carries a memory limit
+  ([behavior](adr-010-g1-implementation-plan.md#g1-5-memory-limit)). It can
+  also carry an active-process limit, a candidate for D-06 resource policy.
+  Their numbers come from G2 measurement.
 
 **Unix (G1-Q2, CONDITIONALLY APPROVED):**
 

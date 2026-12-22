@@ -53,9 +53,10 @@ func (w *worker) serveNegotiatedSession(ctx context.Context, deadline time.Time,
 
 // serveSession owns the server for one launch. The caller supplies the
 // handshake deadline and host-assigned job ID. The hello selector must return
-// promptly. The continuation must stop on stream cancellation and join its
-// send and receive goroutines before returning. The return value describes
-// the host-observed outcome.
+// promptly. The continuation must stop on stream cancellation until it has
+// read the job's final result, and on the caller's context after that. It
+// joins its send and receive goroutines before returning. The return value
+// describes the host-observed outcome.
 func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID string,
 	selectHello func(*v1.WorkerHello) (*v1.HostHello, error),
 	continueSession func(contract.SessionStream) error) (err error) {

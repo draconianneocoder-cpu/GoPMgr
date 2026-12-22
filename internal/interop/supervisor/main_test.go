@@ -38,6 +38,27 @@ func TestMain(m *testing.M) {
 		}
 		time.Sleep(30 * time.Second)
 		os.Exit(93)
+	case slices.Equal(os.Args[1:], []string{"worker-test-memory"}):
+		holdFixtureMemory(fixtureMemoryHeld)
+		_, _ = os.Stdout.Write([]byte{'R'})
+		time.Sleep(30 * time.Second)
+		os.Exit(92)
+	case slices.Equal(os.Args[1:], []string{"worker-test-memory-leader"}):
+		descendant := exec.Command(os.Args[0], "worker-test-memory")
+		descendant.Stdout = os.Stdout
+		if err := descendant.Start(); err != nil {
+			os.Exit(90)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(92)
+	case slices.Equal(os.Args[1:], []string{"worker-test-memory-growing"}):
+		// Slower than the host looks, and far beyond the budget at the end.
+		for range 200 {
+			holdFixtureMemory(4 << 20)
+			time.Sleep(10 * time.Millisecond)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(92)
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):

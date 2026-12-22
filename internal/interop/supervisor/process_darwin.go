@@ -7,6 +7,9 @@ package supervisor
 #include <errno.h>
 #include <libproc.h>
 #include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -48,6 +51,43 @@ static int signal_worker_group(pid_t pid) {
 		usleep(1000);
 	}
 	return EPERM;
+}
+
+// The footprint is what Activity Monitor shows. It includes compressed and
+// swapped memory. Members can leave at any time, but not all of them.
+static int add_group_memory(const pid_t *members, int count, int64_t *used) {
+	int measured = 0;
+	*used = 0;
+	for (int i = 0; i < count; i++) {
+		struct rusage_info_v0 usage;
+		if (proc_pid_rusage(members[i], RUSAGE_INFO_V0, (rusage_info_t *)&usage) == 0) {
+			*used += (int64_t)usage.ri_phys_footprint;
+			measured++;
+		} else if (errno != ESRCH) {
+			return errno;
+		}
+	}
+	return measured > 0 ? 0 : ESRCH;
+}
+
+static int worker_group_memory(pid_t leader, int64_t *used) {
+	for (int capacity = 64;; capacity *= 2) {
+		pid_t *members = calloc((size_t)capacity, sizeof(*members));
+		if (members == NULL) {
+			return ENOMEM;
+		}
+		int count = proc_listpgrppids(leader, members, capacity * (int)sizeof(*members));
+		int result = count < 0 ? errno : 0;
+		// A full list may be missing members.
+		int complete = count < capacity;
+		if (result == 0 && complete) {
+			result = add_group_memory(members, count, used);
+		}
+		free(members);
+		if (result != 0 || complete) {
+			return result;
+		}
+	}
 }
 */
 import "C"
@@ -122,4 +162,12 @@ func signalWorkerGroup(pid int) error {
 		return syscall.Errno(code)
 	}
 	return nil
+}
+
+func groupMemory(leader int) (int64, error) {
+	var used C.int64_t
+	if code := C.worker_group_memory(C.pid_t(leader), &used); code != 0 {
+		return 0, syscall.Errno(code)
+	}
+	return int64(used), nil
 }

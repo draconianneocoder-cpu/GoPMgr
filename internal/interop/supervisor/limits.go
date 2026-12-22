@@ -36,7 +36,15 @@ var (
 // workerLimits is the host's policy for each worker. All workers together can
 // use maxWorkers times as much.
 type workerLimits struct {
+	memory  int64 // Bytes used by the worker and everything it started.
 	scratch int64 // Bytes in the worker's private directory.
+}
+
+func (l workerLimits) check() error {
+	if l.memory <= 0 || l.scratch <= 0 {
+		return errNoWorkerLimits
+	}
+	return nil
 }
 
 // Resource names the limit that a worker exceeded.
@@ -45,14 +53,12 @@ type Resource uint8
 const (
 	ResourceNone Resource = iota
 	ResourceScratch
+	ResourceMemory
 )
 
 // openScratch creates the only directory that the host gives a worker to write
 // to. It is the working directory, and the worker's owner deletes it.
 func (w *worker) openScratch() error {
-	if w.supervisor.limits.scratch <= 0 {
-		return errNoWorkerLimits
-	}
 	dir, err := os.MkdirTemp("", "gopmgr-worker-")
 	if err != nil {
 		return fmt.Errorf("%w: %w", workerScratchFailed, err)
@@ -81,16 +87,29 @@ func (w *worker) deleteScratch() <-chan struct{} {
 	return deleted
 }
 
-// overLimit measures the worker and reports whether it must end now.
-func (w *worker) overLimit(failures *int) bool {
-	limit := w.supervisor.limits.scratch
-	used, err := scratchUse(w.scratch, limit, w.stop)
+// limitWatch counts the measurements that failed in a row, for each resource
+// on its own, so that one that works cannot hide one that does not.
+type limitWatch struct{ memory, scratch int }
+
+// overLimit measures the worker and reports whether it must end now. Memory
+// comes first, because a large directory takes longer to measure.
+func (w *worker) overLimit(process workerProcess, watch *limitWatch) bool {
+	limits := w.supervisor.limits
+	used, err := process.memoryUse()
+	if w.breaks(ResourceMemory, used, limits.memory, err, &watch.memory) {
+		return true
+	}
+	used, err = scratchUse(w.scratch, limits.scratch, w.stop)
+	return w.breaks(ResourceScratch, used, limits.scratch, err, &watch.scratch)
+}
+
+func (w *worker) breaks(resource Resource, used, limit int64, err error, failures *int) bool {
 	if err != nil {
 		*failures++
 		return *failures >= limitAttempts && w.enforce(ResourceNone, fmt.Errorf("%w: %w", errWorkerUnmeasured, err))
 	}
 	*failures = 0
-	return used > limit && w.enforce(ResourceScratch, errWorkerOverLimit)
+	return used > limit && w.enforce(resource, fmt.Errorf("%w: used %d of %d bytes", errWorkerOverLimit, used, limit))
 }
 
 // enforce begins the shutdown of a worker that broke its limits, unless the

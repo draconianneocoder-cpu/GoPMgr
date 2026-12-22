@@ -13,6 +13,8 @@ import (
 
 // GoPMgr requires cgo. Without it a worker could not be contained, so every
 // launch is refused.
-func setKillOnJobClose(windows.Handle) error {
-	return errors.New("worker containment requires a cgo build")
-}
+var errNoJobControl = errors.New("worker containment requires a cgo build")
+
+func limitWorkerJob(windows.Handle, int64) error { return errNoJobControl }
+
+func peakJobMemory(windows.Handle) (int64, error) { return 0, errNoJobControl }

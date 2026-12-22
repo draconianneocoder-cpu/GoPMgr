@@ -88,6 +88,10 @@ func TestTerminateGroupWhileObservingExit(t *testing.T) {
 	if err := process.terminate(); !errors.Is(err, os.ErrProcessDone) {
 		t.Fatalf("terminate after reap: %v, want process already finished", err)
 	}
+	// A group without members must not pass for one that uses nothing.
+	if used, err := groupMemory(state.Pid()); err == nil {
+		t.Fatalf("memory of an ended group = %d without an error", used)
+	}
 }
 
 func TestObserveExitDoesNotReportStoppedWorker(t *testing.T) {
@@ -156,7 +160,7 @@ func startTestProcess(t *testing.T, role string) (*ownedProcess, *os.File, *work
 		_ = writer.Close()
 		t.Fatal(err)
 	}
-	process, err := startProcess(worker, []string{worker, role}, t.TempDir(), [3]*os.File{nil, writer, nil})
+	process, err := startProcess(worker, []string{worker, role}, t.TempDir(), fixtureLimits.memory, [3]*os.File{nil, writer, nil})
 	_ = writer.Close()
 	if err != nil {
 		t.Fatal(err)
