@@ -189,6 +189,10 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 		case <-w.stop:
 			return errors.New("worker shut down during session")
 		case <-w.done:
+			// The handler may still be about to say how the job ended. Stop
+			// waits for it.
+			listener.closeConnection()
+			server.Stop()
 			select {
 			case ended := <-outcome:
 				err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
