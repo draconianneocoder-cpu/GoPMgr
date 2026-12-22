@@ -335,6 +335,11 @@ jobs:
       - name: REUSE license check
         run: make license-check
 
+      # The restored Go cache can hold test results from another macOS version,
+      # and Go does not tell them apart.
+      - name: Discard cached test results
+        run: go clean -testcache
+
       - name: Coverage ledger drift check
         run: make coverage-ledger-drift
 

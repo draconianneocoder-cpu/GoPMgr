@@ -9,7 +9,7 @@ Baseline `6193845`, 2026-11-05. This slice extends the existing
 [native environment contract](adr-013-native-make-environment.md) to four
 standalone scripts. These callers previously bypassed the Make launcher,
 allowing macOS test/generator compilation under a different deployment floor
-from the application's approved macOS 26 baseline. Since 2026-12-08 the app requires macOS 27; these Make and release test paths keep 26.0 as the test floor so they ran on hosted `macos-26` runners, which CI used until 2026-12-22 ([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
+from the application's approved macOS 26 baseline. Since 2026-12-08 the app requires macOS 27; these Make and release test paths keep 26.0 as the test floor, chosen so that they could run on hosted `macos-26`, which the Assurance job used until 2026-12-22 ([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
 
 ## Plan and acceptance criteria
 

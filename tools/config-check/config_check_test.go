@@ -220,12 +220,12 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			wantErrText: ".github/workflows/ci.yml: workflow defaults.run.shell must not override jobs.assurance",
 		},
 		{
-			name: "rejects an assurance runner older than the macOS 26 minimum",
+			name: "rejects an assurance runner with an unsupported macOS",
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
 					string(files[".github/workflows/ci.yml"]),
 					"    runs-on: xcode-27\n",
-					"    runs-on: macos-15\n",
+					"    runs-on: macos-26\n",
 					1,
 				))
 			},
