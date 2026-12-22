@@ -72,15 +72,25 @@ func (s *Store) EnsureDefaultBoard() (Board, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.Exec(
+	// Another request may have created the board since the read above; the
+	// columns below belong only to a board this one creates.
+	res, err := tx.Exec(
 		`INSERT INTO agile_boards (id, project_id, name, is_default)
-		 VALUES (?, ?, ?, 1)`,
-		b.ID, b.ProjectID, b.Name,
-	); err != nil {
+		 SELECT ?, ?, ?, 1
+		 WHERE NOT EXISTS (SELECT 1 FROM agile_boards WHERE project_id = ? AND is_default = 1)`,
+		b.ID, b.ProjectID, b.Name, b.ProjectID,
+	)
+	if err != nil {
 		return Board{}, err
 	}
-	if err := ensureDefaultColumns(tx, b.ID); err != nil {
+	inserted, err := res.RowsAffected()
+	if err != nil {
 		return Board{}, err
+	}
+	if inserted == 1 {
+		if err := ensureDefaultColumns(tx, b.ID); err != nil {
+			return Board{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Board{}, err

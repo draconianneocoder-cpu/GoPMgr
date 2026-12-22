@@ -33,6 +33,45 @@ func newAgileTestStore(t *testing.T) (*db.Database, *Store, db.Project) {
 	return d, NewStore(d.Conn, project.ID), project
 }
 
+// Two requests can both find no default board; the project still gets one,
+// and the later request returns it. The 200 ms only gives a second board time
+// to be written, so a slow machine cannot fail this test.
+func TestEnsureDefaultBoardKeepsOneBoardAcrossRequests(t *testing.T) {
+	d, store, project := newAgileTestStore(t)
+	tx, err := d.Conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`INSERT INTO agile_boards (id, project_id, name, is_default) VALUES ('board-first', ?, 'Main board', 1)`, project.ID); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		board Board
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		board, err := store.EnsureDefaultBoard()
+		done <- result{board, err}
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("the second request did not wait for the first: %+v", got)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.board.ID != "board-first" {
+		t.Fatalf("second request = %q, %v; want the first request's board", got.board.ID, got.err)
+	}
+	var boards int
+	if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM agile_boards`).Scan(&boards); err != nil || boards != 1 {
+		t.Fatalf("stored boards = %d, %v; want 1", boards, err)
+	}
+}
+
 func TestEnsureDefaultBoardRepairsMissingDefaultColumns(t *testing.T) {
 	d, store, project := newAgileTestStore(t)
 	if _, err := d.Conn.Exec(
