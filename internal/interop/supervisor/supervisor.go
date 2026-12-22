@@ -40,8 +40,8 @@ type supervisor struct {
 	maxWorkers int
 
 	mu sync.Mutex
-	// A run stays here, and counts against maxWorkers, until nothing of it can
-	// still hold host resources.
+	// A run stays here, and counts against maxWorkers, until its worker is
+	// reaped and the worker's output has closed.
 	runs map[*worker]struct{}
 }
 
