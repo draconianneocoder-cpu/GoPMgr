@@ -153,6 +153,9 @@ esac
 					if e != nil || info.Mode().Perm() != 0600 {
 						t.Fatalf("published signature permissions: %v, %v", info, e)
 					}
+					if kind == "document" {
+						requireSignatureArtifact(t, app, doc.ID, filepath.Base(result.SignaturePath))
+					}
 				default:
 					if err == nil || result != (GnuPGExportResult{}) {
 						t.Errorf("invalid/failed signature reported success: %+v, %v", result, err)

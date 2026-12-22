@@ -858,6 +858,8 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 
 | Order | What the host saw | Code |
 |---|---|---|
+| 1 | GoPMgr has the worker's release turned off | `PLUGIN_NOT_AVAILABLE` |
+| 1 | The registry calls the worker incompatible, or it offers nothing although its release is on | `PLUGIN_INCOMPATIBLE` |
 | 1 | The plugin is quarantined, also when that follows a cancel (transport §5.1) | `PLUGIN_UNHEALTHY` |
 | 1 | The worker's directory is absent, also when the caller canceled | `PLUGIN_NOT_INSTALLED` |
 | 1 | The worker's files are not those of the release, also when the caller canceled | `PLUGIN_SIGNATURE_INVALID` |
@@ -895,7 +897,8 @@ Three points follow from the transport:
 The choices for invalid record, capability, record
 schema and unasked cancel or deadline, and the split of the caller's
 deadline at READY, are interpretations of 2026-12-21. The maintainer
-[accepted them](../review/owner-decisions-2026-12-22.md) on 2026-12-22.
+[accepted them](../review/signed-documents-and-workers-owner-decisions-2026-12-22.md)
+on 2026-12-22.
 
 Still open in G1-6:
 
@@ -961,7 +964,8 @@ handshake, from the same function. The `permissions` of the
 [proposed manifest](adr-010-implementation-plan.md#31-minimal-general-registry-schema)
 are left out: the host's policy is fixed, so a manifest could only repeat
 it. The manifest differs in two more ways, which the maintainer
-[accepted](../review/owner-decisions-2026-12-22.md). It is JSON rather than
+[accepted](../review/signed-documents-and-workers-owner-decisions-2026-12-22.md).
+It is JSON rather than
 YAML, because Go's standard library reads it strictly and YAML
 would add a parser to the product. Each format lists its version families,
 which the proposed manifest did not have.
@@ -1001,7 +1005,7 @@ is kept.
 | No directory | `PLUGIN_NOT_INSTALLED` |
 | A link or file in place of the directory. In it, a changed, missing, extra or renamed file, an extra directory, or a link, wherever it leads | `PLUGIN_SIGNATURE_INVALID` |
 | A file that cannot be read | `INTERNAL`, because the files may be right |
-| A worker whose release is off | `PLUGIN_NOT_AVAILABLE`, before any file is read |
+| A worker with a readable manifest whose release is off | `PLUGIN_NOT_AVAILABLE`, before any file is read |
 | A worker that the registry calls incompatible, or that offers nothing although its release is on | `PLUGIN_INCOMPATIBLE`, before any file is read |
 | Files of another release, a relative directory, or a program that is not listed | `INTERNAL`. The host's own data is wrong |
 

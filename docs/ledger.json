@@ -1,5 +1,5 @@
 {
-  "next_id": 277,
+  "next_id": 278,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2630,7 +2630,15 @@
       "kind": "decision",
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-22.md",
-      "summary": "Owner decisions, 2026-12-22: audit entry before a signed export, and G1 worker limits, rollout stages, cancel and codes"
+      "summary": "Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages"
+    },
+    {
+      "id": "DOC-0277",
+      "path": "docs/review/signed-documents-and-workers-owner-decisions-2026-12-22.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/signed-documents-and-workers-owner-decisions-2026-12-22.md",
+      "summary": "Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel"
     }
   ],
   "planned": [

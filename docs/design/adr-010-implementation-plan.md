@@ -715,7 +715,7 @@ Every typed error code (§3.3) maps to one key. The host never shows worker or J
 | Code | Meaning | Host action | Key | English |
 |---|---|---|---|---|
 | `PLUGIN_NOT_INSTALLED` | Worker files are absent | Offer Quick chart import | `interop.error.notInstalled` | The plugin for Microsoft Project and Primavera files isn't installed. You can still use Quick chart import for MS Project XML files. |
-| `PLUGIN_NOT_AVAILABLE` ([added 2026-12-22](../review/owner-decisions-2026-12-22.md)) | This version of GoPMgr has the plugin release turned off | Start nothing. Never offer such a job | `interop.error.notAvailable` | This feature isn't available in this version of GoPMgr. GoPMgr's other features work as usual. |
+| `PLUGIN_NOT_AVAILABLE` ([added 2026-12-22](../review/signed-documents-and-workers-owner-decisions-2026-12-22.md)) | This version of GoPMgr has the plugin release turned off | Start nothing. Never offer such a job | `interop.error.notAvailable` | This feature isn't available in this version of GoPMgr. GoPMgr's other features work as usual. |
 | `PLUGIN_SIGNATURE_INVALID` | Digest or signature mismatch | Refuse to launch; log a security event | `interop.error.signature` | GoPMgr didn't start the plugin because its files don't match this release. Reinstall GoPMgr to restore them. |
 | `PLUGIN_INCOMPATIBLE` | Protocol major or manifest mismatch | Disable the worker | `interop.error.incompatible` | This plugin doesn't work with this version of GoPMgr. Reinstall GoPMgr to get a matching version. |
 | `PLUGIN_START_FAILED` | JVM, handshake or authentication failure | One bounded retry | `interop.error.startFailed` | The plugin couldn't start. Try again. If it keeps failing, run diagnostics on the Plugins page. |

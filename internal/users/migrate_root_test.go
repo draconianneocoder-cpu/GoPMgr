@@ -214,9 +214,7 @@ func TestMigrateLegacyRoot_FallsBackToPreRelocationInstall(t *testing.T) {
 // exact same (false, nil) result, confirmed by direct mutation, because
 // migrateLegacyRoot repeats the identical os.Stat(newRoot/system.db) check
 // one call deeper (it needs its own copy regardless, since it's also
-// called per-candidate) and catches it there instead — the same
-// redundant-downstream-guard shape as internal/admin's
-// LogDocumentSignatureOutcome finding. The outer check is a pure
+// called per-candidate) and catches it there instead. The outer check is a pure
 // optimization (skips the legacyRootCandidates() call and one os.Stat per
 // candidate), not a second layer of correctness.
 func TestMigrateLegacyRoot_NewRootAlreadyInitialised(t *testing.T) {

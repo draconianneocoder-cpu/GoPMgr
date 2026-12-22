@@ -4,6 +4,7 @@
 package signing
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -13,15 +14,19 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/digitorus/pkcs7"
 	"github.com/digitorus/timestamp"
 
 	pmcrypto "gopmgr/internal/crypto"
@@ -219,14 +224,46 @@ func TestApplyPAdESUsesBaselineBWhenTimestampingIsDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ApplyPAdES() error = %v", err)
 	}
-	if len(out) == 0 {
-		t.Fatal("ApplyPAdES() returned an empty PDF")
-	}
+	requireValidSignature(t, out)
 	if result.Format != PAdESBaselineB {
 		t.Fatalf("Format = %q, want %q", result.Format, PAdESBaselineB)
 	}
 	if result.TrustStatus != "" || !result.TimestampGeneratedAt.IsZero() {
 		t.Fatalf("Baseline B result contains timestamp metadata: %+v", result)
+	}
+}
+
+// requireValidSignature checks the PDF's signature against the bytes that the
+// PDF says are signed, with a library that GoPMgr does not sign with.
+func requireValidSignature(t *testing.T, pdf []byte) {
+	t.Helper()
+	if !bytes.Contains(pdf, []byte("/SubFilter /ETSI.CAdES.detached")) {
+		t.Fatal("PDF has no PAdES signature")
+	}
+	var start, before, after, rest int
+	at := max(0, bytes.LastIndex(pdf, []byte("/ByteRange [")))
+	if _, err := fmt.Sscanf(string(pdf[at:]), "/ByteRange [%d %d %d %d", &start, &before, &after, &rest); err != nil {
+		t.Fatalf("read the signed byte range: %v", err)
+	}
+	if start != 0 || before <= 0 || after <= before+2 || after+rest != len(pdf) {
+		t.Fatalf("signed byte range = %d %d %d %d in a PDF of %d bytes", start, before, after, rest, len(pdf))
+	}
+	padded, err := hex.DecodeString(string(pdf[before+1 : after-1]))
+	if err != nil {
+		t.Fatalf("decode the signature: %v", err)
+	}
+	// Zeros fill the space that the signature does not need.
+	var der asn1.RawValue
+	if _, err := asn1.Unmarshal(padded, &der); err != nil {
+		t.Fatalf("read the signature: %v", err)
+	}
+	signature, err := pkcs7.Parse(der.FullBytes)
+	if err != nil {
+		t.Fatalf("parse the signature: %v", err)
+	}
+	signature.Content = slices.Concat(pdf[:before], pdf[after:])
+	if err := signature.Verify(); err != nil {
+		t.Fatalf("signature does not match the PDF: %v", err)
 	}
 }
 
