@@ -384,8 +384,8 @@ here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
   temporary files, and `-XX:-UsePerfData`, because its performance file goes
   to the system's temporary directory. Without both, files escape the
   [scratch limit](adr-010-g1-implementation-plan.md#g1-5-scratch-limit).
-  *Checked 2026-12-21 with OpenJDK 27.0.1.1 on macOS only. The launcher that
-  passes these flags is not built;*
+  *Checked 2026-12-21 with OpenJDK 27.0.1.1 on macOS only. No worker is
+  started with these flags yet;*
 - no inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `CLASSPATH`.
 
 **Per-connection limits.** These are G0 candidates; G2 measurement sets the

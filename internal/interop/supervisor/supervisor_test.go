@@ -420,6 +420,7 @@ func makeWorkerLaunch(t *testing.T, role string) workerLaunch {
 		pluginID:  "fixture",
 		path:      executable,
 		argv:      []string{executable, role},
+		verify:    func() error { return nil },
 		bootstrap: bootstrapIdentity{operationID: "fixture-operation", workerID: "fixture-worker", maximumMinor: 2},
 	}
 }

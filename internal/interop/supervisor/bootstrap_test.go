@@ -38,7 +38,11 @@ func readFixtureBootstrap() *interopv1.Bootstrap {
 		return nil
 	}
 	remaining := time.Until(time.UnixMilli(bootstrap.ExpiresUnixMs))
-	if bootstrap.Version != 1 || bootstrap.WorkerId != "fixture-worker" ||
+	self := "fixture-worker"
+	if os.Args[1] == otherWorkerRole {
+		self = otherRelease.ID
+	}
+	if bootstrap.Version != 1 || bootstrap.WorkerId != self ||
 		bootstrap.OperationId != "fixture-operation" || bootstrap.TransportId != fixtureTransport.ID() ||
 		bootstrap.Address == "" || len(bootstrap.Credential) != 32 ||
 		remaining <= 0 || remaining > 60*time.Second ||
