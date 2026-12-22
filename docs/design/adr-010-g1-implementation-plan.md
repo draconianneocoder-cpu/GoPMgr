@@ -587,8 +587,8 @@ limit stays open.
 The host creates one private directory for each worker. It is the worker's
 working directory and, on Windows, also `TEMP` and `TMP`. The policy of each
 [release](#g1-7-worker-registry) sets a limit in bytes; without one, no worker
-starts. All workers together can use the worker limit times the largest one. No number is set here, as for the worker
-limit.
+starts. All workers together can use the worker limit times the largest one. No
+number is set here, as for the worker limit.
 
 The worker's owner adds up the directory every 100 ms. It counts logical
 file sizes plus 4 KiB for each entry, so that many empty files also reach the
