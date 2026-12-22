@@ -72,7 +72,7 @@ type Limits struct {
 // Worker is a bundled worker and what it may be used for.
 type Worker struct {
 	Release
-	Stage        Stage // StageOff if this version of GoPMgr does not offer the release.
+	Stage        Stage // StageOff if this version of GoPMgr does not offer the release, or could not read its manifest.
 	Limits       Limits
 	Capabilities []Capability
 	// Incompatible says why the worker must not be started, or is nil. The
@@ -83,8 +83,8 @@ type Worker struct {
 // Load reads the workers' manifests, which must come from the signed release.
 // A manifest grants nothing: a worker offers only what it claims, the host has
 // tested and the release's stage turns on. A worker that this host cannot use
-// is returned as incompatible, unless its release is off, because then another
-// version would not help. A malformed manifest is an error, because GoPMgr's
+// is returned as incompatible. If its manifest is readable and its release is
+// off, it is only off, because another version would not help. A malformed manifest is an error, because GoPMgr's
 // own release is broken.
 func Load(host Host, manifests ...[]byte) ([]Worker, error) {
 	workers := make([]Worker, 0, len(manifests))

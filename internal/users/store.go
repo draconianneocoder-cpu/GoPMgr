@@ -831,8 +831,7 @@ func MigrateLegacyRoot(newRoot string) (bool, error) {
 	// os.Stat check below (needed there too, since it's also called
 	// per-candidate) and returns the same (false, nil) either way. Deleting
 	// this one only costs an extra legacyRootCandidates() call plus one
-	// redundant os.Stat per candidate before the inner check catches it —
-	// same shape as the internal/admin redundant-downstream-guard finding.
+	// redundant os.Stat per candidate before the inner check catches it.
 	if _, err := os.Stat(filepath.Join(newRoot, "system.db")); err == nil {
 		return false, nil // new location already initialised — nothing to do
 	}

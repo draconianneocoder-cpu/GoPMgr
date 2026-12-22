@@ -565,3 +565,34 @@ func assertAuditEventTypes(t *testing.T, d *Database, projectID, entityType stri
 func containsAuditJSON(raw, needle string) bool {
 	return strings.Contains(raw, needle)
 }
+
+// A signed export is released once its entry is recorded, so the entry must be
+// on the disk by then. Other saves keep the faster setting.
+func TestAppendAuditEventIsSyncedAndRestoresTheConnection(t *testing.T) {
+	d := newBackupTestDB(t)
+	d.Conn.SetMaxOpenConns(1) // A temporary trigger belongs to one connection.
+	if _, err := d.Conn.Exec(`CREATE TEMP TABLE seen (synchronous, fullfsync);
+		CREATE TEMP TRIGGER record_sync BEFORE INSERT ON audit_events BEGIN
+			INSERT INTO seen SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f;
+		END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.AppendAuditEvent(AuditEventInput{ProjectID: "p", EventType: "document.signature", EntityType: "document"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		query             string
+		synchronous, full int
+	}{
+		{"SELECT synchronous, fullfsync FROM seen", 2, 1},
+		{"SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f", 1, 0},
+	} {
+		var synchronous, full int
+		if err := d.Conn.QueryRow(tc.query).Scan(&synchronous, &full); err != nil {
+			t.Fatal(err)
+		}
+		if synchronous != tc.synchronous || full != tc.full {
+			t.Errorf("%s = %d, %d, want %d, %d", tc.query, synchronous, full, tc.synchronous, tc.full)
+		}
+	}
+}

@@ -193,17 +193,14 @@ func TestRecordSignature(t *testing.T) {
 		name, refuse   string
 		events, logged []string
 	}{
-		{"recorded", "", []string{"gpg_signed charter.pdf.asc"}, []string{"[gpg_signed] Signature created."}},
+		{"recorded", "", []string{"gpg_signed charter.pdf.asc Signature created."}, []string{"[gpg_signed] Signature created."}},
 		{"trail refuses", "audit_events", nil, nil},
-		{"log refuses", "audit_log", []string{"gpg_signed charter.pdf.asc"}, nil},
+		{"log refuses", "audit_log", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, doc := newSignedDocument(t)
 			if tc.refuse != "" {
-				if _, err := d.Conn.Exec("CREATE TRIGGER refuse BEFORE INSERT ON " + tc.refuse +
-					" BEGIN SELECT RAISE(ABORT, 'fixture refusal'); END"); err != nil {
-					t.Fatal(err)
-				}
+				refuseInserts(t, d, tc.refuse)
 			}
 			err := NewService(d).RecordSignature(doc.ID, "gpg_signed", "Signature created.", "charter.pdf.asc")
 			if (err != nil) != (tc.refuse != "") {
@@ -221,9 +218,33 @@ func TestRecordSignature(t *testing.T) {
 }
 
 func TestLogSignatureFailure(t *testing.T) {
-	d, doc := newSignedDocument(t)
-	NewService(d).LogSignatureFailure(doc.ID, errors.New("certificate rejected"))
-	requireSignatureRows(t, d, doc, []string{"failed "}, []string{"[FAILED] Signature failed: certificate rejected"})
+	event, logged := []string{"failed  Signature failed: certificate rejected"}, []string{"[FAILED] Signature failed: certificate rejected"}
+	for _, tc := range []struct {
+		name, refuse   string
+		events, logged []string
+	}{
+		{"recorded", "", event, logged},
+		// Each log keeps the failure when the other refuses it.
+		{"trail refuses", "audit_events", nil, logged},
+		{"log refuses", "audit_log", event, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, doc := newSignedDocument(t)
+			if tc.refuse != "" {
+				refuseInserts(t, d, tc.refuse)
+			}
+			NewService(d).LogSignatureFailure(doc.ID, errors.New("certificate rejected"))
+			requireSignatureRows(t, d, doc, tc.events, tc.logged)
+		})
+	}
+}
+
+func refuseInserts(t *testing.T, d *db.Database, table string) {
+	t.Helper()
+	if _, err := d.Conn.Exec("CREATE TRIGGER refuse BEFORE INSERT ON " + table +
+		" BEGIN SELECT RAISE(ABORT, 'fixture refusal'); END"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func newSignedDocument(t *testing.T) (*db.Database, db.Document) {
@@ -260,7 +281,8 @@ func requireSignatureRows(t *testing.T, d *db.Database, doc db.Document, events,
 		}
 		return got
 	}
-	if got := read(`SELECT signature_status || ' ' || COALESCE(signature_blob_optional, '') FROM audit_events
+	if got := read(`SELECT signature_status || ' ' || COALESCE(signature_blob_optional, '')
+			|| ' ' || json_extract(after_canonical_json, '$.details') FROM audit_events
 		WHERE entity_type = 'document' AND event_type = 'document.signature' AND entity_id = ?`); !slices.Equal(got, events) {
 		t.Errorf("audit trail = %q, want %q", got, events)
 	}

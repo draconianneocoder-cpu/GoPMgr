@@ -87,21 +87,18 @@ func (s *Service) SecureArchive(projectPath string, includeSigningCert bool) (st
 	return backupName, nil
 }
 
-// RecordSignature adds the signature of a document to both audit logs. A signed
-// file may be released only after it succeeds. artifact is the name of the
+// RecordSignature adds the signature of a document to both audit logs or to
+// neither. A signed file may be released only after it succeeds. artifact is the name of the
 // signed file, or of its separate signature file.
 func (s *Service) RecordSignature(docID, status, details, artifact string) error {
-	// The tamper-evident trail comes first, so that the plain log never names
-	// a signature that is missing there.
-	if err := s.appendSignatureEvent(docID, status, details, artifact); err != nil {
-		return err
-	}
-	return s.DB.LogAction("System", "SIGNATURE_EVENT", docID, fmt.Sprintf("[%s] %s", status, details))
+	return s.appendSignatureEvent(docID, status, details, artifact,
+		db.AuditAction{Actor: "System", Action: "SIGNATURE_EVENT", TargetID: docID, Details: fmt.Sprintf("[%s] %s", status, details)})
 }
 
 // LogSignatureFailure records that a document was not signed, or that its
-// signed file was not written. There is nothing to hold back here, so a
-// refused entry is only reported to the application log.
+// signed file was not written. There is nothing to hold back here, so each
+// log is written even if the other refuses, and a refusal is only reported to
+// the application log.
 func (s *Service) LogSignatureFailure(docID string, cause error) {
 	debug.Wrap(cause, "PDF_SIGNATURE_ERROR") // Logs as a side effect.
 	details := fmt.Sprintf("Signature failed: %v", cause)
@@ -111,7 +108,7 @@ func (s *Service) LogSignatureFailure(docID string, cause error) {
 	_ = s.DB.LogAction("System", "SIGNATURE_EVENT", docID, "[FAILED] "+details) // It logs its own errors.
 }
 
-func (s *Service) appendSignatureEvent(docID, status, details, artifact string) error {
+func (s *Service) appendSignatureEvent(docID, status, details, artifact string, actions ...db.AuditAction) error {
 	doc, err := s.DB.GetDocument(docID)
 	if err != nil {
 		return err
@@ -132,6 +129,6 @@ func (s *Service) appendSignatureEvent(docID, status, details, artifact string) 
 		AfterJSON:             string(payload),
 		SignatureStatus:       status,
 		SignatureBlobOptional: artifact,
-	})
+	}, actions...)
 	return err
 }

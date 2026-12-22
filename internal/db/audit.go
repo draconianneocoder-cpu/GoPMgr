@@ -4,8 +4,10 @@
 package db
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
@@ -21,9 +23,18 @@ import (
 // for the timestamp (millisecond-precision UTC). This is the function
 // the signature-event and admin workflows call.
 func (db *Database) LogAction(actor, action, targetID, details string) error {
-	_, err := db.Conn.Exec(
+	return logAction(db.Conn, AuditAction{actor, action, targetID, details})
+}
+
+// AuditAction is one row of the plain audit log.
+type AuditAction struct{ Actor, Action, TargetID, Details string }
+
+func logAction(conn interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, a AuditAction) error {
+	_, err := conn.Exec(
 		`INSERT INTO audit_log(actor, action, target_id, details) VALUES (?, ?, ?, ?)`,
-		actor, action, targetID, details,
+		a.Actor, a.Action, a.TargetID, a.Details,
 	)
 	if err != nil {
 		// Re-wrap so callers can attribute audit-log failures via
@@ -81,9 +92,22 @@ type AuditVerification struct {
 }
 
 // AppendAuditEvent canonicalises and appends one project audit event,
-// chaining it to the previous event hash for that project.
-func (db *Database) AppendAuditEvent(in AuditEventInput) (AuditEvent, error) {
-	tx, err := db.Conn.Begin()
+// chaining it to the previous event hash for that project, and adds actions to
+// the plain log. All of it is on the disk when AppendAuditEvent returns, or
+// none of it is written, so a caller may then release a signed file.
+func (db *Database) AppendAuditEvent(in AuditEventInput, actions ...AuditAction) (AuditEvent, error) {
+	ctx := context.Background()
+	conn, err := db.Conn.Conn(ctx)
+	if err != nil {
+		return AuditEvent{}, err
+	}
+	defer func() { _ = conn.Close() }()
+	undo, err := syncCommits(ctx, conn)
+	if err != nil {
+		return AuditEvent{}, err
+	}
+	defer undo()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return AuditEvent{}, err
 	}
@@ -97,11 +121,52 @@ func (db *Database) AppendAuditEvent(in AuditEventInput) (AuditEvent, error) {
 	if err != nil {
 		return AuditEvent{}, err
 	}
+	for _, action := range actions {
+		if err = logAction(tx, action); err != nil {
+			return AuditEvent{}, err
+		}
+	}
 	err = tx.Commit()
 	if err != nil {
 		return AuditEvent{}, err
 	}
 	return event, nil
+}
+
+// syncCommits makes every commit on conn reach the disk before it returns.
+// Without it, a power loss can take back the last commits. macOS also needs
+// fullfsync, which empties the drive's own cache. undo restores the faster
+// settings of the other connections (withConnPragmas) before conn returns to
+// the pool.
+func syncCommits(ctx context.Context, conn *sql.Conn) (undo func(), err error) {
+	undo = func() {
+		if err := setSync(ctx, conn, 1, 0); err != nil {
+			// The commit stands. ErrBadConn makes database/sql close conn.
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}
+	if err := setSync(ctx, conn, 2, 1); err != nil {
+		undo()
+		return nil, fmt.Errorf("make commits durable: %w", err)
+	}
+	return undo, nil
+}
+
+// setSync reads the settings back, because SQLite can ignore a pragma without
+// an error.
+func setSync(ctx context.Context, conn *sql.Conn, synchronous, fullfsync int) error {
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA synchronous = %d; PRAGMA fullfsync = %d", synchronous, fullfsync)); err != nil {
+		return err
+	}
+	var gotSynchronous, gotFullfsync int
+	if err := conn.QueryRowContext(ctx, "SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f").
+		Scan(&gotSynchronous, &gotFullfsync); err != nil {
+		return err
+	}
+	if gotSynchronous != synchronous || gotFullfsync != fullfsync {
+		return fmt.Errorf("synchronous and fullfsync are %d and %d, not %d and %d", gotSynchronous, gotFullfsync, synchronous, fullfsync)
+	}
+	return nil
 }
 
 func appendAuditEventTx(tx *sql.Tx, in AuditEventInput) (AuditEvent, error) {

@@ -79,6 +79,21 @@ func TestExportDocumentPDFSignedWithRuntimeWritesVerifiedPAdEST(t *testing.T) {
 	if got := auditEventSignatureStatus(t, app, project.ID, doc.ID); got != "pades_t_verified" {
 		t.Fatalf("signature_status = %q, want pades_t_verified", got)
 	}
+	requireSignatureArtifact(t, app, doc.ID, filepath.Base(outputPath))
+}
+
+// requireSignatureArtifact checks that the audit trail names a document's
+// signed file, but not the user's folder.
+func requireSignatureArtifact(t *testing.T, app *App, docID, want string) {
+	t.Helper()
+	var got string
+	if err := app.requireDB().Conn.QueryRow(`SELECT COALESCE(signature_blob_optional, '') FROM audit_events
+		WHERE event_type = 'document.signature' AND entity_id = ?`, docID).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("audit trail names the signed file %q, want %q", got, want)
+	}
 }
 
 func TestExportCombinedReportSignedWithRuntimeWritesUnevaluatedPAdEST(t *testing.T) {
@@ -299,14 +314,9 @@ func signingWhileNameIsTaken(t *testing.T, exports, title, suffix, content strin
 // documents too. A document's signature goes into two logs, and a refusal by
 // either must hold the signed file back.
 func TestSignedDocumentIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
-	for _, refused := range []struct {
-		log, when string
-		statuses  func(signed string) []string
-	}{
-		{"audit_events", "NEW.event_type = 'document.signature' AND NEW.signature_status <> 'failed'",
-			func(string) []string { return []string{"failed"} }},
-		{"audit_log", "NEW.action = 'SIGNATURE_EVENT' AND NEW.details NOT LIKE '[FAILED]%'",
-			func(signed string) []string { return []string{signed, "failed"} }},
+	for _, refused := range []struct{ log, when string }{
+		{"audit_events", "NEW.event_type = 'document.signature' AND NEW.signature_status <> 'failed'"},
+		{"audit_log", "NEW.action = 'SIGNATURE_EVENT' AND NEW.details NOT LIKE '[FAILED]%'"},
 	} {
 		open := func(t *testing.T) (*App, string) {
 			app, sections, _, _ := openSignedReportProject(t)
@@ -320,14 +330,14 @@ func TestSignedDocumentIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 			app, docID := open(t)
 			path, err := app.exportDocumentPDFSignedWithRuntime(docID, "test-signer.p12", "test-password",
 				newAppPAdESTestRuntime(t, rfc3161.TrustVerified, time.Now().UTC().Truncate(time.Second)))
-			if err == nil || !strings.Contains(err.Error(), "document was not saved") {
+			if err == nil || !strings.Contains(err.Error(), "document was not saved") || !strings.Contains(err.Error(), "fixture audit refusal") {
 				t.Errorf("export = %q, %v, want the refused audit entry", path, err)
 			}
 			if files := exportedFiles(t, app); len(files) != 0 {
 				t.Errorf("files without an audit entry: %q", files)
 			}
-			if got, want := signatureStatuses(t, app, docID), refused.statuses("pades_t_verified"); !slices.Equal(got, want) {
-				t.Errorf("signature statuses = %q, want %q", got, want)
+			if got := signatureStatuses(t, app, docID); !slices.Equal(got, []string{"failed"}) {
+				t.Errorf("signature statuses = %q, want only the failure", got)
 			}
 		})
 		t.Run("GnuPG/"+refused.log, func(t *testing.T) {
@@ -341,11 +351,11 @@ func TestSignedDocumentIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 			if len(files) != 1 || !strings.HasSuffix(files[0], ".pdf") {
 				t.Fatalf("files = %q, want only the unsigned PDF", files)
 			}
-			if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") {
+			if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") || !strings.Contains(err.Error(), "fixture audit refusal") {
 				t.Errorf("export = %+v, %v, want the refused audit entry", result, err)
 			}
-			if got, want := signatureStatuses(t, app, docID), refused.statuses("gpg_signed"); !slices.Equal(got, want) {
-				t.Errorf("signature statuses = %q, want %q", got, want)
+			if got := signatureStatuses(t, app, docID); !slices.Equal(got, []string{"failed"}) {
+				t.Errorf("signature statuses = %q, want only the failure", got)
 			}
 		})
 	}

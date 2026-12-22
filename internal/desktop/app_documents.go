@@ -494,7 +494,7 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	signatureBytes, err := a.signFileWithGnuPG(pdfPath, keyID)
 	if err != nil {
 		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("gpg detached signature: %v", err), "")
-		return GnuPGExportResult{}, err
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature: %w", exportArtifactName(pdfPath), err)
 	}
 	// The signature file makes the report a signed one, so it comes last.
 	if err := recordCombinedReportSignature(d, proj.ID, reportID, reportTitle, subtitle, sections, "gpg_signed", "Detached GnuPG signature created.", exportArtifactName(sigPath)); err != nil {
@@ -503,7 +503,7 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	}
 	if err := writeNewPrivateExport(sigPath, signatureBytes); err != nil {
 		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("write gpg signature: %v", err), "")
-		return GnuPGExportResult{}, err
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature: %w", exportArtifactName(pdfPath), err)
 	}
 	return GnuPGExportResult{PDFPath: pdfPath, SignaturePath: sigPath, Method: db.SignatureMethodGnuPG}, nil
 }
@@ -1335,7 +1335,7 @@ func (a *App) ExportDocumentPDFGnuPG(id, keyID string) (GnuPGExportResult, error
 	signatureBytes, err := a.signFileWithGnuPG(pdfPath, keyID)
 	if err != nil {
 		audit.LogSignatureFailure(doc.ID, err)
-		return GnuPGExportResult{}, err
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature: %w", exportArtifactName(pdfPath), err)
 	}
 	// The signature file makes the document a signed one, so it comes last.
 	if err := audit.RecordSignature(doc.ID, "gpg_signed", "Detached GnuPG signature created.", exportArtifactName(sigPath)); err != nil {
@@ -1344,7 +1344,7 @@ func (a *App) ExportDocumentPDFGnuPG(id, keyID string) (GnuPGExportResult, error
 	}
 	if err := writeNewPrivateExport(sigPath, signatureBytes); err != nil {
 		audit.LogSignatureFailure(doc.ID, fmt.Errorf("write gpg signature: %w", err))
-		return GnuPGExportResult{}, err
+		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature: %w", exportArtifactName(pdfPath), err)
 	}
 	return GnuPGExportResult{PDFPath: pdfPath, SignaturePath: sigPath, Method: db.SignatureMethodGnuPG}, nil
 }
