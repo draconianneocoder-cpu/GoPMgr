@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -90,7 +89,7 @@ func TestRunJobRetriesOnlyAFailedStart(t *testing.T) {
 			jobs := 0
 			err := owner.runJob(ctx, transport, makeWorkerLaunch(t, tc.role), time.Millisecond, 4*time.Second, sessionOffer{
 				recordSchemas: &v1.RecordSchemaRange{Minimum: schema, Maximum: schema}, jobID: "fixture-job",
-			}, func(stream contract.SessionStream) error {
+			}, func(stream *jobStream) error {
 				jobs++
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},

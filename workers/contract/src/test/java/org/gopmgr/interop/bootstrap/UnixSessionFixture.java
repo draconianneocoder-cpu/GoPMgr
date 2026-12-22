@@ -29,6 +29,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.gopmgr.interop.v1.Session.HostCommand;
 import org.gopmgr.interop.v1.Session.JobCompleted;
 import org.gopmgr.interop.v1.Session.RecordSchemaRange;
+import org.gopmgr.interop.v1.Session.StreamCredit;
 import org.gopmgr.interop.v1.Session.WorkerEvent;
 import org.gopmgr.interop.v1.Session.WorkerHealth;
 import org.gopmgr.interop.v1.Session.WorkerHello;
@@ -39,11 +40,11 @@ import org.gopmgr.interop.v1.WorkerSessionGrpc;
 public final class UnixSessionFixture {
   private static final int UNSUPPORTED_SELECTION = 31;
   private static final int UNEXPECTED_MESSAGE = 32;
-  private static final int SESSION_ERROR = 33;
+  static final int SESSION_ERROR = 33;
   private static final int CLEANUP_ERROR = 34;
   private static final int THROW = 35;
   /** Exit status of a canceled worker, transport design section 5. */
-  private static final int CANCELLED = 21;
+  static final int CANCELLED = 21;
 
   /** Project text, as a careless parser would print it. The Go tests search for it. */
   private static final String TASK_NOTE = "Task note: pay invoice 4711";
@@ -115,7 +116,7 @@ public final class UnixSessionFixture {
 
     BlockingClientCall<WorkerEvent, HostCommand> stream = WorkerSessionGrpc.newBlockingV2Stub(channel)
         .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(workerProof(startup)))
-        .withDeadlineAfter(7, TimeUnit.SECONDS)
+        .withDeadlineAfter(30, TimeUnit.SECONDS)
         .connect();
     try {
       if (!stream.write(WorkerEvent.newBuilder().setSequence(1).setHello(offer).build())) {
@@ -152,6 +153,14 @@ public final class UnixSessionFixture {
           .setHealth(WorkerHealth.newBuilder().setState(WorkerState.WORKER_STATE_DRAINING)).build())) {
         return UNEXPECTED_MESSAGE;
       }
+      if (execute.getExecute().getCapabilityId().equals("fixture-flow")) {
+        return new FlowFixture(stream, first.getHello().getLimits().getMaxMessageBytes(), 4).run();
+      }
+      // Enough for the one empty block that the host sends.
+      if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(4)
+          .setSourceCredit(StreamCredit.newBuilder().setBytes(1).setMessages(1)).build())) {
+        return UNEXPECTED_MESSAGE;
+      }
       HostCommand next;
       try {
         next = stream.read();
@@ -175,7 +184,7 @@ public final class UnixSessionFixture {
           return UNEXPECTED_MESSAGE;
         }
       }
-      if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(4)
+      if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(5)
           .setCompleted(JobCompleted.getDefaultInstance()).build())) {
         return UNEXPECTED_MESSAGE;
       }

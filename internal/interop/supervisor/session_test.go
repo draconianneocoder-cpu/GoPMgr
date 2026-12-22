@@ -27,7 +27,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 )
@@ -132,7 +131,13 @@ func grpcFixtureWorker(role string) int {
 		return 88
 	}
 	if strings.HasPrefix(role, "worker-test-grpc-lifecycle-") {
+		if grant, err := stream.Recv(); err != nil || grant.GetRecordCredit() == nil {
+			return 89
+		}
 		return sendLifecycleFixtureEvents(stream, role)
+	}
+	if mode, ok := strings.CutPrefix(role, "worker-test-grpc-flow-"); ok {
+		return flowFixtureWorker(stream, conn, mode, hello.GetLimits().GetMaxMessageBytes())
 	}
 	if strings.HasPrefix(role, "worker-test-grpc-ends-") {
 		return endFixtureJob(stream, role)
@@ -232,10 +237,15 @@ func TestWorkerSessionEnforcesJobLifecycle(t *testing.T) {
 			var readErr error
 			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 				recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
-			}, func(stream contract.SessionStream) error {
+			}, func(stream *jobStream) error {
 				if tc.execute {
 					if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
+					}); err != nil {
+						return err
+					}
+					if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+						Command: &v1.HostCommand_RecordCredit{RecordCredit: &v1.StreamCredit{Bytes: 1, Messages: 1}},
 					}); err != nil {
 						return err
 					}
@@ -400,7 +410,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 				func(*v1.WorkerHello) (*v1.HostHello, error) {
 					selected = true
 					return &v1.HostHello{}, nil
-				}, func(stream contract.SessionStream) error {
+				}, func(stream *jobStream) error {
 					continued = true
 					if err := stream.Send(&v1.HostCommand{Sequence: 2, JobId: "fixture-job", Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{
 						CapabilityId: "schedule.inspect",
@@ -467,7 +477,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 				recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
 				jobID:         "fixture-job",
-			}, func(stream contract.SessionStream) error {
+			}, func(stream *jobStream) error {
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 				}); err != nil {
@@ -509,7 +519,7 @@ func TestWorkerSessionDoesNotSendWrongJobCommand(t *testing.T) {
 	err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1},
 		jobID:         "fixture-job",
-	}, func(stream contract.SessionStream) error {
+	}, func(stream *jobStream) error {
 		return stream.Send(&v1.HostCommand{JobId: "other-job", Sequence: 2,
 			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 		})
@@ -541,7 +551,7 @@ func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 	err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 2, Maximum: 2},
 		jobID:         "fixture-job",
-	}, func(contract.SessionStream) error {
+	}, func(*jobStream) error {
 		continued = true
 		return nil
 	})
@@ -564,7 +574,7 @@ func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	cancel()
 	err = run.serveSession(ctx, time.Now().Add(10*time.Second), "fixture-job",
 		func(*v1.WorkerHello) (*v1.HostHello, error) { return nil, errors.New("unexpected hello") },
-		func(contract.SessionStream) error { return errors.New("unexpected continuation") })
+		func(*jobStream) error { return errors.New("unexpected continuation") })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("pre-canceled session = %v, want context.Canceled", err)
 	}
@@ -639,7 +649,7 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 				}
 			}
 			err = run.serveSession(ctx, time.Now().Add(7*time.Second), "fixture-job", tc.selectHello,
-				func(contract.SessionStream) error { return failed })
+				func(*jobStream) error { return failed })
 			if err == nil {
 				t.Fatal("failed session reported success")
 			}
@@ -716,7 +726,7 @@ func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	go func() {
 		result <- run.serveSession(ctx, time.Now().Add(12*time.Second), "fixture-job",
 			func(*v1.WorkerHello) (*v1.HostHello, error) { return nil, errors.New("unexpected hello") },
-			func(contract.SessionStream) error { return errors.New("unexpected continuation") })
+			func(*jobStream) error { return errors.New("unexpected continuation") })
 	}()
 	select {
 	case <-reading:

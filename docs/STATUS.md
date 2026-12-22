@@ -184,7 +184,10 @@ per-direction sequence before delivering worker payloads. It accepts job
 data only after Execute is sent, accepts one terminal result and fails a
 dispatched job that ends before a terminal result arrives. A failed launch
 or session maps to [one stable error code](design/adr-010-g1-implementation-plan.md#g1-6-failure-codes),
-and a worker that fails to start is [replaced once](design/adr-010-g1-implementation-plan.md#g1-6-bounded-retry). Application
+and a worker that fails to start is [replaced once](design/adr-010-g1-implementation-plan.md#g1-6-bounded-retry).
+A job can upload its source while it receives records, with
+[credit enforced in both directions](design/adr-010-g1-implementation-plan.md#g1-6-flow-control)
+(TPT-012; Java on Windows is still open). Application
 integration, the packaged Java worker and packaged qualification remain
 open. G1 offers [no debug logs](review/owner-decisions-2026-12-21.md). On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)

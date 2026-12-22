@@ -9357,6 +9357,11 @@ public final class Session {
       com.google.protobuf.MessageOrBuilder {
 
     /**
+     * <pre>
+     * Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+     * job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+     * </pre>
+     *
      * <code>uint32 max_message_bytes = 1;</code>
      * @return The maxMessageBytes.
      */
@@ -9448,6 +9453,11 @@ public final class Session {
     public static final int MAX_MESSAGE_BYTES_FIELD_NUMBER = 1;
     private int maxMessageBytes_ = 0;
     /**
+     * <pre>
+     * Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+     * job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+     * </pre>
+     *
      * <code>uint32 max_message_bytes = 1;</code>
      * @return The maxMessageBytes.
      */
@@ -10062,6 +10072,11 @@ public final class Session {
 
       private int maxMessageBytes_ ;
       /**
+       * <pre>
+       * Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+       * job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+       * </pre>
+       *
        * <code>uint32 max_message_bytes = 1;</code>
        * @return The maxMessageBytes.
        */
@@ -10070,6 +10085,11 @@ public final class Session {
         return maxMessageBytes_;
       }
       /**
+       * <pre>
+       * Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+       * job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+       * </pre>
+       *
        * <code>uint32 max_message_bytes = 1;</code>
        * @param value The maxMessageBytes to set.
        * @return This builder for chaining.
@@ -10082,6 +10102,11 @@ public final class Session {
         return this;
       }
       /**
+       * <pre>
+       * Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+       * job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
+       * </pre>
+       *
        * <code>uint32 max_message_bytes = 1;</code>
        * @return This builder for chaining.
        */
@@ -10431,6 +10456,12 @@ public final class Session {
    * <pre>
    * Positive byte and message increments for the named direction. This grants
    * application-level capacity in addition to the transport's flow control.
+   *
+   * Each message uses one message of credit and at least one byte: a SourceBlock
+   * the length of its chunk, a ScheduleRecord its encoded length. Other messages
+   * need no credit. Both sides start with none. A side that sends more than it was
+   * granted ends the session, and so does a zero or overflowing grant. A side that
+   * waits for credit must keep reading, because the credit arrives there.
    * </pre>
    *
    * Protobuf type {@code gopmgr.interop.v1.StreamCredit}
@@ -10663,6 +10694,12 @@ public final class Session {
      * <pre>
      * Positive byte and message increments for the named direction. This grants
      * application-level capacity in addition to the transport's flow control.
+     *
+     * Each message uses one message of credit and at least one byte: a SourceBlock
+     * the length of its chunk, a ScheduleRecord its encoded length. Other messages
+     * need no credit. Both sides start with none. A side that sends more than it was
+     * granted ends the session, and so does a zero or overflowing grant. A side that
+     * waits for credit must keep reading, because the credit arrives there.
      * </pre>
      *
      * Protobuf type {@code gopmgr.interop.v1.StreamCredit}
@@ -14825,6 +14862,8 @@ public final class Session {
    * <pre>
    * The sole successful terminal event. A partial assessment is informational
    * and terminates with JobFailed. It never carries a complete logical digest.
+   * It is valid only after the last source block. JobFailed is valid at any time.
+   * After either, the worker discards what the host was still sending.
    * </pre>
    *
    * Protobuf type {@code gopmgr.interop.v1.JobCompleted}
@@ -15100,6 +15139,8 @@ public final class Session {
      * <pre>
      * The sole successful terminal event. A partial assessment is informational
      * and terminates with JobFailed. It never carries a complete logical digest.
+     * It is valid only after the last source block. JobFailed is valid at any time.
+     * After either, the worker discards what the host was still sending.
      * </pre>
      *
      * Protobuf type {@code gopmgr.interop.v1.JobCompleted}

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"time"
 
-	"gopmgr/internal/interop/contract"
 	"gopmgr/internal/interop/ipc"
 )
 
@@ -21,7 +20,7 @@ import (
 //
 // If every slot is in use, the job waits for one, for at most slotWait.
 func (s *supervisor) runJob(ctx context.Context, transport ipc.Transport, launch workerLaunch,
-	slotWait, handshake time.Duration, offer sessionOffer, continueSession func(contract.SessionStream) error) error {
+	slotWait, handshake time.Duration, offer sessionOffer, continueSession func(*jobStream) error) error {
 	attempt := func(slotWait time.Duration) error {
 		run, err := s.start(ctx, slotWait, transport, launch)
 		if err != nil {

@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"gopmgr/internal/interop/contract"
 	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/registry"
 )
@@ -81,10 +80,10 @@ func startLaunch(t *testing.T, owner *supervisor, launch workerLaunch) *worker {
 }
 
 // serveFixtureJob sends Execute and hands the running job to the test.
-func serveFixtureJob(ctx context.Context, run *worker, job func(contract.SessionStream) error) error {
+func serveFixtureJob(ctx context.Context, run *worker, job func(*jobStream) error) error {
 	return run.serveNegotiatedSession(ctx, time.Now().Add(6*time.Second), sessionOffer{
 		recordSchemas: &v1.RecordSchemaRange{Minimum: 1, Maximum: 1}, jobID: "fixture-job",
-	}, func(stream contract.SessionStream) error {
+	}, func(stream *jobStream) error {
 		if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
 			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 		}); err != nil {
@@ -104,7 +103,7 @@ func awaitStop(t *testing.T, run *worker) {
 	}
 }
 
-func readUntilEnd(stream contract.SessionStream) error {
+func readUntilEnd(stream *jobStream) error {
 	for {
 		if _, err := stream.Recv(); err != nil {
 			return err
@@ -119,9 +118,9 @@ func TestWorkerOverScratchLimitIsEndedAlone(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
 	greedy := startFixture(t, &owner, "worker-test-grpc-ends-scratch")
 	modest := startFixture(t, &owner, "worker-test-grpc-ends-completed")
-	err := serveFixtureJob(t.Context(), modest, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), modest, func(stream *jobStream) error {
 		var stopped time.Time
-		err := serveFixtureJob(t.Context(), greedy, func(stream contract.SessionStream) error {
+		err := serveFixtureJob(t.Context(), greedy, func(stream *jobStream) error {
 			awaitStop(t, greedy)
 			stopped = time.Now()
 			return readUntilEnd(stream)
@@ -163,7 +162,7 @@ func TestCancelOutranksScratchLimit(t *testing.T) {
 	run := startFixture(t, &owner, "worker-test-grpc-ends-scratch")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	err := serveFixtureJob(ctx, run, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(ctx, run, func(stream *jobStream) error {
 		awaitStop(t, run)
 		cancel()
 		return readUntilEnd(stream)
@@ -173,7 +172,7 @@ func TestCancelOutranksScratchLimit(t *testing.T) {
 
 // staysWithFullScratch waits until the worker has filled its scratch, and then
 // through several measurements that do not end it.
-func staysWithFullScratch(stream contract.SessionStream, run *worker) error {
+func staysWithFullScratch(stream *jobStream, run *worker) error {
 	for {
 		info, err := os.Stat(filepath.Join(run.scratch, "spool"))
 		if err == nil && info.Size() == fixtureScratchFill {
@@ -201,11 +200,12 @@ func TestScratchLimitDoesNotUndoFinalResult(t *testing.T) {
 	parent := scratchParent(t)
 	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-completed-scratch")
-	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), run, func(stream *jobStream) error {
 		if _, err := stream.Recv(); err != nil {
 			return err
 		}
-		if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+		// Around the guard, which would hold back such a late command.
+		if err := stream.stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 			Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
 			return err
 		}
@@ -224,7 +224,7 @@ func TestScratchThatCannotBeDeletedKeepsTheSlot(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
 	run := startFixture(t, &owner, "worker-test-grpc-ends-completed")
 	var release func()
-	err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+	err := serveFixtureJob(t.Context(), run, func(stream *jobStream) error {
 		_, err := stream.Recv()
 		release = holdScratch(t, run.scratch)
 		return err

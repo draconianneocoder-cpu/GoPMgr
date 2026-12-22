@@ -76,6 +76,8 @@ message HostHello {
 }
 
 message SessionLimits {
+  // Encoded length of the whole HostCommand or WorkerEvent. A worker fails the
+  // job when a record does not fit. Zero leaves the transport's limit, 4 MiB.
   uint32 max_message_bytes = 1;
   uint64 max_stream_bytes = 2;
   uint64 max_source_bytes = 3;
@@ -89,6 +91,12 @@ message SessionLimits {
 
 // Positive byte and message increments for the named direction. This grants
 // application-level capacity in addition to the transport's flow control.
+//
+// Each message uses one message of credit and at least one byte: a SourceBlock
+// the length of its chunk, a ScheduleRecord its encoded length. Other messages
+// need no credit. Both sides start with none. A side that sends more than it was
+// granted ends the session, and so does a zero or overflowing grant. A side that
+// waits for credit must keep reading, because the credit arrives there.
 message StreamCredit {
   uint64 bytes = 1;
   uint64 messages = 2;
@@ -154,6 +162,8 @@ message WorkerHealth {
 
 // The sole successful terminal event. A partial assessment is informational
 // and terminates with JobFailed. It never carries a complete logical digest.
+// It is valid only after the last source block. JobFailed is valid at any time.
+// After either, the worker discards what the host was still sending.
 message JobCompleted {
   LogicalDigest logical_digest = 1;
   uint64 task_count = 2;
