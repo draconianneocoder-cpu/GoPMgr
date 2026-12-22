@@ -406,6 +406,7 @@
       "dir": "internal/interop/contract/interopv1",
       "imported_by_internal": [
         "gopmgr/internal/interop/contract",
+        "gopmgr/internal/interop/job",
         "gopmgr/internal/interop/supervisor"
       ],
       "imports_internal": [],
@@ -427,9 +428,20 @@
         "golang.org/x/sys/unix"
       ]
     },
+    "gopmgr/internal/interop/job": {
+      "dir": "internal/interop/job",
+      "imported_by_internal": [],
+      "imports_internal": [
+        "gopmgr/internal/interop/contract/interopv1",
+        "gopmgr/internal/interop/supervisor"
+      ],
+      "notable_external_deps": []
+    },
     "gopmgr/internal/interop/supervisor": {
       "dir": "internal/interop/supervisor",
-      "imported_by_internal": [],
+      "imported_by_internal": [
+        "gopmgr/internal/interop/job"
+      ],
       "imports_internal": [
         "gopmgr/internal/interop/contract",
         "gopmgr/internal/interop/contract/interopv1",

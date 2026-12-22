@@ -114,7 +114,13 @@ func (s *supervisor) isUnhealthy(pluginID string) bool {
 	return false
 }
 
+// start launches one worker. Except for a full host, its error is a *Failure.
 func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worker, error) {
+	run, err := s.launch(transport, launch)
+	return run, launchFailure(err)
+}
+
+func (s *supervisor) launch(transport ipc.Transport, launch workerLaunch) (*worker, error) {
 	run, err := s.reserve(launch.pluginID)
 	if err != nil {
 		return nil, err

@@ -130,6 +130,9 @@ func grpcFixtureWorker(role string) int {
 	if strings.HasPrefix(role, "worker-test-grpc-lifecycle-") {
 		return sendLifecycleFixtureEvents(stream, role)
 	}
+	if strings.HasPrefix(role, "worker-test-grpc-ends-") {
+		return endFixtureJob(stream, role)
+	}
 	event := fixtureHealth(v1.WorkerState_WORKER_STATE_DRAINING)
 	event.JobId, event.Sequence = "fixture-job", 3
 	switch role {
@@ -423,6 +426,9 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 			if errors.As(err, &failure); failure != tc.failure {
 				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.failure, err)
 			}
+			if tc.wantErr != nil {
+				requireFailure(t, err, Failure{Kind: FailureStart, ExitCode: -1})
+			}
 			if selected != tc.selected || continued != tc.continued {
 				t.Fatalf("callback entry: selected=%t continued=%t", selected, continued)
 			}
@@ -583,25 +589,26 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 		cause         error
 		code          codes.Code           // Checked when set.
 		want          workerStartupFailure // Empty when it is not a startup failure.
+		kind          FailureKind          // FailureStart when want is set.
 		exit          int
 	}{
 		{name: "exits without connecting", role: "worker-test-exit-after-bootstrap", want: workerNeverReady, exit: 37},
 		{name: "already exited", role: "worker-test-exit-after-bootstrap", before: waitForExit, want: workerNeverReady, exit: 37},
 		{name: "already exited when the caller gives up", role: "worker-test-exit-after-bootstrap", before: waitForExit,
-			canceled: true, cause: context.Canceled, exit: 37},
+			canceled: true, cause: context.Canceled, kind: FailureCanceled, exit: 37},
 		{name: "already refused the bootstrap", role: "worker-test-bootstrap-refused", before: waitForExit, want: workerBootstrapRefused, exit: 20},
 		{name: "leaves the handshake", role: "worker-test-grpc-half-close", code: codes.FailedPrecondition, want: workerNeverReady, exit: 21},
 		{name: "breaks the sequence before READY", role: "worker-test-grpc-early-gap", code: codes.InvalidArgument, want: workerNeverReady, exit: 21},
 		{name: "host refuses the hello", role: "worker-test-grpc-half-close",
-			selectHello: func(*v1.WorkerHello) (*v1.HostHello, error) { return nil, refused }, cause: refused, exit: 84},
-		{name: "caller gives up as the handshake fails", role: "worker-test-grpc-half-close", cancelInHello: true, cause: context.Canceled, exit: 84},
-		{name: "job fails after READY", role: "worker-test-grpc-ready", cause: failed, exit: 88},
+			selectHello: func(*v1.WorkerHello) (*v1.HostHello, error) { return nil, refused }, cause: refused, kind: FailureHost, exit: 84},
+		{name: "caller gives up as the handshake fails", role: "worker-test-grpc-half-close", cancelInHello: true, cause: context.Canceled, kind: FailureCanceled, exit: 84},
+		{name: "job fails after READY", role: "worker-test-grpc-ready", cause: failed, kind: FailureHost, exit: 88},
 		{name: "host already shut it down", role: "worker-test-grpc-raw",
 			before: func(t *testing.T, run *worker) {
 				if err := run.shutdown(); err != nil {
 					t.Fatal(err)
 				}
-			}, exit: -1},
+			}, kind: FailureCanceled, exit: -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
@@ -636,6 +643,10 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 			if errors.As(err, &failure); failure != tc.want {
 				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.want, err)
 			}
+			if tc.want != "" {
+				tc.kind = FailureStart
+			}
+			requireFailure(t, err, Failure{Kind: tc.kind, ExitCode: -1})
 			if tc.code != codes.OK && status.Code(err) != tc.code {
 				t.Fatalf("session result = %v, want code %s", err, tc.code)
 			}

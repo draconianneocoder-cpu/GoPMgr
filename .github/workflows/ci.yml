@@ -264,7 +264,7 @@ jobs:
         run: go test ./internal/interop/contract/...
 
       - name: Run native Windows worker pipe and supervisor tests
-        run: go test -race -count=1 -timeout=3m ./internal/interop/ipc ./internal/interop/supervisor
+        run: go test -race -count=1 -timeout=3m ./internal/interop/ipc ./internal/interop/job ./internal/interop/supervisor
 
   assurance:
     name: Assurance checks (REUSE + coverage ledger)

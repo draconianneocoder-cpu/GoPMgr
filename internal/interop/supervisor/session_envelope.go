@@ -7,6 +7,8 @@ package supervisor
 
 import (
 	"context"
+	"errors"
+	"io"
 	"sync"
 
 	"google.golang.org/grpc/codes"
@@ -16,12 +18,24 @@ import (
 	v1 "gopmgr/internal/interop/contract/interopv1"
 )
 
+var errWorkerJobFailed = errors.New("worker reported a failed job")
+
 type jobState uint8
 
 const (
 	jobIdle jobState = iota
 	jobRunning
 	jobFinished
+)
+
+// blame says whose fault the first error on a stream was.
+type blame uint8
+
+const (
+	blameNone       blame = iota
+	blameHost             // The host sent, or tried to send, something invalid.
+	blameProtocol         // The worker sent something invalid.
+	blameWorkerLeft       // The worker closed the stream or its connection.
 )
 
 // jobStream gives the continuation only the validated message interface.
@@ -37,6 +51,10 @@ type jobStream struct {
 	err         error
 	state       jobState
 	dispatching chan struct{}
+	blame       blame
+	cancelSent  v1.CancelReason
+	jobFailed   bool
+	jobError    v1.JobError
 }
 
 func (s *jobStream) Context() context.Context { return s.stream.Context() }
@@ -46,10 +64,10 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 		return err
 	}
 	if err := validateEnvelope(command.GetSequence(), s.sent, command.GetJobId(), s.expectedJob(s.sent == 0)); err != nil {
-		return s.reject(err)
+		return s.reject(blameHost, err)
 	}
 	if command.GetCommand() == nil || (s.sent != 0 && command.GetHello() != nil) {
-		return s.reject(status.Error(codes.InvalidArgument, "invalid host command envelope"))
+		return s.reject(blameHost, status.Error(codes.InvalidArgument, "invalid host command envelope"))
 	}
 	_, execute := command.GetCommand().(*v1.HostCommand_Execute)
 	if execute {
@@ -57,7 +75,13 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 			return err
 		}
 	}
+	if cancel := command.GetCancel(); cancel != nil {
+		s.noteCancel(cancel.GetReason())
+	}
 	err := s.stream.Send(command)
+	if err != nil {
+		s.note(sendBlame(err))
+	}
 	if execute {
 		s.endExecute(err)
 	}
@@ -77,14 +101,15 @@ func (s *jobStream) Recv() (*v1.WorkerEvent, error) {
 		return nil, failure
 	}
 	if err != nil {
+		s.note(receiveBlame(err))
 		return nil, err
 	}
 	if err := validateEnvelope(event.GetSequence(), s.received, event.GetJobId(), s.expectedJob(s.received < 2)); err != nil {
-		return nil, s.reject(err)
+		return nil, s.reject(blameProtocol, err)
 	}
 	if event.GetEvent() == nil || (s.received >= 2 &&
 		(event.GetHello() != nil || event.GetHealth().GetState() == v1.WorkerState_WORKER_STATE_READY)) {
-		return nil, s.reject(status.Error(codes.InvalidArgument, "invalid worker event envelope"))
+		return nil, s.reject(blameProtocol, status.Error(codes.InvalidArgument, "invalid worker event envelope"))
 	}
 	if err := s.acceptJobEvent(event); err != nil {
 		return nil, err
@@ -117,15 +142,60 @@ func (s *jobStream) failure() error {
 	return s.err
 }
 
-func (s *jobStream) reject(err error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.rejectLocked(err)
+// sendBlame tells a message that the host could not send from a worker that is
+// gone. gRPC reports the first with one of these codes before any write.
+func sendBlame(err error) blame {
+	switch status.Code(err) {
+	case codes.ResourceExhausted, codes.Internal:
+		return blameHost
+	}
+	return blameWorkerLeft
 }
 
-func (s *jobStream) rejectLocked(err error) error {
+// receiveBlame tells a worker that is gone from one whose message could not be
+// accepted, such as one over the size limit. The stream's context cannot tell:
+// gRPC ends it in both cases.
+func receiveBlame(err error) blame {
+	if errors.Is(err, io.EOF) {
+		return blameWorkerLeft
+	}
+	switch status.Code(err) {
+	case codes.Canceled, codes.DeadlineExceeded, codes.Unavailable:
+		return blameWorkerLeft
+	}
+	return blameProtocol
+}
+
+func (s *jobStream) note(who blame) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noteLocked(who)
+}
+
+func (s *jobStream) noteLocked(who blame) {
+	if s.blame == blameNone {
+		s.blame = who
+	}
+}
+
+func (s *jobStream) noteCancel(reason v1.CancelReason) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelSent == v1.CancelReason_CANCEL_REASON_UNSPECIFIED {
+		s.cancelSent = reason
+	}
+}
+
+func (s *jobStream) reject(who blame, err error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rejectLocked(who, err)
+}
+
+func (s *jobStream) rejectLocked(who blame, err error) error {
 	if s.err == nil {
 		s.err = err
+		s.noteLocked(who)
 		if s.rejected != nil {
 			s.rejected <- err
 		}
@@ -140,7 +210,7 @@ func (s *jobStream) beginExecute() error {
 		return s.err
 	}
 	if s.state != jobIdle {
-		return s.rejectLocked(status.Error(codes.FailedPrecondition, "worker job was already dispatched"))
+		return s.rejectLocked(blameHost, status.Error(codes.FailedPrecondition, "worker job was already dispatched"))
 	}
 	s.dispatching = make(chan struct{})
 	return nil
@@ -152,7 +222,7 @@ func (s *jobStream) endExecute(err error) {
 	if err == nil {
 		s.state = jobRunning
 	} else {
-		_ = s.rejectLocked(err) // Send returns the transport error itself.
+		_ = s.rejectLocked(sendBlame(err), err) // Send returns the transport error itself.
 	}
 	close(s.dispatching)
 	s.dispatching = nil
@@ -171,6 +241,7 @@ func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
 		select {
 		case <-pending:
 		case <-s.Context().Done():
+			s.note(blameWorkerLeft)
 			return s.Context().Err()
 		}
 		s.mu.Lock()
@@ -180,10 +251,13 @@ func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
 		return s.err
 	}
 	if s.state != jobRunning {
-		return s.rejectLocked(status.Error(codes.FailedPrecondition, "worker job is not running"))
+		return s.rejectLocked(blameProtocol, status.Error(codes.FailedPrecondition, "worker job is not running"))
 	}
 	if event.GetCompleted() != nil || event.GetFailed() != nil {
 		s.state = jobFinished
+	}
+	if failed := event.GetFailed(); failed != nil {
+		s.jobFailed, s.jobError = true, failed.GetCode()
 	}
 	return nil
 }
@@ -193,6 +267,9 @@ func (s *jobStream) finishJob() error {
 	defer s.mu.Unlock()
 	if s.state == jobRunning {
 		return status.Error(codes.FailedPrecondition, "worker job ended without a terminal result")
+	}
+	if s.jobFailed {
+		return errWorkerJobFailed
 	}
 	return nil
 }

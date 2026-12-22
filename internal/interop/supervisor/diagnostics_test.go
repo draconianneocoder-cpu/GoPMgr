@@ -118,6 +118,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 				if !errors.Is(err, reason) || !errors.Is(err, errWorkerUnhealthy) {
 					t.Fatalf("session of a quarantined worker = %v, want %q and unhealthy", err, reason)
 				}
+				requireFailure(t, err, Failure{Kind: FailureUnhealthy, ExitCode: -1})
 			}
 			if test.shutdownRequested {
 				deadline := run.requestShutdown()

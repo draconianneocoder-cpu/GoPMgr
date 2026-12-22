@@ -182,7 +182,9 @@ shared protocol minor and record schema, and rejects disjoint ranges
 before HostHello. The session validates the host-assigned job ID and
 per-direction sequence before delivering worker payloads. It accepts job
 data only after Execute is sent, accepts one terminal result and fails a
-dispatched job that ends before a terminal result arrives. Application
+dispatched job that ends before a terminal result arrives. A failed launch
+or session maps to [one stable error code](design/adr-010-g1-implementation-plan.md#g1-6-failure-codes);
+the bounded retry is not built yet. Application
 integration, the packaged Java worker and packaged qualification remain
 open. G1 offers [no debug logs](review/owner-decisions-2026-12-21.md). On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)

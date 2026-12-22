@@ -340,6 +340,8 @@ Two [maintainer decisions of 2026-12-21](../review/owner-decisions-2026-12-21.md
 this table. It applies only after READY: a worker that ends by itself before
 READY is `PLUGIN_START_FAILED`, whatever its code. A worker that has sent its
 final result keeps the stream open until the host closes it, then exits.
+Which failure wins when several apply, and what "typed gRPC status" means
+here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
 
 ## 6. Process tree and resources
 

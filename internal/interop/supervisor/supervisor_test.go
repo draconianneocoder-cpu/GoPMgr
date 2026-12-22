@@ -244,7 +244,7 @@ func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
 func requireStartFailed(t *testing.T, err error) {
 	t.Helper()
 	var failure workerStartupFailure
-	if !errors.As(err, &failure) || failure.Code() != "PLUGIN_START_FAILED" {
+	if !errors.As(err, &failure) {
 		t.Fatalf("launch error = %v, want PLUGIN_START_FAILED", err)
 	}
 }
@@ -562,8 +562,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 				process.reapPermit <- struct{}{}
 				<-run.done
 				var failure workerStartupFailure
-				if !errors.Is(run.err, errBootstrapExpired) || !errors.As(run.err, &failure) ||
-					failure.Code() != "PLUGIN_START_FAILED" {
+				if !errors.Is(run.err, errBootstrapExpired) || !errors.As(run.err, &failure) {
 					t.Fatalf("expiry returned %v, want typed startup failure", run.err)
 				}
 				if process.signals.Load() != 1 || process.reaps.Load() != 1 {

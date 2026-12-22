@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build linux || (darwin && cgo) || windows
+
+package supervisor
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gopmgr/internal/interop/contract"
+	v1 "gopmgr/internal/interop/contract/interopv1"
+)
+
+// endFixtureJob ends a running job in one of the ways that the host must tell
+// apart. The process exits as soon as this returns, without closing the RPC.
+func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
+	event := &v1.WorkerEvent{JobId: "fixture-job", Sequence: 3}
+	switch role {
+	case "worker-test-grpc-ends-crash":
+		return 37
+	case "worker-test-grpc-ends-memory":
+		return 3
+	case "worker-test-grpc-ends-reported":
+		event.Event = &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{Code: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED}}
+	case "worker-test-grpc-ends-oversize":
+		event.Event = &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{WorkerId: string(make([]byte, 5<<20))}}
+	case "worker-test-grpc-ends-waiting":
+		event.Event = &v1.WorkerEvent_Progress{Progress: &v1.JobProgress{}}
+	}
+	if err := stream.Send(event); err != nil {
+		return 90
+	}
+	// The next command, or the end of the session.
+	if command, err := stream.Recv(); err != nil || command.GetCancel() == nil {
+		return 23
+	}
+	if err := stream.Send(&v1.WorkerEvent{JobId: "fixture-job", Sequence: 4,
+		Event: &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{Code: v1.JobError_JOB_ERROR_CANCELLED}}}); err != nil {
+		return 91
+	}
+	_, _ = stream.Recv()
+	return 21
+}
+
+func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
+	errHost := errors.New("fixture host failure")
+	errStale := errors.New("fixture stale session")
+	for _, tc := range []struct {
+		name, role string
+		// job runs after Execute was sent. By default the host reads until
+		// the stream ends and returns the reason.
+		job     func(contract.SessionStream, context.CancelCauseFunc) error
+		timeout time.Duration
+		schema  uint32
+		want    Failure
+		cause   error
+	}{
+		// A disconnect reaches the host as gRPC "Canceled". Nobody canceled.
+		{name: "crash", role: "crash", want: Failure{Kind: FailureExit, ExitCode: 37}},
+		{name: "crash while the host is busy", role: "crash",
+			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+				<-stream.Context().Done()
+				return nil
+			},
+			want: Failure{Kind: FailureExit, ExitCode: 37}},
+		{name: "out of memory", role: "memory", want: Failure{Kind: FailureExit, ExitCode: 3}},
+		{name: "reported failure", role: "reported",
+			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+				_, err := stream.Recv()
+				return err
+			},
+			want: Failure{Kind: FailureJob, JobError: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED, ExitCode: -1}},
+		{name: "message over the limit", role: "oversize", want: Failure{Kind: FailureProtocol, ExitCode: -1}},
+		{name: "host cannot use the data", role: "waiting",
+			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return errHost },
+			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
+		{name: "host leaves early", role: "waiting",
+			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return nil },
+			want: Failure{Kind: FailureHost, ExitCode: -1}},
+		{name: "host command over the limit", role: "waiting",
+			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+				return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{Chunk: make([]byte, 5<<20)}}})
+			},
+			want: Failure{Kind: FailureHost, ExitCode: -1}},
+		{name: "caller cancels", role: "waiting",
+			job: func(stream contract.SessionStream, cancel context.CancelCauseFunc) error {
+				cancel(errStale)
+				<-stream.Context().Done()
+				return nil
+			},
+			want: Failure{Kind: FailureCanceled, ExitCode: -1}, cause: errStale},
+		{name: "caller deadline", role: "waiting", timeout: 2 * time.Second,
+			want: Failure{Kind: FailureDeadline, ExitCode: -1}, cause: context.DeadlineExceeded},
+		{name: "host sends a cancel", role: "waiting",
+			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3, Command: &v1.HostCommand_Cancel{
+					Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}}); err != nil {
+					return err
+				}
+				for {
+					event, err := stream.Recv()
+					if err != nil || event.GetFailed() != nil {
+						return err
+					}
+				}
+			},
+			want: Failure{Kind: FailureCanceled, ExitCode: -1}},
+		{name: "no shared schema", role: "waiting", schema: 2, want: Failure{Kind: FailureIncompatible, ExitCode: -1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 1}
+			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-ends-"+tc.role))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			if tc.timeout == 0 {
+				tc.timeout = 8 * time.Second
+			}
+			timed, stop := context.WithTimeout(t.Context(), tc.timeout)
+			defer stop()
+			ctx, cancel := context.WithCancelCause(timed)
+			defer cancel(nil)
+			schema := max(tc.schema, 1)
+			err = run.serveNegotiatedSession(ctx, time.Now().Add(4*time.Second), sessionOffer{
+				recordSchemas: &v1.RecordSchemaRange{Minimum: schema, Maximum: schema}, jobID: "fixture-job",
+			}, func(stream contract.SessionStream) error {
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+				}); err != nil {
+					return err
+				}
+				if tc.job != nil {
+					return tc.job(stream, cancel)
+				}
+				for {
+					if _, err := stream.Recv(); err != nil {
+						return err
+					}
+				}
+			})
+			requireFailure(t, err, tc.want)
+			if tc.cause != nil && !errors.Is(err, tc.cause) {
+				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
+			}
+		})
+	}
+}
+
+func TestLaunchFailureKinds(t *testing.T) {
+	missing := makeWorkerLaunch(t, "worker-test-exit")
+	missing.path = filepath.Join(t.TempDir(), "missing")
+	unnamed := makeWorkerLaunch(t, "worker-test-exit")
+	unnamed.bootstrap.operationID = ""
+	for name, tc := range map[string]struct {
+		launch     workerLaunch
+		quarantine bool
+		want       FailureKind
+	}{
+		"missing executable":  {launch: missing, want: FailureStart},
+		"incomplete metadata": {launch: unnamed, want: FailureHost},
+		"quarantined plugin":  {launch: missing, quarantine: true, want: FailureUnhealthy},
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 2}
+			if tc.quarantine {
+				blocked, err := owner.reserve(tc.launch.pluginID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				blocked.finish(true)
+			}
+			_, err := owner.start(fixtureTransport, tc.launch)
+			requireFailure(t, err, Failure{Kind: tc.want})
+		})
+	}
+}
+
+func requireFailure(t *testing.T, err error, want Failure) {
+	t.Helper()
+	var got *Failure
+	if !errors.As(err, &got) {
+		t.Fatalf("result = %v, want a classified failure", err)
+	}
+	if got.Kind != want.Kind || got.JobError != want.JobError || got.ExitCode != want.ExitCode {
+		t.Fatalf("failure = kind %d, job error %v, exit %d; want %d, %v, %d: %v",
+			got.Kind, got.JobError, got.ExitCode, want.Kind, want.JobError, want.ExitCode, err)
+	}
+}
