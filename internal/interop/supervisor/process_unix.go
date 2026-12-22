@@ -26,7 +26,7 @@ type ownedProcess struct {
 func startProcess(path string, argv []string, dir string, _ int64, stdio [3]*os.File) (*ownedProcess, error) {
 	process, err := os.StartProcess(path, argv, &os.ProcAttr{
 		Dir:   dir,
-		Env:   []string{},
+		Env:   workerEnvironment,
 		Files: stdio[:],
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})

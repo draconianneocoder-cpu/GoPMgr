@@ -64,7 +64,8 @@ func TestMain(m *testing.M) {
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
 	case slices.Equal(os.Args[1:], []string{"worker-test-environment"}):
-		os.Exit(len(os.Environ()))
+		_, _ = os.Stdout.WriteString(strings.Join(os.Environ(), "\n"))
+		os.Exit(0)
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):
 		os.Exit(37)
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit-after-bootstrap"}):

@@ -14,6 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// workerEnvironment is all that a worker gets. Without a UTF-8 locale, Java on
+// Linux cannot open a file whose path is not ASCII, such as its own jars.
+var workerEnvironment = []string{"LC_ALL=C.UTF-8"}
+
 func waitForWorkerExit(pid int) error {
 	var info unix.Siginfo
 	return unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)

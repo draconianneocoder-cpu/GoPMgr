@@ -100,6 +100,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// workerEnvironment is all that a worker gets. If it were nil, the worker would
+// get the host's environment.
+var workerEnvironment = []string{}
+
 func waitForWorkerExit(pid int) (observationErr error) {
 	// Darwin waitid can wake for a stop despite WEXITED. Use NOTE_EXIT to
 	// wait for exit to start, then waitid to confirm the child is reapable.
