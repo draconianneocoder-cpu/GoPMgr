@@ -130,10 +130,10 @@ esac
 					t.Fatal(e)
 				}
 				want := []string{"failed"}
-				switch {
-				case mode == "race":
+				switch mode {
+				case "race":
 					want = []string{"gpg_signed"}
-				case mode == "collision":
+				case "collision":
 					// The entry comes before the signature file.
 					want = []string{"gpg_signed", "failed"}
 				}
