@@ -36,7 +36,7 @@ var (
 
 type supervisor struct {
 	// maxWorkers is the host's resource policy, fixed before the first launch.
-	// Without one, every launch is refused.
+	// Without one, no worker starts.
 	maxWorkers int
 
 	mu sync.Mutex

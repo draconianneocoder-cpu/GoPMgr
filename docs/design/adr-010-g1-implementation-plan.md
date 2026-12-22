@@ -803,6 +803,8 @@ review.
 
 Still open in G1-6:
 
+- how long a job waits for a worker slot, and a status for the user while it
+  waits. The supervisor does not tell its caller that a job is waiting;
 - the `STALE_SESSION` code. The caller's cancel cause is kept in the error,
   but nothing sets that cause yet;
 - the values that some messages need, such as `{resource}`, `{needed}` and

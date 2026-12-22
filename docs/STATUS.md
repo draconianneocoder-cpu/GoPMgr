@@ -192,10 +192,10 @@ and uses private pipes for its standard streams. Native tests run on the
 Windows Server preview runner only. A worker that cannot launch, exits
 early, fails its proof or misses the handshake deadline
 [reports a typed startup failure](design/adr-010-g1-implementation-plan.md#g1-5-typed-startup-failures).
-The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit);
+The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit),
+and a job at that limit waits for a free worker, then reports that plugins are busy;
 its value and the memory and scratch budgets come from G2 measurement.
 Enforcement of the memory and scratch limits is not built yet.
-Mapping of worker exits and gRPC statuses after READY remains open.
 
 ## Professional scheduling work packages
 
