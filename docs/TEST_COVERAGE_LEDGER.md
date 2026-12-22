@@ -1050,7 +1050,7 @@ respectively, and emit no diagnostics.
 | --- | --- | --- |
 | `internal/interop/job/report_test.go` | Codes and keys copied from plan B.9 and transport design §5 | Every failure kind, reported job error and contract exit code maps to its literal code and translation key. An unknown reason, and a cancel or deadline that the host never sent, are an unhealthy plugin. |
 
-## `internal/interop/supervisor` — 92.5%
+## `internal/interop/supervisor` — 92.2%
 
 | Test | Boundary | Critical evidence |
 | --- | --- | --- |

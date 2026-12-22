@@ -109,7 +109,7 @@ func (w *worker) breaks(resource Resource, used, limit int64, err error, failure
 		return *failures >= limitAttempts && w.enforce(ResourceNone, fmt.Errorf("%w: %w", errWorkerUnmeasured, err))
 	}
 	*failures = 0
-	return used > limit && w.enforce(resource, errWorkerOverLimit)
+	return used > limit && w.enforce(resource, fmt.Errorf("%w: used %d of %d bytes", errWorkerOverLimit, used, limit))
 }
 
 // enforce begins the shutdown of a worker that broke its limits, unless the

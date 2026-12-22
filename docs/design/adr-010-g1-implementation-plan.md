@@ -647,9 +647,11 @@ worker that asks for too much at once then fails by itself before the next
 check. So the host reads the figure once more after the worker has left. If
 the worker left by itself after READY and was over its limit, the job reports
 `RESOURCE_LIMIT` instead of a crash. This last look applies on every system.
-The Windows figure can include a request that was refused
-([observed by Microsoft support staff](https://learn.microsoft.com/answers/a/13094597),
-not documented), which is what this needs.
+The Windows figure can include a request that was refused. This is not
+documented; it was
+[observed on one Windows build](https://learn.microsoft.com/answers/a/13094597)
+in a Microsoft Q&A answer. It means that a worker that was refused memory and
+coped with it can still be ended.
 
 This is a check at intervals on macOS and Linux, not containment:
 

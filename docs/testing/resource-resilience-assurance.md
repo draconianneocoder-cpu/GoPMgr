@@ -371,7 +371,7 @@ Ends a plugin worker that uses more memory than a host-supplied limit
 | Owners | Plan reviewed by a separate model on 2026-12-21. No independent human review. |
 | Input and output bounds | Bytes for a worker and its descendants, measured differently on each system. The aggregate is the worker limit times this. Overshoot between checks is not bounded on macOS and Linux. |
 | Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. Tests use 400 MiB. |
-| Peak and estimate | NOT MEASURED for a Java worker. An idle Go fixture uses 4 MiB on macOS, 22 MiB with the race detector. |
+| Peak and estimate | NOT MEASURED for a Java worker. An idle Go fixture uses 4 MiB on macOS and 12 MiB on Linux, or 22 MiB and 30 MiB with the race detector. |
 | Admission, queue, cancellation | Not changed. |
 | Cleanup and retry | As for the scratch limit. |
 | Identity and durability | Nothing durable is written. |
