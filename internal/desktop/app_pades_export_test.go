@@ -14,9 +14,12 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +127,158 @@ func TestExportCombinedReportSignedWithRuntimeWritesUnevaluatedPAdEST(t *testing
 	}
 	if strings.Contains(payload, filepath.Dir(outputPath)) {
 		t.Fatalf("combined report signature payload leaks output directory: %s", payload)
+	}
+}
+
+// openSignedReportProject returns an app with one document's report to sign.
+func openSignedReportProject(t *testing.T) (app *App, sections []documents.ReportSection, projectID, reportID string) {
+	t.Helper()
+	app = newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatal(err)
+	}
+	mustOpenProject(t, app, "Signed Report Plan")
+	project, err := app.GetProjectMeta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := app.NewDocument("charter_word", "Charter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections = []documents.ReportSection{{DocumentID: doc.ID, Title: doc.Title}}
+	return app, sections, project.ID, combinedReportCheckpointID(project.ID, "Pack", "", sections)
+}
+
+func exportedFiles(t *testing.T, app *App) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(app.requireUser().DataDir, "exports"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func combinedReportSignatureStatuses(t *testing.T, app *App, reportID string) []string {
+	t.Helper()
+	rows, err := app.requireDB().Conn.Query(`SELECT signature_status FROM audit_events
+		WHERE event_type = 'combined_report.signature' AND entity_id = ? ORDER BY sequence_number`, reportID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var statuses []string
+	for rows.Next() {
+		var status string
+		if err := rows.Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		statuses = append(statuses, status)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return statuses
+}
+
+// Owner decision 2026-12-22: a signed combined report must not exist without
+// its audit entry, so the entry comes first.
+func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
+	block := func(t *testing.T, app *App) {
+		t.Helper()
+		if _, err := app.requireDB().Conn.Exec(`CREATE TRIGGER block_report_signature BEFORE INSERT ON audit_events
+			WHEN NEW.event_type = 'combined_report.signature'
+			BEGIN SELECT RAISE(ABORT, 'fixture audit refusal'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("PAdES", func(t *testing.T) {
+		app, sections, _, _ := openSignedReportProject(t)
+		block(t, app)
+		path, err := app.exportCombinedReportSignedWithRuntime("Pack", "", sections, "test-signer.p12", "test-password",
+			newAppPAdESTestRuntime(t, rfc3161.TrustVerified, time.Now().UTC().Truncate(time.Second)))
+		if err == nil || !strings.Contains(err.Error(), "report was not saved") || !strings.Contains(err.Error(), "fixture audit refusal") {
+			t.Errorf("export = %q, %v, want the refused audit entry", path, err)
+		}
+		if files := exportedFiles(t, app); len(files) != 0 {
+			t.Errorf("files without an audit entry: %q", files)
+		}
+	})
+	t.Run("GnuPG", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Unix executable fixture")
+		}
+		app, sections, _, _ := openSignedReportProject(t)
+		block(t, app)
+		useFixtureGnuPG(t)
+		result, err := app.ExportCombinedReportGnuPG("Pack", "", sections, "fixture-key")
+		files := exportedFiles(t, app)
+		// The PDF is complete, only unsigned, so it stays and the user is told.
+		if len(files) != 2 || !strings.HasSuffix(files[0], ".pdf") || files[1] != files[0]+".manifest.json" {
+			t.Fatalf("files = %q, want the unsigned PDF and its manifest", files)
+		}
+		if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") || !strings.Contains(err.Error(), "fixture audit refusal") {
+			t.Errorf("export = %+v, %v, want the refused audit entry", result, err)
+		}
+	})
+}
+
+// The entry can turn out to be wrong when a file cannot be written after it.
+// The log must then end with the failure, and name the signed report only if
+// it was written.
+func TestSignedCombinedReportThatCannotBeWrittenEndsAsFailed(t *testing.T) {
+	const other = "other program's file"
+	for _, tc := range []struct {
+		name, taken string
+		signed      bool
+	}{
+		{"report", "", false},
+		{"manifest", ".manifest.json", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, sections, projectID, reportID := openSignedReportProject(t)
+			exports := filepath.Join(app.requireUser().DataDir, "exports")
+			begin := time.Now().UTC()
+			signing := newAppPAdESTestRuntime(t, rfc3161.TrustVerified, begin.Truncate(time.Second))
+			load := signing.loadCertificate
+			signing.loadCertificate = func(path, password string) (*pmcrypto.Signer, error) {
+				// Another program takes the name after GoPMgr found it free. The
+				// name holds the second in which the export began.
+				for at := begin; !at.After(time.Now().Add(time.Second)); at = at.Add(time.Second) {
+					name := sanitizeFilename("Pack") + "-" + at.Format("20060102-150405") + "-signed.pdf" + tc.taken
+					if err := os.WriteFile(filepath.Join(exports, name), []byte(other), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return load(path, password)
+			}
+			path, err := app.exportCombinedReportSignedWithRuntime("Pack", "", sections, "test-signer.p12", "test-password", signing)
+			if !errors.Is(err, ErrExportDestinationExists) {
+				t.Fatalf("export = %q, %v, want %v", path, err, ErrExportDestinationExists)
+			}
+			var written string
+			for _, name := range exportedFiles(t, app) {
+				if got, err := os.ReadFile(filepath.Join(exports, name)); err != nil {
+					t.Fatal(err)
+				} else if string(got) != other {
+					written += name
+				}
+			}
+			if got := written != "" && !strings.HasSuffix(written, ".manifest.json"); got != tc.signed {
+				t.Fatalf("files that GoPMgr wrote = %q, want a signed report: %v", written, tc.signed)
+			}
+			if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"pades_t_verified", "failed"}) {
+				t.Fatalf("signature statuses = %q, want the signature and then the failure", got)
+			}
+			_, payload := combinedReportSignatureEvent(t, app, projectID, reportID)
+			if named := strings.Contains(payload, `"output_path"`); named != tc.signed || !strings.Contains(payload, written) {
+				t.Fatalf("failure entry = %s, want the file %q", payload, written)
+			}
+		})
 	}
 }
 

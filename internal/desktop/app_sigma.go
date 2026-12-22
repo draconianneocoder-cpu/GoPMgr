@@ -374,18 +374,18 @@ func combinedReportCheckpointID(projectID, reportTitle, subtitle string, section
 	return "report_" + hex.EncodeToString(sum[:])
 }
 
-func logCombinedReportSignatureEvent(d *db.Database, projectID, reportID, reportTitle, subtitle string, sections []documents.ReportSection, signed bool, details, outputPath string) {
-	signatureStatus := "failed"
-	if signed {
-		signatureStatus = "signed"
+// logCombinedReportSignatureFailure records that a report was not signed or
+// not completely written. outputPath names the signed file, if one remains.
+// There is nothing to hold back here, so a refused entry is only logged.
+func logCombinedReportSignatureFailure(d *db.Database, projectID, reportID, reportTitle, subtitle string, sections []documents.ReportSection, details, outputPath string) {
+	if err := recordCombinedReportSignature(d, projectID, reportID, reportTitle, subtitle, sections, "failed", details, outputPath); err != nil {
+		log.Printf("combined report signature audit event failed: %v", err)
 	}
-	logCombinedReportSignatureEventWithStatus(d, projectID, reportID, reportTitle, subtitle, sections, signatureStatus, details, outputPath)
 }
 
-func logCombinedReportSignatureEventWithStatus(d *db.Database, projectID, reportID, reportTitle, subtitle string, sections []documents.ReportSection, signatureStatus, details, outputPath string) {
-	if signatureStatus == "" {
-		signatureStatus = "unsigned"
-	}
+// recordCombinedReportSignature appends one signature outcome to the audit
+// trail. A signed report may be released only after it succeeds.
+func recordCombinedReportSignature(d *db.Database, projectID, reportID, reportTitle, subtitle string, sections []documents.ReportSection, signatureStatus, details, outputPath string) error {
 	payload, err := json.Marshal(struct {
 		ReportID     string                    `json:"report_id"`
 		ReportTitle  string                    `json:"report_title"`
@@ -406,19 +406,17 @@ func logCombinedReportSignatureEventWithStatus(d *db.Database, projectID, report
 		OutputPath:   outputPath,
 	})
 	if err != nil {
-		log.Printf("combined report signature audit payload failed: %v", err)
-		return
+		return err
 	}
-	if _, err := d.AppendAuditEvent(db.AuditEventInput{
+	_, err = d.AppendAuditEvent(db.AuditEventInput{
 		ProjectID:       projectID,
 		EventType:       "combined_report.signature",
 		EntityType:      "combined_report",
 		EntityID:        reportID,
 		AfterJSON:       string(payload),
 		SignatureStatus: signatureStatus,
-	}); err != nil {
-		log.Printf("combined report signature audit event failed: %v", err)
-	}
+	})
+	return err
 }
 
 func resolvedEVMForCharts(proj db.Project, resolvedCharts map[string]documents.ResolvedChart, now time.Time) (map[string]*kernel.EVMetrics, error) {
