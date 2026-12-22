@@ -170,7 +170,8 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 			log.SetOutput(&logged)
 			t.Cleanup(func() { log.SetOutput(previous) })
 
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			// Low enough that a worker without its heap limit reaches this first.
+			owner := supervisor{maxWorkers: 1, limits: workerLimits{memory: 1 << 30, scratch: fixtureLimits.scratch}}
 			run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
 			if err != nil {
 				t.Fatal(err)
