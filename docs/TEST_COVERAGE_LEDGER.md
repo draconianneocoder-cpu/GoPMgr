@@ -1050,6 +1050,12 @@ respectively, and emit no diagnostics.
 | --- | --- | --- |
 | `internal/interop/job/report_test.go` | Codes and keys copied from plan B.9 and transport design §5 | Every failure kind, reported job error and contract exit code maps to its literal code and translation key. An unknown reason, and a cancel or deadline that the host never sent, are an unhealthy plugin. |
 
+## `internal/interop/registry` — 100.0%
+
+| Test | Boundary | Critical evidence |
+| --- | --- | --- |
+| `internal/interop/registry/registry_test.go` | Manifest bytes of two unrelated workers and the host's tested list | A worker offers only what it claims and what the host tested for that release, direction, format and family; evidence for another worker or version does not count, and writing native MPP is never offered. An unknown schema, protocol major, minor, record schema, platform or transport disables that worker alone. A malformed manifest or a repeated ID is an error, and so are invalid host versions. |
+
 ## `internal/interop/supervisor` — 92.5%
 
 | Test | Boundary | Critical evidence |

@@ -199,6 +199,9 @@ The supervisor also ends a worker that exceeds its
 host-supplied [scratch](design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit)
 or [memory limit](design/adr-010-g1-implementation-plan.md#g1-5-memory-limit).
 It checks at intervals, which is not containment.
+A [worker registry](design/adr-010-g1-implementation-plan.md#g1-7-worker-registry)
+decides what a bundled worker may be used for. The launcher that verifies
+and starts one is not built.
 
 ## Professional scheduling work packages
 
