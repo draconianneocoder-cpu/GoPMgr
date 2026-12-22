@@ -174,9 +174,14 @@ registers Connect on the PID-checked listener, enforces the caller's
 handshake deadline and releases the admitted stream after verified READY.
 A native Go child verifies the host proof before sending READY. The
 fixture also covers missing credentials, a stalled handshake and
-cancellation during HTTP/2 setup. Java runtime wiring, application
-negotiation and job-envelope validation, opt-in redacted debug logging
-and packaged qualification remain open. On Windows the same supervisor
+cancellation during HTTP/2 setup. A Java fixture also completes the
+mutual proof exchange over JDK NIO Unix sockets, acknowledges a
+same-stream command after READY and withholds READY for an unsupported
+protocol selection. The Go negotiation entry point selects the highest
+shared protocol minor and record schema, and rejects disjoint ranges
+before HostHello. Application integration, job-envelope validation, the
+packaged Java worker, opt-in redacted debug logging and packaged
+qualification remain open. On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
 and uses private pipes for its standard streams. Native tests run on the
 Windows Server preview runner only. A worker that cannot launch, exits
