@@ -32,6 +32,8 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		event.Event = &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{Code: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED}}
 	case "worker-test-grpc-ends-oversize":
 		event.Event = &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{WorkerId: string(make([]byte, 5<<20))}}
+	case "worker-test-grpc-ends-completed":
+		event.Event = &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}
 	case "worker-test-grpc-ends-waiting":
 		event.Event = &v1.WorkerEvent_Progress{Progress: &v1.JobProgress{}}
 	}
@@ -39,7 +41,11 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		return 90
 	}
 	// The next command, or the end of the session.
-	if command, err := stream.Recv(); err != nil || command.GetCancel() == nil {
+	command, err := stream.Recv()
+	if event.GetCompleted() != nil && err == nil {
+		return 0 // The host has the result, so this is only an early exit.
+	}
+	if command.GetCancel() == nil {
 		return 23
 	}
 	if err := stream.Send(&v1.WorkerEvent{JobId: "fixture-job", Sequence: 4,
@@ -51,6 +57,20 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 }
 
 func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
+	sendCancel := func(reason v1.CancelReason) func(contract.SessionStream, context.CancelCauseFunc) error {
+		return func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+			if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+				Command: &v1.HostCommand_Cancel{Cancel: &v1.CancelCommand{Reason: reason}}}); err != nil {
+				return err
+			}
+			for {
+				event, err := stream.Recv()
+				if err != nil || event.GetFailed() != nil {
+					return err
+				}
+			}
+		}
+	}
 	errHost := errors.New("fixture host failure")
 	errStale := errors.New("fixture stale session")
 	errLate := errors.New("fixture deadline")
@@ -83,6 +103,20 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		{name: "host cannot use the data", role: "waiting",
 			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return errHost },
 			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
+		{name: "host fails after the worker finished", role: "completed",
+			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
+				if _, err := stream.Recv(); err != nil {
+					return err
+				}
+				// The worker leaves once it knows that its result arrived.
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
+					return err
+				}
+				<-stream.Context().Done()
+				return errHost
+			},
+			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
 		{name: "host leaves early", role: "waiting",
 			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return nil },
 			want: Failure{Kind: FailureHost, ExitCode: -1}},
@@ -102,19 +136,14 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		{name: "caller deadline", role: "waiting", timeout: 2 * time.Second,
 			want: Failure{Kind: FailureDeadline, ExitCode: -1}, cause: errLate},
 		{name: "host sends a cancel", role: "waiting",
-			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
-				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3, Command: &v1.HostCommand_Cancel{
-					Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}}); err != nil {
-					return err
-				}
-				for {
-					event, err := stream.Recv()
-					if err != nil || event.GetFailed() != nil {
-						return err
-					}
-				}
-			},
+			job:  sendCancel(v1.CancelReason_CANCEL_REASON_REQUESTED),
 			want: Failure{Kind: FailureCanceled, ExitCode: -1}},
+		{name: "host sends a cancel without a reason", role: "waiting",
+			job:  sendCancel(v1.CancelReason_CANCEL_REASON_UNSPECIFIED),
+			want: Failure{Kind: FailureCanceled, ExitCode: -1}},
+		{name: "host ends its own deadline", role: "waiting",
+			job:  sendCancel(v1.CancelReason_CANCEL_REASON_DEADLINE),
+			want: Failure{Kind: FailureDeadline, ExitCode: -1}},
 		{name: "no shared schema", role: "waiting", schema: 2, want: Failure{Kind: FailureIncompatible, ExitCode: -1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -143,9 +143,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 					}
 				}
 				if raw.Context().Err() != nil {
-					// The worker can leave before the continuation starts, or
-					// while it is not using the stream.
-					stream.note(blameWorkerLeft)
+					stream.noteDeparture()
 				}
 			}
 		}

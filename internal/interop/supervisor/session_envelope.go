@@ -181,9 +181,23 @@ func (s *jobStream) noteLocked(who blame) {
 	}
 }
 
+// noteDeparture records a worker that left before the continuation started or
+// while it was not using the stream. After a final result that ended nothing,
+// so what fails next is not the worker's fault.
+func (s *jobStream) noteDeparture() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != jobFinished {
+		s.noteLocked(blameWorkerLeft)
+	}
+}
+
 func (s *jobStream) noteCancel(reason v1.CancelReason) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if reason == v1.CancelReason_CANCEL_REASON_UNSPECIFIED {
+		reason = v1.CancelReason_CANCEL_REASON_REQUESTED // It is still a cancel.
+	}
 	if s.cancelSent == v1.CancelReason_CANCEL_REASON_UNSPECIFIED {
 		s.cancelSent = reason
 	}

@@ -790,8 +790,8 @@ Three points follow from the transport:
   status if one arrived" in transport §5 can only mean `JobFailed`.
 - gRPC reports a lost worker as `Canceled`. Only the host's own cancel
   counts as one, so a crash is never shown as "Import cancelled".
-- An exit code counts only if the worker left first. A worker often exits
-  because the host closed the session.
+- An exit code counts only if the worker left first, before its final
+  result. A worker often exits because the host closed the session.
 
 The choices for invalid record, capability, record
 schema and unasked cancel or deadline, and the split of the caller's
