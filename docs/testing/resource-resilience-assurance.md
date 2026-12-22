@@ -340,7 +340,7 @@ until the owner confirms them.
 
 ### Worker scratch limit (TPT-013, 2026-12-21)
 
-Ends a plugin worker whose private directory exceeds a host-supplied limit
+Ends a plugin worker whose private directory exceeds its release's limit
 ([behavior](../design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit)),
 under the
 [development contract](../design/resource-resilience.md#mandatory-slice-handoff).
@@ -350,7 +350,7 @@ under the
 | Path and phase | The existing G1 supervisor, MR-2 groundwork. No product code starts a worker yet. |
 | MEM IDs | MEM-07 (the slot returns only after the worker is reaped and its directory is gone). MEM-06 stays open: this is a check at intervals, not a bound on the process tree. MEM-03 and MEM-04 are not claimed: nothing is reserved in advance. |
 | Owners | Plan reviewed by a separate model on 2026-12-21. No independent human review. |
-| Input and output bounds | Bytes per worker: logical sizes plus 4 KiB per entry. The aggregate is the worker limit times this. Overshoot between checks is not bounded. |
+| Input and output bounds | Bytes per worker: logical sizes plus 4 KiB per entry. The aggregate is the worker limit times the largest limit of any release (each release has its own since 2026-12-22). Overshoot between checks is not bounded. |
 | Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. Tests use 1 MiB. |
 | Peak and estimate | NOT MEASURED. The entry charge bounds how many entries one check reads. |
 | Admission, queue, cancellation | Not changed. A cancel stops a check that is running. |
@@ -361,7 +361,7 @@ under the
 
 ### Worker memory limit (TPT-013, 2026-12-21)
 
-Ends a plugin worker that uses more memory than a host-supplied limit
+Ends a plugin worker that uses more memory than its release's limit
 ([behavior](../design/adr-010-g1-implementation-plan.md#g1-5-memory-limit)).
 
 | Item | Record |
@@ -369,7 +369,7 @@ Ends a plugin worker that uses more memory than a host-supplied limit
 | Path and phase | The existing G1 supervisor, MR-2 groundwork. No product code starts a worker yet. |
 | MEM IDs | MEM-06 stays open. On macOS and Linux this is a check at intervals. On Windows the Job Object also refuses memory above a cap, which is not qualified as containment. MEM-03 and MEM-04 are not claimed: nothing is reserved in advance. |
 | Owners | Plan reviewed by a separate model on 2026-12-21. No independent human review. |
-| Input and output bounds | Bytes for a worker and its descendants, measured differently on each system. The aggregate is the worker limit times this. Overshoot between checks is not bounded on macOS and Linux. |
+| Input and output bounds | Bytes for a worker and its descendants, measured differently on each system. The aggregate is the worker limit times the largest limit of any release (each release has its own since 2026-12-22). Overshoot between checks is not bounded on macOS and Linux. |
 | Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. Tests use 400 MiB. |
 | Peak and estimate | NOT MEASURED for a Java worker. An idle Go fixture uses 4 MiB on macOS and 12 MiB on Linux, or 22 MiB and 30 MiB with the race detector. |
 | Admission, queue, cancellation | Not changed. |

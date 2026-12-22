@@ -196,11 +196,13 @@ The supervisor enforces a [host-supplied limit on simultaneous workers](design/a
 and a job at that limit waits for a free worker, then reports that plugins are busy;
 its value and the memory and scratch budgets come from G2 measurement.
 The supervisor also ends a worker that exceeds its
-host-supplied [scratch](design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit)
+release's [scratch](design/adr-010-g1-implementation-plan.md#g1-5-scratch-limit)
 or [memory limit](design/adr-010-g1-implementation-plan.md#g1-5-memory-limit).
 It checks at intervals, which is not containment.
 A [worker registry](design/adr-010-g1-implementation-plan.md#g1-7-worker-registry)
-decides what a bundled worker may be used for, and the supervisor
+decides what a bundled worker may be used for. GoPMgr keeps the limits and the
+stage of each release: off, which is the default, inspect only, or import
+([decision](review/owner-decisions-2026-12-22.md)). The supervisor
 [checks a worker's files](design/adr-010-g1-implementation-plan.md#g1-7-verified-launch)
 against the release before every start. On macOS and Linux a test-only
 [Java worker](design/adr-010-g1-implementation-plan.md#g1-8-java-worker-launch)
