@@ -103,4 +103,24 @@ wait for itself.
 
 ## Verification
 
-VERIFICATION
+Baseline, `d13e5d0d` on macOS: every Go package passed in random order, once
+without and once with the race detector. (The root package and `tools/code-map`
+first failed to build under the race detector because the frontend bundle was
+missing; both were run again with it.) The 973 frontend tests passed in random
+order with three seeds.
+
+After the repairs:
+
+| Check | Where | Result |
+| --- | --- | --- |
+| Every Go package | macOS | Passed once, before the recovery-code repair |
+| `make verify`, with all Go and frontend tests | macOS | Passed |
+| Lint, memory, licence, secret, shell and workflow checks | macOS | Passed |
+| Document and coverage ledgers | macOS | Passed |
+| New and changed `db` and `agile` tests, race detector, 20 times | Ubuntu 26.04 amd64 | Passed in each of two runs |
+| Recovery tests, race detector, 5 times | Ubuntu 26.04 amd64 | Passed in each of two runs |
+| `db`, `agile`, `users`, `sqlitedriver`, `desktop`, `templates` and `admin`, race detector, random order | Ubuntu 26.04 amd64 | Passed in each of two runs |
+
+Not run: the repaired code on Windows outside the hosted checks, two copies of
+the application against one project, and the whole suite under the race detector
+on macOS after the repairs.
