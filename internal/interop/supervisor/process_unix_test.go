@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -27,15 +28,22 @@ func runPlatformRole() int {
 
 // ADR10-005: the user's environment can make a JVM or the system's loader run
 // other code inside the worker.
-func TestWorkerReceivesNoEnvironment(t *testing.T) {
+func TestWorkerReceivesNoneOfTheUsersEnvironment(t *testing.T) {
 	for _, name := range []string{"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH",
-		"LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "HTTPS_PROXY"} {
+		"LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "HTTPS_PROXY", "LC_ALL"} {
 		t.Setenv(name, "/fixture")
+	}
+	want := ""
+	if runtime.GOOS == "linux" {
+		want = "LC_ALL=C.UTF-8"
 	}
 	process, pipe, exited := startTestProcess(t, "worker-test-environment")
 	expectWorkerExit(t, exited)
-	if got := terminateAndReapTestProcess(t, process, pipe).ExitCode(); got != 0 {
-		t.Fatalf("worker found %d environment variables, want none", got)
+	got, err := io.ReadAll(pipe)
+	// A worker that the loader ended before it ran would report nothing.
+	code := terminateAndReapTestProcess(t, process, pipe).ExitCode()
+	if err != nil || code != 0 || string(got) != want {
+		t.Fatalf("worker's environment = %q, %v, exit code %d, want %q", got, err, code, want)
 	}
 }
 

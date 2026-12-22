@@ -202,7 +202,10 @@ It checks at intervals, which is not containment.
 A [worker registry](design/adr-010-g1-implementation-plan.md#g1-7-worker-registry)
 decides what a bundled worker may be used for, and the supervisor
 [checks a worker's files](design/adr-010-g1-implementation-plan.md#g1-7-verified-launch)
-against the release before every start. No worker is bundled yet.
+against the release before every start. On macOS and Linux a test-only
+[Java worker](design/adr-010-g1-implementation-plan.md#g1-8-java-worker-launch)
+starts that way, from its own trimmed runtime with fixed arguments. Java on
+Windows remains open. No worker is bundled yet.
 
 ## Professional scheduling work packages
 

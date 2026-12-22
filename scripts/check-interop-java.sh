@@ -20,11 +20,22 @@ java -cp "$scratch/classes/test-classes:$scratch/classes/classes:$classpath" \
 	org.gopmgr.interop.v1.WireFixture "$root/proto/gopmgr/interop/testdata"
 
 if [[ ${1:-} == "--unix-session" ]]; then
-	java_path="$(command -v java)"
+	# A worker as a release would install it: a trimmed Java runtime and the
+	# jars. The name is not ASCII, because a user's directory may not be either.
+	bundle="$scratch/wörker"
+	mkdir -p "$bundle/lib"
+	jlink --add-modules java.base,java.logging,java.naming,jdk.unsupported \
+		--strip-java-debug-attributes --no-header-files --no-man-pages --output "$scratch/runtime"
+	# jlink links duplicate license texts. A worker's files may not be links.
+	cp -RL "$scratch/runtime" "$bundle/runtime"
+	# The JDK's tools cannot write to a path that is not ASCII in every locale.
+	jar -cf "$scratch/worker.jar" -C "$scratch/classes/classes" . -C "$scratch/classes/test-classes" .
+	cp "$scratch/worker.jar" "$bundle/lib/worker.jar"
+	IFS=: read -r -a jars <<<"$classpath"
+	cp "${jars[@]}" "$bundle/lib/"
 	(
 		cd "$root"
-		GOPMGR_INTEROP_JAVA="$java_path" \
-			GOPMGR_INTEROP_JAVA_CLASSPATH="$scratch/classes/test-classes:$scratch/classes/classes:$classpath" \
+		GOPMGR_INTEROP_JAVA_BUNDLE="$bundle" \
 			go test -race -count=1 -v ./internal/interop/supervisor -run '^TestUnixJavaWorker'
 	)
 fi

@@ -13,11 +13,14 @@ import io.grpc.stub.MetadataUtils;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioDomainSocketChannel;
+import java.io.IOException;
 import java.net.UnixDomainSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
@@ -32,12 +35,18 @@ import org.gopmgr.interop.v1.Session.WorkerHello;
 import org.gopmgr.interop.v1.Session.WorkerState;
 import org.gopmgr.interop.v1.WorkerSessionGrpc;
 
-/** Standalone Java peer for the Go supervisor's native Unix fixture. */
+/** Java worker for tests of the Go supervisor. The host's capability ID chooses how a job ends. */
 public final class UnixSessionFixture {
   private static final int UNSUPPORTED_SELECTION = 31;
   private static final int UNEXPECTED_MESSAGE = 32;
   private static final int SESSION_ERROR = 33;
   private static final int CLEANUP_ERROR = 34;
+  private static final int THROW = 35;
+  /** Exit status of a canceled worker, transport design section 5. */
+  private static final int CANCELLED = 21;
+
+  /** Project text, as a careless parser would print it. The Go tests search for it. */
+  private static final String TASK_NOTE = "Task note: pay invoice 4711";
 
   private UnixSessionFixture() {}
 
@@ -63,7 +72,7 @@ public final class UnixSessionFixture {
           .usePlaintext()
           .build();
       result = exchange(startup, channel, incompatible);
-    } catch (GeneralSecurityException | StatusException | RuntimeException failure) {
+    } catch (GeneralSecurityException | IOException | StatusException | RuntimeException failure) {
       result = SESSION_ERROR;
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
@@ -85,11 +94,15 @@ public final class UnixSessionFixture {
       Thread.currentThread().interrupt();
       return CLEANUP_ERROR;
     }
+    if (result == THROW) {
+      // Uncaught, so the runtime prints the message and ends with status 1.
+      throw new IllegalStateException(TASK_NOTE);
+    }
     return result;
   }
 
   private static int exchange(BootstrapReader.Startup startup, ManagedChannel channel,
-      boolean incompatible) throws GeneralSecurityException, StatusException, InterruptedException {
+      boolean incompatible) throws GeneralSecurityException, IOException, StatusException, InterruptedException {
     byte[] nonce = new byte[32];
     new SecureRandom().nextBytes(nonce);
     var offer = WorkerHello.newBuilder()
@@ -128,12 +141,39 @@ public final class UnixSessionFixture {
       }
       HostCommand execute = stream.read();
       if (execute == null || execute.getSequence() != 2 || !execute.getJobId().equals("fixture-job")
-          || !execute.getExecute().getCapabilityId().equals("fixture-capability")) {
+          || !execute.hasExecute()) {
         return UNEXPECTED_MESSAGE;
       }
+      System.out.println(TASK_NOTE);
+      System.err.println(TASK_NOTE);
+      // Its name tells the host which process to look at.
+      Files.writeString(Files.createTempFile("pid-" + ProcessHandle.current().pid() + "-", null), TASK_NOTE);
       if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(3)
           .setHealth(WorkerHealth.newBuilder().setState(WorkerState.WORKER_STATE_DRAINING)).build())) {
         return UNEXPECTED_MESSAGE;
+      }
+      HostCommand next;
+      try {
+        next = stream.read();
+      } catch (StatusException ended) {
+        // The host cancels by closing the connection.
+        return ended.getStatus().getCode() == Status.Code.UNAVAILABLE ? CANCELLED : SESSION_ERROR;
+      }
+      if (next != null && next.hasCancel()) {
+        return CANCELLED;
+      }
+      if (next == null || !next.hasSource()) {
+        return UNEXPECTED_MESSAGE;
+      }
+      switch (execute.getExecute().getCapabilityId()) {
+        case "fixture-capability" -> { }
+        case "fixture-out-of-memory" -> fillHeap();
+        case "fixture-exception" -> {
+          return THROW;
+        }
+        default -> {
+          return UNEXPECTED_MESSAGE;
+        }
       }
       if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(4)
           .setCompleted(JobCompleted.getDefaultInstance()).build())) {
@@ -147,6 +187,13 @@ public final class UnixSessionFixture {
       }
     } finally {
       stream.cancel("fixture finished", null);
+    }
+  }
+
+  private static void fillHeap() {
+    var held = new ArrayList<byte[]>();
+    while (true) {
+      held.add(new byte[1 << 20]);
     }
   }
 

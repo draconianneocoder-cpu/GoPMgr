@@ -280,7 +280,8 @@ integration slice.
 **Unix session fixture.** The contract fixture adds `grpc-netty:1.85.1`
 in Maven test scope. Its resolved Netty 4.2.17.Final graph matches the G0
 transport line and includes the unclassified `netty-transport-native-unix-common`
-artifact. The fixture uses JDK NIO sockets. Production packaging has its
+artifact. The fixture uses JDK NIO sockets and runs in a runtime that the
+check script makes with the same JDK's `jlink`. Production packaging has its
 own Netty patch and native-library requirements below.
 
 **Production Java worker dependencies approved for G1-8 (not yet integrated):**

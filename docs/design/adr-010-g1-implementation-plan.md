@@ -154,7 +154,9 @@ with test budgets; the product's numbers come from G2 measurement. The
 [scratch limit](#g1-5-scratch-limit) and the
 [memory limit](#g1-5-memory-limit) are built with test budgets. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
-still has to pass with the G1-8 Java worker.
+passes with a [Java worker](#g1-8-java-worker-launch) on Linux with the pinned
+Temurin 21, and in a manual run on macOS with OpenJDK 27, which CI does not
+repeat. It stays open for Windows.
 
 G1-5's TPT-014 left `PLUGIN_NOT_INSTALLED` to G1-7, where it is now
 [built](#g1-7-verified-launch).
@@ -327,7 +329,7 @@ signed installation remain qualification gates.
 ### G1-5 Unix process ownership
 
 The Unix process primitive starts the worker in a private process group
-with an empty environment and explicit stdin, stdout and stderr files. It
+with none of the user's environment and explicit stdin, stdout and stderr files. It
 observes the leader's exit before reaping it. This lets the supervisor
 close IPC admission and finish group termination while the leader still
 reserves its PID. A single lifecycle owner treats a lost child as an
@@ -618,7 +620,7 @@ This is a check at intervals, not containment:
   of the user's temporary directory.
 
 A JVM ignores the working directory for temporary files, so a Java worker's
-fixed arguments must include [two flags](adr-010-g1-transport-design.md#6-process-tree-and-resources).
+[fixed arguments](#g1-8-java-worker-launch) include two flags for them.
 
 ### G1-5 memory limit
 
@@ -663,8 +665,8 @@ This is a check at intervals on macOS and Linux, not containment:
 
 cgroup v2, which the v2.1 plan names for Linux, stays with
 [later security work](adr-010-g1-transport-design.md#6-process-tree-and-resources).
-The Java heap limit (`-Xmx`) belongs to a Java worker's fixed arguments,
-which come with G1-8.
+The Java heap limit (`-Xmx`) is one of a Java worker's
+[fixed arguments](#g1-8-java-worker-launch).
 
 ### G1 host-proof wire format
 
@@ -835,8 +837,8 @@ it through the same Go process owner. It reads the private stdin frame,
 opens a generated Connect RPC over a JDK NIO Unix socket with the
 worker metadata proof, verifies the host proof, checks the negotiated
 selection and limits, and sends READY. The host sends a fixture command
-after READY and checks the Java acknowledgement and completion on that
-stream. The negative fixture supplies a deliberately unsupported protocol
+after READY and checks the Java acknowledgement and
+[how the job ends](#g1-8-java-worker-launch) on that stream. The negative fixture supplies a deliberately unsupported protocol
 selection through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit
 status and confirms the continuation never ran. CI runs this check on
@@ -985,6 +987,8 @@ is kept.
 
 None of these starts a worker or is retried. The worker gets no variable
 from the user's environment, such as `JAVA_TOOL_OPTIONS` or `LD_PRELOAD`.
+On Linux the host itself sets one, `LC_ALL=C.UTF-8`
+([reason](#g1-8-java-worker-launch)).
 TPT-017 says that an injected environment refuses the launch. Plan §3.4 and
 ADR10-005 say to strip it, and the host does that, because a user may have
 such a variable for another program.
@@ -1012,8 +1016,66 @@ Still open:
 - plan B.9 asks for a security event when files do not match. The failure
   names the first difference, but no product code receives it yet;
 - signed installs on each system, which TPT-017 also needs;
-- a Java worker's fixed arguments, with G1-8;
 - the resource policy and rollout state in the table above.
+
+### G1-8 Java worker launch
+
+This is the first G1-8 slice. A Java worker starts from its own checked
+files: a trimmed Java runtime and its jars. `Bundle.JavaArguments` returns its
+fixed arguments. It names no worker, so the supervisor stays neutral. No
+product code calls it yet.
+
+| Argument | Without it |
+|---|---|
+| `-Xmx`, from the host | The heap grows to a share of the machine's memory |
+| `-XX:+ExitOnOutOfMemoryError` | Exit code 1, a crash, in place of 3, `RESOURCE_LIMIT` |
+| `-XX:-CreateCoredumpOnCrash` | A crash of the runtime aborts and hands a core file to the system. It can hold project data and the launch credential. With the flag the runtime exits with 1, and its crash report stays in scratch, which is deleted |
+| `-XX:+DisableAttachMechanism` | A program of the same user can load code with the JDK's own tools. This is no protection from one that uses a debugger |
+| `-XX:-UsePerfData`, `-Djava.io.tmpdir=.` | Files outside the scratch directory |
+| `-cp` with the full path of each named jar | Java would use the working directory, which the worker can write to |
+
+The host refuses to make the arguments without a heap limit, without a jar,
+for a jar that is not in the bundle's list, and for a path that contains the
+class path separator (`:` or `;`), because Java would split it there. The heap
+limit is the caller's input and must leave room below the worker's memory
+limit. It is not the resource policy per worker, which stays open in G1-7.
+
+**A user's directory with a name that is not ASCII.** Java on Linux could not
+load its jars from one, because the worker had no locale. No Java worker
+could have started there. The host now sets `LC_ALL=C.UTF-8` for workers on Linux. macOS does not
+need it. Windows is not tested.
+
+**How a Java worker ends**, measured on macOS (OpenJDK 27.0.1.1) and Ubuntu
+26.04 (Temurin 21.0.12.1) on 2026-12-22, each time without a forced exit:
+
+| Event after READY | Worker's exit code | Failure |
+|---|---|---|
+| Job completed | 0 | None |
+| Heap full | 3 | Exit, which maps to `RESOURCE_LIMIT` |
+| Uncaught exception, or a crash of the runtime | 1 | Exit, which maps to `PLUGIN_UNHEALTHY` |
+| The caller cancels, or the host sends a cancel command | 21 | Canceled |
+
+In each case the worker first prints a line of project text to both streams,
+writes it to a file and, for the exception, puts it in the message. The text
+is in no error or log of the host, and the worker's directory is gone
+afterwards.
+
+Run `bash scripts/check-interop-java.sh --unix-session` with the pinned
+Temurin 21 and Maven 3.9.11 on PATH. It builds the worker's directory with
+`jlink`, under a name that is not ASCII. CI runs it on Linux. The macOS
+results come from a manual run in which OpenJDK 27's `javac --release 21`
+took Maven's place, and the wire fixture, which needs JDK 21, did not run.
+
+Still open in G1-8:
+
+- Java on Windows, which needs the pipe bridge (BR-1 to BR-8);
+- flow control (TPT-012), and the measured cancel, crash and repeat scenarios
+  of [section 5](#5-test-plan);
+- the fake worker's own directory, `workers/fake-worker/`. Until the bridge
+  gives it code of its own, it is a test class in `workers/contract/`;
+- the approved Netty condition, [the latest 4.2.x patch when G1-8
+  starts](../DEPENDENCIES.md). This slice adds no production Java dependency,
+  and the test fixture stays on 4.2.17.Final.
 
 ## 5. Test plan
 
