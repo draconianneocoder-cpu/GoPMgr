@@ -261,7 +261,7 @@ The D-06 states, with the transport events that move between them:
 1. The host closes the connection. It may send a cancel command first.
 2. The worker sees the command, or `UNAVAILABLE`, and exits with code 21.
    *Corrected 2026-12-22: G0 reset the stream and expected `CANCELLED`. The
-   G1 host closes the connection, which a Java worker sees as `UNAVAILABLE`;*
+   G1 host closes the connection, which a Java worker sees as `UNAVAILABLE`.*
 3. The host waits at most G on the process itself, using a timer and the
    process wait, never a sleep loop.
 4. When G expires, it ends the tree.
@@ -286,7 +286,7 @@ approved hardware.
 **Escalation policy** (approved for engineering, P04-D4). One timer per worker, started at
 cancellation; no retries:
 
-1. **t = 0.** The host cancels the stream, and the worker enters
+1. **t = 0.** The host closes the connection, and the worker enters
    DRAINING.
 2. **Exit before G.** This is the normal end. The supervisor records the
    cancel → exit latency.

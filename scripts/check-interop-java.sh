@@ -28,7 +28,9 @@ if [[ ${1:-} == "--unix-session" ]]; then
 		--strip-java-debug-attributes --no-header-files --no-man-pages --output "$scratch/runtime"
 	# jlink links duplicate license texts. A worker's files may not be links.
 	cp -RL "$scratch/runtime" "$bundle/runtime"
-	jar -cf "$bundle/lib/worker.jar" -C "$scratch/classes/classes" . -C "$scratch/classes/test-classes" .
+	# The JDK's tools cannot write to a path that is not ASCII in every locale.
+	jar -cf "$scratch/worker.jar" -C "$scratch/classes/classes" . -C "$scratch/classes/test-classes" .
+	cp "$scratch/worker.jar" "$bundle/lib/worker.jar"
 	IFS=: read -r -a jars <<<"$classpath"
 	cp "${jars[@]}" "$bundle/lib/"
 	(

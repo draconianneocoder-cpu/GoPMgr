@@ -154,8 +154,9 @@ with test budgets; the product's numbers come from G2 measurement. The
 [scratch limit](#g1-5-scratch-limit) and the
 [memory limit](#g1-5-memory-limit) are built with test budgets. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
-passes with a [Java worker](#g1-8-java-worker-launch) on macOS and Linux. It
-stays open for Windows.
+passes with a [Java worker](#g1-8-java-worker-launch) on Linux with the pinned
+Temurin 21, and in a manual run on macOS with OpenJDK 27, which CI does not
+repeat. It stays open for Windows.
 
 G1-5's TPT-014 left `PLUGIN_NOT_INSTALLED` to G1-7, where it is now
 [built](#g1-7-verified-launch).
@@ -1061,7 +1062,9 @@ afterwards.
 
 Run `bash scripts/check-interop-java.sh --unix-session` with the pinned
 Temurin 21 and Maven 3.9.11 on PATH. It builds the worker's directory with
-`jlink`, under a name that is not ASCII. CI runs it on Linux.
+`jlink`, under a name that is not ASCII. CI runs it on Linux. The macOS
+results come from a manual run in which OpenJDK 27's `javac --release 21`
+took Maven's place, and the wire fixture, which needs JDK 21, did not run.
 
 Still open in G1-8:
 
@@ -1070,7 +1073,9 @@ Still open in G1-8:
   of [section 5](#5-test-plan);
 - the fake worker's own directory, `workers/fake-worker/`. Until the bridge
   gives it code of its own, it is a test class in `workers/contract/`;
-- the Netty patch for a shipped worker, to be chosen when one is built.
+- the approved Netty condition, [the latest 4.2.x patch when G1-8
+  starts](../DEPENDENCIES.md). This slice adds no production Java dependency,
+  and the test fixture stays on 4.2.17.Final.
 
 ## 5. Test plan
 
