@@ -283,6 +283,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](review/independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](review/levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](review/macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
+| DOC-0277 | [`macos-check-after-merge-owner-decision-2026-12-22.md`](review/macos-check-after-merge-owner-decision-2026-12-22.md) | decision | accepted | Owner decision, 2026-12-22: macOS coverage check after each merge, license check on Ubuntu for every pull request |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](review/owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](review/owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](review/owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
@@ -299,7 +300,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0152 | [`reporting-extension-integration.md`](review/reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](review/security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
-| DOC-0277 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
+| DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
 
 ## `docs/testing/`
 

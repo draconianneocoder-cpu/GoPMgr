@@ -169,7 +169,7 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must have an exact make license-check step",
+			wantErrText: ".github/workflows/ci.yml: jobs.license must have an exact make license-check step",
 		},
 		{
 			name: "rejects a conditional assurance gate",
@@ -200,8 +200,8 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
 					string(files[".github/workflows/ci.yml"]),
-					"    runs-on: macos-26\n    steps:\n",
-					"    runs-on: macos-26\n    defaults:\n      run:\n        shell: echo {0}\n    steps:\n",
+					"    runs-on: xcode-27\n    steps:\n",
+					"    runs-on: xcode-27\n    defaults:\n      run:\n        shell: echo {0}\n    steps:\n",
 					1,
 				))
 			},
@@ -220,16 +220,16 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			wantErrText: ".github/workflows/ci.yml: workflow defaults.run.shell must not override jobs.assurance",
 		},
 		{
-			name: "rejects an assurance runner older than the macOS 26 minimum",
+			name: "rejects an assurance runner with an unsupported macOS",
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
 					string(files[".github/workflows/ci.yml"]),
+					"    runs-on: xcode-27\n",
 					"    runs-on: macos-26\n",
-					"    runs-on: macos-15\n",
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must run on macos-26",
+			wantErrText: ".github/workflows/ci.yml: jobs.assurance must run on xcode-27",
 		},
 		{
 			name: "rejects missing pipx availability check",
@@ -241,7 +241,7 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must verify pipx is available",
+			wantErrText: ".github/workflows/ci.yml: jobs.license must verify pipx is available",
 		},
 		{
 			// Recurrence guard for the macos-15 assurance failure: reuse
@@ -249,8 +249,9 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 			// the native libmagic library pip does not ship, and aborts with
 			// NoEncodingModuleError at import time when no encoding module
 			// loads. macOS runners have no libmagic, so a bare reuse==6.2.0
-			// made every reuse invocation exit 1 and the assurance job never
-			// once passed. Dropping the extra must fail verification.
+			// made every reuse invocation exit 1 there. The check now runs
+			// on Ubuntu, whose image has libmagic but need not keep it.
+			// Dropping the extra must fail verification.
 			name: "rejects a REUSE install without an encoding-module extra",
 			mutate: func(files map[string][]byte, _ *[]string) {
 				files[".github/workflows/ci.yml"] = []byte(strings.Replace(
@@ -260,7 +261,7 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must install reuse[charset-normalizer]==6.2.0",
+			wantErrText: ".github/workflows/ci.yml: jobs.license must install reuse[charset-normalizer]==6.2.0",
 		},
 		{
 			name: "rejects the Python user-base path for pipx binaries",
@@ -272,7 +273,7 @@ func TestValidateRepositoryConfigs(t *testing.T) {
 					1,
 				))
 			},
-			wantErrText: ".github/workflows/ci.yml: jobs.assurance must add the pinned REUSE binary path",
+			wantErrText: ".github/workflows/ci.yml: jobs.license must add the pinned REUSE binary path",
 		},
 	}
 
@@ -354,8 +355,12 @@ updates:
 name: CI
 on:
   push:
+    branches: [main, master]
   pull_request:
     branches: [main, master]
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   verify:
     name: Verify (config + Wails pin + code-map + Go tests + frontend checks)
@@ -376,18 +381,28 @@ jobs:
         run: PATH="$PWD/.tmp/engineering/bin:$PATH" make secret-scan
       - name: Production frontend audit
         run: make frontend-audit
-  assurance:
-    name: Assurance checks
-    runs-on: macos-26
+  license:
+    name: License check
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          go-version-file: go.mod
+          persist-credentials: false
       - name: Install pinned REUSE
         run: |
           command -v pipx >/dev/null
           pipx install 'reuse[charset-normalizer]==6.2.0'
           pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+      - name: REUSE check
+        run: make license-check
+  assurance:
+    name: Assurance checks
+    if: github.event_name == 'push'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@v7
       - name: Install frontend dependencies
         working-directory: frontend
@@ -395,8 +410,6 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
-      - name: REUSE check
-        run: make license-check
       - name: Coverage ledger drift
         run: make coverage-ledger-drift
   security:

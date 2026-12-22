@@ -28,6 +28,7 @@ as written; later decisions are new records, not edits.
 | DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
+| DOC-0277 | [`macos-check-after-merge-owner-decision-2026-12-22.md`](macos-check-after-merge-owner-decision-2026-12-22.md) | decision | accepted | Owner decision, 2026-12-22: macOS coverage check after each merge, license check on Ubuntu for every pull request |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |
@@ -38,7 +39,7 @@ as written; later decisions are new records, not edits.
 | DOC-0274 | [`owner-decisions-2026-12-21.md`](owner-decisions-2026-12-21.md) | decision | accepted | Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules |
 | DOC-0276 | [`owner-decisions-2026-12-22.md`](owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages |
 | DOC-0272 | [`ps00-s0v2-owner-decision-2026-12-16.md`](ps00-s0v2-owner-decision-2026-12-16.md) | decision | accepted | PS-00 owner decision, 2026-12-16: S0-v2 fixture and Layer A harness |
-| DOC-0277 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
+| DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
 | DOC-0131 | [`ADR-010-G1-authorization-clarification-2026-10-28.md`](ADR-010-G1-authorization-clarification-2026-10-28.md) | review | historical | ADR-010 G1: authorization clarification, 2026-10-28 |
 | DOC-0134 | [`ADR-010-v2.2-integration-review.md`](ADR-010-v2.2-integration-review.md) | review | historical | ADR-010 v2.2 integration review |
 | DOC-0135 | [`ADR-010-v2.2-review-and-traceability.md`](ADR-010-v2.2-review-and-traceability.md) | review | historical | ADR-010 v2.2 — Critical independent review, decisions and traceability |

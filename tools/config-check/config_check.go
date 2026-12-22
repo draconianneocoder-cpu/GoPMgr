@@ -393,19 +393,15 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if !ok {
 		return fmt.Errorf("jobs.assurance must be a mapping")
 	}
-	if _, ok := assurance["if"]; ok {
-		return fmt.Errorf("jobs.assurance must not define if")
-	}
 	if _, ok := assurance["needs"]; ok {
 		return fmt.Errorf("jobs.assurance must not define needs")
 	}
 	if value, ok := assurance["continue-on-error"]; ok && value != false {
 		return fmt.Errorf("jobs.assurance continue-on-error must be absent or false")
 	}
-	// macOS 26 is the supported minimum; test binaries built for it do not
-	// launch on an older runner.
-	if runsOn, ok := assurance["runs-on"].(string); !ok || runsOn != "macos-26" {
-		return fmt.Errorf("jobs.assurance must run on macos-26")
+	// GitHub's image with macOS 27, the supported minimum.
+	if runsOn, ok := assurance["runs-on"].(string); !ok || runsOn != "xcode-27" {
+		return fmt.Errorf("jobs.assurance must run on xcode-27")
 	}
 	if hasDefaultRunShell(assurance) {
 		return fmt.Errorf("jobs.assurance defaults.run.shell must not be defined")
@@ -433,9 +429,6 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 		stepsWithRuns = append(stepsWithRuns, step)
 	}
 
-	if !hasExactRun(stepsWithRuns, "make license-check", "") {
-		return fmt.Errorf("jobs.assurance must have an exact make license-check step")
-	}
 	if !hasExactRun(stepsWithRuns, "make coverage-ledger-drift", "") {
 		return fmt.Errorf("jobs.assurance must have an exact make coverage-ledger-drift step")
 	}
@@ -445,26 +438,17 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if !hasExactRun(stepsWithRuns, "npm run build", "frontend") {
 		return fmt.Errorf("jobs.assurance must have an exact frontend npm run build step")
 	}
-	// The charset-normalizer extra is load-bearing on this macOS job, not
-	// cosmetic: reuse depends unconditionally on python-magic, a ctypes
-	// binding to the native libmagic library that pip does not ship, and
-	// raises NoEncodingModuleError at import time when no encoding module
-	// loads. macOS runners have no libmagic, so a bare `reuse==6.2.0` makes
-	// every reuse invocation exit 1. Assert the extra, not just the version.
-	if !hasRunLine(stepsWithRuns, `pipx install 'reuse[charset-normalizer]==6.2.0'`) {
-		return fmt.Errorf("jobs.assurance must install reuse[charset-normalizer]==6.2.0")
-	}
-	if !hasRunLine(stepsWithRuns, `command -v pipx >/dev/null`) {
-		return fmt.Errorf("jobs.assurance must verify pipx is available")
-	}
-	if !hasRunLine(stepsWithRuns, `pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"`) {
-		return fmt.Errorf("jobs.assurance must add the pinned REUSE binary path")
-	}
 	if !hasUsesPrefix(stepsWithRuns, "actions/setup-go@") {
 		return fmt.Errorf("jobs.assurance must set up Go")
 	}
 	if !hasUsesPrefix(stepsWithRuns, "actions/setup-node@") {
 		return fmt.Errorf("jobs.assurance must set up Node")
+	}
+	if err := validateCIAssuranceTrigger(config, assurance); err != nil {
+		return err
+	}
+	if err := validateCILicenseJob(config); err != nil {
+		return err
 	}
 	if err := validateCIMemoryScanJob(config); err != nil {
 		return err
@@ -479,6 +463,72 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 		return err
 	}
 	return validateCIWebsiteWorkflow(config)
+}
+
+// GitHub often has no free macOS machine and cancels the job unstarted, so it
+// runs after the merge and not on pull requests (owner decision 2026-12-22).
+// A push trigger with another filter, or a concurrency group that pushes share,
+// lets a merge go by without its run: GitHub cancels the earlier run of a group.
+func validateCIAssuranceTrigger(config, assurance map[string]any) error {
+	if assurance["if"] != "github.event_name == 'push'" {
+		return fmt.Errorf("jobs.assurance must run on every push and on nothing else")
+	}
+	on, _ := stringMap(config["on"])
+	push, _ := stringMap(on["push"])
+	branches, _ := push["branches"].([]any)
+	if len(push) != 1 || len(branches) != 2 || branches[0] != "main" || branches[1] != "master" {
+		return fmt.Errorf("push trigger must cover main and master without other filters")
+	}
+	concurrency, _ := stringMap(config["concurrency"])
+	if concurrency["group"] != "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}" {
+		return fmt.Errorf("concurrency.group must give every push a run of its own")
+	}
+	return nil
+}
+
+// The license job is the only license check on pull requests, so nothing may
+// skip it or tolerate its failure.
+func validateCILicenseJob(config map[string]any) error {
+	jobs, _ := stringMap(config["jobs"])
+	raw, ok := jobs["license"]
+	if !ok {
+		return fmt.Errorf("jobs.license is required")
+	}
+	job, _ := stringMap(raw)
+	if _, ok := job["if"]; ok {
+		return fmt.Errorf("jobs.license must not define if")
+	}
+	if _, ok := job["needs"]; ok {
+		return fmt.Errorf("jobs.license must not define needs")
+	}
+	if value, ok := job["continue-on-error"]; ok && value != false {
+		return fmt.Errorf("jobs.license continue-on-error must be absent or false")
+	}
+	if hasDefaultRunShell(job) {
+		return fmt.Errorf("jobs.license defaults.run.shell must not be defined")
+	}
+	steps, _ := job["steps"].([]any)
+	if err := requireExactRootCommand(steps, "jobs.license", "make license-check", "license-check"); err != nil {
+		return err
+	}
+	var named []map[string]any
+	for _, raw := range steps {
+		step, _ := stringMap(raw)
+		named = append(named, step)
+	}
+	// reuse depends on python-magic, a binding to the native libmagic that pip
+	// does not ship, and stops at import time when no encoding module loads.
+	// Assert the extra, which needs no system library, not just the version.
+	if !hasRunLine(named, `pipx install 'reuse[charset-normalizer]==6.2.0'`) {
+		return fmt.Errorf("jobs.license must install reuse[charset-normalizer]==6.2.0")
+	}
+	if !hasRunLine(named, `command -v pipx >/dev/null`) {
+		return fmt.Errorf("jobs.license must verify pipx is available")
+	}
+	if !hasRunLine(named, `pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"`) {
+		return fmt.Errorf("jobs.license must add the pinned REUSE binary path")
+	}
+	return nil
 }
 
 // The security job fails when make memory-scan fails. A tolerated error, a
