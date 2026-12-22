@@ -5,18 +5,14 @@ package export
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"fmt"
 	"log"
 	"sort"
 	"time"
 
-	"gopmgr/internal/crypto"
 	"gopmgr/internal/fonts"
 	"gopmgr/internal/pdfdoc"
 	"gopmgr/internal/pdfmeta"
-	"gopmgr/internal/signing"
 )
 
 // renderPDF produces an archival-quality PDF report of the CPM schedule.
@@ -26,44 +22,10 @@ import (
 //	        followed by a tabular task list with ES/EF/LS/LF/Float and a
 //	        critical-path marker.
 //
-// If opts.DigitalSignature is set, the function embeds a real PAdES Baseline B
-// signature through the shared signing pipeline. A certificate or embedding
-// failure returns an error and no bytes; nonstandard comment-marker signatures
-// are deliberately unsupported.
-//
 // The generated PDF is made PDF/A-2u (pdfaid:part=2, conformance=U) by
 // pdfmeta.TagPDFA: font repair, XMP identification, and an sRGB
-// OutputIntent, before any signature.
+// OutputIntent.
 func renderPDF(payload ReportPayload, opts ExportOptions) ([]byte, error) {
-	return renderPDFWithSignerLoader(payload, opts, crypto.LoadCertificate)
-}
-
-// renderPDFWithSignerLoader keeps certificate loading injectable for isolated
-// tests. Production always passes crypto.LoadCertificate through renderPDF;
-// the seam exists solely to prove that signing failures cannot publish a
-// superficially "signed" fallback document.
-// registerPDFABaseline registers the embedded fonts.DefaultFamily (IBM Plex
-// Sans) faces under the "Helvetica" name every renderer in this package calls
-// SetFont with.
-//
-// The error is logged, not returned. IBM Plex Sans is the PDF/A baseline: if
-// it fails to register, fpdf falls back to its built-in core Helvetica, which
-// is not embedded. Tagging then refuses the file (pdfmeta.MakePDFA requires
-// every font embedded; owner decision of 2026-12-08), so the export fails
-// instead of writing a file labelled PDF/A that is not, and this log line
-// names the cause. A supported build cannot reach it: the faces are
-// //go:embed-ed and check-required-font-assets.sh pins their SHA-256s.
-func registerPDFABaseline(pdf *pdfdoc.PDF) {
-	if err := fonts.NewManager("").RegisterAs(pdf, fonts.DefaultFamily, "Helvetica"); err != nil {
-		log.Printf("[export] PDF/A baseline font did not register, falling back to a non-embedded core font: %v", err)
-	}
-}
-
-func renderPDFWithSignerLoader(
-	payload ReportPayload,
-	opts ExportOptions,
-	loadSigner func(path, password string) (*crypto.Signer, error),
-) ([]byte, error) {
 	pdf := pdfdoc.New("P", "mm", "A4", "")
 	registerPDFABaseline(pdf)
 	pdf.SetTitle(opts.Title, true)
@@ -146,40 +108,28 @@ func renderPDFWithSignerLoader(
 	if err := pdf.Output(&buf); err != nil {
 		return nil, err
 	}
-	out := buf.Bytes()
-
-	// Make the file PDF/A-2u before any optional digital signature. PAdES
-	// signs exact byte ranges, so signing must be the final incremental
-	// update.
-	out, err = tagPDFA(out, XMPSpec{
+	return tagPDFA(buf.Bytes(), XMPSpec{
 		Title:   opts.Title,
 		Author:  "GoPMgr",
 		Subject: "Critical Path Method Schedule Report",
 	})
-	if err != nil {
-		return nil, err
-	}
+}
 
-	// Optional Baseline B signature. The archive export API predates project
-	// TSA settings, so it deliberately requests no timestamp here; application
-	// document/report exports use the same pipeline with prepared PAdES-T
-	// configuration.
-	if opts.DigitalSignature {
-		if loadSigner == nil {
-			return nil, errors.New("export: PAdES certificate loader is required")
-		}
-		signer, err := loadSigner(opts.CertPath, opts.CertPassword)
-		if err != nil {
-			return nil, err
-		}
-		signedPDF, _, err := signing.ApplyPAdES(context.Background(), out, signer, nil)
-		if err != nil {
-			return nil, fmt.Errorf("export: apply PAdES Baseline B signature: %w", err)
-		}
-		out = signedPDF
+// registerPDFABaseline registers the embedded fonts.DefaultFamily (IBM Plex
+// Sans) faces under the "Helvetica" name every renderer in this package calls
+// SetFont with.
+//
+// The error is logged, not returned. IBM Plex Sans is the PDF/A baseline: if
+// it fails to register, fpdf falls back to its built-in core Helvetica, which
+// is not embedded. Tagging then refuses the file (pdfmeta.MakePDFA requires
+// every font embedded; owner decision of 2026-12-08), so the export fails
+// instead of writing a file labelled PDF/A that is not, and this log line
+// names the cause. A supported build cannot reach it: the faces are
+// //go:embed-ed and check-required-font-assets.sh pins their SHA-256s.
+func registerPDFABaseline(pdf *pdfdoc.PDF) {
+	if err := fonts.NewManager("").RegisterAs(pdf, fonts.DefaultFamily, "Helvetica"); err != nil {
+		log.Printf("[export] PDF/A baseline font did not register, falling back to a non-embedded core font: %v", err)
 	}
-
-	return out, nil
 }
 
 // truncate shortens s to n characters, the last an ellipsis. It counts
@@ -203,7 +153,7 @@ var exportVersion = func() string { return "1.x" }
 func SetVersion(v string) { exportVersion = func() string { return v } }
 
 // tagPDFA makes a rendered report PDF/A-2u. If tagging fails the export
-// fails and no file is written or signed: every GoPMgr PDF is PDF/A-2u.
+// fails and no file is written: every GoPMgr PDF is PDF/A-2u.
 func tagPDFA(raw []byte, spec XMPSpec) ([]byte, error) {
 	tagged, err := pdfmeta.TagPDFA(raw, spec)
 	if err != nil {

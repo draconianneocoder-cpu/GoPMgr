@@ -130,14 +130,12 @@ esac
 					t.Fatal(e)
 				}
 				want := []string{"failed"}
-				switch {
-				case mode == "race":
+				switch mode {
+				case "race":
 					want = []string{"gpg_signed"}
-				case mode == "collision" && kind == "combined":
-					// A combined report's entry comes before its signature file.
+				case "collision":
+					// The entry comes before the signature file.
 					want = []string{"gpg_signed", "failed"}
-				case mode == "collision":
-					want = nil
 				}
 				if !slices.Equal(statuses, want) {
 					t.Errorf("signature statuses = %q for %s, want %q", statuses, mode, want)
@@ -155,9 +153,14 @@ esac
 					if e != nil || info.Mode().Perm() != 0600 {
 						t.Fatalf("published signature permissions: %v, %v", info, e)
 					}
+					if kind == "document" {
+						requireSignatureArtifact(t, app, doc.ID, filepath.Base(result.SignaturePath))
+					}
 				default:
 					if err == nil || result != (GnuPGExportResult{}) {
 						t.Errorf("invalid/failed signature reported success: %+v, %v", result, err)
+					} else if want := filepath.Base(pdf) + " was saved without a signature"; !strings.Contains(err.Error(), want) {
+						t.Errorf("error = %v, want it to say %q", err, want)
 					}
 					b, e := os.ReadFile(pdf + ".asc")
 					if mode == "collision" {

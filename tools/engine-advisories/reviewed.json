@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-07",
+  "reviewed_on": "2026-12-22",
   "engine_files": {
     "third_party/go-sqlcipher/aes.c": "94c7d020516d8b379266c47f546dc3d74cf7084a63e50a1bccd330dd27f1879e",
     "third_party/go-sqlcipher/aes_tab.h": "3c3d6cd3c6f461dd0512379fb37e4aefd56a4bedf5e9280cff103302eab2fd27",
@@ -21,7 +21,7 @@
     "third_party/go-sqlcipher/crypt_register_cipher.c": "31dd3d7bdc8062fb6efcab2000e361cff3fd9b6a1af4f6f0a3dc8f9f89b02989",
     "third_party/go-sqlcipher/crypt_register_hash.c": "ae1e5ef6368e2082637f1750a6648a0be23d484b77f803ebfd6c3f74f052a319",
     "third_party/go-sqlcipher/crypt_register_prng.c": "48718d0e4c35e243b7c23da4cef63e426a7a6d07df7a3297dfc15c4926d0c561",
-    "third_party/go-sqlcipher/flags.go": "4d6d976bbd8fa3d12b688611c49022e87e6d0401505dd3d4bb8ec11fd2085bb9",
+    "third_party/go-sqlcipher/flags.go": "5292e6f286a719dd143640b973d958c3c60659a91a5bf7c9f48a96d1c0952fb6",
     "third_party/go-sqlcipher/fortuna.c": "877c76f42cfbbcfdacc340032934bb66d68c79027ba120ca98cd5d8b3b97849b",
     "third_party/go-sqlcipher/gopmgr_rng.c": "97b9dce16adc5e1e4f2cc45a3e2229222b71a8e7e78dba5fdbbce091df644d73",
     "third_party/go-sqlcipher/hash_memory.c": "3001394118334b86fcda62d2c3d386f0697957a200800a1389adc7a412f6c08e",

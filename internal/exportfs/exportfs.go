@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 )
@@ -96,8 +97,10 @@ func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) 
 			return fmt.Errorf("publish export to %q: %w", filepath.Base(path), err)
 		}
 	}
+	// The export is complete. A leftover copy, readable only by its owner, is
+	// no reason to report that it failed.
 	if err := os.Remove(temporaryPath); err != nil {
-		return fmt.Errorf("remove published export temporary file: %w", err)
+		log.Printf("export %q was saved, but its temporary copy was not deleted: %v", filepath.Base(path), err)
 	}
 	return nil
 }

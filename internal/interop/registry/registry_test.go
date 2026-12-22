@@ -88,8 +88,8 @@ func TestWorkersOfferOnlyWhatTheyClaimAndPassed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Worker{
-		{Release: importer, Limits: importerLimits, Capabilities: []Capability{importMSPDI}},
-		{Release: reader, Limits: readerLimits, Capabilities: []Capability{inspectMPP14, inspectOldMSPDI}},
+		{Release: importer, Stage: StageImport, Limits: importerLimits, Capabilities: []Capability{importMSPDI}},
+		{Release: reader, Stage: StageImport, Limits: readerLimits, Capabilities: []Capability{inspectMPP14, inspectOldMSPDI}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("workers = %+v\nwant %+v", got, want)
@@ -148,10 +148,37 @@ func TestIncompatibleWorkerOffersNothing(t *testing.T) {
 			if len(got) != 2 || got[1].ID != reader.ID || got[1].Incompatible == nil || got[1].Capabilities != nil {
 				t.Fatalf("workers = %+v, want the reader last, incompatible and without capabilities", got)
 			}
-			if want := (Worker{Release: importer, Limits: importerLimits, Capabilities: []Capability{importMSPDI}}); !reflect.DeepEqual(got[0], want) {
+			if want := (Worker{Release: importer, Stage: StageImport, Limits: importerLimits, Capabilities: []Capability{importMSPDI}}); !reflect.DeepEqual(got[0], want) {
 				t.Fatalf("other worker = %+v, want %+v", got[0], want)
 			}
 		})
+	}
+}
+
+// Another version of the worker would not help while its release is off, so it
+// must not be called incompatible.
+func TestReleaseThatIsOffIsNotCalledIncompatible(t *testing.T) {
+	unusable := map[string][]byte{
+		"record schema": edited(t, [2]string{`{"minimum": 1, "maximum": 1}`, `{"minimum": 3, "maximum": 3}`}),
+		"platform":      edited(t, [2]string{`{"linux": "uds", "windows": "npipe-async"}`, `{"windows": "npipe-async"}`}),
+	}
+	for name, policies := range map[string]map[Release]Policy{
+		"not listed": nil,
+		"off":        {reader: {StageOff, readerLimits, []Capability{inspectMPP14}}},
+	} {
+		for why, manifest := range unusable {
+			t.Run(name+"/"+why, func(t *testing.T) {
+				host := testHost()
+				host.Releases = policies
+				got, err := Load(host, manifest)
+				if err != nil || len(got) != 1 {
+					t.Fatalf("workers = %+v, %v", got, err)
+				}
+				if got[0].Stage != StageOff || got[0].Incompatible != nil {
+					t.Fatalf("worker = %+v, want it off and not incompatible", got[0])
+				}
+			})
+		}
 	}
 }
 

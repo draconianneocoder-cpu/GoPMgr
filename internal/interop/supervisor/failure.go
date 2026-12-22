@@ -30,6 +30,7 @@ const (
 	FailureLimit                           // The worker used more than its share; see Resource.
 	FailureNotInstalled                    // The worker's directory is not there.
 	FailureFilesDiffer                     // The worker's files are not those of this release.
+	FailureNotAvailable                    // This version of GoPMgr has the release turned off.
 )
 
 // Failure holds the facts of one failed launch or session. When several

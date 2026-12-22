@@ -50,6 +50,9 @@ func newLaunch(host registry.Host, worker registry.Worker, bundle Bundle, operat
 	if worker.Incompatible != nil {
 		return refuse(FailureIncompatible, worker.Incompatible)
 	}
+	if worker.Stage == registry.StageOff {
+		return refuse(FailureNotAvailable, fmt.Errorf("worker %v is off", worker.Release))
+	}
 	if len(worker.Capabilities) == 0 {
 		return refuse(FailureIncompatible, fmt.Errorf("worker %v offers nothing", worker.Release))
 	}

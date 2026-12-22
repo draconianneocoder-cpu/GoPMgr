@@ -84,8 +84,10 @@ wait for itself.
 - Left for a decision: what to do when a signed report's audit entry cannot be
   written. *Decided and built on 2026-12-22: the entry is written before the
   signed file is released, and a refusal stops the export
-  ([decision](../review/owner-decisions-2026-12-22.md)). Signed exports of a
-  single document are unchanged and still only log it.*
+  ([decision](../review/owner-decisions-2026-12-22.md)). Later that
+  day the same rule was
+  [decided](../review/signed-documents-and-workers-owner-decisions-2026-12-22.md) and
+  built for signed exports of a single document.*
 
 ## Already fixed, external or left
 

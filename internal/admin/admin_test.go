@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -185,250 +186,111 @@ func TestSecureArchiveRemovesArchiveWhenCreatedAuditLogFails(t *testing.T) {
 	}
 }
 
-func TestLogSignatureEvent_Success_NoPanic(t *testing.T) {
-	d := newAdminTestDB(t)
-	s := NewService(d)
-	// success=true: must not panic and must write an audit row
-	s.LogSignatureEvent("doc-abc", true, nil)
+// RecordSignature decides whether a signed file may be released, so a refusal by
+// either log must reach the caller.
+func TestRecordSignature(t *testing.T) {
+	for _, tc := range []struct {
+		name, refuse   string
+		events, logged []string
+	}{
+		{"recorded", "", []string{"gpg_signed charter.pdf.asc Signature created."}, []string{"[gpg_signed] Signature created."}},
+		{"trail refuses", "audit_events", nil, nil},
+		{"log refuses", "audit_log", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, doc := newSignedDocument(t)
+			if tc.refuse != "" {
+				refuseInserts(t, d, tc.refuse)
+			}
+			err := NewService(d).RecordSignature(doc.ID, "gpg_signed", "Signature created.", "charter.pdf.asc")
+			if (err != nil) != (tc.refuse != "") {
+				t.Errorf("RecordSignature = %v, refused by %q", err, tc.refuse)
+			}
+			requireSignatureRows(t, d, doc, tc.events, tc.logged)
+		})
+	}
+	t.Run("unknown document", func(t *testing.T) {
+		d, _ := newSignedDocument(t)
+		if err := NewService(d).RecordSignature("missing", "gpg_signed", "Signature created.", ""); err == nil {
+			t.Error("signature of an unknown document was recorded")
+		}
+	})
 }
 
-func TestLogSignatureEvent_Failure_NoPanic(t *testing.T) {
-	d := newAdminTestDB(t)
-	s := NewService(d)
-	// success=false with a real error: must not panic
-	s.LogSignatureEvent("doc-abc", false, errors.New("signing key not found"))
+func TestLogSignatureFailure(t *testing.T) {
+	event, logged := []string{"failed  Signature failed: certificate rejected"}, []string{"[FAILED] Signature failed: certificate rejected"}
+	for _, tc := range []struct {
+		name, refuse   string
+		events, logged []string
+	}{
+		{"recorded", "", event, logged},
+		// Each log keeps the failure when the other refuses it.
+		{"trail refuses", "audit_events", nil, logged},
+		{"log refuses", "audit_log", event, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, doc := newSignedDocument(t)
+			if tc.refuse != "" {
+				refuseInserts(t, d, tc.refuse)
+			}
+			NewService(d).LogSignatureFailure(doc.ID, errors.New("certificate rejected"))
+			requireSignatureRows(t, d, doc, tc.events, tc.logged)
+		})
+	}
 }
 
-func TestLogSignatureEvent_NilError_WithSuccessFalse_NoPanic(t *testing.T) {
-	d := newAdminTestDB(t)
-	s := NewService(d)
-	// success=false, err=nil edge case (avoids a format-string nil panic)
-	s.LogSignatureEvent("doc-xyz", false, nil)
+func refuseInserts(t *testing.T, d *db.Database, table string) {
+	t.Helper()
+	if _, err := d.Conn.Exec("CREATE TRIGGER refuse BEFORE INSERT ON " + table +
+		" BEGIN SELECT RAISE(ABORT, 'fixture refusal'); END"); err != nil {
+		t.Fatal(err)
+	}
 }
 
-func TestLogSignatureEvent_WritesTamperEvidentCheckpoint(t *testing.T) {
+func newSignedDocument(t *testing.T) (*db.Database, db.Document) {
+	t.Helper()
 	d := newAdminTestDB(t)
 	project, err := d.UpsertProject(db.Project{Name: "Signature Audit"})
 	if err != nil {
-		t.Fatalf("UpsertProject: %v", err)
+		t.Fatal(err)
 	}
-	doc, err := d.SaveDocument(db.Document{
-		ProjectID: project.ID,
-		Kind:      "charter",
-		Title:     "Signed Charter",
-		Content:   `{"summary":"ready"}`,
-	})
+	doc, err := d.SaveDocument(db.Document{ProjectID: project.ID, Kind: "charter", Title: "Charter", Content: `{"summary":"ready"}`})
 	if err != nil {
-		t.Fatalf("SaveDocument: %v", err)
+		t.Fatal(err)
 	}
-
-	NewService(d).LogSignatureEvent(doc.ID, true, nil)
-
-	var eventType, entityType, entityID, signatureStatus string
-	if err := d.Conn.QueryRow(
-		`SELECT event_type, entity_type, entity_id, signature_status
-		 FROM audit_events
-		 WHERE project_id = ? AND entity_type = 'document' AND entity_id = ? AND event_type = 'document.signature'
-		 ORDER BY sequence_number DESC
-		 LIMIT 1`,
-		project.ID,
-		doc.ID,
-	).Scan(&eventType, &entityType, &entityID, &signatureStatus); err != nil {
-		t.Fatalf("query signature audit event: %v", err)
-	}
-	if eventType != "document.signature" || entityType != "document" || entityID != doc.ID || signatureStatus != "signed" {
-		t.Fatalf("signature audit event = type:%q entity:%q id:%q status:%q",
-			eventType, entityType, entityID, signatureStatus)
-	}
-	report, err := d.VerifyAuditChain(project.ID)
-	if err != nil {
-		t.Fatalf("VerifyAuditChain: %v", err)
-	}
-	if !report.Valid {
-		t.Fatalf("verification = %+v, want valid", report)
-	}
+	return d, doc
 }
 
-func TestLogSignatureEvent_FailureCheckpointUsesFailedStatus(t *testing.T) {
-	d := newAdminTestDB(t)
-	project, err := d.UpsertProject(db.Project{Name: "Signature Failure Audit"})
-	if err != nil {
-		t.Fatalf("UpsertProject: %v", err)
+func requireSignatureRows(t *testing.T, d *db.Database, doc db.Document, events, logged []string) {
+	t.Helper()
+	read := func(query string) (got []string) {
+		rows, err := d.Conn.Query(query, doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var row string
+			if err := rows.Scan(&row); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, row)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	doc, err := d.SaveDocument(db.Document{
-		ProjectID: project.ID,
-		Kind:      "charter",
-		Title:     "Unsigned Charter",
-		Content:   `{"summary":"not ready"}`,
-	})
-	if err != nil {
-		t.Fatalf("SaveDocument: %v", err)
+	if got := read(`SELECT signature_status || ' ' || COALESCE(signature_blob_optional, '')
+			|| ' ' || json_extract(after_canonical_json, '$.details') FROM audit_events
+		WHERE entity_type = 'document' AND event_type = 'document.signature' AND entity_id = ?`); !slices.Equal(got, events) {
+		t.Errorf("audit trail = %q, want %q", got, events)
 	}
-
-	NewService(d).LogSignatureEvent(doc.ID, false, errors.New("certificate rejected"))
-
-	var signatureStatus string
-	if err := d.Conn.QueryRow(
-		`SELECT signature_status
-		 FROM audit_events
-		 WHERE project_id = ? AND entity_type = 'document' AND entity_id = ? AND event_type = 'document.signature'
-		 ORDER BY sequence_number DESC
-		 LIMIT 1`,
-		project.ID,
-		doc.ID,
-	).Scan(&signatureStatus); err != nil {
-		t.Fatalf("query signature audit event: %v", err)
+	if got := read(`SELECT details FROM audit_log WHERE action = 'SIGNATURE_EVENT' AND target_id = ?`); !slices.Equal(got, logged) {
+		t.Errorf("audit log = %q, want %q", got, logged)
 	}
-	if signatureStatus != "failed" {
-		t.Fatalf("signature_status = %q, want failed", signatureStatus)
-	}
-}
-
-// TestLogDocumentSignatureOutcome_DefaultsEmptySignatureStatusAndDetails
-// covers the two zero-value defaulting branches: an empty
-// signatureStatus becomes "unsigned" and empty details becomes the
-// stock "Document signature outcome recorded." message.
-//
-// This asserts against audit_log.details (LogAction's plain-text
-// audit trail), not audit_events.signature_status: AppendAuditEvent
-// (internal/db/audit.go's appendAuditEventTx) applies its own
-// SignatureStatus=="" -> "unsigned" default downstream, which would
-// silently absorb a deleted default in this package and let a broken
-// mutation pass. audit_log.details is written directly from this
-// package's local signatureStatus/details variables with no
-// downstream re-defaulting, so it is the only observable proof this
-// package's own defaulting ran. (Caught by break-verification: an
-// earlier draft of this test asserted against audit_events and did
-// not go red when the defaulting branch was deleted.)
-func TestLogDocumentSignatureOutcome_DefaultsEmptySignatureStatusAndDetails(t *testing.T) {
-	d := newAdminTestDB(t)
-	project, err := d.UpsertProject(db.Project{Name: "Default Signature Audit"})
-	if err != nil {
-		t.Fatalf("UpsertProject: %v", err)
-	}
-	doc, err := d.SaveDocument(db.Document{
-		ProjectID: project.ID,
-		Kind:      "charter",
-		Title:     "Unsigned Charter",
-		Content:   `{"summary":"pending"}`,
-	})
-	if err != nil {
-		t.Fatalf("SaveDocument: %v", err)
-	}
-
-	NewService(d).LogDocumentSignatureOutcome(doc.ID, "", "", "")
-
-	var details string
-	if err := d.Conn.QueryRow(
-		`SELECT details FROM audit_log
-		 WHERE action = 'SIGNATURE_EVENT' AND target_id = ?
-		 ORDER BY id DESC LIMIT 1`,
-		doc.ID,
-	).Scan(&details); err != nil {
-		t.Fatalf("query audit_log: %v", err)
-	}
-	if want := "[unsigned] Document signature outcome recorded."; details != want {
-		t.Fatalf("audit_log.details = %q, want %q", details, want)
-	}
-}
-
-// TestLogSignatureCheckpoint_AppendAuditEventFailureLeavesNoRow forces
-// AppendAuditEvent to fail via a SQLite trigger (matching the
-// audit_log trigger technique used above for SecureArchive), driving
-// execution into the true branch of logSignatureCheckpointWithStatus's
-// `if err != nil { debug.Wrap(...) }` guard -- the coverage this test
-// closes. The row-count-0 assertion confirms AppendAuditEvent was
-// genuinely reached and failed (not reached-and-succeeded), by
-// checking a value the trigger controls directly rather than relying
-// on "no panic".
-//
-// It does NOT distinguish the guard's presence from its absence: the
-// guard is log-only with no propagation to the caller, so deleting it
-// entirely (`_, _ = s.DB.AppendAuditEvent(...)`) would still hit the
-// same blocked insert and leave the same zero rows -- structurally
-// identical to applog's TestPruneOldLogs_UnreadableDirIsANoOp
-// disclosure (see DEVELOPER_HANDBOOK.md): the branch's own contract
-// admits no assertion that can tell "the guard ran" from "the guard
-// is gone".
-func TestLogSignatureCheckpoint_AppendAuditEventFailureLeavesNoRow(t *testing.T) {
-	d := newAdminTestDB(t)
-	project, err := d.UpsertProject(db.Project{Name: "Blocked Signature Audit"})
-	if err != nil {
-		t.Fatalf("UpsertProject: %v", err)
-	}
-	doc, err := d.SaveDocument(db.Document{
-		ProjectID: project.ID,
-		Kind:      "charter",
-		Title:     "Blocked Charter",
-		Content:   `{"summary":"blocked"}`,
-	})
-	if err != nil {
-		t.Fatalf("SaveDocument: %v", err)
-	}
-
-	_, err = d.Conn.Exec(`
-		CREATE TRIGGER block_signature_audit_event
-		BEFORE INSERT ON audit_events
-		WHEN NEW.event_type = 'document.signature'
-		BEGIN
-			SELECT RAISE(ABORT, 'signature audit event unavailable');
-		END;
-	`)
-	if err != nil {
-		t.Fatalf("create audit_events trigger: %v", err)
-	}
-
-	NewService(d).LogSignatureEvent(doc.ID, true, nil)
-
-	var count int
-	if err := d.Conn.QueryRow(
-		`SELECT COUNT(*) FROM audit_events
-		 WHERE project_id = ? AND entity_type = 'document' AND entity_id = ? AND event_type = 'document.signature'`,
-		project.ID,
-		doc.ID,
-	).Scan(&count); err != nil {
-		t.Fatalf("count signature audit events: %v", err)
-	}
-	if count != 0 {
-		t.Fatalf("signature audit event count = %d, want 0 (blocked insert should leave no row)", count)
-	}
-}
-
-func TestLogDocumentSignatureOutcomeRecordsGnuPGStatus(t *testing.T) {
-	d := newAdminTestDB(t)
-	project, err := d.UpsertProject(db.Project{Name: "GnuPG Signature Audit"})
-	if err != nil {
-		t.Fatalf("UpsertProject: %v", err)
-	}
-	doc, err := d.SaveDocument(db.Document{
-		ProjectID: project.ID,
-		Kind:      "charter",
-		Title:     "Detached Signature Charter",
-		Content:   `{"summary":"ready"}`,
-	})
-	if err != nil {
-		t.Fatalf("SaveDocument: %v", err)
-	}
-
-	NewService(d).LogDocumentSignatureOutcome(doc.ID, "gpg_signed", "Detached GnuPG signature written.", "signature.asc")
-
-	var signatureStatus, signatureBlob string
-	if err := d.Conn.QueryRow(
-		`SELECT signature_status, signature_blob_optional
-		 FROM audit_events
-		 WHERE project_id = ? AND entity_type = 'document' AND entity_id = ? AND event_type = 'document.signature'
-		 ORDER BY sequence_number DESC
-		 LIMIT 1`,
-		project.ID,
-		doc.ID,
-	).Scan(&signatureStatus, &signatureBlob); err != nil {
-		t.Fatalf("query signature audit event: %v", err)
-	}
-	if signatureStatus != "gpg_signed" {
-		t.Fatalf("signature_status = %q, want gpg_signed", signatureStatus)
-	}
-	if signatureBlob != "signature.asc" {
-		t.Fatalf("signature_blob_optional = %q, want signature.asc", signatureBlob)
+	if report, err := d.VerifyAuditChain(doc.ProjectID); err != nil || !report.Valid {
+		t.Errorf("audit chain = %+v, %v, want valid", report, err)
 	}
 }
 

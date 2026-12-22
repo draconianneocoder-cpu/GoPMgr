@@ -182,7 +182,7 @@ func fixturePolicy(capability string, limits registry.Limits) registry.Policy {
 }
 
 func fixtureWorker() registry.Worker {
-	return registry.Worker{Release: fixtureRelease, Limits: fixtureLimits, Capabilities: []registry.Capability{{ID: "schedule.inspect"}}}
+	return registry.Worker{Release: fixtureRelease, Stage: registry.StageImport, Limits: fixtureLimits, Capabilities: []registry.Capability{{ID: "schedule.inspect"}}}
 }
 
 // runBundleJob runs one job on capability and counts how often it was sent.
@@ -368,6 +368,7 @@ func TestLaunchNeedsAUsableWorkerAndItsOwnBundle(t *testing.T) {
 		want   FailureKind
 	}{
 		{"incompatible worker", func(w *registry.Worker, _ *Bundle) { w.Incompatible = errors.New("fixture") }, FailureIncompatible},
+		{"release that is off", func(w *registry.Worker, _ *Bundle) { w.Stage, w.Capabilities = registry.StageOff, nil }, FailureNotAvailable},
 		{"nothing tested", func(w *registry.Worker, _ *Bundle) { w.Capabilities = nil }, FailureIncompatible},
 		{"bundle of another version", func(_ *registry.Worker, b *Bundle) { b.Release.Version = "1.0.1" }, FailureHost},
 		// Joined to the worker's scratch directory, this would name a file

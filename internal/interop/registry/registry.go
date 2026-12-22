@@ -72,6 +72,7 @@ type Limits struct {
 // Worker is a bundled worker and what it may be used for.
 type Worker struct {
 	Release
+	Stage        Stage // StageOff if this version of GoPMgr does not offer the release, or could not read its manifest.
 	Limits       Limits
 	Capabilities []Capability
 	// Incompatible says why the worker must not be started, or is nil. The
@@ -82,8 +83,9 @@ type Worker struct {
 // Load reads the workers' manifests, which must come from the signed release.
 // A manifest grants nothing: a worker offers only what it claims, the host has
 // tested and the release's stage turns on. A worker that this host cannot use
-// is returned as incompatible. A malformed manifest is an error, because the
-// release itself is broken.
+// is returned as incompatible. If its manifest is readable and its release is
+// off, it is only off, because another version would not help. A malformed manifest is an error, because GoPMgr's
+// own release is broken.
 func Load(host Host, manifests ...[]byte) ([]Worker, error) {
 	workers := make([]Worker, 0, len(manifests))
 	for i, data := range manifests {
@@ -117,20 +119,25 @@ func loadWorker(host Host, data []byte) (Worker, error) {
 	worker.Version = m.Version
 
 	_, err = contract.NegotiateHostVersions(m.offer(), host.MinimumMinor, host.MaximumMinor, host.RecordSchemas)
-	if incompatible, ok := errors.AsType[*contract.IncompatibleWorkerError](err); ok {
-		worker.Incompatible = incompatible
+	incompatible, isIncompatible := errors.AsType[*contract.IncompatibleWorkerError](err)
+	if err != nil && !isIncompatible {
+		return Worker{}, err
+	}
+	policy := host.Releases[worker.Release]
+	worker.Stage = policy.Stage
+	worker.Limits = policy.Limits
+	if policy.Stage == StageOff {
 		return worker, nil
 	}
-	if err != nil {
-		return Worker{}, err
+	if isIncompatible {
+		worker.Incompatible = incompatible
+		return worker, nil
 	}
 	if transport, ok := m.Transports[host.Platform]; !ok || transport != host.Transport {
 		worker.Incompatible = fmt.Errorf("no support for %s over %s", host.Platform, host.Transport)
 		return worker, nil
 	}
 
-	policy := host.Releases[worker.Release]
-	worker.Limits = policy.Limits
 	claimed := m.claims()
 	for _, tested := range policy.Tested {
 		if claimed[tested] && policy.Stage.turnsOn(tested) && !neverOffered(tested) {

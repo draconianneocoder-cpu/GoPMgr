@@ -87,74 +87,48 @@ func (s *Service) SecureArchive(projectPath string, includeSigningCert bool) (st
 	return backupName, nil
 }
 
-// LogSignatureEvent records the outcome of a digital-signature attempt
-// against a document. Never fails the caller: it has no return value,
-// and audit-write failures are logged (via debug.Wrap) rather than
-// propagated, since signature outcomes must not fail the caller's
-// broader workflow just because the audit write failed.
-func (s *Service) LogSignatureEvent(docID string, success bool, err error) {
-	status := "SUCCESS"
-	details := "Digital signature applied successfully."
-	if !success {
-		status = "FAILED"
-		details = fmt.Sprintf("Signature failed: %v", err)
-		debug.Wrap(err, "PDF_SIGNATURE_ERROR") // logs to the persistent log file as a side effect
-	}
-	_ = s.DB.LogAction("System", "SIGNATURE_EVENT", docID, fmt.Sprintf("[%s] %s", status, details))
-	s.logSignatureCheckpoint(docID, status, details)
+// RecordSignature adds the signature of a document to both audit logs or to
+// neither. A signed file may be released only after it succeeds. artifact is the name of the
+// signed file, or of its separate signature file.
+func (s *Service) RecordSignature(docID, status, details, artifact string) error {
+	return s.appendSignatureEvent(docID, status, details, artifact,
+		db.AuditAction{Actor: "System", Action: "SIGNATURE_EVENT", TargetID: docID, Details: fmt.Sprintf("[%s] %s", status, details)})
 }
 
-// LogDocumentSignatureOutcome records a concrete signature status in the
-// tamper-evident audit trail. It is used for non-PAdES signature modes such as
-// detached GnuPG signatures where the signature artifact is a sidecar file.
-func (s *Service) LogDocumentSignatureOutcome(docID, signatureStatus, details, signatureBlob string) {
-	if signatureStatus == "" {
-		signatureStatus = "unsigned"
+// LogSignatureFailure records that a document was not signed, or that its
+// signed file was not written. There is nothing to hold back here, so each
+// log is written even if the other refuses, and a refusal is only reported to
+// the application log.
+func (s *Service) LogSignatureFailure(docID string, cause error) {
+	debug.Wrap(cause, "PDF_SIGNATURE_ERROR") // Logs as a side effect.
+	details := fmt.Sprintf("Signature failed: %v", cause)
+	if err := s.appendSignatureEvent(docID, "failed", details, ""); err != nil {
+		debug.Wrap(err, "SIGNATURE_AUDIT_EVENT_FAILED")
 	}
-	if details == "" {
-		details = "Document signature outcome recorded."
-	}
-	_ = s.DB.LogAction("System", "SIGNATURE_EVENT", docID, fmt.Sprintf("[%s] %s", signatureStatus, details))
-	s.logSignatureCheckpointWithStatus(docID, signatureStatus, details, signatureBlob)
+	_ = s.DB.LogAction("System", "SIGNATURE_EVENT", docID, "[FAILED] "+details) // It logs its own errors.
 }
 
-func (s *Service) logSignatureCheckpoint(docID, status, details string) {
-	signatureStatus := "signed"
-	if status != "SUCCESS" {
-		signatureStatus = "failed"
-	}
-	s.logSignatureCheckpointWithStatus(docID, signatureStatus, details, "")
-}
-
-func (s *Service) logSignatureCheckpointWithStatus(docID, signatureStatus, details, signatureBlob string) {
+func (s *Service) appendSignatureEvent(docID, status, details, artifact string, actions ...db.AuditAction) error {
 	doc, err := s.DB.GetDocument(docID)
 	if err != nil {
-		debug.Wrap(err, "SIGNATURE_AUDIT_DOCUMENT_LOOKUP_FAILED")
-		return
+		return err
 	}
-	// All three fields are plain strings, and json.Marshal on a struct of
-	// only string fields cannot fail (invalid UTF-8 is replaced, not
-	// rejected) — this is safe to leave unchecked only as long as every
-	// field stays a string; a future field of type any/map[string]any
-	// would reintroduce a real error path here.
-	payload, _ := json.Marshal(struct {
+	payload, err := json.Marshal(struct {
 		DocumentID string `json:"document_id"`
 		Status     string `json:"status"`
 		Details    string `json:"details"`
-	}{
-		DocumentID: docID,
-		Status:     signatureStatus,
-		Details:    details,
-	})
-	if _, err := s.DB.AppendAuditEvent(db.AuditEventInput{
+	}{docID, status, details})
+	if err != nil {
+		return err
+	}
+	_, err = s.DB.AppendAuditEvent(db.AuditEventInput{
 		ProjectID:             doc.ProjectID,
 		EventType:             "document.signature",
 		EntityType:            "document",
 		EntityID:              doc.ID,
 		AfterJSON:             string(payload),
-		SignatureStatus:       signatureStatus,
-		SignatureBlobOptional: signatureBlob,
-	}); err != nil {
-		debug.Wrap(err, "SIGNATURE_AUDIT_EVENT_FAILED")
-	}
+		SignatureStatus:       status,
+		SignatureBlobOptional: artifact,
+	}, actions...)
+	return err
 }
