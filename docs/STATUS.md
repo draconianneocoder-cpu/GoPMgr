@@ -180,9 +180,16 @@ same-stream command after READY and withholds READY for an unsupported
 protocol selection. The Go negotiation entry point selects the highest
 shared protocol minor and record schema, and rejects disjoint ranges
 before HostHello. Application integration, job-envelope validation, the
-packaged Java worker and the Windows supervisor (process launch, Job
-Object containment and diagnostic drains), opt-in redacted debug logging
-remain open.
+packaged Java worker, opt-in redacted debug logging and packaged
+qualification remain open. On Windows the same supervisor
+[launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
+and uses private pipes for its standard streams. Native tests run on the
+Windows Server preview runner only. A worker that cannot launch, exits
+early, fails its proof or misses the handshake deadline
+[reports a typed startup failure](design/adr-010-g1-implementation-plan.md#g1-5-typed-startup-failures).
+The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit);
+its value, and memory and scratch budgets, are not decided.
+Mapping of worker exits and gRPC statuses after READY remains open.
 
 ## Professional scheduling work packages
 

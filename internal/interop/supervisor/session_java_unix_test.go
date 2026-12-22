@@ -41,7 +41,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 		{"incompatible", 31, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var owner supervisor
+			owner := supervisor{maxWorkers: 1}
 			launch := makeWorkerLaunch(t, "java-fixture")
 			launch.path = java
 			launch.argv = []string{java, "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", tc.name}

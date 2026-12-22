@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -38,7 +38,7 @@ func grpcFixtureWorker(role string) int {
 	conn, err := grpc.NewClient("passthrough:///worker-fixture",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", bootstrap.Address)
+			return dialFixture(ctx, bootstrap.Address)
 		}))
 	if err != nil {
 		return 81
@@ -85,6 +85,16 @@ func grpcFixtureWorker(role string) int {
 	if hello.GetProofHex() != hex.EncodeToString(host.Sum(nil)) || hello.GetOperationId() != bootstrap.OperationId {
 		return 85
 	}
+	if role == "worker-test-grpc-half-close" {
+		// Leave the handshake but stay alive until the host ends the session.
+		if err := stream.CloseSend(); err != nil {
+			return 90
+		}
+		if _, err := stream.Recv(); err == nil || ctx.Err() != nil {
+			return 91
+		}
+		return 21
+	}
 	if role == "worker-test-grpc-stall" {
 		if _, err := stream.Recv(); err == nil || ctx.Err() != nil {
 			return 86
@@ -109,28 +119,32 @@ func fixtureHealth(state v1.WorkerState) *v1.WorkerEvent {
 	return &v1.WorkerEvent{Event: &v1.WorkerEvent_Health{Health: &v1.WorkerHealth{State: state}}}
 }
 
-func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
+func TestWorkerSessionWaitsForReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, role string
+		handshake  time.Duration
+		caller     time.Duration
 		selected   bool
 		continued  bool
 		wantErr    error
+		failure    workerStartupFailure // Empty when it is not a startup failure.
 	}{
-		{"ready continues on admitted stream", "worker-test-grpc-ready", true, true, nil},
-		{"stall before ready", "worker-test-grpc-stall", true, false, context.DeadlineExceeded},
-		{"missing proof", "worker-test-grpc-no-proof", false, false, errWorkerSessionExited},
+		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, 8 * time.Second, true, true, nil, ""},
+		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, 8 * time.Second, true, false, context.DeadlineExceeded, workerHandshakeExpired},
+		{"caller deadline before ready", "worker-test-grpc-stall", 7 * time.Second, 2 * time.Second, true, false, context.DeadlineExceeded, ""},
+		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited, workerNeverReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var owner supervisor
-			run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, tc.role))
+			owner := supervisor{maxWorkers: 2}
+			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = run.shutdown() })
 			selected, continued := false, false
-			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), tc.caller)
 			defer cancel()
-			err = run.serveSession(ctx, time.Now().Add(2*time.Second),
+			err = run.serveSession(ctx, time.Now().Add(tc.handshake),
 				func(*v1.WorkerHello) (*v1.HostCommand, error) {
 					selected = true
 					return &v1.HostCommand{Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil
@@ -150,6 +164,10 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("session result = %v, want %v", err, tc.wantErr)
 			}
+			var failure workerStartupFailure
+			if errors.As(err, &failure); failure != tc.failure {
+				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.failure, err)
+			}
 			if selected != tc.selected || continued != tc.continued {
 				t.Fatalf("callback entry: selected=%t continued=%t", selected, continued)
 			}
@@ -160,9 +178,9 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 	}
 }
 
-func TestUnixWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
-	var owner supervisor
-	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
+func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
+	owner := supervisor{maxWorkers: 1}
+	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +203,9 @@ func TestUnixWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 	}
 }
 
-func TestUnixWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
-	var owner supervisor
-	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
+	owner := supervisor{maxWorkers: 2}
+	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,13 +225,109 @@ func TestUnixWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	}
 }
 
+// The host decides the reason before it tears the session down, because
+// teardown can make a healthy worker exit too.
+func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
+	hello := func(*v1.WorkerHello) (*v1.HostCommand, error) {
+		return &v1.HostCommand{Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil
+	}
+	refused, failed := errors.New("fixture version refusal"), errors.New("fixture job failure")
+	for _, tc := range []struct {
+		name, role  string
+		selectHello func(*v1.WorkerHello) (*v1.HostCommand, error)
+		before      func(*testing.T, *worker)
+		canceled    bool
+		// The refusal and the cancel are ready together, so either may be
+		// noticed first.
+		cancelInHello bool
+		cause         error
+		want          workerStartupFailure // Empty when it is not a startup failure.
+		exit          int
+	}{
+		{name: "exits without connecting", role: "worker-test-exit-after-bootstrap", want: workerNeverReady, exit: 37},
+		{name: "already exited", role: "worker-test-exit-after-bootstrap", before: waitForExit, want: workerNeverReady, exit: 37},
+		{name: "already exited when the caller gives up", role: "worker-test-exit-after-bootstrap", before: waitForExit,
+			canceled: true, cause: context.Canceled, exit: 37},
+		{name: "already refused the bootstrap", role: "worker-test-bootstrap-refused", before: waitForExit, want: workerBootstrapRefused, exit: 20},
+		{name: "leaves the handshake", role: "worker-test-grpc-half-close", want: workerNeverReady, exit: 21},
+		{name: "host refuses the hello", role: "worker-test-grpc-half-close",
+			selectHello: func(*v1.WorkerHello) (*v1.HostCommand, error) { return nil, refused }, cause: refused, exit: 84},
+		{name: "caller gives up as the handshake fails", role: "worker-test-grpc-half-close", cancelInHello: true, cause: context.Canceled, exit: 84},
+		{name: "job fails after READY", role: "worker-test-grpc-ready", cause: failed, exit: 88},
+		{name: "host already shut it down", role: "worker-test-grpc-raw",
+			before: func(t *testing.T, run *worker) {
+				if err := run.shutdown(); err != nil {
+					t.Fatal(err)
+				}
+			}, exit: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 1}
+			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = run.shutdown() })
+			if tc.before != nil {
+				tc.before(t, run)
+			}
+			if tc.selectHello == nil {
+				tc.selectHello = hello
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.canceled {
+				cancel()
+			}
+			if tc.cancelInHello {
+				tc.selectHello = func(*v1.WorkerHello) (*v1.HostCommand, error) {
+					cancel()
+					return nil, refused
+				}
+			}
+			err = run.serveSession(ctx, time.Now().Add(7*time.Second), tc.selectHello,
+				func(v1.WorkerSession_ConnectServer) error { return failed })
+			if err == nil {
+				t.Fatal("failed session reported success")
+			}
+			var failure workerStartupFailure
+			if errors.As(err, &failure); failure != tc.want {
+				t.Fatalf("startup failure = %q, want %q: %v", failure, tc.want, err)
+			}
+			if tc.cause != nil && !errors.Is(err, tc.cause) {
+				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
+			}
+			if run.state == nil || (tc.exit >= 0 && run.state.ExitCode() != tc.exit) {
+				t.Fatalf("worker exit = %v, want %d", run.state, tc.exit)
+			}
+			// None of these is a reason to block the plugin.
+			next, err := owner.reserve("fixture")
+			if err != nil {
+				t.Fatalf("later launch refused: %v", err)
+			}
+			next.finish(false)
+		})
+	}
+}
+
+func waitForExit(t *testing.T, run *worker) {
+	t.Helper()
+	select {
+	case <-run.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not exit")
+	}
+}
+
 func rawFixtureWorker() int {
 	bootstrap := readFixtureBootstrap()
 	if bootstrap == nil {
 		return 80
 	}
 	clear(bootstrap.Credential)
-	conn, err := net.DialTimeout("unix", bootstrap.Address, 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, err := dialFixture(ctx, bootstrap.Address)
 	if err != nil {
 		return 81
 	}
@@ -228,10 +342,10 @@ func rawFixtureWorker() int {
 	return 21
 }
 
-func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
+func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
-	var owner supervisor
-	run, err := owner.start(notifyingTransport{reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	owner := supervisor{maxWorkers: 2}
+	run, err := owner.start(notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +361,7 @@ func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
 	select {
 	case <-reading:
 	case <-time.After(3 * time.Second):
-		t.Fatal("server did not begin reading the admitted worker socket")
+		t.Fatal("server did not begin reading the admitted worker connection")
 	}
 	cancel()
 	select {
@@ -261,12 +375,12 @@ func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
 }
 
 type notifyingTransport struct {
-	ipc.UnixTransport
+	ipc.Transport
 	reading chan struct{}
 }
 
 func (t notifyingTransport) Listen() (ipc.Endpoint, error) {
-	endpoint, err := t.UnixTransport.Listen()
+	endpoint, err := t.Transport.Listen()
 	if err != nil {
 		return nil, err
 	}
