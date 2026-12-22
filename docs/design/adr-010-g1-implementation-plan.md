@@ -355,7 +355,9 @@ gets the fixed argv, three standard streams and three variables:
 launch directory. No other handle is inherited. Escalation is
 `TerminateJobObject`, which also reaches descendants of a worker that has
 exited. The job handle stays open until the worker is reaped, so a host
-that dies first still ends the tree.
+that dies first still ends the tree. One gap remains: a host that dies
+between creating the worker and assigning it leaves a suspended process
+that never ran and that no job ends.
 
 Transport §6 asked G1 to evaluate assigning the job at creation. Go
 1.27.5 does not offer that in `syscall.SysProcAttr`, and calling

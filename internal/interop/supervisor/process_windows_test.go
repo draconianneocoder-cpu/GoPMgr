@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestWorkerJobEndsWholeTree(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			process, output := startWindowsWorker(t, "worker-test-leader")
-			requireWorkerReady(t, output)
+			requireWorkerReady(t, process, output)
 			awaitWorkerExit(t, process)
 			// The leader is gone, but its descendant holds the output open.
 			if err := output.SetReadDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
@@ -70,9 +71,43 @@ func TestWorkerJobEndsWholeTree(t *testing.T) {
 	}
 }
 
+// A worker that cannot be contained must never run. Resuming it succeeds only
+// if the refused launch left its thread suspended.
+func TestUncontainedWorkerNeverRuns(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = null.Close() }()
+	suspended, err := os.StartProcess(executable, []string{executable, "worker-test-descendant"}, &os.ProcAttr{
+		Files: []*os.File{null, null, null},
+		Sys:   &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := suspended.Pid
+	process := &ownedProcess{process: suspended} // No job to assign it to.
+	t.Cleanup(func() { _ = suspended.Kill() })
+	if err := process.containAndResume(); err == nil {
+		t.Fatal("launch continued without containment")
+	}
+	if err := resumeWorker(uint32(pid)); err != nil {
+		t.Fatalf("uncontained worker was not left suspended: %v", err)
+	}
+	if err := process.abandon(); err != nil {
+		t.Fatal(err)
+	}
+	requireProcessGone(t, pid)
+}
+
 func TestWorkerJobEndsRunningLeader(t *testing.T) {
 	process, output := startWindowsWorker(t, "worker-test-descendant")
-	requireWorkerReady(t, output)
+	requireWorkerReady(t, process, output)
 	if err := process.terminate(); err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +132,8 @@ func TestWorkerReceivesOnlyLaunchInputs(t *testing.T) {
 		windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
 		t.Fatal(err)
 	}
-	_, output := startWindowsWorker(t, platformRole, awkwardArgument)
-	requireWorkerReady(t, output)
+	process, output := startWindowsWorker(t, platformRole, awkwardArgument)
+	requireWorkerReady(t, process, output)
 	// Only a copy inside the running worker could keep this stream open.
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
@@ -185,14 +220,17 @@ func startWindowsWorker(t *testing.T, args ...string) (*ownedProcess, *os.File) 
 	return process, output
 }
 
-func requireWorkerReady(t *testing.T, output *os.File) {
+func requireWorkerReady(t *testing.T, process *ownedProcess, output *os.File) {
 	t.Helper()
 	if err := output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	var ready [1]byte
 	if _, err := io.ReadFull(output, ready[:]); err != nil || ready[0] != 'R' {
-		t.Fatalf("worker ready byte = %q, err = %v", ready, err)
+		// The fixture's exit code says which of its checks failed.
+		awaitWorkerExit(t, process)
+		state, reapErr := process.reap()
+		t.Fatalf("worker ready byte = %q, err = %v; worker ended with %v, %v", ready, err, state, reapErr)
 	}
 }
 
