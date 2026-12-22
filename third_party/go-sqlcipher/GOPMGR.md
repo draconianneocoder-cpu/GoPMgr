@@ -14,7 +14,7 @@ SQLCipher 4.21.0 on 2026-12-07):
   GoPMgr's transaction-cleanup changes to `sqlite3.go`;
 - the **SQLCipher 4.21.0 engine** (SQLite 3.54.1): `sqlite3.c` and
   `sqlite3.h`, built unmodified from the upstream tag;
-- `flags.go` with five added build flags, and `gopmgr_rng.c`.
+- `flags.go` with six added build flags, and `gopmgr_rng.c`.
 
 The encrypted file format (SQLCipher 4), raw-key handling, LibTomCrypt
 provider and public driver API are unchanged. Existing database files need
@@ -67,6 +67,12 @@ scenario against it, with a control that removes SQLite's check.
   that, and `writable_schema`, shadow-table writes and `sqlite_dbpage` are
   refused. Neither flag changes `sqlite3.c`; they are passed to the
   compiler. GoPMgr's own schema uses none of the affected features.
+- `flags.go` also adds `-DSQLITE_DEFAULT_CKPTFULLFSYNC=1` (2026-12-22). A
+  checkpoint copies commits from the write-ahead log into the database file
+  and then reuses the log. On macOS a plain `fsync` leaves that copy in the
+  drive's own cache, so a power loss could take back an audit entry that was
+  fully synced when it was written. With the flag, checkpoints use
+  `F_FULLFSYNC` there. Other systems ignore it.
 - `gopmgr_rng.c` provides `rng_get_bytes`, from which the LibTomCrypt
   provider seeds its Fortuna generator (SQLCipher 4.5 and later). It reads
   only the operating system's generator (`getentropy`, or `BCryptGenRandom`
@@ -95,7 +101,7 @@ Wrapper provenance:
   restored to the original):
   `86c8178235210c18cb451ae981443bae4a7cb611166229eac873d574ed707088`
 - Vendored 93-file runtime-tree SHA-256:
-  `13d273eff88759df35bcb7684e3e6c30334b5c83a624cdb680e6426ddee79a61`
+  `2e15f9ff20e345714f0da91413c11488f78b1297b4bf6ff0028e2f1eda0dcd61`
 
 `MAINTENANCE` and `README.md` are go-sqlcipher's own files, kept unchanged;
 their version statements describe v4.4.2, not this copy.

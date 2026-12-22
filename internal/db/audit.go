@@ -111,23 +111,19 @@ func (db *Database) AppendAuditEvent(in AuditEventInput, actions ...AuditAction)
 	if err != nil {
 		return AuditEvent{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	// This also runs on a panic: undo and Close wait for an open transaction.
+	defer func() { _ = tx.Rollback() }()
 
 	event, err := appendAuditEventTx(tx, in)
 	if err != nil {
 		return AuditEvent{}, err
 	}
 	for _, action := range actions {
-		if err = logAction(tx, action); err != nil {
+		if err := logAction(tx, action); err != nil {
 			return AuditEvent{}, err
 		}
 	}
-	err = tx.Commit()
-	if err != nil {
+	if err := tx.Commit(); err != nil {
 		return AuditEvent{}, err
 	}
 	return event, nil

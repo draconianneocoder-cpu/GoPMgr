@@ -577,22 +577,46 @@ func TestAppendAuditEventIsSyncedAndRestoresTheConnection(t *testing.T) {
 		END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.AppendAuditEvent(AuditEventInput{ProjectID: "p", EventType: "document.signature", EntityType: "document"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		query             string
-		synchronous, full int
-	}{
-		{"SELECT synchronous, fullfsync FROM seen", 2, 1},
-		{"SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f", 1, 0},
-	} {
+	requireSettings := func(when, query string, wantSynchronous, wantFull int) {
+		t.Helper()
 		var synchronous, full int
-		if err := d.Conn.QueryRow(tc.query).Scan(&synchronous, &full); err != nil {
+		if err := d.Conn.QueryRow(query).Scan(&synchronous, &full); err != nil {
 			t.Fatal(err)
 		}
-		if synchronous != tc.synchronous || full != tc.full {
-			t.Errorf("%s = %d, %d, want %d, %d", tc.query, synchronous, full, tc.synchronous, tc.full)
+		if synchronous != wantSynchronous || full != wantFull {
+			t.Errorf("%s: synchronous, fullfsync = %d, %d, want %d, %d", when, synchronous, full, wantSynchronous, wantFull)
 		}
 	}
+	const current = "SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f"
+
+	event := AuditEventInput{ProjectID: "p", EventType: "document.signature", EntityType: "document"}
+	if _, err := d.AppendAuditEvent(event); err != nil {
+		t.Fatal(err)
+	}
+	requireSettings("while the entry is written", "SELECT synchronous, fullfsync FROM seen", 2, 1)
+	requireSettings("after an entry", current, 1, 0)
+
+	event.EntityType = ""
+	if _, err := d.AppendAuditEvent(event); err == nil {
+		t.Fatal("an event without an entity type was accepted")
+	}
+	requireSettings("after a refused entry", current, 1, 0)
+
+	// SQLite refuses to change synchronous inside a transaction, so this
+	// connection cannot be restored and must not serve another save.
+	ctx := t.Context()
+	conn, err := d.Conn.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo, err := syncCommits(ctx, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
+		t.Fatal(err)
+	}
+	undo()
+	_ = conn.Close()
+	requireSettings("after a connection that could not be restored", current, 1, 0)
 }

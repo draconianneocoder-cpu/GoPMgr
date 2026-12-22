@@ -23,7 +23,7 @@ const (
 	sqlCipherHeaderSHA256       = "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
 	sqlCipherNoticesSHA256      = "ed43f588708f1a4fe1d94641690e7e66850aa0b1e0209f3d38bb6a3d027effd5"
 	// Every runtime file as vendored.
-	sqlCipherRuntimeTreeSHA256 = "13d273eff88759df35bcb7684e3e6c30334b5c83a624cdb680e6426ddee79a61"
+	sqlCipherRuntimeTreeSHA256 = "2e15f9ff20e345714f0da91413c11488f78b1297b4bf6ff0028e2f1eda0dcd61"
 	// The files still taken from go-sqlcipher v4.4.2: everything except the
 	// engine source, its build flags and GoPMgr's random-source file, with
 	// GoPMgr's transaction-cleanup changes to sqlite3.go reversed.

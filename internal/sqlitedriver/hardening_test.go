@@ -74,3 +74,18 @@ func TestDefensiveModeIsOnByDefault(t *testing.T) {
 		t.Fatalf("PRAGMA writable_schema = %d, %v; want 0", on, err)
 	}
 }
+
+// A checkpoint moves commits from the write-ahead log into the database file
+// and then reuses the log. On macOS only checkpoint_fullfsync empties the
+// drive's cache in between. Without it, a power loss after a checkpoint could
+// take back an audit entry that was fully synced when it was written.
+func TestCheckpointsAreFullySyncedByDefault(t *testing.T) {
+	t.Parallel()
+	var on int
+	if err := openHardeningDB(t).QueryRow(`PRAGMA checkpoint_fullfsync`).Scan(&on); err != nil {
+		t.Fatal(err)
+	}
+	if on != 1 {
+		t.Fatalf("PRAGMA checkpoint_fullfsync = %d on a new connection, want 1", on)
+	}
+}
