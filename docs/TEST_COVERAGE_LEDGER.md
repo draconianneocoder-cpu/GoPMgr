@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 81.1%
+## `internal/desktop` — 81.2%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 as `window.go.desktop.App`), its window, menu and lifecycle, and CLI/headless
@@ -192,14 +192,14 @@ on real outcomes rather than mocking collaborators.
 | `wails-build-config_test.py` | Canonical build metadata extraction refuses legacy schema and invalid version values. |
 
 
-## `internal/admin` — 97.8%
+## `internal/admin` — 91.9%
 
 Administrative Pack: secure archive creation and tamper-evident signature
 event logging.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `admin_test.go` | 9 | `NewService`, `SecureArchive` (incl. the `GoPMgr_Archive_` prefix — renamed from `PMForge_Archive_`, see `b1c8336`; settings-load failure; `CertPath`-bundling failure), `RecordSignature`, `LogSignatureFailure` | fault-injection, fixture, closed-DB | `SecureArchive` must fail closed on every stage that can fail: if settings can't be loaded, if the saved certificate can't be bundled, or if the success audit row can't be written (in which case the just-created archive file must be deleted rather than left as an unaudited artifact). A signed file may be released only if `RecordSignature` succeeds, so a refusal by the audit trail or by the plain log, or an unknown document, is returned (2026-12-22); the trail comes first, so a refused entry leaves nothing in the plain log. One `os.Remove` double-fault line (removing an unaudited archive fails too) is knowingly untested: forcing it needs a directory permission that would also block archive creation itself, so no portable test reaches it — see the in-code comment at `workflow.go`'s `SecureArchive`. **2026-09-01**: `TestSecureArchive_CertBundlingError_PreservesStructuredReport` pins the fix changing the `ARCHIVAL_BUNDLE_ERROR` branch from `fmt.Errorf("...: %s", report.Message)` to `%w` on `report.ToError()` — without it, `debug.Report(err)` returned `false` for the one branch covering every `debug.Wrap` site inside `CreateArchivalBundle` (`internal/db/backup.go`), silently defeating the new diagnostics wiring for its most likely real failure (disk full, unreadable cert, zip write error). |
+| `admin_test.go` | 9 | `NewService`, `SecureArchive` (incl. the `GoPMgr_Archive_` prefix — renamed from `PMForge_Archive_`, see `b1c8336`; settings-load failure; `CertPath`-bundling failure), `RecordSignature`, `LogSignatureFailure` | fault-injection, fixture, closed-DB | `SecureArchive` must fail closed on every stage that can fail: if settings can't be loaded, if the saved certificate can't be bundled, or if the success audit row can't be written (in which case the just-created archive file must be deleted rather than left as an unaudited artifact). A signed file may be released only if `RecordSignature` succeeds, so a refusal by the audit trail or by the plain log, or an unknown document, is returned (2026-12-22); the trail comes first, so a refused entry leaves nothing in the plain log. Three error branches are knowingly untested. `LogSignatureFailure` only writes a refused entry to the application log. Encoding three strings as JSON cannot fail. The third is an `os.Remove` double fault (removing an unaudited archive fails too): forcing it needs a directory permission that would also block archive creation itself, so no portable test reaches it — see the in-code comment at `workflow.go`'s `SecureArchive`. **2026-09-01**: `TestSecureArchive_CertBundlingError_PreservesStructuredReport` pins the fix changing the `ARCHIVAL_BUNDLE_ERROR` branch from `fmt.Errorf("...: %s", report.Message)` to `%w` on `report.ToError()` — without it, `debug.Report(err)` returned `false` for the one branch covering every `debug.Wrap` site inside `CreateArchivalBundle` (`internal/db/backup.go`), silently defeating the new diagnostics wiring for its most likely real failure (disk full, unreadable cert, zip write error). |
 | `admin_test.go` (2026-11-11 addition) | 1 of the 9 | `SecureArchive`'s `includeSigningCert` | integration, fault-seeded | The signing certificate file holds the private key. Without the opt-in the archive has no `certs/` entry, the certificate bytes appear in no entry, the manifest lists none and the audit record does not mention one; with it, all three carry it. Ignoring the flag, or dropping the audit note, each fails the test. |
 
 ## `internal/agile` — 97.3%
