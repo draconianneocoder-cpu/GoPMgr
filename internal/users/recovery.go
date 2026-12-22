@@ -112,37 +112,18 @@ func (s *Store) issueRecoveryCodes(username string, dek []byte, initial bool) ([
 		return nil, err
 	}
 
-	// Not tested: this Begin's own error is not independently forceable.
-	// The closed-store technique used elsewhere in this package trips the
-	// user-existence QueryRow above first, since it's this function's
-	// genuine first DB call — unlike ResetWithRecoveryCode's tx.Begin(),
-	// which IS its first DB call and is forceable (see recovery_test.go).
-	tx, err := s.conn.Begin()
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if err := checkSystemSchema(context.Background(), tx); err != nil {
-		return nil, err
-	}
-	if initial {
-		var existing int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM recovery_codes WHERE username = ?`, username).Scan(&existing); err != nil {
-			return nil, err
+	if err := s.inWriteTx("recovery codes", func(ctx context.Context, q accountWriter) error {
+		if initial {
+			var existing int
+			if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM recovery_codes WHERE username = ?`, username).Scan(&existing); err != nil {
+				return err
+			}
+			if existing > 0 {
+				return ErrRecoveryCodesExist
+			}
 		}
-		if existing > 0 {
-			return nil, ErrRecoveryCodesExist
-		}
-	}
-	if err := replaceRecoveryCodes(context.Background(), tx, username, set); err != nil {
-		return nil, err
-	}
-	// Not tested: no portable way to force a COMMIT failure against
-	// SQLite short of a deferred-constraint or disk-level fault this
-	// package has no injection point for. Same class as
-	// ResetWithRecoveryCode's own tx.Commit() check below.
-	if err := tx.Commit(); err != nil {
+		return replaceRecoveryCodes(ctx, q, username, set)
+	}); err != nil {
 		return nil, err
 	}
 	return set.plain, nil
@@ -231,28 +212,19 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 		return ErrInvalidRecoveryCode
 	}
 
-	// Begin the transaction now so scan and write are in the same
-	// transaction. rows is closed explicitly before the first write
-	// to avoid a cursor-open-across-write conflict in SQLite.
-	// Note: a plain deferred BEGIN does not fully eliminate a TOCTOU
-	// race under concurrent callers (BEGIN IMMEDIATE would), but
-	// simultaneous recovery resets are not an expected workload for a
-	// single-user desktop app.
-	tx, err := s.conn.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if err := checkSystemSchema(context.Background(), tx); err != nil {
+	// Checking codes and hashing the password take seconds, so they run
+	// before the write transaction: holding SQLite's write lock that long
+	// would make other account changes fail. The transaction then uses the
+	// code only if its row is still as it was read here.
+	ctx := context.Background()
+	if err := checkSystemSchema(ctx, s.conn); err != nil {
 		return err
 	}
 	var matchID int64 = -1
 	checked := 0
-	var matchWrap string
-	// Close the cursor inside this scope before write ops to avoid cursor-across-write conflict.
+	var matchHash, matchWrap string
 	if err := func() (err error) {
-		rows, err := tx.Query(
+		rows, err := s.conn.QueryContext(ctx,
 			`SELECT id, code_hash, wrapped_dek FROM recovery_codes WHERE username = ? AND used = 0`,
 			username,
 		)
@@ -279,8 +251,7 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 			}
 			checked++
 			if auth.VerifyPassword(canon, hash) == nil {
-				matchID = id
-				matchWrap = wrap
+				matchID, matchHash, matchWrap = id, hash, wrap
 				break
 			}
 		}
@@ -300,8 +271,8 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 	// ADR-001: keep the DEK so encrypted projects survive the reset. A
 	// code issued with a DEK wrap re-wraps the SAME DEK under the new
 	// password. A legacy code (no wrap) cannot unlock the DEK; minting a
-	// fresh one would make every encrypted project unreadable, so it is
-	// refused before any write unless the account has no DEK yet.
+	// fresh one would make every encrypted project unreadable, so the
+	// transaction refuses it unless the account has no DEK yet.
 	var newWrapPW string
 	if matchWrap != "" {
 		dek, err := crypto.UnwrapKey(matchWrap, canon)
@@ -313,66 +284,53 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 		if err != nil {
 			return err
 		}
-	} else {
-		var currentWrap string
-		if err := tx.QueryRow(
-			`SELECT wrapped_dek_pw FROM users WHERE username = ?`, username,
-		).Scan(&currentWrap); err != nil {
-			// Not tested: the matched code's row cascades with its user
-			// row, so the user exists inside this transaction; this fires
-			// only on an I/O error, with no portable injection point.
-			return fmt.Errorf("users: read key wrap for recovery reset: %w", err)
-		}
-		if currentWrap != "" {
-			return ErrLegacyRecoveryCode
-		}
-		// No DEK yet: newWrapPW stays empty and SignIn creates the
-		// DEK, wrapped by the new password, at the next sign-in.
-	}
-
-	// Atomically: mark code used + rotate password hash + re-wrap DEK.
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := tx.Exec(
-		`UPDATE recovery_codes SET used = 1, used_at = ? WHERE id = ?`,
-		now, matchID,
-	); err != nil {
-		return err
 	}
 	newHash, err := auth.HashPassword(newPassword)
 	if err != nil {
 		return err
 	}
-	if matchWrap != "" {
-		if _, err := tx.Exec(
-			`UPDATE users SET password_hash = ?, wrapped_dek_pw = ? WHERE username = ?`,
-			newHash, newWrapPW, username,
-		); err != nil {
+
+	// Atomically: mark code used + rotate password hash + re-wrap DEK.
+	return s.inWriteTx("recovery reset", func(ctx context.Context, q accountWriter) error {
+		// The code may have been used or replaced since it was checked.
+		res, err := q.ExecContext(ctx,
+			`UPDATE recovery_codes SET used = 1, used_at = ?
+			 WHERE id = ? AND username = ? AND used = 0 AND code_hash = ? AND wrapped_dek = ?`,
+			time.Now().UTC().Format(time.RFC3339Nano), matchID, username, matchHash, matchWrap,
+		)
+		if err != nil {
 			return err
 		}
-	} else {
-		// No DEK yet: set only the password, and only while there is
-		// still no DEK, so this branch can never erase a key wrap.
-		res, err := tx.Exec(
+		// Not tested: RowsAffected cannot fail on the SQLite driver.
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n != 1 {
+			return ErrInvalidRecoveryCode
+		}
+		if matchWrap != "" {
+			_, err = q.ExecContext(ctx,
+				`UPDATE users SET password_hash = ?, wrapped_dek_pw = ? WHERE username = ?`,
+				newHash, newWrapPW, username,
+			)
+			return err
+		}
+		// A legacy code sets only the password, and only while the account
+		// has no DEK, so it can never erase a key wrap. SignIn then creates
+		// the DEK, wrapped by the new password.
+		res, err = q.ExecContext(ctx,
 			`UPDATE users SET password_hash = ? WHERE username = ? AND wrapped_dek_pw = ''`,
 			newHash, username,
 		)
 		if err != nil {
 			return err
 		}
-		// Not tested: RowsAffected cannot fail on the SQLite driver.
-		n, err := res.RowsAffected()
-		if err != nil {
+		if n, err := res.RowsAffected(); err != nil {
 			return err
-		}
-		if n != 1 {
+		} else if n != 1 {
 			return ErrLegacyRecoveryCode
 		}
-	}
-	// Not tested: same class as IssueRecoveryCodes' tx.Commit() check
-	// above -- no portable way to force a COMMIT failure against
-	// SQLite short of a deferred-constraint or disk-level fault this
-	// package has no injection point for.
-	return tx.Commit()
+		return nil
+	})
 }
 
 // RemainingRecoveryCodes returns how many unused codes the user has.
