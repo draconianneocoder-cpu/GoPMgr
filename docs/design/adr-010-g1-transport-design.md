@@ -345,7 +345,9 @@ After that, the host does not report them as `PLUGIN_START_FAILED`.
 - G1 should evaluate assigning the job at creation through a
   process-thread attribute list. That would remove the suspend-and-resume
   step and the thread snapshot the spike uses to resume. Check what the Go
-  version in use supports before relying on it.
+  version in use supports before relying on it. *Evaluated 2026-12-21: Go
+  1.27.5 does not support it, so G1-5 keeps the suspended sequence
+  ([record](adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)).*
 - The job can also carry memory and active-process limits. These are
   candidates for D-06 resource policy, set from G2 measurement.
 

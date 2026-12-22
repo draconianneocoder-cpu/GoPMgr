@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -104,13 +104,14 @@ func fixtureHealth(state v1.WorkerState) *v1.WorkerEvent {
 func TestWorkerSessionWaitsForReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, role string
+		handshake  time.Duration // Only the stalled worker uses it up.
 		selected   bool
 		continued  bool
 		wantErr    error
 	}{
-		{"ready continues on admitted stream", "worker-test-grpc-ready", true, true, nil},
-		{"stall before ready", "worker-test-grpc-stall", true, false, context.DeadlineExceeded},
-		{"missing proof", "worker-test-grpc-no-proof", false, false, errWorkerSessionExited},
+		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, true, true, nil},
+		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, true, false, context.DeadlineExceeded},
+		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, false, false, errWorkerSessionExited},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var owner supervisor
@@ -122,7 +123,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 			selected, continued := false, false
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
-			err = run.serveSession(ctx, time.Now().Add(2*time.Second),
+			err = run.serveSession(ctx, time.Now().Add(tc.handshake),
 				func(*v1.WorkerHello) (*v1.HostCommand, error) {
 					selected = true
 					return &v1.HostCommand{Command: &v1.HostCommand_Hello{Hello: &v1.HostHello{}}}, nil

@@ -16,7 +16,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func stopTestWorker() int {
+const platformRole = "worker-test-stop"
+
+func runPlatformRole() int {
 	if err := unix.Kill(os.Getpid(), unix.SIGSTOP); err != nil {
 		return 93
 	}
@@ -89,7 +91,7 @@ func TestTerminateGroupWhileObservingExit(t *testing.T) {
 }
 
 func TestObserveExitDoesNotReportStoppedWorker(t *testing.T) {
-	process, _, exited := startTestProcess(t, "worker-test-stop")
+	process, _, exited := startTestProcess(t, platformRole)
 	var status unix.WaitStatus
 	// Darwin's Go WaitStatus.Stopped excludes SIGSTOP. Check the native
 	// wait status directly for the explicit stop requested by the fixture.

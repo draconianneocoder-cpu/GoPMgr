@@ -28,18 +28,30 @@ type PipeTransport struct{}
 func (PipeTransport) ID() string { return pipeTransportID }
 
 func (PipeTransport) Listen() (Endpoint, error) {
+	name, handle, err := CreatePrivatePipe(windows.PIPE_ACCESS_DUPLEX)
+	if err != nil {
+		return nil, err
+	}
+	return &pipeEndpoint{name: pipeAddress(name), handle: handle}, nil
+}
+
+// CreatePrivatePipe creates the overlapped server end of a pipe with a random
+// name, a single instance, no remote clients, and access for the current user
+// only. The access argument is one of the windows.PIPE_ACCESS constants. The
+// caller owns the returned handle.
+func CreatePrivatePipe(access uint32) (string, windows.Handle, error) {
 	var nonce [16]byte
 	if _, err := io.ReadFull(rand.Reader, nonce[:]); err != nil {
-		return nil, fmt.Errorf("generate worker pipe name: %w", err)
+		return "", 0, fmt.Errorf("generate worker pipe name: %w", err)
 	}
 	name := `\\.\pipe\gopmgr-worker-` + hex.EncodeToString(nonce[:])
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return nil, fmt.Errorf("read worker pipe owner SID: %w", err)
+		return "", 0, fmt.Errorf("read worker pipe owner SID: %w", err)
 	}
 	descriptor, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;" + user.User.Sid.String() + ")")
 	if err != nil {
-		return nil, fmt.Errorf("build worker pipe DACL: %w", err)
+		return "", 0, fmt.Errorf("build worker pipe DACL: %w", err)
 	}
 	attributes := windows.SecurityAttributes{
 		Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
@@ -47,16 +59,16 @@ func (PipeTransport) Listen() (Endpoint, error) {
 	}
 	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, fmt.Errorf("encode worker pipe name: %w", err)
+		return "", 0, fmt.Errorf("encode worker pipe name: %w", err)
 	}
 	handle, err := windows.CreateNamedPipe(path,
-		windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_FIRST_PIPE_INSTANCE|windows.FILE_FLAG_OVERLAPPED,
+		access|windows.FILE_FLAG_FIRST_PIPE_INSTANCE|windows.FILE_FLAG_OVERLAPPED,
 		windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT|windows.PIPE_REJECT_REMOTE_CLIENTS,
 		1, 64<<10, 64<<10, 0, &attributes)
 	if err != nil {
-		return nil, fmt.Errorf("create worker pipe instance: %w", err)
+		return "", 0, fmt.Errorf("create worker pipe instance: %w", err)
 	}
-	return &pipeEndpoint{name: pipeAddress(name), handle: handle}, nil
+	return name, handle, nil
 }
 
 type pipeEndpoint struct {
