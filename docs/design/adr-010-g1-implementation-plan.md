@@ -917,6 +917,47 @@ arrives during a failed launch is reported as a cancel.
 The retry starts at once: a missing file or a broken runtime will not
 recover by waiting, and the caller sees the failure sooner.
 
+### G1-7 worker registry
+
+`internal/interop/registry` decides what each bundled worker may be used
+for. The launcher that verifies and starts a worker is the second part of
+G1-7 and is not built, so nothing calls the registry yet.
+
+The host passes in the manifests from its own signed release. The registry
+searches no directory. A manifest grants nothing: a worker offers a
+capability only if its manifest claims it and the host lists it as tested
+for exactly that worker release, operation, direction, format and version
+family. Writing native `.mpp` is never offered, even if both sides list it.
+
+| Manifest | Result |
+|---|---|
+| Unknown manifest schema, or no protocol version, record schema or transport in common with the host, including an empty or reversed version range | The worker is listed as incompatible and offers nothing. Other workers are unaffected |
+| Malformed: an unknown, repeated or missing member, an invalid name, or an ID that another worker has | Loading fails. The release itself is broken |
+
+The rules for protocol and record schema versions are those of the session
+handshake, from the same function. The `permissions` of the
+[proposed manifest](adr-010-implementation-plan.md#31-minimal-general-registry-schema)
+are left out: the host's policy is fixed, so a manifest could only repeat
+it. Two more choices are open to maintainer review. The manifest is JSON
+rather than YAML, because Go's standard library reads it strictly and YAML
+would add a parser to the product. Each format lists its version families,
+which the proposed manifest did not have.
+
+Where each attribute that [D-02](ADR-010-plugin-architecture.md#d-02--internal-capability-registry-exists-from-the-first-version)
+names is handled:
+
+| Attribute | Where |
+|---|---|
+| Worker ID, version, protocol range, capabilities, transport per platform | This registry |
+| Executable location, trusted provenance | Launcher, with TPT-017 |
+| Vendor | Launcher, with the bundled files it describes |
+| Resource policy | **Open.** The supervisor's limits hold for all workers alike. A policy per worker has to be settled with the launcher |
+| Lifecycle status | Supervisor |
+| Rollout state | **Open.** Not designed, and to be settled before G1-7 closes |
+
+TPT-016 passes at this level. TPT-015 also needs both workers to run through
+the supervisor, which comes with the launcher.
+
 ## 5. Test plan
 
 **Pyramid.**
