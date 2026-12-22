@@ -49,7 +49,7 @@ func connectTestWorker() int {
 }
 
 func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	run, err := owner.start(fixtureTransport, launch)
 	if err != nil {
@@ -126,8 +126,107 @@ func TestSupervisorRegistersNativeWorkerAndClosesAdmission(t *testing.T) {
 	requireEndpointGone(t, descriptor.Address)
 }
 
-func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
+func TestSupervisorLimitsParallelWorkers(t *testing.T) {
+	const limit = 3
+	owner := supervisor{maxWorkers: limit}
+	type attempt struct {
+		transport *capturingTransport
+		run       *worker
+		err       error
+	}
+	attempts := make(chan attempt)
+	begin := make(chan struct{})
+	for range limit + 2 {
+		launch := makeWorkerLaunch(t, "worker-test-connect")
+		go func() {
+			<-begin
+			transport := &capturingTransport{Transport: fixtureTransport}
+			run, err := owner.start(transport, launch)
+			attempts <- attempt{transport: transport, run: run, err: err}
+		}()
+	}
+	close(begin)
+	var started []attempt
+	for range limit + 2 {
+		result := <-attempts
+		if result.err == nil {
+			t.Cleanup(func() { _ = result.run.shutdown() })
+			started = append(started, result)
+			continue
+		}
+		if !errors.Is(result.err, errWorkerCapacity) || result.transport.endpoint != nil {
+			t.Errorf("launch beyond the limit = %v, opened endpoint %v", result.err, result.transport.endpoint)
+		}
+	}
+	if len(started) != limit || t.Failed() {
+		t.Fatalf("%d workers started at once, want %d", len(started), limit)
+	}
+
+	crashed, stopped, sibling := started[0], started[1], started[2]
+	process, err := os.FindProcess(crashed.transport.expectedPID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-crashed.run.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("crashed worker was not cleaned up")
+	}
+	requireOneFreeSlot(t, &owner)
+	_ = stopped.run.shutdown()
+	requireOneFreeSlot(t, &owner)
+	for _, ended := range []attempt{crashed, stopped} {
+		// Output that ends while a sibling runs shows that the sibling did not
+		// inherit it.
+		if ended.run.err != nil || !ended.run.stdout.complete || !ended.run.stderr.complete {
+			t.Fatalf("ended worker: stdout = %+v, stderr = %+v, error %v", ended.run.stdout, ended.run.stderr, ended.run.err)
+		}
+		requireProcessGone(t, ended.transport.expectedPID)
+		requireEndpointGone(t, ended.transport.endpoint.Descriptor().Address)
+	}
+
+	// The fixture exits with 21 only after its own connection closes normally.
+	conn, err := sibling.run.endpoint.Listener().Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, sha256.Size)); err != nil {
+		t.Errorf("read from the surviving worker: %v", err)
+	}
+	if err := errors.Join(conn.Close(), sibling.run.shutdown()); err != nil {
+		t.Fatal(err)
+	}
+	if sibling.run.state.ExitCode() != 21 {
+		t.Fatalf("surviving worker status = %v", sibling.run.state)
+	}
+	requireProcessGone(t, sibling.transport.expectedPID)
+	requireEndpointGone(t, sibling.transport.endpoint.Descriptor().Address)
+}
+
+// requireOneFreeSlot also takes the slot, so each call needs one more to have
+// been released.
+func requireOneFreeSlot(t *testing.T, owner *supervisor) {
+	t.Helper()
+	if _, err := owner.reserve("replacement"); err != nil {
+		t.Fatalf("launch after a worker ended = %v", err)
+	}
+	if _, err := owner.reserve("replacement"); !errors.Is(err, errWorkerCapacity) {
+		t.Fatalf("launch beyond the limit = %v", err)
+	}
+}
+
+func TestSupervisorWithoutLimitRefusesLaunch(t *testing.T) {
 	var owner supervisor
+	if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerCapacity) {
+		t.Fatalf("launch without a worker limit = %v", err)
+	}
+}
+
+func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
+	owner := supervisor{maxWorkers: 2}
 	transport := &capturingTransport{Transport: fixtureTransport}
 	launch := makeWorkerLaunch(t, "worker-test-connect")
 	launch.path += ".missing"
@@ -151,7 +250,7 @@ func requireStartFailed(t *testing.T, err error) {
 }
 
 func TestSupervisorReportsEndpointFailure(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	cause := errors.New("fixture endpoint failure")
 	run, err := owner.start(refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
 	if run != nil || !errors.Is(err, cause) {
@@ -170,7 +269,7 @@ func (t refusingTransport) Listen() (ipc.Endpoint, error) { return nil, t.err }
 // A sibling can be quarantined while this worker starts. The launch must end
 // as unhealthy, because a startup failure invites a retry.
 func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	sibling, err := owner.reserve("fixture")
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +287,7 @@ func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
 }
 
 func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	transport := &capturingTransport{Transport: fixtureTransport, closeBeforeRegistration: true}
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
@@ -292,7 +391,7 @@ func (e *observedEndpoint) Close() error {
 
 func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -369,7 +468,7 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 
 func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -422,7 +521,7 @@ func TestSupervisorShutsDownIncompleteBootstrap(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var owner supervisor
+				owner := supervisor{maxWorkers: 2}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)
@@ -485,7 +584,7 @@ func requireExpiredShutdownBudget(t *testing.T, run *worker, expires time.Time) 
 
 func TestSupervisorKeepsWorkerWithConfirmedReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var owner supervisor
+		owner := supervisor{maxWorkers: 2}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
@@ -565,7 +664,7 @@ func TestSupervisorReservesBootstrapExitsUntilReady(t *testing.T) {
 				t.Fatalf("fixture exit = %v, want %d", err, test.code)
 			}
 
-			var owner supervisor
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
@@ -622,7 +721,7 @@ func TestSupervisorRetiresClaimedBootstrapOnTeardown(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				var owner supervisor
+				owner := supervisor{maxWorkers: 2}
 				run, err := owner.reserve("fixture")
 				if err != nil {
 					t.Fatal(err)

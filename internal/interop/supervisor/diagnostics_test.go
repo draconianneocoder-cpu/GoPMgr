@@ -34,7 +34,7 @@ func writeWorkerNoise() int {
 }
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // Pipe deadlines need real time.
-			var owner supervisor
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
@@ -129,6 +129,14 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 			if other, err := owner.reserve("other"); err != nil {
 				t.Fatalf("launch of another plugin = %v", err)
 			} else {
+				// The held worker still counts against the limit, and its own
+				// plugin still learns the reason that a wait cannot fix.
+				if _, err := owner.reserve("third"); !errors.Is(err, errWorkerCapacity) {
+					t.Fatalf("launch beyond the limit = %v", err)
+				}
+				if _, err := owner.reserve("fixture"); !errors.Is(err, errWorkerUnhealthy) {
+					t.Fatalf("launch of the held plugin at the limit = %v", err)
+				}
 				other.finish(false)
 			}
 			// More than a pipe holds: its writer must not be left blocked.

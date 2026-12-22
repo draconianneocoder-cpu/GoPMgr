@@ -27,10 +27,21 @@ const (
 	diagnosticMargin = 250 * time.Millisecond
 )
 
-var errWorkerUnhealthy = errors.New("worker plugin unhealthy")
+var (
+	errWorkerUnhealthy = errors.New("worker plugin unhealthy")
+	// Nothing is wrong with the plugin or its input: a slot is free again once
+	// another worker is gone.
+	errWorkerCapacity = errors.New("worker limit reached")
+)
 
 type supervisor struct {
-	mu   sync.Mutex
+	// maxWorkers is the host's resource policy, fixed before the first launch.
+	// Without one, every launch is refused.
+	maxWorkers int
+
+	mu sync.Mutex
+	// A run stays here, and counts against maxWorkers, until nothing of it can
+	// still hold host resources.
 	runs map[*worker]struct{}
 }
 
@@ -81,6 +92,9 @@ func (s *supervisor) reserve(pluginID string) (*worker, error) {
 	defer s.mu.Unlock()
 	if s.isUnhealthy(pluginID) {
 		return nil, errWorkerUnhealthy
+	}
+	if len(s.runs) >= s.maxWorkers {
+		return nil, errWorkerCapacity
 	}
 	if s.runs == nil {
 		s.runs = make(map[*worker]struct{})

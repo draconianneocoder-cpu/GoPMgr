@@ -116,7 +116,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var owner supervisor
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -159,7 +159,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 }
 
 func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func rawFixtureWorker() int {
 
 func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
-	var owner supervisor
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
