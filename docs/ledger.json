@@ -1,5 +1,5 @@
 {
-  "next_id": 277,
+  "next_id": 278,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2631,6 +2631,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-22.md",
       "summary": "Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages"
+    },
+    {
+      "id": "DOC-0277",
+      "path": "docs/review/macos-check-after-merge-owner-decision-2026-12-22.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/macos-check-after-merge-owner-decision-2026-12-22.md",
+      "summary": "Owner decision, 2026-12-22: macOS coverage check after each merge, license check on Ubuntu for every pull request"
     }
   ],
   "planned": [

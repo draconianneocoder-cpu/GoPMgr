@@ -173,6 +173,9 @@ reads as partly written. Windows is unverified.
   remains unverified; the separate release-validation expansion item remains
   open. This is existing-commit evidence, not a claim that a later release
   candidate passed those checks.
+  Since 2026-12-22 the license check is an Ubuntu job on every pull request, and
+  the macOS coverage check runs on `main` after each merge
+  ([decision](review/macos-check-after-merge-owner-decision-2026-12-22.md)).
 - Project Cost Control ledger scope: [the current project-local boundary](design/project-cost-ledger-scope.md)
   defines the ordinary product. Keep legacy Budget as separate context, then
   track Cost Control expenses, inputs, materials, and direct/indirect overhead

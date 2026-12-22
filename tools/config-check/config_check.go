@@ -393,19 +393,15 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if !ok {
 		return fmt.Errorf("jobs.assurance must be a mapping")
 	}
-	if _, ok := assurance["if"]; ok {
-		return fmt.Errorf("jobs.assurance must not define if")
-	}
 	if _, ok := assurance["needs"]; ok {
 		return fmt.Errorf("jobs.assurance must not define needs")
 	}
 	if value, ok := assurance["continue-on-error"]; ok && value != false {
 		return fmt.Errorf("jobs.assurance continue-on-error must be absent or false")
 	}
-	// macOS 26 is the supported minimum; test binaries built for it do not
-	// launch on an older runner.
-	if runsOn, ok := assurance["runs-on"].(string); !ok || runsOn != "macos-26" {
-		return fmt.Errorf("jobs.assurance must run on macos-26")
+	// GitHub's image with macOS 27, the supported minimum.
+	if runsOn, ok := assurance["runs-on"].(string); !ok || runsOn != "xcode-27" {
+		return fmt.Errorf("jobs.assurance must run on xcode-27")
 	}
 	if hasDefaultRunShell(assurance) {
 		return fmt.Errorf("jobs.assurance defaults.run.shell must not be defined")
@@ -433,9 +429,6 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 		stepsWithRuns = append(stepsWithRuns, step)
 	}
 
-	if !hasExactRun(stepsWithRuns, "make license-check", "") {
-		return fmt.Errorf("jobs.assurance must have an exact make license-check step")
-	}
 	if !hasExactRun(stepsWithRuns, "make coverage-ledger-drift", "") {
 		return fmt.Errorf("jobs.assurance must have an exact make coverage-ledger-drift step")
 	}
@@ -445,26 +438,20 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 	if !hasExactRun(stepsWithRuns, "npm run build", "frontend") {
 		return fmt.Errorf("jobs.assurance must have an exact frontend npm run build step")
 	}
-	// The charset-normalizer extra is load-bearing on this macOS job, not
-	// cosmetic: reuse depends unconditionally on python-magic, a ctypes
-	// binding to the native libmagic library that pip does not ship, and
-	// raises NoEncodingModuleError at import time when no encoding module
-	// loads. macOS runners have no libmagic, so a bare `reuse==6.2.0` makes
-	// every reuse invocation exit 1. Assert the extra, not just the version.
-	if !hasRunLine(stepsWithRuns, `pipx install 'reuse[charset-normalizer]==6.2.0'`) {
-		return fmt.Errorf("jobs.assurance must install reuse[charset-normalizer]==6.2.0")
-	}
-	if !hasRunLine(stepsWithRuns, `command -v pipx >/dev/null`) {
-		return fmt.Errorf("jobs.assurance must verify pipx is available")
-	}
-	if !hasRunLine(stepsWithRuns, `pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"`) {
-		return fmt.Errorf("jobs.assurance must add the pinned REUSE binary path")
-	}
 	if !hasUsesPrefix(stepsWithRuns, "actions/setup-go@") {
 		return fmt.Errorf("jobs.assurance must set up Go")
 	}
 	if !hasUsesPrefix(stepsWithRuns, "actions/setup-node@") {
 		return fmt.Errorf("jobs.assurance must set up Node")
+	}
+	if err := validateCIAssuranceTrigger(config, assurance); err != nil {
+		return err
+	}
+	if err := validateCILicenseJob(config); err != nil {
+		return err
+	}
+	if err := validateCIJobOverrides(jobs); err != nil {
+		return err
 	}
 	if err := validateCIMemoryScanJob(config); err != nil {
 		return err
@@ -479,6 +466,104 @@ func validateCIAssuranceWorkflow(config map[string]any) error {
 		return err
 	}
 	return validateCIWebsiteWorkflow(config)
+}
+
+// GitHub often has no free macOS machine and cancels the job unstarted, so it
+// runs after the merge and not on pull requests (owner decision 2026-12-22).
+// A push trigger with another filter, or a concurrency group that pushes share,
+// lets a merge go by without its run: GitHub cancels the earlier run of a group.
+func validateCIAssuranceTrigger(config, assurance map[string]any) error {
+	if assurance["if"] != "github.event_name == 'push'" {
+		return fmt.Errorf("jobs.assurance must run on every push and on nothing else")
+	}
+	on, _ := stringMap(config["on"])
+	push, _ := stringMap(on["push"])
+	branches, _ := push["branches"].([]any)
+	if len(push) != 1 || len(branches) != 2 || branches[0] != "main" || branches[1] != "master" {
+		return fmt.Errorf("push trigger must cover main and master without other filters")
+	}
+	concurrency, _ := stringMap(config["concurrency"])
+	if concurrency["group"] != "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}" {
+		return fmt.Errorf("concurrency.group must give every push a run of its own")
+	}
+	if concurrency["cancel-in-progress"] != true {
+		return fmt.Errorf("concurrency.cancel-in-progress must be true")
+	}
+	return nil
+}
+
+// Two settings undo the rules for a single job. A concurrency group of its own
+// lets one run cancel the job of another, and make -i in MAKEFLAGS turns a
+// failed check into a pass. The website and workflow scopes have their own rule.
+func validateCIJobOverrides(jobs map[string]any) error {
+	ids := make([]string, 0, len(jobs))
+	for id := range jobs {
+		if id != "website" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		job, _ := stringMap(jobs[id])
+		if _, ok := job["concurrency"]; ok {
+			return fmt.Errorf("jobs.%s must not define concurrency", id)
+		}
+		scopes := []any{job}
+		steps, _ := job["steps"].([]any)
+		for _, scope := range append(scopes, steps...) {
+			if key := makeOverride(scope); key != "" {
+				return fmt.Errorf("jobs.%s must not set %s", id, key)
+			}
+		}
+	}
+	return nil
+}
+
+// The license job is the only license check on pull requests.
+func validateCILicenseJob(config map[string]any) error {
+	jobs, _ := stringMap(config["jobs"])
+	raw, ok := jobs["license"]
+	if !ok {
+		return fmt.Errorf("jobs.license is required")
+	}
+	job, _ := stringMap(raw)
+	if _, ok := job["if"]; ok {
+		return fmt.Errorf("jobs.license must not define if")
+	}
+	if _, ok := job["needs"]; ok {
+		return fmt.Errorf("jobs.license must not define needs")
+	}
+	if value, ok := job["continue-on-error"]; ok && value != false {
+		return fmt.Errorf("jobs.license continue-on-error must be absent or false")
+	}
+	if job["runs-on"] != "ubuntu-26.04" {
+		return fmt.Errorf("jobs.license must run on ubuntu-26.04")
+	}
+	if hasDefaultRunShell(job) {
+		return fmt.Errorf("jobs.license defaults.run.shell must not be defined")
+	}
+	steps, _ := job["steps"].([]any)
+	if err := requireExactRootCommand(steps, "jobs.license", "make license-check", "license-check"); err != nil {
+		return err
+	}
+	var named []map[string]any
+	for _, raw := range steps {
+		step, _ := stringMap(raw)
+		named = append(named, step)
+	}
+	// reuse depends on python-magic, a binding to the native libmagic that pip
+	// does not ship, and stops at import time when no encoding module loads.
+	// Assert the extra, which needs no system library, not just the version.
+	if !hasRunLine(named, `pipx install 'reuse[charset-normalizer]==6.2.0'`) {
+		return fmt.Errorf("jobs.license must install reuse[charset-normalizer]==6.2.0")
+	}
+	if !hasRunLine(named, `command -v pipx >/dev/null`) {
+		return fmt.Errorf("jobs.license must verify pipx is available")
+	}
+	if !hasRunLine(named, `pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"`) {
+		return fmt.Errorf("jobs.license must add the pinned REUSE binary path")
+	}
+	return nil
 }
 
 // The security job fails when make memory-scan fails. A tolerated error, a
@@ -873,13 +958,23 @@ func validateCIWebsiteWorkflow(config map[string]any) error {
 }
 
 func validateWebsiteMakeEnvironment(scope map[string]any) error {
-	env, _ := stringMap(scope["env"])
-	for _, key := range []string{"MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES"} {
-		if _, present := env[key]; present {
-			return fmt.Errorf("website Make execution override %s is forbidden", key)
-		}
+	if key := makeOverride(scope); key != "" {
+		return fmt.Errorf("website Make execution override %s is forbidden", key)
 	}
 	return nil
+}
+
+// makeOverride names the first variable in a scope's env that changes what
+// make runs or reports, or returns "".
+func makeOverride(scope any) string {
+	mapping, _ := stringMap(scope)
+	env, _ := stringMap(mapping["env"])
+	for _, key := range []string{"MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES"} {
+		if _, present := env[key]; present {
+			return key
+		}
+	}
+	return ""
 }
 
 func validateWebsiteAction(step map[string]any, action string, expected map[string]any) error {

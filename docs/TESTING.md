@@ -161,26 +161,35 @@ GOPMGR_RELEASE_TAG=v1.1.0 make tag-preflight
 tracked YAML and TOML file, rejects duplicate YAML keys, checks required
 top-level structures, and fails if a new configuration has not been explicitly
 classified. It also checks the CI assurance job's pinned macOS runner, pinned
-REUSE tool, runner-provided `pipx` binary path, frontend embed preparation,
+REUSE tool in the license job, runner-provided `pipx` binary path, frontend embed preparation,
 default-shell execution, independence from upstream job skip propagation, and
-blocking coverage/license commands.
+blocking coverage/license commands. The assurance job must run on every push to
+`main`, and each push must have a run of its own. No job may have a concurrency
+group of its own or set `MAKEFLAGS`, `GNUMAKEFLAGS` or `MAKEFILES`.
 GitHub Actions is the CI authority; the retired `.gitlab-ci.yml` must
 not be reintroduced accidentally.
 
 The failing-on-error `assurance` job in `.github/workflows/ci.yml` runs `make
-license-check` and `make coverage-ledger-drift` on the pinned `macos-26` runner (GitHub's newest macOS image; the app requires macOS 27, but test binaries are built for a macOS 26 floor so they launch there),
-matching the Darwin/macOS coverage baseline recorded by the ledger. It installs
-the pinned `reuse[charset-normalizer]==6.2.0` tool, derives its binary directory
-from `pipx`, and builds `frontend/dist` for the root `main.go`'s `go:embed`. The
-`charset-normalizer` extra is required, not optional: `reuse` aborts at import
-time unless an encoding module loads, and macOS runners have no `libmagic` for
-its mandatory `python-magic` dependency to bind. `config-check` asserts the
-extra, not just the version. The ledger
-checker targets the repository's explicit first-party Go package roots, excluding
-incidental Go packages in `frontend/node_modules`. The assurance job must not declare
-`needs`; neither check may use `continue-on-error`, a conditional skip, or a
-custom shell that discards its command. Branch
-protection must require the assurance status if it should block merges; hosted
+coverage-ledger-drift` on the pinned `xcode-27` runner (GitHub's image with macOS 27, which the app requires; test binaries are still built for a macOS 26 floor),
+matching the Darwin/macOS coverage baseline recorded by the ledger. It builds
+`frontend/dist` for the root `main.go`'s `go:embed`. It runs on `main` after each
+merge and not on pull requests, because GitHub often has no free macOS machine
+([decision](review/macos-check-after-merge-owner-decision-2026-12-22.md)). So run
+`make coverage-ledger-drift` on a local Mac before each pull request, and read a
+canceled run on `main` as missing evidence, not as a pass.
+
+The failing-on-error `license` job runs `make license-check` on Ubuntu for every
+pull request and push. It installs the pinned `reuse[charset-normalizer]==6.2.0`
+tool and derives its binary directory from `pipx`. The `charset-normalizer` extra
+is required, not optional: `reuse` aborts at import time unless an encoding
+module loads, and the extra needs no `libmagic` on the runner. `config-check`
+asserts the extra, not just the version.
+
+The ledger checker targets the repository's explicit first-party Go package roots, excluding
+incidental Go packages in `frontend/node_modules`. Neither job may declare
+`needs`, `continue-on-error`, a condition other than the assurance job's push
+condition, or a custom shell that discards its command. Branch
+protection must require the license status if it should block merges; hosted
 execution and that repository setting remain release-validation evidence, not
 local evidence.
 
