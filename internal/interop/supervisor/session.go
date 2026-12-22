@@ -182,23 +182,14 @@ func (w *worker) sessionUnavailable(ctx context.Context) error {
 }
 
 // endSession shuts the worker down and adds its result. A failed start gets
-// the general reason only if nothing more specific is known. If the plugin is
-// now quarantined, the error says so too, because a retry would be refused.
+// the general reason only if nothing more specific is known.
 func (w *worker) endSession(err error, startFailed bool) error {
 	err = errors.Join(err, w.shutdown())
-	if !startFailed {
-		return err
-	}
 	var known workerStartupFailure
-	if !errors.As(err, &known) {
+	if startFailed && !errors.As(err, &known) {
 		err = fmt.Errorf("%w: %w", workerNeverReady, err)
 	}
-	w.supervisor.mu.Lock()
-	defer w.supervisor.mu.Unlock()
-	if w.unhealthy && !errors.Is(err, errWorkerUnhealthy) {
-		err = errors.Join(errWorkerUnhealthy, err)
-	}
-	return err
+	return w.reportQuarantine(err)
 }
 
 type workerSessionServer struct {

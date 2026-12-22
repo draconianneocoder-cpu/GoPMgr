@@ -196,7 +196,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 			// A quarantined plugin must not look like a launch worth retrying.
 			err = fmt.Errorf("%w: %w", workerAdmissionFailed, err)
 		}
-		return nil, errors.Join(err, run.shutdown())
+		return nil, run.reportQuarantine(errors.Join(err, run.shutdown()))
 	}
 	go run.own(process, false)
 	return run, nil
@@ -417,6 +417,21 @@ func closeAdmission(endpoint ipc.Endpoint) error {
 		return fmt.Errorf("close worker admission: %w", err)
 	}
 	return nil
+}
+
+// reportQuarantine adds the quarantine to a startup failure that left one
+// behind. On its own the failure allows a retry, which would be refused.
+func (w *worker) reportQuarantine(err error) error {
+	var startup workerStartupFailure
+	if !errors.As(err, &startup) || errors.Is(err, errWorkerUnhealthy) {
+		return err
+	}
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.unhealthy {
+		err = errors.Join(errWorkerUnhealthy, err)
+	}
+	return err
 }
 
 func (w *worker) markUnhealthy() {
