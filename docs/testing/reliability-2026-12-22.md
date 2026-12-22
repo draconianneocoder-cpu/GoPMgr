@@ -14,10 +14,10 @@ repository is free of flaky behaviour.
 
 | ID | Severity, confidence | Failure and cause | Repair and evidence |
 | --- | --- | --- | --- |
-| REL-13 | High, confirmed | Two overlapping saves in one project lost one with "database is locked". A save reads before it writes. When another connection is writing, SQLite refuses to turn a reading transaction into a writing one, at once and without using its busy timeout. Auto-save starts the save of every changed editor together, so one window is enough. A signed combined report could also lose its audit entry, because that failure is only logged. | Every project transaction takes the write lock when it begins (`_txlock=immediate` in `internal/db/sqlite.go`), so a save waits up to five seconds for its turn. `SaveChart`'s retry covered one form of the refusal and could no longer run; it and its test hook are removed. |
+| REL-13 | High, confirmed | When two saves in one project overlapped, one often failed with "database is locked". A save reads before it writes. When another connection is writing, SQLite refuses to turn a reading transaction into a writing one, at once and without using its busy timeout. Auto-save starts the save of every changed editor together, so one window is enough. From reading the code, not reproduced: a signed combined report could also lose its audit entry, because that failure is only logged. | Every project transaction takes the write lock when it begins (`_txlock=immediate` in `internal/db/sqlite.go`), so a save waits up to five seconds for its turn. `SaveChart`'s retry covered one form of the refusal and could no longer run; it and its test hook are removed. |
 | REL-14 | Medium, confirmed | Issuing recovery codes and resetting a password with one had the same fault in `system.db`. | Both write under the lock from the start. A reset checks the code and hashes the password first, because that takes seconds, then uses the code only if it is still unused. |
 | REL-15 | Medium, confirmed | No CI, website or release job had a time limit, so a stuck one could run for GitHub's six hours. Installing the Linux packages normally takes under 30 s but took 5 to 32 minutes in 6 of the last 60 successful runs. The logs show a slow mirror: the longest waits are for the largest packages. | Limits of 60 minutes (CI), 30 (website) and 120 (release), above the slowest successful run seen. The mirror itself is outside the repository. |
-| REL-16 | Low, confirmed | A tool download that stalled waited without limit, so the second host was never tried. | Four scripts give up after 30 s with no data. Against a server that accepts and never answers, the old code generator was still waiting after 40 s; the new one, with the limit set to 2 s, moved to the second host after 15 s. |
+| REL-16 | Low, confirmed | A tool download that stalled waited without limit, so the second host was never tried. | Four scripts give up after 30 s with no data when they use `curl`; their `wget` fallback is unchanged. Against a server that accepts and never answers, the old code generator was still waiting after 40 s; the new one, with the limit set to 2 s, moved to the second host after 15 s. |
 | REL-17 | Low, confirmed | Two requests that both found no default Agile board each created one. | The insert is conditional and the board is read back. |
 | REL-18 | Low, confirmed | `scripts/fetch-icc.sh` wrote straight over the committed colour profile, so a download cut off part-way left 400 of its 736 bytes. | It downloads to a temporary file and replaces the profile only when complete. |
 
@@ -25,7 +25,7 @@ repository is free of flaky behaviour.
 
 | Check | Before | After |
 | --- | --- | --- |
-| REL-13, 300 overlapping pairs for each of 6 kinds of save (`internal/db`) | 50% to 72% of pairs lost a save | 0 of 1,800 |
+| REL-13, 300 overlapping pairs for each of 6 kinds of save (`internal/db`) | one save failed in 50% to 72% of pairs | 0 of 1,800 |
 | REL-13, `App.SaveDocument` with `App.SaveChart` | 55 of 200 pairs failed | 0 of 200; slowest 10 ms |
 | REL-17, overlapping first requests | 18 of 40 made two boards | 0 of 40 |
 
@@ -104,22 +104,27 @@ wait for itself.
 ## Verification
 
 Baseline, `d13e5d0d` on macOS: every Go package passed in random order, once
-without and once with the race detector. (The root package and `tools/code-map`
-first failed to build under the race detector because the frontend bundle was
-missing; both were run again with it.) The 973 frontend tests passed in random
+without and once with the race detector. (In the race run, the frontend bundle was missing, so
+the root package, which has no tests, did not build and one `tools/code-map` test
+failed. Both passed in fixed order once it was there.) The 973 frontend tests passed in random
 order with three seeds.
 
-After the repairs:
+After the repairs. Commits after `9bbee5de` change only documents and the
+coverage check.
 
-| Check | Where | Result |
+| Check | Where, commit | Result |
 | --- | --- | --- |
-| Every Go package | macOS | Passed once, before the recovery-code repair |
-| `make verify`, with all Go and frontend tests | macOS | Passed |
-| Lint, memory, licence, secret, shell and workflow checks | macOS | Passed |
-| Document and coverage ledgers | macOS | Passed |
-| New and changed `db` and `agile` tests, race detector, 20 times | Ubuntu 26.04 amd64 | Passed in each of two runs |
-| Recovery tests, race detector, 5 times | Ubuntu 26.04 amd64 | Passed in each of two runs |
-| `db`, `agile`, `users`, `sqlitedriver`, `desktop`, `templates` and `admin`, race detector, random order | Ubuntu 26.04 amd64 | Passed in each of two runs |
+| `go test . ./internal/... ./tools/...` | macOS, before the recovery-code repair | Passed once |
+| `make verify`, with all Go and frontend tests | macOS, `9bbee5de` | Passed |
+| `golangci-lint` 2.16.0 over the scope CI uses; `make memory-scan license-check secret-scan docs-ledger-history shellcheck shfmt-check workflow-lint workflow-security` | macOS, `9bbee5de` | Passed |
+| `make coverage-ledger-current coverage-ledger-drift` | macOS, `6ccd93e2` | Passed |
+| New and changed `db` and `agile` tests, `go test -race -count=20` | Ubuntu 26.04 amd64, `a4718794` and `9bbee5de` | Passed in both |
+| Recovery tests, `go test -race -count=5` | the same | Passed in both |
+| `db`, `agile`, `users`, `sqlitedriver`, `desktop`, `templates` and `admin`, `go test -race -shuffle=on` | the same | Passed in both |
+
+The first run of the Mac checks failed: lint found an error compared without
+`errors.Is` in a new test, `make verify` had no local `wails3` tool, and four
+coverage headings were out of date. Each was corrected and its check run again.
 
 Not run: the repaired code on Windows outside the hosted checks, two copies of
 the application against one project, and the whole suite under the race detector
