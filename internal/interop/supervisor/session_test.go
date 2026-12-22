@@ -124,9 +124,9 @@ func grpcFixtureWorker(role string) int {
 		}
 		return 88
 	}
-	capability := "fixture-capability"
+	capability := "schedule.inspect"
 	if role == otherWorkerRole {
-		capability = "fixture-other-capability"
+		capability = "schedule.import"
 	}
 	if err != nil || reply.GetExecute().GetCapabilityId() != capability {
 		return 88
@@ -220,7 +220,7 @@ func TestWorkerSessionEnforcesJobLifecycle(t *testing.T) {
 		{"incomplete", true, []string{"record"}, codes.OK, codes.FailedPrecondition},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-lifecycle-"+tc.name))
 			if err != nil {
 				t.Fatal(err)
@@ -235,7 +235,7 @@ func TestWorkerSessionEnforcesJobLifecycle(t *testing.T) {
 			}, func(stream contract.SessionStream) error {
 				if tc.execute {
 					if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+						Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 					}); err != nil {
 						return err
 					}
@@ -387,7 +387,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited, workerNeverReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -403,7 +403,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 				}, func(stream contract.SessionStream) error {
 					continued = true
 					if err := stream.Send(&v1.HostCommand{Sequence: 2, JobId: "fixture-job", Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{
-						CapabilityId: "fixture-capability",
+						CapabilityId: "schedule.inspect",
 					}}}); err != nil {
 						return err
 					}
@@ -454,7 +454,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 		{"worker-test-grpc-gap", codes.InvalidArgument},
 	} {
 		t.Run(tc.role, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -469,7 +469,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 				jobID:         "fixture-job",
 			}, func(stream contract.SessionStream) error {
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 				}); err != nil {
 					return err
 				}
@@ -498,7 +498,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 }
 
 func TestWorkerSessionDoesNotSendWrongJobCommand(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-bad-host"))
 	if err != nil {
 		t.Fatal(err)
@@ -511,7 +511,7 @@ func TestWorkerSessionDoesNotSendWrongJobCommand(t *testing.T) {
 		jobID:         "fixture-job",
 	}, func(stream contract.SessionStream) error {
 		return stream.Send(&v1.HostCommand{JobId: "other-job", Sequence: 2,
-			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+			Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 		})
 	})
 	if status.Code(err) != codes.InvalidArgument || run.state == nil || run.state.ExitCode() != 21 || run.escalated {
@@ -529,7 +529,7 @@ func TestSessionSequenceExhaustion(t *testing.T) {
 }
 
 func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
 	if err != nil {
 		t.Fatal(err)
@@ -554,7 +554,7 @@ func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 }
 
 func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
-	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
@@ -615,7 +615,7 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 			}, kind: FailureCanceled, exit: -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -704,7 +704,7 @@ func rawFixtureWorker() int {
 
 func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
-	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(t.Context(), 0, notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)

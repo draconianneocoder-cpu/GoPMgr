@@ -162,7 +162,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		{name: "no shared schema", role: "waiting", schema: 2, want: Failure{Kind: FailureIncompatible, ExitCode: -1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-ends-"+tc.role))
 			if err != nil {
 				t.Fatal(err)
@@ -181,7 +181,7 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 				recordSchemas: &v1.RecordSchemaRange{Minimum: schema, Maximum: schema}, jobID: "fixture-job",
 			}, func(stream contract.SessionStream) error {
 				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 2,
-					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "fixture-capability"}},
+					Command: &v1.HostCommand_Execute{Execute: &v1.ExecuteCommand{CapabilityId: "schedule.inspect"}},
 				}); err != nil {
 					return err
 				}
@@ -208,7 +208,7 @@ func TestHostOutlastsTheWorker(t *testing.T) {
 	errHost := errors.New("fixture host failure")
 	for name, want := range map[string]error{"succeeds": nil, "fails": errHost} {
 		t.Run(name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 1}
 			run := startFixture(t, &owner, "worker-test-grpc-ends-completed")
 			err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
 				if _, err := stream.Recv(); err != nil {
@@ -264,7 +264,7 @@ func TestLaunchFailureKinds(t *testing.T) {
 		"quarantined plugin":  {launch: missing, quarantine: true, want: FailureUnhealthy},
 	} {
 		t.Run(name, func(t *testing.T) {
-			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 2}
 			if tc.quarantine {
 				blocked, err := owner.reserve(tc.launch.pluginID)
 				if err != nil {

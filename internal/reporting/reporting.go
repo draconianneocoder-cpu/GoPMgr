@@ -275,7 +275,7 @@ func notEvaluated(r schedaudit.Result) []string {
 
 // Export assembles the report and writes a sibling provenance manifest. The
 // manifest failure contract intentionally matches the prior App workflow: a
-// written PDF is retained while the manifest error is returned to the caller.
+// written PDF is retained, and its path is returned with the manifest error.
 func (s Service) Export(request ExportRequest) (string, error) {
 	if s.Database == nil {
 		return "", errors.New("no project open")
@@ -360,10 +360,10 @@ func (s Service) Export(request ExportRequest) (string, error) {
 	}
 	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("encode report provenance: %w", err)
+		return outputPath, fmt.Errorf("encode report provenance: %w", err)
 	}
 	if err := exportfs.WriteNewPrivate(outputPath+".manifest.json", manifestBytes); err != nil {
-		return "", fmt.Errorf("write report provenance: %w", err)
+		return outputPath, fmt.Errorf("write report provenance: %w", err)
 	}
 	return outputPath, nil
 }

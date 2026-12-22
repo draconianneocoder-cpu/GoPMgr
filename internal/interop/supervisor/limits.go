@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"gopmgr/internal/interop/registry"
 )
 
 const (
@@ -33,15 +35,10 @@ var (
 	errWorkerUnmeasured = errors.New("worker resource use cannot be measured")
 )
 
-// workerLimits is the host's policy for each worker. All workers together can
-// use maxWorkers times as much.
-type workerLimits struct {
-	memory  int64 // Bytes used by the worker and everything it started.
-	scratch int64 // Bytes in the worker's private directory.
-}
-
-func (l workerLimits) check() error {
-	if l.memory <= 0 || l.scratch <= 0 {
+// checkLimits refuses a release whose policy leaves a limit out. All workers
+// together can use maxWorkers times the largest limits.
+func checkLimits(limits registry.Limits) error {
+	if limits.Memory <= 0 || limits.Scratch <= 0 {
 		return errNoWorkerLimits
 	}
 	return nil
@@ -94,13 +91,12 @@ type limitWatch struct{ memory, scratch int }
 // overLimit measures the worker and reports whether it must end now. Memory
 // comes first, because a large directory takes longer to measure.
 func (w *worker) overLimit(process workerProcess, watch *limitWatch) bool {
-	limits := w.supervisor.limits
 	used, err := process.memoryUse()
-	if w.breaks(ResourceMemory, used, limits.memory, err, &watch.memory) {
+	if w.breaks(ResourceMemory, used, w.limits.Memory, err, &watch.memory) {
 		return true
 	}
-	used, err = scratchUse(w.scratch, limits.scratch, w.stop)
-	return w.breaks(ResourceScratch, used, limits.scratch, err, &watch.scratch)
+	used, err = scratchUse(w.scratch, w.limits.Scratch, w.stop)
+	return w.breaks(ResourceScratch, used, w.limits.Scratch, err, &watch.scratch)
 }
 
 func (w *worker) breaks(resource Resource, used, limit int64, err error, failures *int) bool {

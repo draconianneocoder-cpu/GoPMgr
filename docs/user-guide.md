@@ -616,6 +616,11 @@ stored at that moment, and the manifest records the chart revision, the inputs
 the audit read and a digest of its result. Signed (PAdES or GnuPG) exports
 can include a schedule audit; certified reports cannot.
 
+GoPMgr records each signature in the project's audit trail before it releases
+the signed report. If the record cannot be written, the export stops with an
+error. A PAdES report is then not saved. For GnuPG, the PDF is saved without
+its signature file.
+
 Before export, select a project-controls, construction, software-delivery, or
 custom report profile and run **Preflight**. The built-in profiles provide
 practical baselines informed by ISO 21502, ISO 19650, and ISO/IEC/IEEE 12207;

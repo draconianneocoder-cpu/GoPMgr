@@ -73,7 +73,7 @@ func javaLaunch(t *testing.T, mode string, options ...string) workerLaunch {
 // The real launcher runs but cannot create a Java VM, so it exits by itself
 // before it can read the bootstrap or connect.
 func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	launch := javaLaunch(t, "ready", "-XX:NoSuchGoPMgrOption")
 	continued := false
 	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
@@ -105,7 +105,7 @@ func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 // The Java verifier must independently reject a host that ignores negotiation
 // and sends an unsupported version.
 func TestUnixJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 1}
 	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "incompatible"))
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 		want             FailureKind
 		exitCode         int
 	}{
-		{"completes", "fixture-capability", func(stream contract.SessionStream, pid int, _ context.CancelFunc) error {
+		{"completes", "schedule.inspect", func(stream contract.SessionStream, pid int, _ context.CancelFunc) error {
 			return errors.Join(refusesToAttach(pid), sendSource(stream))
 		}, noFailure, 0},
 		{"out of memory", "fixture-out-of-memory", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
@@ -152,14 +152,14 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 			return sendSource(stream)
 		}, FailureExit, 1},
 		// A runtime that aborts leaves a core file and has no exit code.
-		{"crash of the runtime", "fixture-capability", func(_ contract.SessionStream, pid int, _ context.CancelFunc) error {
+		{"crash of the runtime", "schedule.inspect", func(_ contract.SessionStream, pid int, _ context.CancelFunc) error {
 			return syscall.Kill(pid, syscall.SIGSEGV)
 		}, FailureExit, 1},
-		{"caller cancels", "fixture-capability", func(_ contract.SessionStream, _ int, cancel context.CancelFunc) error {
+		{"caller cancels", "schedule.inspect", func(_ contract.SessionStream, _ int, cancel context.CancelFunc) error {
 			cancel()
 			return nil
 		}, FailureCanceled, 21},
-		{"cancel command", "fixture-capability", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
+		{"cancel command", "schedule.inspect", func(stream contract.SessionStream, _ int, _ context.CancelFunc) error {
 			return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
 				Command: &v1.HostCommand_Cancel{Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}})
 		}, FailureCanceled, 21},
@@ -170,9 +170,11 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 			log.SetOutput(&logged)
 			t.Cleanup(func() { log.SetOutput(previous) })
 
+			owner := supervisor{maxWorkers: 1}
+			launch := javaLaunch(t, "ready")
 			// Low enough that a worker without its heap limit reaches this first.
-			owner := supervisor{maxWorkers: 1, limits: workerLimits{memory: 1 << 30, scratch: fixtureLimits.scratch}}
-			run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
+			launch.limits.Memory = 1 << 30
+			run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
 			if err != nil {
 				t.Fatal(err)
 			}

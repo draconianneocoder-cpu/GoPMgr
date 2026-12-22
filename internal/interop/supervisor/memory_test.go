@@ -53,9 +53,8 @@ func TestMemoryUseCoversEveryProcess(t *testing.T) {
 }
 
 func TestWorkerOverMemoryLimitIsEndedAlone(t *testing.T) {
-	limits := workerLimits{memory: fixtureMemoryBudget, scratch: fixtureLimits.scratch}
-	owner := supervisor{maxWorkers: 2, limits: limits}
-	greedy := startFixture(t, &owner, "worker-test-grpc-ends-overuse")
+	owner := supervisor{maxWorkers: 2}
+	greedy := startWithMemory(t, &owner, "worker-test-grpc-ends-overuse", fixtureMemoryBudget)
 	modest := startFixture(t, &owner, "worker-test-grpc-ends-completed")
 	err := serveFixtureJob(t.Context(), modest, func(stream contract.SessionStream) error {
 		requireFailure(t, serveFixtureJob(t.Context(), greedy, readUntilEnd),
@@ -71,13 +70,13 @@ func TestWorkerOverMemoryLimitIsEndedAlone(t *testing.T) {
 // Healthy scratch must not hide that the memory cannot be measured.
 func TestUnmeasurableMemoryEndsWorker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+		owner := supervisor{maxWorkers: 1}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
 		}
 		run.endpoint = &observedEndpoint{}
-		run.scratch = t.TempDir()
+		run.scratch, run.limits = t.TempDir(), fixtureLimits
 		refused := errors.New("fixture refusal")
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1), memoryErr: refused}
 		process.reapPermit <- struct{}{}
@@ -99,18 +98,18 @@ func TestUnmeasurableMemoryEndsWorker(t *testing.T) {
 // A worker can pass its limit and fail over that before the host looks again.
 func TestWorkerThatLeftOverItsMemoryLimitReportsIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+		owner := supervisor{maxWorkers: 1}
 		run, err := owner.reserve("fixture")
 		if err != nil {
 			t.Fatal(err)
 		}
 		run.endpoint = &observedEndpoint{}
-		run.scratch = t.TempDir()
+		run.scratch, run.limits = t.TempDir(), fixtureLimits
 		process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{}, 1)}
 		process.reapPermit <- struct{}{}
 		go run.own(process, false)
 		synctest.Wait()
-		process.memory.Store(fixtureLimits.memory + 1)
+		process.memory.Store(fixtureLimits.Memory + 1)
 		process.exit <- nil
 		<-run.done
 		failure := run.sessionFailure(errors.New("fixture"), &jobStream{blame: blameWorkerLeft})

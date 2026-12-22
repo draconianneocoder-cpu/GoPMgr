@@ -93,11 +93,11 @@ func startReadyFixture(t *testing.T, role string) *ownedProcess {
 // at once fails by itself before the host looks. The user still has to learn
 // that the job was too large, not that the plugin crashed.
 func TestWorkerRefusedMemoryReportsTheLimit(t *testing.T) {
-	owner := supervisor{maxWorkers: 1, limits: workerLimits{memory: fixtureMemoryBudget, scratch: fixtureLimits.scratch}}
+	owner := supervisor{maxWorkers: 1}
 	// The host can still look in the moment between the refusal and the exit.
 	// The result is the same then, but it shows nothing about the refusal.
 	for range 5 {
-		run := startFixture(t, &owner, "worker-test-grpc-ends-burst")
+		run := startWithMemory(t, &owner, "worker-test-grpc-ends-burst", fixtureMemoryBudget)
 		requireFailure(t, serveFixtureJob(t.Context(), run, readUntilEnd),
 			Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1})
 		if run.enforced == nil {

@@ -173,13 +173,7 @@ func TestSignedReportsIncludeAScheduleAudit(t *testing.T) {
 		}
 		app, chartID := openAuditReportProject(t)
 		sections := []documents.ReportSection{{ScheduleAudit: &documents.ScheduleAuditSection{ChartID: chartID, Profile: "default"}}}
-		// A stand-in gpg writes a fixed signature to its --output path.
-		fixture := t.TempDir()
-		script := "#!/bin/sh\nset -eu\nout=\nfor arg do\n if [ \"${previous:-}\" = --output ]; then out=$arg; fi\n previous=$arg\ndone\nprintf 'fixture signature' > \"$out\"\n"
-		if err := os.WriteFile(filepath.Join(fixture, "gpg"), []byte(script), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("PATH", fixture+string(os.PathListSeparator)+os.Getenv("PATH"))
+		useFixtureGnuPG(t)
 		result, err := app.ExportCombinedReportGnuPG("Signed", "", sections, "fixture-key")
 		if err != nil {
 			t.Fatalf("GnuPG export with an audit: %v", err)
@@ -189,4 +183,16 @@ func TestSignedReportsIncludeAScheduleAudit(t *testing.T) {
 			t.Fatalf("signature file = %q, %v", sig, err)
 		}
 	})
+}
+
+// useFixtureGnuPG puts a stand-in gpg first on PATH. It writes a fixed
+// signature to its --output path.
+func useFixtureGnuPG(t *testing.T) {
+	t.Helper()
+	fixture := t.TempDir()
+	script := "#!/bin/sh\nset -eu\nout=\nfor arg do\n if [ \"${previous:-}\" = --output ]; then out=$arg; fi\n previous=$arg\ndone\nprintf 'fixture signature' > \"$out\"\n"
+	if err := os.WriteFile(filepath.Join(fixture, "gpg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fixture+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

@@ -166,7 +166,7 @@ public final class UnixSessionFixture {
         return UNEXPECTED_MESSAGE;
       }
       switch (execute.getExecute().getCapabilityId()) {
-        case "fixture-capability" -> { }
+        case "schedule.inspect" -> { }
         case "fixture-out-of-memory" -> fillHeap();
         case "fixture-exception" -> {
           return THROW;

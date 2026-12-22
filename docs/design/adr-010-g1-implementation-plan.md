@@ -585,10 +585,10 @@ limit stays open.
 ### G1-5 scratch limit
 
 The host creates one private directory for each worker. It is the worker's
-working directory and, on Windows, also `TEMP` and `TMP`. The host supplies
-a limit in bytes; without one, no worker starts. All workers together can use
-the worker limit times this one. No number is set here, as for the worker
-limit.
+working directory and, on Windows, also `TEMP` and `TMP`. The policy of each
+[release](#g1-7-worker-registry) sets a limit in bytes; without one, no worker
+starts. All workers together can use the worker limit times the largest one. No
+number is set here, as for the worker limit.
 
 The worker's owner adds up the directory every 100 ms. It counts logical
 file sizes plus 4 KiB for each entry, so that many empty files also reach the
@@ -624,9 +624,10 @@ A JVM ignores the working directory for temporary files, so a Java worker's
 
 ### G1-5 memory limit
 
-The host supplies a second limit in bytes, for the memory of a worker and
-everything it started. Without it, no worker starts. All workers together can
-use the worker limit times this one. No number is set here.
+The policy of each [release](#g1-7-worker-registry) sets a second limit in
+bytes, for the memory of a worker and everything it started. Without it, no
+worker starts. All workers together can use the worker limit times the largest
+one. No number is set here.
 
 The worker's owner measures memory in the same check as scratch, before it.
 Most rules are the same: the worker is ended at once, the job reports
@@ -929,9 +930,25 @@ product code calls either yet.
 
 The host passes in the manifests from its own signed release. The registry
 searches no directory. A manifest grants nothing: a worker offers a
-capability only if its manifest claims it and the host lists it as tested
-for exactly that worker release, operation, direction, format and version
-family. Writing native `.mpp` is never offered, even if both sides list it.
+capability only if its manifest claims it, the host lists it as tested for
+exactly that worker release, operation, direction, format and version family,
+and the release's stage turns it on. Writing native `.mpp` is never offered,
+even if both sides list it.
+
+The host has one policy for each release: its stage, its limits and what it
+passed ([decision](../review/owner-decisions-2026-12-22.md)). A manifest
+cannot state any of them. A release without a policy is off.
+
+| Stage | Offers |
+|---|---|
+| Off, the default | Nothing, so the worker is never started |
+| Inspect only | `schedule.inspect`, reading |
+| Import | `schedule.inspect` and `schedule.import`, reading |
+
+No stage offers an export or an operation that GoPMgr does not know. An export
+needs a new stage. The stage decides what the registry offers. Code that sends
+a job must still take the capability from that list. The host's code sets the
+stage, and there is no user setting.
 
 | Manifest | Result |
 |---|---|
@@ -955,9 +972,9 @@ names is handled:
 | Worker ID, version, protocol range, capabilities, transport per platform | This registry |
 | Executable location, trusted provenance | [Verified launch](#g1-7-verified-launch) |
 | Vendor | Host code, beside the list of the worker's files. No worker is bundled yet, so none is recorded |
-| Resource policy | **Open.** The supervisor's limits hold for all workers alike. A policy per worker is to be settled before G1-7 closes |
+| Resource policy | This registry holds the memory and scratch limit of each release, and the supervisor enforces them. The limit on simultaneous workers stays one number for all. No values are set; they come from G2 |
 | Lifecycle status | Supervisor |
-| Rollout state | **Open.** Not designed, and to be settled before G1-7 closes |
+| Rollout state | The stage of each release, in this registry |
 
 TPT-016 passes at this level. For TPT-015, two test workers with different
 IDs and capabilities go from their manifests through this registry and the
@@ -982,7 +999,7 @@ is kept.
 | No directory | `PLUGIN_NOT_INSTALLED` |
 | A link or file in place of the directory. In it, a changed, missing, extra or renamed file, an extra directory, or a link, wherever it leads | `PLUGIN_SIGNATURE_INVALID` |
 | A file that cannot be read | `INTERNAL`, because the files may be right |
-| A worker that the registry calls incompatible, or that offers nothing | `PLUGIN_INCOMPATIBLE`, before any file is read |
+| A worker that the registry calls incompatible, or that offers nothing, for example because it is off | `PLUGIN_INCOMPATIBLE`, before any file is read |
 | Files of another release, a relative directory, or a program that is not listed | `INTERNAL`. The host's own data is wrong |
 
 None of these starts a worker or is retried. The worker gets no variable
@@ -1016,7 +1033,9 @@ Still open:
 - plan B.9 asks for a security event when files do not match. The failure
   names the first difference, but no product code receives it yet;
 - signed installs on each system, which TPT-017 also needs;
-- the resource policy and rollout state in the table above.
+- what a user reads if a job reaches a release that is off. The message for
+  `PLUGIN_INCOMPATIBLE` says to reinstall GoPMgr, which would not help. The
+  product should not offer such a job at all.
 
 ### G1-8 Java worker launch
 
@@ -1038,7 +1057,8 @@ The host refuses to make the arguments without a heap limit, without a jar,
 for a jar that is not in the bundle's list, and for a path that contains the
 class path separator (`:` or `;`), because Java would split it there. The heap
 limit is the caller's input and must leave room below the worker's memory
-limit. It is not the resource policy per worker, which stays open in G1-7.
+limit, which its [release's policy](#g1-7-worker-registry) sets. Nothing
+compares the two.
 
 **A user's directory with a name that is not ASCII.** Java on Linux could not
 load its jars from one, because the worker had no locale. No Java worker

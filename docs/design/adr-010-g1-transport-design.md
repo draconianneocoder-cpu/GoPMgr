@@ -382,7 +382,8 @@ on macOS and Linux):
 
 - `-XX:+DisableAttachMechanism`;
 - `-XX:+ExitOnOutOfMemoryError`;
-- an explicit `-Xmx` from the resource policy;
+- an explicit `-Xmx` from the host, below the memory limit of the
+  [release's policy](adr-010-g1-implementation-plan.md#g1-7-worker-registry);
 - `-Djava.io.tmpdir=.`, because a JVM ignores the working directory for
   temporary files, and `-XX:-UsePerfData`, because its performance file goes
   to the system's temporary directory. Without both, files escape the

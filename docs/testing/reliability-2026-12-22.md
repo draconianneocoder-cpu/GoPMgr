@@ -82,7 +82,10 @@ wait for itself.
 - Unresolved and external: the slow package mirror, and CI-02.
 - Disproven: the folder leak below.
 - Left for a decision: what to do when a signed report's audit entry cannot be
-  written.
+  written. *Decided and built on 2026-12-22: the entry is written before the
+  signed file is released, and a refusal stops the export
+  ([decision](../review/owner-decisions-2026-12-22.md)). Signed exports of a
+  single document are unchanged and still only log it.*
 
 ## Already fixed, external or left
 
@@ -94,7 +97,9 @@ wait for itself.
   that nothing happened, or that a state already reached still holds. A slow
   machine cannot fail them, though it could hide a late event.
 - A combined report's audit entry can still be lost if the write itself fails,
-  for example on a full disk; the failure is only logged.
+  for example on a full disk; the failure is only logged. *Since the
+  decision above, a signed file is no longer released without its entry. The
+  entry for a later failure can still be lost.*
 - Leftover worker and test folders in the temporary directory were suspected to
   be a leak. All dated from one evening on which test processes were killed; a
   full run of the pipe and supervisor tests left none.

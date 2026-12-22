@@ -37,7 +37,7 @@ func writeWorkerNoise() int {
 }
 
 func TestSupervisorDrainsBothDiagnosticStreamsBeyondCap(t *testing.T) {
-	owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+	owner := supervisor{maxWorkers: 2}
 	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-noise"))
 	if err != nil {
 		t.Fatal(err)
@@ -78,13 +78,13 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // Pipe deadlines need real time.
-			owner := supervisor{maxWorkers: 2, limits: fixtureLimits}
+			owner := supervisor{maxWorkers: 2}
 			run, err := owner.reserve("fixture")
 			if err != nil {
 				t.Fatal(err)
 			}
 			run.endpoint = &observedEndpoint{}
-			run.scratch = t.TempDir()
+			run.scratch, run.limits = t.TempDir(), fixtureLimits
 			run.diagnostics, err = openWorkerDiagnostics()
 			if err != nil {
 				t.Fatal(err)
