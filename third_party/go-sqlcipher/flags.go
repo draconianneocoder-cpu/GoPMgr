@@ -25,6 +25,11 @@ package sqlite3
 #cgo CFLAGS: -DSQLITE_TRUSTED_SCHEMA=0
 #cgo CFLAGS: -DSQLITE_DEFAULT_DEFENSIVE
 
+// GoPMgr: empty the drive's own cache at every checkpoint on macOS, so that a
+// power loss afterwards cannot take back a commit that was already synced.
+// Other systems ignore it. Set at compile time for the same reason.
+#cgo CFLAGS: -DSQLITE_DEFAULT_CKPTFULLFSYNC=1
+
 // use memory for temporay storage in sqlite
 #cgo CFLAGS: -DSQLITE_TEMP_STORE=2
 

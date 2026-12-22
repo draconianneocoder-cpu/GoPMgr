@@ -159,6 +159,8 @@ esac
 				default:
 					if err == nil || result != (GnuPGExportResult{}) {
 						t.Errorf("invalid/failed signature reported success: %+v, %v", result, err)
+					} else if want := filepath.Base(pdf) + " was saved without a signature"; !strings.Contains(err.Error(), want) {
+						t.Errorf("error = %v, want it to say %q", err, want)
 					}
 					b, e := os.ReadFile(pdf + ".asc")
 					if mode == "collision" {
