@@ -52,7 +52,9 @@ def provision(tools):
         staging.mkdir()
         for name, (url, digest) in NATIVE_TOOLS.items():
             path = staging / name
-            subprocess.run(["curl", "-fsSL", "--output", path, url], check=True)
+            # A busy host answers 429 or 503 for a while. Some curl versions return 0 for a
+            # failed download when --retry is set, so the digest check below decides.
+            subprocess.run(["curl", "-fsSL", "--retry", "5", "--output", path, url], check=True)
             require_digest(path, digest)
             path.chmod(0o755)
         for module, subpackage, version in GO_TOOLS.values():
