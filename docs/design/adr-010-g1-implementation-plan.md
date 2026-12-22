@@ -145,11 +145,13 @@ unauthenticated host-to-worker channel is not accepted.
 Each slice is one small PR with its own tests. The order follows the
 dependencies; nothing merges before its predecessor.
 
-**Maintainer decision, 2026-12-21.** Later slices may merge while G1-5's
-TPT-013, TPT-017 and TPT-021 remain open. TPT-017 needs the G1-7 registry;
-the other two await maintainer decisions. All three stay listed as open and
-must pass before the G1 gate. The decision waives no test and changes no
-other slice's exit tests.
+**[Maintainer decisions, 2026-12-21](../review/owner-decisions-2026-12-21.md).**
+Later slices may merge while G1-5's TPT-013, TPT-017 and TPT-021 remain
+open. All three must still pass before the G1 gate. TPT-017 needs the G1-7
+registry. TPT-013 needs enforcement of memory and scratch limits, tested
+with test budgets; the product's numbers come from G2 measurement. For
+TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
+still has to pass with the G1-8 Java worker.
 
 G1-5's TPT-014 is also only partly complete. Its remainder is assigned to
 later slices: status mapping and the bounded retry in G1-6, and
@@ -424,8 +426,8 @@ descendant that holds neither stream is not detected.
 Native tests verify distinct counts above pipe capacity, bounded worker
 cleanup when a writer stays open, and the block on launches until it
 closes. The Unix increment covers the default
-host path, which Windows shares over its own pipes. Opt-in redacted debug
-logging is not implemented.
+host path, which Windows shares over its own pipes. G1 offers no debug
+logging ([decision](../review/owner-decisions-2026-12-21.md)).
 
 ### G1-5 Unix worker bootstrap
 
@@ -531,8 +533,8 @@ cannot create its VM, on Unix only, through
 
 Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
 §5 maps a worker that starts and then exits with an unlisted code to
-`PLUGIN_UNHEALTHY`. Interpretation of 2026-12-21, open to maintainer
-review: B.9 applies before READY, whatever the exit code, because no job or
+`PLUGIN_UNHEALTHY`. The maintainer [decided on 2026-12-21](../review/owner-decisions-2026-12-21.md)
+that B.9 applies before READY, whatever the exit code, because no job or
 source has been sent and a retry is safe. This includes code 3 (JVM out of
 memory), whose `RESOURCE_LIMIT` message would blame a file that was never
 read. After READY, §5 applies unchanged.
@@ -645,7 +647,7 @@ in-memory gRPC fixture demonstrates observed message order, refusal
 of READY as a first event, independence of two streams on one
 connection, and cancellation while waiting for READY. The session caller still owns transport admission,
 the credential, the handshake deadline and operational command
-release. The Unix runner supplies a stream with envelope validation. Run a real Go-to-Java Unix
+release. The session runner supplies a stream with envelope validation. Run a real Go-to-Java Unix
 session for admission, one-time proof use, cancellation and the
 operational command gate. Check that
 a valid same-stream READY releases commands, and that early,
@@ -663,7 +665,7 @@ Rejected metadata leaves admission available, and handler failure after
 admission leaves it spent. The gRPC fixture uses a literal tag computed
 independently from the G0 transcript. Supervisor registration must still
 put the interceptor behind OS peer admission and shut down the server
-when the worker's handshake budget expires. The Unix runner below
+when the worker's handshake budget expires. The session runner below
 handles those obligations. The Java Unix fixture sends the metadata on
 its generated Connect call.
 
@@ -714,10 +716,9 @@ path.
 An invalid envelope before READY is a startup failure. After READY it ends
 the session with its own gRPC status.
 
-Interpretation of 2026-12-21, open to maintainer review: after its terminal
-result the worker keeps the stream open until the host closes it. Transport
-§5 lists exit 0 as "Done" but does not say which side closes first. A worker
-that exits at once can fail the session although its result was delivered.
+After its terminal result the worker keeps the stream open until the host
+closes it ([decision](../review/owner-decisions-2026-12-21.md)). A worker that exits first can
+fail the session although its result was delivered.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
 on macOS, Linux and Windows. The native Go subprocess checks the host proof and
@@ -743,8 +744,8 @@ opens a generated Connect RPC over a JDK NIO Unix socket with the
 worker metadata proof, verifies the host proof, checks the negotiated
 selection and limits, and sends READY. The host sends a fixture command
 after READY and checks the Java acknowledgement and completion on that
-stream. The negative fixture supplies a deliberately unsupported protocol selection
-through the lower-level exchange. Java verifies that host proof and
+stream. The negative fixture supplies a deliberately unsupported protocol
+selection through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit
 status and confirms the continuation never ran. CI runs this check on
 Linux.

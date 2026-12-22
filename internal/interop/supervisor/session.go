@@ -137,6 +137,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 				}
 			}
 		}
+		// The outcome can win the race with rejected below, so it must not
+		// hide a rejection that the continuation ignored.
 		if failure := stream.failure(); failure != nil {
 			err = failure
 		}
