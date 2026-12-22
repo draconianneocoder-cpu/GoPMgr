@@ -104,14 +104,16 @@ func fixtureHealth(state v1.WorkerState) *v1.WorkerEvent {
 func TestWorkerSessionWaitsForReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, role string
-		handshake  time.Duration // Only the stalled worker uses it up.
+		handshake  time.Duration
+		caller     time.Duration
 		selected   bool
 		continued  bool
 		wantErr    error
 	}{
-		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, true, true, nil},
-		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, true, false, context.DeadlineExceeded},
-		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, false, false, errWorkerSessionExited},
+		{"ready continues on admitted stream", "worker-test-grpc-ready", 7 * time.Second, 8 * time.Second, true, true, nil},
+		{"stall before ready", "worker-test-grpc-stall", 2 * time.Second, 8 * time.Second, true, false, workerHandshakeExpired},
+		{"caller deadline before ready", "worker-test-grpc-stall", 7 * time.Second, 2 * time.Second, true, false, context.DeadlineExceeded},
+		{"missing proof", "worker-test-grpc-no-proof", 7 * time.Second, 8 * time.Second, false, false, errWorkerSessionExited},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var owner supervisor
@@ -121,7 +123,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = run.shutdown() })
 			selected, continued := false, false
-			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), tc.caller)
 			defer cancel()
 			err = run.serveSession(ctx, time.Now().Add(tc.handshake),
 				func(*v1.WorkerHello) (*v1.HostCommand, error) {
@@ -142,6 +144,9 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 				})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("session result = %v, want %v", err, tc.wantErr)
+			}
+			if !errors.Is(tc.wantErr, workerHandshakeExpired) && errors.Is(err, workerHandshakeExpired) {
+				t.Fatalf("reported as a handshake timeout: %v", err)
 			}
 			if selected != tc.selected || continued != tc.continued {
 				t.Fatalf("callback entry: selected=%t continued=%t", selected, continued)

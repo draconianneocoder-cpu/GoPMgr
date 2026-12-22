@@ -108,7 +108,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 	endpoint, err := transport.Listen()
 	if err != nil {
 		run.finish(false)
-		return nil, fmt.Errorf("create worker endpoint: %w", err)
+		return nil, fmt.Errorf("%w: %w", workerEndpointFailed, err)
 	}
 	run.endpoint = endpoint
 	run.identity = launch.bootstrap
@@ -146,7 +146,7 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 	if err != nil {
 		cleanupErr := errors.Join(readCloseErr, writer.Close(), closeAdmission(endpoint), diagnostics.closeUnused())
 		run.finish(false)
-		return nil, errors.Join(err, cleanupErr)
+		return nil, errors.Join(fmt.Errorf("%w: %w", workerProcessFailed, err), cleanupErr)
 	}
 	run.diagnostics = diagnostics
 	err = errors.Join(readCloseErr, diagnostics.start())
@@ -178,7 +178,11 @@ func (s *supervisor) start(transport ipc.Transport, launch workerLaunch) (*worke
 		credential = nil
 		run.requestShutdown()
 		go run.own(process, true)
-		return nil, errors.Join(fmt.Errorf("prepare worker admission: %w", err), run.shutdown())
+		if !errors.Is(err, errWorkerUnhealthy) {
+			// A quarantined plugin must not look like a launch worth retrying.
+			err = fmt.Errorf("%w: %w", workerAdmissionFailed, err)
+		}
+		return nil, errors.Join(err, run.shutdown())
 	}
 	go run.own(process, false)
 	return run, nil

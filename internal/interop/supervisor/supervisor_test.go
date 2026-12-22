@@ -133,8 +133,58 @@ func TestSupervisorClosesEndpointWhenLaunchFails(t *testing.T) {
 	launch.path += ".missing"
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed launch = %v, %v", run, err)
+	} else {
+		requireStartFailed(t, err)
 	}
 	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
+	if len(owner.runs) != 0 {
+		t.Fatal("failed launch blocks a later one")
+	}
+}
+
+func requireStartFailed(t *testing.T, err error) {
+	t.Helper()
+	var failure workerStartupFailure
+	if !errors.As(err, &failure) || failure.Code() != "PLUGIN_START_FAILED" {
+		t.Fatalf("launch error = %v, want PLUGIN_START_FAILED", err)
+	}
+}
+
+func TestSupervisorReportsEndpointFailure(t *testing.T) {
+	var owner supervisor
+	cause := errors.New("fixture endpoint failure")
+	run, err := owner.start(refusingTransport{err: cause}, makeWorkerLaunch(t, "worker-test-connect"))
+	if run != nil || !errors.Is(err, cause) {
+		t.Fatalf("launch without an endpoint = %v, %v", run, err)
+	}
+	requireStartFailed(t, err)
+}
+
+type refusingTransport struct {
+	ipc.Transport
+	err error
+}
+
+func (t refusingTransport) Listen() (ipc.Endpoint, error) { return nil, t.err }
+
+// A sibling can be quarantined while this worker starts. The launch must end
+// as unhealthy, because a startup failure invites a retry.
+func TestSupervisorAbortsLaunchQuarantinedDuringSetup(t *testing.T) {
+	var owner supervisor
+	sibling, err := owner.reserve("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &capturingTransport{Transport: fixtureTransport, onExpect: sibling.markUnhealthy}
+	run, err := owner.start(transport, makeWorkerLaunch(t, "worker-test-descendant"))
+	if run != nil || !errors.Is(err, errWorkerUnhealthy) {
+		t.Fatalf("launch during quarantine = %v, %v", run, err)
+	}
+	var failure workerStartupFailure
+	if errors.As(err, &failure) {
+		t.Fatalf("quarantine reported as a startup failure: %v", err)
+	}
+	requireProcessGone(t, transport.expectedPID)
 }
 
 func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
@@ -143,6 +193,8 @@ func TestSupervisorCleansUpChildWhenAdmissionFails(t *testing.T) {
 	launch := makeWorkerLaunch(t, "worker-test-descendant")
 	if run, err := owner.start(transport, launch); run != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("failed admission = %v, %v", run, err)
+	} else {
+		requireStartFailed(t, err)
 	}
 	requireEndpointGone(t, transport.endpoint.Descriptor().Address)
 	if transport.expectedPID <= 0 {
@@ -160,6 +212,7 @@ type capturingTransport struct {
 	ipc.Transport
 	endpoint                ipc.Endpoint
 	closeBeforeRegistration bool
+	onExpect                func()
 	expectedPID             int
 }
 
@@ -167,20 +220,25 @@ func (t *capturingTransport) Listen() (ipc.Endpoint, error) {
 	var err error
 	t.endpoint, err = t.Transport.Listen()
 	if err == nil && t.closeBeforeRegistration {
-		if err = t.endpoint.Close(); err == nil {
-			return &recordedAdmission{Endpoint: t.endpoint, pid: &t.expectedPID}, nil
-		}
+		err = t.endpoint.Close()
 	}
-	return t.endpoint, err
+	if err != nil {
+		return t.endpoint, err
+	}
+	return &recordedAdmission{Endpoint: t.endpoint, pid: &t.expectedPID, onExpect: t.onExpect}, nil
 }
 
 type recordedAdmission struct {
 	ipc.Endpoint
-	pid *int
+	pid      *int
+	onExpect func()
 }
 
 func (e *recordedAdmission) Expect(pid int) error {
 	*e.pid = pid
+	if e.onExpect != nil {
+		e.onExpect()
+	}
 	return e.Endpoint.Expect(pid)
 }
 
