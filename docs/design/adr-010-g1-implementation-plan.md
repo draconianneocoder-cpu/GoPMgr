@@ -761,8 +761,9 @@ An invalid envelope before READY is a startup failure. After READY it ends
 the session with its own gRPC status.
 
 After its terminal result the worker keeps the stream open until the host
-closes it ([decision](../review/owner-decisions-2026-12-21.md)). A worker that exits first can
-fail the session although its result was delivered.
+closes it ([decision](../review/owner-decisions-2026-12-21.md)). A worker that exits first
+can fail the session if the host has not read its result yet. Once the host
+has read it, the host's own work on it decides the job.
 
 Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
 on macOS, Linux and Windows. The native Go subprocess checks the host proof and

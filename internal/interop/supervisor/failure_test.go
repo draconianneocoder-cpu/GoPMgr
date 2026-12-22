@@ -119,20 +119,6 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 		{name: "host cannot use the data", role: "waiting",
 			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return errHost },
 			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
-		{name: "host fails after the worker finished", role: "completed",
-			job: func(stream contract.SessionStream, _ context.CancelCauseFunc) error {
-				if _, err := stream.Recv(); err != nil {
-					return err
-				}
-				// The worker leaves once it knows that its result arrived.
-				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
-					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
-					return err
-				}
-				<-stream.Context().Done()
-				return errHost
-			},
-			want: Failure{Kind: FailureHost, ExitCode: -1}, cause: errHost},
 		{name: "host leaves early", role: "waiting",
 			job:  func(contract.SessionStream, context.CancelCauseFunc) error { return nil },
 			want: Failure{Kind: FailureHost, ExitCode: -1}},
@@ -198,6 +184,37 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 			requireFailure(t, err, tc.want)
 			if tc.cause != nil && !errors.Is(err, tc.cause) {
 				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
+			}
+		})
+	}
+}
+
+// The host can still be working on a result when the worker that sent it is
+// already gone. How that work ends decides the job, not the worker's exit.
+func TestHostOutlastsTheWorker(t *testing.T) {
+	errHost := errors.New("fixture host failure")
+	for name, want := range map[string]error{"succeeds": nil, "fails": errHost} {
+		t.Run(name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 1, limits: fixtureLimits}
+			run := startFixture(t, &owner, "worker-test-grpc-ends-completed")
+			err := serveFixtureJob(t.Context(), run, func(stream contract.SessionStream) error {
+				if _, err := stream.Recv(); err != nil {
+					return err
+				}
+				// The worker leaves once it knows that its result arrived.
+				if err := stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
+					Command: &v1.HostCommand_Source{Source: &v1.SourceBlock{}}}); err != nil {
+					return err
+				}
+				<-run.done
+				time.Sleep(50 * time.Millisecond) // Let the session notice it first.
+				return want
+			})
+			if !errors.Is(err, want) {
+				t.Fatalf("session result = %v, want %v", err, want)
+			}
+			if want != nil {
+				requireFailure(t, err, Failure{Kind: FailureHost, ExitCode: -1})
 			}
 		})
 	}
