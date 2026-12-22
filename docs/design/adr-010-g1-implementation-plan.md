@@ -571,8 +571,9 @@ limit that the caller supplies, or when the caller cancels or its deadline
 passes. It must be bounded, because lost workers can hold every slot until
 the host restarts. Waiting jobs are not queued in order: when a slot comes
 free they all try again. A retry after a failed start does not wait again.
-The waiting time has no value yet, and the wording of the message is open
-to maintainer review.
+The waiting time has no value yet. The maintainer
+[approved the wording](../review/owner-decisions-2026-12-21.md) of the
+message.
 
 This covers the worker-count part of TPT-013 and cleanup after a crash or
 shutdown while other workers run. The [scratch limit](#g1-5-scratch-limit)
