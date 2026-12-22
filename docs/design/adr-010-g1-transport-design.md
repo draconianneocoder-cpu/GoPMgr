@@ -258,8 +258,10 @@ The D-06 states, with the transport events that move between them:
 
 **Cancellation is deterministic:**
 
-1. The host cancels the stream (HTTP/2 RST_STREAM).
-2. The worker sees `CANCELLED` and exits with code 21.
+1. The host closes the connection. It may send a cancel command first.
+2. The worker sees the command, or `UNAVAILABLE`, and exits with code 21.
+   *Corrected 2026-12-22: G0 reset the stream and expected `CANCELLED`. The
+   G1 host closes the connection, which a Java worker sees as `UNAVAILABLE`;*
 3. The host waits at most G on the process itself, using a timer and the
    process wait, never a sleep loop.
 4. When G expires, it ends the tree.
@@ -375,7 +377,8 @@ here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
 - **Third-party workers** must pass their own sandbox and containment
   gates before release. This decision does not cover them.
 
-**JVM flags:**
+**JVM flags** ([built and tested](adr-010-g1-implementation-plan.md#g1-8-java-worker-launch)
+on macOS and Linux):
 
 - `-XX:+DisableAttachMechanism`;
 - `-XX:+ExitOnOutOfMemoryError`;
@@ -383,9 +386,9 @@ here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
 - `-Djava.io.tmpdir=.`, because a JVM ignores the working directory for
   temporary files, and `-XX:-UsePerfData`, because its performance file goes
   to the system's temporary directory. Without both, files escape the
-  [scratch limit](adr-010-g1-implementation-plan.md#g1-5-scratch-limit).
-  *Checked 2026-12-21 with OpenJDK 27.0.1.1 on macOS only. No worker is
-  started with these flags yet;*
+  [scratch limit](adr-010-g1-implementation-plan.md#g1-5-scratch-limit);
+- `-XX:-CreateCoredumpOnCrash`, added 2026-12-22, because a core file can hold
+  project data and the launch credential;
 - no inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `CLASSPATH`.
 
 **Per-connection limits.** These are G0 candidates; G2 measurement sets the
