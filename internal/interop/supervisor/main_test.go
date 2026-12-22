@@ -8,6 +8,8 @@ package supervisor
 import (
 	"os"
 	"os/exec"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +63,8 @@ func TestMain(m *testing.M) {
 		os.Exit(92)
 	case slices.Equal(os.Args[1:], []string{"worker-test-connect"}):
 		os.Exit(connectTestWorker())
+	case slices.Equal(os.Args[1:], []string{"worker-test-environment"}):
+		os.Exit(len(os.Environ()))
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit"}):
 		os.Exit(37)
 	case slices.Equal(os.Args[1:], []string{"worker-test-exit-after-bootstrap"}):
@@ -87,6 +91,10 @@ func TestMain(m *testing.M) {
 		// Give a broken test a bounded lifetime independently of group kill.
 		time.Sleep(30 * time.Second)
 		os.Exit(92)
+	case filepath.Base(os.Args[0]) == path.Base(fixtureProgram) || (len(os.Args) > 1 && strings.HasPrefix(os.Args[1], "worker-test-")):
+		// A worker without a known role must not run the tests: they would
+		// start more of it without end.
+		os.Exit(95)
 	}
 	os.Exit(m.Run())
 }

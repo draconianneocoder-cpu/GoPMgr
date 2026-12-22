@@ -61,7 +61,7 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		event.Event = &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{Code: v1.JobError_JOB_ERROR_PASSWORD_REQUIRED}}
 	case "worker-test-grpc-ends-oversize":
 		event.Event = &v1.WorkerEvent_Hello{Hello: &v1.WorkerHello{WorkerId: string(make([]byte, 5<<20))}}
-	case "worker-test-grpc-ends-completed":
+	case "worker-test-grpc-ends-completed", otherWorkerRole:
 		event.Event = &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}
 	case "worker-test-grpc-ends-waiting":
 		event.Event = &v1.WorkerEvent_Progress{Progress: &v1.JobProgress{}}

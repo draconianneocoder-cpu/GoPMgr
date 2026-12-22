@@ -124,7 +124,11 @@ func grpcFixtureWorker(role string) int {
 		}
 		return 88
 	}
-	if err != nil || reply.GetExecute().GetCapabilityId() != "fixture-capability" {
+	capability := "fixture-capability"
+	if role == otherWorkerRole {
+		capability = "fixture-other-capability"
+	}
+	if err != nil || reply.GetExecute().GetCapabilityId() != capability {
 		return 88
 	}
 	if strings.HasPrefix(role, "worker-test-grpc-lifecycle-") {

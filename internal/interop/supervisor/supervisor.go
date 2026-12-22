@@ -48,13 +48,20 @@ type supervisor struct {
 	freed chan struct{}
 }
 
-// workerLaunch is supplied by trusted host code. Executable provenance and
-// construction of fixed worker arguments belong to the verified launcher.
+// workerLaunch says how to start a worker. newLaunch makes one from a release.
 type workerLaunch struct {
 	pluginID  string
+	verify    func() error // Runs before every start. Without it, none happens.
 	path      string
 	argv      []string
 	bootstrap bootstrapIdentity
+}
+
+func (l workerLaunch) checkFiles() error {
+	if l.verify == nil {
+		return errors.New("worker has no file check")
+	}
+	return l.verify()
 }
 
 type workerProcess interface {
@@ -164,7 +171,11 @@ func (s *supervisor) start(ctx context.Context, slotWait time.Duration, transpor
 }
 
 func (s *supervisor) launch(run *worker, transport ipc.Transport, launch workerLaunch) (*worker, error) {
-	if err := s.limits.check(); err != nil {
+	err := s.limits.check()
+	if err == nil {
+		err = launch.checkFiles()
+	}
+	if err != nil {
 		run.finish(false)
 		return nil, err
 	}

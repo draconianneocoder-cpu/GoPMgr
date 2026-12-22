@@ -28,6 +28,8 @@ const (
 	FailureExit                            // The worker left; see ExitCode.
 	FailureBusy                            // No worker slot came free in time.
 	FailureLimit                           // The worker used more than its share; see Resource.
+	FailureNotInstalled                    // The worker's directory is not there.
+	FailureFilesDiffer                     // The worker's files are not those of this release.
 )
 
 // Failure holds the facts of one failed launch or session. When several
@@ -56,6 +58,10 @@ func launchFailure(err error) error {
 		kind = FailureUnhealthy
 	case errors.Is(err, errWorkerCapacity):
 		kind = FailureBusy
+	case errors.Is(err, ErrNotInstalled):
+		kind = FailureNotInstalled
+	case errors.Is(err, ErrFilesDiffer):
+		kind = FailureFilesDiffer
 	case errors.As(err, &startup):
 		kind = FailureStart
 	}
