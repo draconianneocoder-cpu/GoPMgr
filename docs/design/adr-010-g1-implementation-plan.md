@@ -931,7 +931,7 @@ family. Writing native `.mpp` is never offered, even if both sides list it.
 
 | Manifest | Result |
 |---|---|
-| Unknown manifest schema, or no protocol version, record schema or transport in common with the host | The worker is listed as incompatible and offers nothing. Other workers are unaffected |
+| Unknown manifest schema, or no protocol version, record schema or transport in common with the host, including an empty or reversed version range | The worker is listed as incompatible and offers nothing. Other workers are unaffected |
 | Malformed: an unknown, repeated or missing member, an invalid name, or an ID that another worker has | Loading fails. The release itself is broken |
 
 The rules for protocol and record schema versions are those of the session
@@ -951,9 +951,9 @@ names is handled:
 | Worker ID, version, protocol range, capabilities, transport per platform | This registry |
 | Executable location, trusted provenance | Launcher, with TPT-017 |
 | Vendor | Launcher, with the bundled files it describes |
-| Resource policy | Supervisor limits, supplied by the host |
+| Resource policy | **Open.** The supervisor's limits hold for all workers alike. A policy per worker has to be settled with the launcher |
 | Lifecycle status | Supervisor |
-| Rollout state | Not designed. G1 ships no worker |
+| Rollout state | **Open.** Not designed, and to be settled before G1-7 closes |
 
 TPT-016 passes at this level. TPT-015 also needs both workers to run through
 the supervisor, which comes with the launcher.
