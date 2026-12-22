@@ -215,14 +215,14 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 	// Checking codes and hashing the password take seconds, so they run
 	// before the write transaction: holding SQLite's write lock that long
 	// would make other account changes fail. The transaction then uses the
-	// code only if its row is still as it was read here.
+	// code only if it is still unused.
 	ctx := context.Background()
 	if err := checkSystemSchema(ctx, s.conn); err != nil {
 		return err
 	}
 	var matchID int64 = -1
 	checked := 0
-	var matchHash, matchWrap string
+	var matchWrap string
 	if err := func() (err error) {
 		rows, err := s.conn.QueryContext(ctx,
 			`SELECT id, code_hash, wrapped_dek FROM recovery_codes WHERE username = ? AND used = 0`,
@@ -251,7 +251,7 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 			}
 			checked++
 			if auth.VerifyPassword(canon, hash) == nil {
-				matchID, matchHash, matchWrap = id, hash, wrap
+				matchID, matchWrap = id, wrap
 				break
 			}
 		}
@@ -293,10 +293,11 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 	// Atomically: mark code used + rotate password hash + re-wrap DEK.
 	return s.inWriteTx("recovery reset", func(ctx context.Context, q accountWriter) error {
 		// The code may have been used or replaced since it was checked.
+		// Replacing deletes the row, and SQLite never reuses its id.
 		res, err := q.ExecContext(ctx,
 			`UPDATE recovery_codes SET used = 1, used_at = ?
-			 WHERE id = ? AND username = ? AND used = 0 AND code_hash = ? AND wrapped_dek = ?`,
-			time.Now().UTC().Format(time.RFC3339Nano), matchID, username, matchHash, matchWrap,
+			 WHERE id = ? AND used = 0`,
+			time.Now().UTC().Format(time.RFC3339Nano), matchID,
 		)
 		if err != nil {
 			return err

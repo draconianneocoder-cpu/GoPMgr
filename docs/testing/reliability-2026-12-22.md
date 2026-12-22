@@ -5,9 +5,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # Reliability repairs, 2026-12-22
 
-Baseline: `d13e5d0d`. Scope: the whole repository except
-`internal/interop/supervisor`, which had other work in progress. No file format,
-dependency or toolchain change. This is bounded work, not a claim that the
+Baseline: `d13e5d0d`. Scope: the whole repository. `internal/interop/supervisor`
+was being changed in other work, so it was tested here but not reviewed. No file
+format, dependency or toolchain change. This is bounded work, not a claim that the
 repository is free of flaky behaviour.
 
 ## Findings and repairs
@@ -15,7 +15,7 @@ repository is free of flaky behaviour.
 | ID | Severity, confidence | Failure and cause | Repair and evidence |
 | --- | --- | --- | --- |
 | REL-13 | High, confirmed | Two overlapping saves in one project lost one with "database is locked". A save reads before it writes. When another connection is writing, SQLite refuses to turn a reading transaction into a writing one, at once and without using its busy timeout. Auto-save starts the save of every changed editor together, so one window is enough. A signed combined report could also lose its audit entry, because that failure is only logged. | Every project transaction takes the write lock when it begins (`_txlock=immediate` in `internal/db/sqlite.go`), so a save waits up to five seconds for its turn. `SaveChart`'s retry covered one form of the refusal and could no longer run; it and its test hook are removed. |
-| REL-14 | Medium, confirmed | Issuing recovery codes and resetting a password with one had the same fault in `system.db`. | Both write under the lock from the start. A reset checks the code and hashes the password first, because that takes seconds, then uses the code only if its row is unchanged. |
+| REL-14 | Medium, confirmed | Issuing recovery codes and resetting a password with one had the same fault in `system.db`. | Both write under the lock from the start. A reset checks the code and hashes the password first, because that takes seconds, then uses the code only if it is still unused. |
 | REL-15 | Medium, confirmed | No CI, website or release job had a time limit, so a stuck one could run for GitHub's six hours. Installing the Linux packages normally takes under 30 s but took 5 to 32 minutes in 6 of the last 60 successful runs. The logs show a slow mirror: the longest waits are for the largest packages. | Limits of 60 minutes (CI), 30 (website) and 120 (release), above the slowest successful run seen. The mirror itself is outside the repository. |
 | REL-16 | Low, confirmed | A tool download that stalled waited without limit, so the second host was never tried. | Four scripts give up after 30 s with no data. Against a server that accepts and never answers, the old code generator was still waiting after 40 s; the new one, with the limit set to 2 s, moved to the second host after 15 s. |
 | REL-17 | Low, confirmed | Two requests that both found no default Agile board each created one. | The insert is conditional and the board is read back. |
@@ -39,7 +39,9 @@ Each failed on the old code for the stated reason and passes now.
 - `TestSaveWaitsForAnotherConnectionsWrite` (plain and encrypted),
   `TestSaveChartRefusesAChangeMadeDuringTheSave` and
   `TestImportedScheduleRechecksAfterAnotherConnectionWrites` (REL-13).
-- `TestRecoveryChangesWaitForAnotherAccountChange`: the two resets (REL-14).
+- `TestRecoveryChangesFollowAnotherAccountChange`: the two resets (REL-14).
+  Without the "still unused" condition, the used code works a second time and
+  the test fails.
   Its third case, first codes issued meanwhile, passed before too and guards
   the refusal.
 - `TestEnsureDefaultBoardKeepsOneBoardAcrossRequests` (REL-17).
@@ -64,10 +66,23 @@ condition is part of the write.
 ## Compatibility
 
 The financial report's snapshot and the work breakdown read now wait for a
-write in progress, up to five seconds. A write that takes longer than that
+write in progress, up to five seconds, and a save waits for them. In an
+encrypted project they held the lock for at most 186 ms with 50,000 cost entries
+and 6 ms with 10,000 work items (worst of five runs). The report is calculated
+and drawn after the lock is released. A write that takes longer than that
 still ends in "database is locked". The read-only handle is unchanged. No code
 path writes to a project outside a transaction it holds open; that would now
 wait for itself.
+
+## Outcomes
+
+- Repaired and verified: REL-13, REL-14, REL-16, REL-17, REL-18.
+- Implemented, not exercised: the job limits of REL-15, as no job has reached
+  one. A slow package install can still use most of an hour.
+- Unresolved and external: the slow package mirror, and CI-02.
+- Disproven: the folder leak below.
+- Left for a decision: what to do when a signed report's audit entry cannot be
+  written.
 
 ## Already fixed, external or left
 
@@ -80,8 +95,11 @@ wait for itself.
   machine cannot fail them, though it could hide a late event.
 - A combined report's audit entry can still be lost if the write itself fails,
   for example on a full disk; the failure is only logged.
-- Worker folders left in the temporary directory (`gopmgr-ipc-*`) belong to the
-  supervisor and were not examined.
+- Leftover worker and test folders in the temporary directory were suspected to
+  be a leak. All dated from one evening on which test processes were killed; a
+  full run of the pipe and supervisor tests left none.
+- `StatsChart.test.ts` replaces `console.error` in its last test and does not
+  restore it. Each test file runs on its own, so nothing else sees it.
 
 ## Verification
 

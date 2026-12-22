@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// Recovery-code changes that overlap another account change wait for it and
-// then act on what it stored. They used to read first and then fail with
-// "database is locked" (REL-14). The 200 ms only gives a change that does not
-// wait time to go wrong, so a slow machine cannot fail this test.
-func TestRecoveryChangesWaitForAnotherAccountChange(t *testing.T) {
+// Recovery-code changes that overlap another account change act on what that
+// change stored. They used to read first and then fail with "database is
+// locked" (REL-14). The 200 ms only lets a change read before the other one
+// commits, so a slow machine cannot fail this test.
+func TestRecoveryChangesFollowAnotherAccountChange(t *testing.T) {
 	const newPassword = "a new long passphrase"
 	reset := func(s *Store, code string) error { return s.ResetWithRecoveryCode("alice", code, newPassword) }
 	for name, tc := range map[string]struct {
