@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-
-	"gopmgr/internal/sqlitedriver"
 )
 
 // Chart is one entry in the unified `charts` table. The semantic
@@ -67,15 +65,6 @@ func (e *ChartChangedError) Error() string {
 
 func (e *ChartChangedError) Unwrap() error { return ErrChartChanged }
 
-// beforeChartWrite runs in SaveChart after the stored chart is read and
-// before it is written. Tests replace it to save the chart from another
-// connection in between.
-var beforeChartWrite = func() {}
-
-// chartSaveAttempts bounds SaveChart's retries after another connection
-// wrote between its read and its write.
-const chartSaveAttempts = 3
-
 // SaveChart inserts or updates a chart. If c.ID is empty, it's set to
 // a new ID; the resulting Chart is returned.
 func (db *Database) SaveChart(c Chart) (Chart, error) {
@@ -119,19 +108,6 @@ func (db *Database) saveChart(c Chart, imported *importedChartSave) (Chart, erro
 	if c.Config == "" {
 		c.Config = "{}"
 	}
-	for attempt := 0; ; attempt++ {
-		saved, err := db.saveChartTx(c, generated, imported)
-		if sqlitedriver.IsBusySnapshot(err) && attempt+1 < chartSaveAttempts {
-			// Another connection wrote after this attempt read; read again,
-			// so a save based on what it replaced is refused as changed.
-			continue
-		}
-		return saved, err
-	}
-}
-
-// saveChartTx is one attempt of SaveChart.
-func (db *Database) saveChartTx(c Chart, generated bool, imported *importedChartSave) (Chart, error) {
 	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
@@ -193,7 +169,6 @@ func (db *Database) saveChartTx(c Chart, generated bool, imported *importedChart
 			return Chart{}, errImportedScheduleChanged
 		}
 	}
-	beforeChartWrite()
 	if imported != nil && imported.adoptedStartDate != "" {
 		if err := adoptImportedStartDate(tx, project, imported.adoptedStartDate, now); err != nil {
 			return Chart{}, err
