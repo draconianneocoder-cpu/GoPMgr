@@ -19,7 +19,10 @@ import (
 // end, which any language runtime can use as a standard stream.
 
 func openWorkerInput() (reader, writer *os.File, err error) {
-	host, worker, err := openWorkerPipe(windows.PIPE_ACCESS_OUTBOUND, windows.GENERIC_READ)
+	// A handle to an outbound pipe cannot read the pipe's attributes. os.NewFile
+	// then cannot see that it is overlapped, and gives it no deadlines. The
+	// worker's end is read-only either way.
+	host, worker, err := openWorkerPipe(windows.PIPE_ACCESS_DUPLEX, windows.GENERIC_READ)
 	return worker, host, err
 }
 
