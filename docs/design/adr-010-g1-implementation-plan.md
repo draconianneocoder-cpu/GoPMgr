@@ -332,7 +332,8 @@ cancel their admitted RPC stream before requesting shutdown.
 Shutdown callers share the provisional one-second grace and two-second
 wait bounds. After the bound expires, the supervisor continues cleanup
 and refuses new launches of that plugin until the overdue child is
-reaped. Other plugins and healthy concurrent runs remain eligible.
+reaped. Other plugins and healthy concurrent runs remain eligible within
+the [worker limit](#g1-5-worker-limit).
 A confirmed ownership loss prevents numeric process-group signaling and
 leaves the affected plugin unhealthy.
 
@@ -509,6 +510,37 @@ on the host. Still open there:
 Plan B.9 lists a JVM failure under `PLUGIN_START_FAILED`, while transport
 §5 maps a worker that starts and then exits with an unlisted code to
 `PLUGIN_UNHEALTHY`. G1-6 must settle which applies before READY.
+
+### G1-5 worker limit
+
+The supervisor refuses a launch once the host's limit of simultaneous
+workers is reached. The check and the reservation are one step, before the
+endpoint opens or a process starts. The host supplies the limit; without
+one, every launch is refused. No number is set here: it depends on the
+memory budget, which
+[OWN-10](../review/ADR-010-v2.2-ACCEPTED-OWNER-DECISIONS.md) reserves for
+a decision based on measurement.
+
+A worker counts until it is reaped and its output has closed
+([MEM-07](resource-resilience.md)). A quarantined worker therefore keeps
+its slot, and one that is lost for good keeps it until the host restarts.
+Other plugins stay eligible during a quarantine only while a slot is free.
+At the limit, a quarantined plugin is still refused as unhealthy, because
+waiting for a slot would not help it.
+
+Two leftovers are not counted: an escaped descendant that holds neither
+output stream, and, on Windows, a suspended worker that never ran and
+could not be ended after its launch failed.
+
+The refusal has its own error and no plan B.9 code. It is not a startup
+failure, because nothing started, and the `RESOURCE_LIMIT` message blames
+the file. G1-6 must choose between waiting and reporting it. Any wait must
+be bounded and cancellable, because lost workers can hold every slot until
+the host restarts.
+
+This covers the worker-count part of TPT-013 and cleanup after a crash or
+shutdown while other workers run. Memory and scratch budgets and their
+enforcement stay open, as does the limit's value.
 
 ### G1 host-proof wire format
 
