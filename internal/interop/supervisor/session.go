@@ -36,11 +36,14 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	continueSession func(v1.WorkerSession_ConnectServer) error) (err error) {
 	key := w.claimBootstrapCredential()
 	if key == nil {
-		return errors.New("worker session credential unavailable")
+		return w.sessionUnavailable(ctx)
 	}
+	// Decided before teardown: closing the connection can itself make the
+	// worker exit, and that exit is not the worker's failure.
+	startFailed := false
 	defer func() {
 		clear(key[:])
-		err = errors.Join(err, w.shutdown())
+		err = w.endSession(err, startFailed)
 	}()
 	if err := ctx.Err(); err != nil {
 		return err
@@ -60,13 +63,20 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	expired := make(chan struct{})
 	timer := time.AfterFunc(time.Until(deadline), func() { close(expired) })
 	defer timer.Stop()
-	outcome := make(chan error, 1)
+	type result struct {
+		err      error
+		hostSide bool // The host's own hello selection ended the handshake.
+	}
+	outcome := make(chan result, 1)
 	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(stream v1.WorkerSession_ConnectServer) error {
+		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
 			if hello.GetWorkerId() != identity.workerID {
 				return nil, status.Error(codes.PermissionDenied, "worker hello identity differs from launch")
 			}
-			return selectHello(hello)
+			selected, err := selectHello(hello)
+			hostSide = err != nil || selected.GetHello() == nil
+			return selected, err
 		})
 		if err == nil {
 			switch {
@@ -94,7 +104,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 				}
 			}
 		}
-		outcome <- err
+		outcome <- result{err, hostSide}
 		return err
 	}})
 
@@ -112,7 +122,8 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	}()
 	for {
 		select {
-		case err := <-outcome:
+		case ended := <-outcome:
+			err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
 			return err
 		case err := <-serveErr:
 			// The one-shot listener closes after transferring its connection.
@@ -129,13 +140,56 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 			return errors.New("worker shut down during session")
 		case <-w.done:
 			select {
-			case err := <-outcome:
+			case ended := <-outcome:
+				err, startFailed = w.startupResult(ctx, ended.err, ended.hostSide)
 				return err
 			default:
-				return errWorkerSessionExited
+				err, startFailed = w.startupResult(ctx, errWorkerSessionExited, false)
+				return err
 			}
 		}
 	}
+}
+
+// startupResult reports whether a session ending now with err is a startup
+// failure. It is not one once READY was confirmed, the host refused the
+// worker or shutdown began. If the caller gave up before READY, the result
+// says so even when the worker's end was noticed first.
+func (w *worker) startupResult(ctx context.Context, err error, hostSide bool) (error, bool) {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.bootstrapReady {
+		return err, false
+	}
+	if ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err), false
+	}
+	return err, !hostSide && w.deadline.IsZero()
+}
+
+// sessionUnavailable explains a missing launch key. A worker that exits at
+// once, or runs out of time, loses its key before the session can claim it.
+func (w *worker) sessionUnavailable(ctx context.Context) error {
+	err := errors.New("worker session credential unavailable")
+	w.supervisor.mu.Lock()
+	claimed := w.bootstrapTimer != nil || w.bootstrapReady
+	w.supervisor.mu.Unlock()
+	if claimed {
+		// Another session holds the key and owns the worker's shutdown.
+		return err
+	}
+	return w.endSession(w.startupResult(ctx, err, false))
+}
+
+// endSession shuts the worker down and adds its result. A failed start gets
+// the general reason only if nothing more specific is known.
+func (w *worker) endSession(err error, startFailed bool) error {
+	err = errors.Join(err, w.shutdown())
+	var known workerStartupFailure
+	if startFailed && !errors.As(err, &known) {
+		err = fmt.Errorf("%w: %w", workerNeverReady, err)
+	}
+	return w.reportQuarantine(err)
 }
 
 type workerSessionServer struct {

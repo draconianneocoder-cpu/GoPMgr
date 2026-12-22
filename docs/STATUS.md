@@ -179,12 +179,12 @@ negotiation and job-envelope validation, opt-in redacted debug logging
 and packaged qualification remain open. On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
 and uses private pipes for its standard streams. Native tests run on the
-Windows Server preview runner only. A worker whose executable is missing
-or that misses the handshake deadline
+Windows Server preview runner only. A worker that cannot launch, exits
+early, fails its proof or misses the handshake deadline
 [reports a typed startup failure](design/adr-010-g1-implementation-plan.md#g1-5-typed-startup-failures).
 The supervisor enforces a [host-supplied limit on simultaneous workers](design/adr-010-g1-implementation-plan.md#g1-5-worker-limit);
 its value, and memory and scratch budgets, are not decided.
-Mapping of other worker exits and gRPC statuses remains open.
+Mapping of worker exits and gRPC statuses after READY remains open.
 
 ## Professional scheduling work packages
 
