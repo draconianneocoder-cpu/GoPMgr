@@ -97,8 +97,9 @@ wait for itself.
   that nothing happened, or that a state already reached still holds. A slow
   machine cannot fail them, though it could hide a late event.
 - A combined report's audit entry can still be lost if the write itself fails,
-  for example on a full disk; the failure is only logged. *No longer true since
-  2026-12-22; see the decision above.*
+  for example on a full disk; the failure is only logged. *Since the
+  decision above, a signed file is no longer released without its entry. The
+  entry for a later failure can still be lost.*
 - Leftover worker and test folders in the temporary directory were suspected to
   be a leak. All dated from one evening on which test processes were killed; a
   full run of the pipe and supervisor tests left none.

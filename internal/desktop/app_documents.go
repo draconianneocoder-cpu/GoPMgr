@@ -498,6 +498,7 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	}
 	// The signature file makes the report a signed one, so it comes last.
 	if err := recordCombinedReportSignature(d, proj.ID, reportID, reportTitle, subtitle, sections, "gpg_signed", "Detached GnuPG signature created.", exportArtifactName(sigPath)); err != nil {
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("record gpg signature: %v", err), "")
 		return GnuPGExportResult{}, fmt.Errorf("%s was saved without a signature because the audit entry for it could not be recorded: %w", exportArtifactName(pdfPath), err)
 	}
 	if err := writeNewPrivateExport(sigPath, signatureBytes); err != nil {

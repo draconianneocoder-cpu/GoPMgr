@@ -191,13 +191,13 @@ func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 	block := func(t *testing.T, app *App) {
 		t.Helper()
 		if _, err := app.requireDB().Conn.Exec(`CREATE TRIGGER block_report_signature BEFORE INSERT ON audit_events
-			WHEN NEW.event_type = 'combined_report.signature'
+			WHEN NEW.event_type = 'combined_report.signature' AND NEW.signature_status <> 'failed'
 			BEGIN SELECT RAISE(ABORT, 'fixture audit refusal'); END`); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Run("PAdES", func(t *testing.T) {
-		app, sections, _, _ := openSignedReportProject(t)
+		app, sections, _, reportID := openSignedReportProject(t)
 		block(t, app)
 		path, err := app.exportCombinedReportSignedWithRuntime("Pack", "", sections, "test-signer.p12", "test-password",
 			newAppPAdESTestRuntime(t, rfc3161.TrustVerified, time.Now().UTC().Truncate(time.Second)))
@@ -207,12 +207,15 @@ func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 		if files := exportedFiles(t, app); len(files) != 0 {
 			t.Errorf("files without an audit entry: %q", files)
 		}
+		if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
+			t.Errorf("signature statuses = %q, want only the failure", got)
+		}
 	})
 	t.Run("GnuPG", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("Unix executable fixture")
 		}
-		app, sections, _, _ := openSignedReportProject(t)
+		app, sections, _, reportID := openSignedReportProject(t)
 		block(t, app)
 		useFixtureGnuPG(t)
 		result, err := app.ExportCombinedReportGnuPG("Pack", "", sections, "fixture-key")
@@ -223,6 +226,9 @@ func TestSignedCombinedReportIsNotReleasedWithoutItsAuditEntry(t *testing.T) {
 		}
 		if err == nil || !strings.Contains(err.Error(), files[0]+" was saved without a signature") || !strings.Contains(err.Error(), "fixture audit refusal") {
 			t.Errorf("export = %+v, %v, want the refused audit entry", result, err)
+		}
+		if got := combinedReportSignatureStatuses(t, app, reportID); !slices.Equal(got, []string{"failed"}) {
+			t.Errorf("signature statuses = %q, want only the failure", got)
 		}
 	})
 }
