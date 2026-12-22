@@ -371,7 +371,9 @@ launch.
 diagnostic drain rely on them. Both use a private pipe with the same
 name, access and single-instance rules as the worker endpoint. The host
 end is overlapped, so deadlines work; the worker end is an ordinary
-blocking handle.
+blocking handle. The input pipe is created for both directions, because
+Go cannot detect overlapped mode on a write-only handle. The worker still
+gets a read-only end.
 
 The shared supervisor tests run on Windows, with native tests for the
 tree, the launch inputs and the pipes. The Windows preview job runs them
