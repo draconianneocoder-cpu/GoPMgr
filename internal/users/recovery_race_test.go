@@ -42,7 +42,7 @@ func TestRecoveryChangesFollowAnotherAccountChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			code := ""
-			if tc.want != ErrRecoveryCodesExist {
+			if !errors.Is(tc.want, ErrRecoveryCodesExist) {
 				codes, err := store.IssueRecoveryCodes("alice", dek)
 				if err != nil {
 					t.Fatal(err)
