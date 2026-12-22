@@ -46,7 +46,7 @@ func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 	launch.path = java
 	launch.argv = []string{java, "-XX:NoSuchGoPMgrOption", "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", "ready"}
 	continued := false
-	run, err := owner.start(ipc.UnixTransport{}, launch)
+	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
 	if err == nil {
 		t.Cleanup(func() { _ = run.shutdown() })
 		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
@@ -87,7 +87,7 @@ func TestUnixJavaWorkerSession(t *testing.T) {
 			launch := makeWorkerLaunch(t, "java-fixture")
 			launch.path = java
 			launch.argv = []string{java, "-cp", classpath, "org.gopmgr.interop.bootstrap.UnixSessionFixture", tc.name}
-			run, err := owner.start(ipc.UnixTransport{}, launch)
+			run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
 			if err != nil {
 				t.Fatal(err)
 			}

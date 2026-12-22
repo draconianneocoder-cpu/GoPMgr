@@ -217,7 +217,7 @@ func TestWorkerSessionEnforcesJobLifecycle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
-			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-lifecycle-"+tc.name))
+			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-lifecycle-"+tc.name))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -384,7 +384,7 @@ func TestWorkerSessionWaitsForReady(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 2}
-			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
+			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -451,7 +451,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 	} {
 		t.Run(tc.role, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
-			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
+			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -495,7 +495,7 @@ func TestWorkerSessionRejectsInvalidWorkerEnvelope(t *testing.T) {
 
 func TestWorkerSessionDoesNotSendWrongJobCommand(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
-	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-bad-host"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-bad-host"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestSessionSequenceExhaustion(t *testing.T) {
 
 func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
-	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-disjoint"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func TestWorkerSessionRejectsDisjointSchemaBeforeHello(t *testing.T) {
 
 func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	owner := supervisor{maxWorkers: 2}
-	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,7 +612,7 @@ func TestWorkerSessionClassifiesStartupFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner := supervisor{maxWorkers: 1}
-			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
+			run, err := owner.start(t.Context(), 0, fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -701,7 +701,7 @@ func rawFixtureWorker() int {
 func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
 	owner := supervisor{maxWorkers: 2}
-	run, err := owner.start(notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	run, err := owner.start(t.Context(), 0, notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}

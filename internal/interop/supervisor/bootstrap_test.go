@@ -245,7 +245,7 @@ func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
 			if test.closeErr != nil {
 				transport = closeErrorTransport{Transport: fixtureTransport, closeErr: test.closeErr}
 			}
-			run, err := owner.start(transport, makeWorkerLaunch(t, test.role))
+			run, err := owner.start(t.Context(), 0, transport, makeWorkerLaunch(t, test.role))
 			if err != nil {
 				t.Fatal(err)
 			}

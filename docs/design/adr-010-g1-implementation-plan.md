@@ -544,10 +544,9 @@ which takes precedence over a retry.
 
 ### G1-5 worker limit
 
-The supervisor refuses a launch once the host's limit of simultaneous
-workers is reached. The check and the reservation are one step, before the
+The supervisor never runs more workers than the host's limit. The check and the reservation are one step, before the
 endpoint opens or a process starts. The host supplies the limit; without
-one, every launch is refused. No number is set here: it depends on the
+one, no worker starts. No number is set here: it depends on the
 memory budget, which
 [OWN-10](../review/ADR-010-v2.2-ACCEPTED-OWNER-DECISIONS.md) reserves for
 a decision based on measurement.
@@ -563,11 +562,16 @@ Two leftovers are not counted: an escaped descendant that holds neither
 output stream, and, on Windows, a suspended worker that never ran and
 could not be ended after its launch failed.
 
-The refusal has its own error and no plan B.9 code. It is not a startup
-failure, because nothing started, and the `RESOURCE_LIMIT` message blames
-the file. G1-6 must choose between waiting and reporting it. Any wait must
-be bounded and cancellable, because lost workers can hold every slot until
-the host restarts.
+At the limit, a job waits for a free slot and then reports `PLUGIN_BUSY`,
+as the maintainer [decided](../review/owner-decisions-2026-12-21.md). This
+is not a startup failure, because nothing started, and the `RESOURCE_LIMIT`
+message would blame the file. The wait ends when a slot comes free, at a
+limit that the caller supplies, or when the caller cancels or its deadline
+passes. It must be bounded, because lost workers can hold every slot until
+the host restarts. Waiting jobs are not queued in order: when a slot comes
+free they all try again. A retry after a failed start does not wait again.
+The waiting time has no value yet, and the wording of the message is open
+to maintainer review.
 
 This covers the worker-count part of TPT-013 and cleanup after a crash or
 shutdown while other workers run. Memory and scratch budgets and their
@@ -755,8 +759,7 @@ qualification still require their own evidence.
 ### G1-6 failure codes
 
 Every failed launch or session ends in one plan B.9 code and its
-translation key, except a launch refused because the host is at its worker
-limit. The supervisor records who ended the work, and
+translation key. The supervisor records who ended the work, and
 `internal/interop/job` maps that to the code. Neither uses text from the
 worker or from gRPC. If several reasons apply, the first one here wins:
 
@@ -766,6 +769,7 @@ worker or from gRPC. If several reasons apply, the first one here wins:
 | 2 | The caller canceled, the host shut the worker down, or it sent a cancel | `USER_CANCELLED` |
 | 2 | The caller's deadline passed after READY | `RESOURCE_LIMIT` |
 | 2 | The caller's deadline passed before READY | `PLUGIN_START_FAILED` |
+| 2 | No worker slot came free in time, or before the caller's deadline | `PLUGIN_BUSY` |
 | 3 | The worker offered no usable protocol or record schema version | `PLUGIN_INCOMPATIBLE` |
 | 4 | The worker failed before READY | `PLUGIN_START_FAILED` |
 | 5 | The worker broke the session rules, including the message size limit | `PLUGIN_UNHEALTHY` |
@@ -799,7 +803,8 @@ review.
 
 Still open in G1-6:
 
-- whether a full host waits or reports "busy", which has no B.9 code;
+- how long a job waits for a worker slot, and a status for the user while it
+  waits. The supervisor does not tell its caller that a job is waiting;
 - the `STALE_SESSION` code. The caller's cancel cause is kept in the error,
   but nothing sets that cause yet;
 - the values that some messages need, such as `{resource}`, `{needed}` and
