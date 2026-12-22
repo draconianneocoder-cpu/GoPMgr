@@ -153,9 +153,8 @@ with test budgets; the product's numbers come from G2 measurement. For
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 still has to pass with the G1-8 Java worker.
 
-G1-5's TPT-014 is also only partly complete. Its remainder is assigned to
-later slices: the bounded retry in G1-6, and
-`PLUGIN_NOT_INSTALLED` in G1-7.
+G1-5's TPT-014 is also only partly complete. Its remainder,
+`PLUGIN_NOT_INSTALLED`, is assigned to G1-7.
 
 | # | Slice | Content | Exit tests |
 |---|---|---|---|
@@ -524,9 +523,9 @@ parts of TPT-014 on the host. The last uses a real Java launcher that
 cannot create its VM, on Unix only, through
 `scripts/check-interop-java.sh --unix-session`. Failures after READY and
 version mismatch are covered under
-[G1-6 failure codes](#g1-6-failure-codes). Still open:
+[G1-6 failure codes](#g1-6-failure-codes), and the retry under
+[G1-6 bounded retry](#g1-6-bounded-retry). Still open:
 
-- the one bounded retry (G1-6);
 - `PLUGIN_NOT_INSTALLED`, which the verified launcher decides (G1-7). A
   missing file at launch is not proof that the plugin is not installed.
 
@@ -800,14 +799,25 @@ review.
 
 Still open in G1-6:
 
-- the one bounded retry. It must check the caller's deadline and cancel
-  itself, because `PLUGIN_START_FAILED` also covers a caller's deadline that
-  passed before READY;
 - whether a full host waits or reports "busy", which has no B.9 code;
 - the `STALE_SESSION` code. The caller's cancel cause is kept in the error,
   but nothing sets that cause yet;
 - the values that some messages need, such as `{resource}`, `{needed}` and
   `{formats}`. `JobFailed` does not carry them.
+
+### G1-6 bounded retry
+
+A worker that fails to start is replaced once, as plan B.9 allows. No other
+failure is retried, and neither is a start that ended because the caller
+canceled or its deadline passed. Nothing was sent to a worker that never
+reached READY, so the job runs at most once.
+
+Each attempt has its own process, endpoint, credential and handshake time,
+and the first worker must be reaped before the second starts. A plugin that
+could not be reaped is quarantined instead. The caller's deadline covers
+both attempts together. The second attempt's result is the one reported.
+The retry starts at once: a missing file or a broken runtime will not
+recover by waiting, and the caller sees the failure sooner.
 
 ## 5. Test plan
 
