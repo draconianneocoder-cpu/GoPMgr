@@ -57,7 +57,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	timer := time.AfterFunc(time.Until(deadline), func() { close(expired) })
 	defer timer.Stop()
 	outcome := make(chan error, 1)
-	v1.RegisterWorkerSessionServer(server, &unixWorkerSession{connect: func(stream v1.WorkerSession_ConnectServer) error {
+	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(stream v1.WorkerSession_ConnectServer) error {
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
 			if hello.GetWorkerId() != identity.workerID {
 				return nil, status.Error(codes.PermissionDenied, "worker hello identity differs from launch")
@@ -134,12 +134,12 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time,
 	}
 }
 
-type unixWorkerSession struct {
+type workerSessionServer struct {
 	v1.UnimplementedWorkerSessionServer
 	connect func(v1.WorkerSession_ConnectServer) error
 }
 
-func (s *unixWorkerSession) Connect(stream v1.WorkerSession_ConnectServer) error {
+func (s *workerSessionServer) Connect(stream v1.WorkerSession_ConnectServer) error {
 	return s.connect(stream)
 }
 

@@ -39,7 +39,7 @@ func readFixtureBootstrap() *interopv1.Bootstrap {
 	}
 	remaining := time.Until(time.UnixMilli(bootstrap.ExpiresUnixMs))
 	if bootstrap.Version != 1 || bootstrap.WorkerId != "fixture-worker" ||
-		bootstrap.OperationId != "fixture-operation" || bootstrap.TransportId != "uds" ||
+		bootstrap.OperationId != "fixture-operation" || bootstrap.TransportId != fixtureTransport.ID() ||
 		bootstrap.Address == "" || len(bootstrap.Credential) != 32 ||
 		remaining <= 0 || remaining > 60*time.Second ||
 		bootstrap.MinimumProtocol.GetMajor() != 1 || bootstrap.MinimumProtocol.GetMinor() != 0 ||
@@ -71,7 +71,7 @@ func TestBootstrapLimitsEntireFrame(t *testing.T) {
 }
 
 func TestExpiredBootstrapWritesNothing(t *testing.T) {
-	reader, writer, err := os.Pipe()
+	reader, writer, err := openWorkerInput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestBootstrapClaimRejectsExpiredCredentialBeforeTimerRuns(t *testing.T) {
 }
 
 func TestStalledBootstrapWriteHonorsPipeDeadline(t *testing.T) {
-	reader, writer, err := os.Pipe()
+	reader, writer, err := openWorkerInput()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,9 +241,9 @@ func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
 		{"worker-test-bootstrap-expired", 24, workerBootstrapExpired, closeFault},
 	} {
 		t.Run(test.role, func(t *testing.T) {
-			var transport ipc.Transport = ipc.UnixTransport{}
+			transport := fixtureTransport
 			if test.closeErr != nil {
-				transport = closeErrorTransport{closeErr: test.closeErr}
+				transport = closeErrorTransport{Transport: fixtureTransport, closeErr: test.closeErr}
 			}
 			run, err := owner.start(transport, makeWorkerLaunch(t, test.role))
 			if err != nil {
@@ -278,9 +278,7 @@ func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
 			if strings.Contains(err.Error(), startupDiagnosticFixture) {
 				t.Fatal("startup failure exposed worker output")
 			}
-			if _, err := os.Lstat(address); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("endpoint after bootstrap exit: %v, want not exist", err)
-			}
+			requireEndpointGone(t, address)
 		})
 	}
 	fresh, err := owner.reserve("fixture")
@@ -291,12 +289,12 @@ func TestSupervisorReportsTypedBootstrapExit(t *testing.T) {
 }
 
 type closeErrorTransport struct {
-	ipc.UnixTransport
+	ipc.Transport
 	closeErr error
 }
 
 func (t closeErrorTransport) Listen() (ipc.Endpoint, error) {
-	endpoint, err := t.UnixTransport.Listen()
+	endpoint, err := t.Transport.Listen()
 	if err != nil {
 		return nil, err
 	}

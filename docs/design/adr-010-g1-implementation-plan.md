@@ -547,7 +547,7 @@ the server and handler before returning and requests bounded worker
 shutdown. The caller owns negotiation and envelope policy and supplies
 a continuation that returns on stream cancellation.
 
-Run `go test -race ./internal/interop/supervisor -run 'TestUnixWorkerSession'`
+Run `go test -race ./internal/interop/supervisor -run 'TestWorkerSession'`
 on macOS and Linux. The native Go subprocess checks the host proof and
 acknowledges a fixture command on the admitted stream after READY.
 Other cases check missing proof, stalled READY, pre-canceled startup

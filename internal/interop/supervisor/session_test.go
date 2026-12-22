@@ -38,7 +38,7 @@ func grpcFixtureWorker(role string) int {
 	conn, err := grpc.NewClient("passthrough:///worker-fixture",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", bootstrap.Address)
+			return dialFixture(ctx, bootstrap.Address)
 		}))
 	if err != nil {
 		return 81
@@ -101,7 +101,7 @@ func fixtureHealth(state v1.WorkerState) *v1.WorkerEvent {
 	return &v1.WorkerEvent{Event: &v1.WorkerEvent_Health{Health: &v1.WorkerHealth{State: state}}}
 }
 
-func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
+func TestWorkerSessionWaitsForReady(t *testing.T) {
 	for _, tc := range []struct {
 		name, role string
 		selected   bool
@@ -114,7 +114,7 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var owner supervisor
-			run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, tc.role))
+			run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, tc.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -152,9 +152,9 @@ func TestUnixWorkerSessionWaitsForReady(t *testing.T) {
 	}
 }
 
-func TestUnixWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
+func TestWorkerSessionReapsChildWhenCallerAlreadyCanceled(t *testing.T) {
 	var owner supervisor
-	run, err := owner.start(ipc.UnixTransport{}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	run, err := owner.start(fixtureTransport, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,9 @@ func rawFixtureWorker() int {
 		return 80
 	}
 	clear(bootstrap.Credential)
-	conn, err := net.DialTimeout("unix", bootstrap.Address, 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, err := dialFixture(ctx, bootstrap.Address)
 	if err != nil {
 		return 81
 	}
@@ -195,10 +197,10 @@ func rawFixtureWorker() int {
 	return 21
 }
 
-func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
+func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
 	var owner supervisor
-	run, err := owner.start(notifyingTransport{reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	run, err := owner.start(notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +216,7 @@ func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
 	select {
 	case <-reading:
 	case <-time.After(3 * time.Second):
-		t.Fatal("server did not begin reading the admitted worker socket")
+		t.Fatal("server did not begin reading the admitted worker connection")
 	}
 	cancel()
 	select {
@@ -228,12 +230,12 @@ func TestUnixWorkerSessionCancellationClosesAdmittedSocket(t *testing.T) {
 }
 
 type notifyingTransport struct {
-	ipc.UnixTransport
+	ipc.Transport
 	reading chan struct{}
 }
 
 func (t notifyingTransport) Listen() (ipc.Endpoint, error) {
-	endpoint, err := t.UnixTransport.Listen()
+	endpoint, err := t.Transport.Listen()
 	if err != nil {
 		return nil, err
 	}
