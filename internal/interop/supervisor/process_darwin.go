@@ -8,6 +8,7 @@ package supervisor
 #include <libproc.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 static int check_worker_exit(pid_t pid, int options) {
 	siginfo_t info = {0};
@@ -24,19 +25,29 @@ static int check_worker_exit(pid_t pid, int options) {
 // POSIX kill on Darwin can return EPERM for a group containing only the
 // unreaped leader. Check both terminal status and group membership before
 // accepting that result. Two slots suffice to detect any additional member.
+static int only_exited_leader(pid_t pid) {
+	pid_t members[2];
+	return check_worker_exit(pid, WNOHANG) == 0 &&
+	    proc_listpgrppids(pid, members, sizeof(members)) == 1 && members[0] == pid;
+}
+
+// The same EPERM comes shortly before that, while the leader exits but cannot
+// be waited for yet. That lasts microseconds, so ask again for up to 100 ms
+// before reporting a group that the host cannot end.
 static int signal_worker_group(pid_t pid) {
-	if (kill(-pid, SIGKILL) == 0) {
-		return 0;
-	}
-	int error = errno;
-	if (error == EPERM && check_worker_exit(pid, WNOHANG) == 0) {
-		pid_t members[2];
-		if (proc_listpgrppids(pid, members, sizeof(members)) == 1 &&
-		    members[0] == pid) {
+	for (int attempt = 0; attempt < 100; attempt++) {
+		if (kill(-pid, SIGKILL) == 0) {
 			return 0;
 		}
+		if (errno != EPERM) {
+			return errno;
+		}
+		if (only_exited_leader(pid)) {
+			return 0;
+		}
+		usleep(1000);
 	}
-	return error;
+	return EPERM;
 }
 */
 import "C"
