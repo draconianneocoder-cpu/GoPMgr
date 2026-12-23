@@ -18,6 +18,13 @@ import (
 	"gopmgr/internal/interop/ipc"
 )
 
+const (
+	javaProgram = "runtime/bin/java.exe"
+	// What jcmd reports for a runtime that lets no tool attach. The runtime
+	// takes 11 seconds to refuse, and 100 is its ATTACH_ERROR_DISABLED.
+	attachRefusal = "Remote thread failed for unknown reason (100)"
+)
+
 var fixtureTransport ipc.Transport = ipc.PipeTransport{}
 
 func dialFixture(ctx context.Context, address string) (net.Conn, error) {

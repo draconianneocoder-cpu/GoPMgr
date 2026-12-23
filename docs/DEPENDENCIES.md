@@ -277,17 +277,24 @@ Maven Dependency Plugin 3.8.1. These are build and test inputs. GoPMgr
 keeps the contract isolated from the desktop runtime until a later G1
 integration slice.
 
-**Unix session fixture.** The contract fixture adds `grpc-netty:1.85.1`
-in Maven test scope. Its resolved Netty 4.2.17.Final graph matches the G0
-transport line and includes the unclassified `netty-transport-native-unix-common`
-artifact. The fixture uses JDK NIO sockets and runs in a runtime that the
-check script makes with the same JDK's `jlink`. Production packaging has its
-own Netty patch and native-library requirements below.
+**Session fixture.** The contract fixture adds `grpc-netty:1.85.1`
+in Maven test scope. It includes the unclassified
+`netty-transport-native-unix-common` artifact. The fixture uses JDK NIO sockets
+or the pipe bridge and runs in a runtime that the check script makes with the
+same JDK's `jlink`. Production packaging has its own native-library
+requirements below.
 
-**Production Java worker dependencies approved for G1-8 (not yet integrated):**
+**Pipe bridge.** `workers/contract/` uses `netty-transport` 4.2.22.Final
+(Apache-2.0) outside its tests. This is the approved "latest 4.2.x patch when
+G1-8 starts", checked on Maven Central on 2026-12-23, and OSV listed no
+advisory for it that day. Netty's own BOM gives every Netty module this
+version, also those that gRPC brings, and the check script refuses a mix. No
+released worker contains it yet. The G0 spike stays on 4.2.17.Final.
+
+**Production Java worker dependencies approved for G1-8 (no worker is packaged yet):**
 
 - grpc-java 1.85.1;
-- Netty, the latest 4.2.x patch when G1-8 starts. NIO only, with no
+- Netty, the latest 4.2.x patch when G1-8 starts (4.2.22.Final). NIO only, with no
   epoll, kqueue or unix-common native libraries;
 - protobuf-java 3.25.x;
 - Temurin 21 LTS for jlink, and Maven 3.9.x, both pinned and

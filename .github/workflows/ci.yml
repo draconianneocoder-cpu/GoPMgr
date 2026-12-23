@@ -168,7 +168,7 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('workers/contract/pom.xml', 'scripts/check-interop-java.sh', 'spikes/adr010-g0-transport/scripts/toolchain.sh') }}
           restore-keys: maven-${{ runner.os }}-
 
-      - name: Check Java worker wire fixtures and Unix session
+      - name: Check Java worker wire fixtures, pipe bridge and Unix session
         run: |
           bash spikes/adr010-g0-transport/scripts/toolchain.sh linux-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
           JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
@@ -177,7 +177,7 @@ jobs:
           test -x "$maven_bin/mvn"
           export JAVA_HOME
           export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
-          bash scripts/check-interop-java.sh --unix-session
+          bash scripts/check-interop-java.sh --session
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -281,6 +281,25 @@ jobs:
 
       - name: Run native Windows worker pipe and supervisor tests
         run: go test -race -count=1 -timeout=3m ./internal/interop/ipc ./internal/interop/job ./internal/interop/supervisor
+
+      - name: Cache Maven downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('workers/contract/pom.xml', 'scripts/check-interop-java.sh', 'spikes/adr010-g0-transport/scripts/toolchain.sh') }}
+          restore-keys: maven-${{ runner.os }}-
+
+      - name: Check Java worker wire fixtures, pipe bridge and pipe session
+        run: |
+          bash spikes/adr010-g0-transport/scripts/toolchain.sh windows-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
+          JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
+          maven_bin="$(sed -n 's/^MAVEN_BIN=//p' .tmp/interop-java-tools)"
+          test -x "$JAVA_HOME/bin/java.exe"
+          test -x "$maven_bin/mvn"
+          export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
+          JAVA_HOME="$(cygpath -m "$JAVA_HOME")"
+          export JAVA_HOME
+          bash scripts/check-interop-java.sh --session
 
   license:
     name: License check (REUSE)

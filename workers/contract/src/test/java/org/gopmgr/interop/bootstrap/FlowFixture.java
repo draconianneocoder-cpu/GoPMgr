@@ -62,10 +62,10 @@ final class FlowFixture {
     reader.join();
     synchronized (this) {
       if (ended.getCode() != Status.Code.UNAVAILABLE) {
-        return UnixSessionFixture.SESSION_ERROR;
+        return SessionFixture.SESSION_ERROR;
       }
     }
-    return complete ? 0 : UnixSessionFixture.CANCELLED;
+    return complete ? 0 : SessionFixture.CANCELLED;
   }
 
   private boolean transfer() throws GeneralSecurityException, InterruptedException, StatusException {

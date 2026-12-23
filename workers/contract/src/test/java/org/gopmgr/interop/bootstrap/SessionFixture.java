@@ -11,6 +11,8 @@ import io.grpc.netty.NettyChannelBuilder;
 import io.grpc.stub.BlockingClientCall;
 import io.grpc.stub.MetadataUtils;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.local.LocalAddress;
+import io.netty.channel.local.LocalChannel;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioDomainSocketChannel;
 import java.io.IOException;
@@ -26,6 +28,8 @@ import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.gopmgr.interop.transport.PipeBridge;
+import org.gopmgr.interop.transport.PipeBridgeFixture;
 import org.gopmgr.interop.v1.Session.HostCommand;
 import org.gopmgr.interop.v1.Session.JobCompleted;
 import org.gopmgr.interop.v1.Session.RecordSchemaRange;
@@ -37,69 +41,107 @@ import org.gopmgr.interop.v1.Session.WorkerState;
 import org.gopmgr.interop.v1.WorkerSessionGrpc;
 
 /** Java worker for tests of the Go supervisor. The host's capability ID chooses how a job ends. */
-public final class UnixSessionFixture {
+public final class SessionFixture {
   private static final int UNSUPPORTED_SELECTION = 31;
   private static final int UNEXPECTED_MESSAGE = 32;
   static final int SESSION_ERROR = 33;
   private static final int CLEANUP_ERROR = 34;
   private static final int THROW = 35;
+  private static final int PIPE_NOT_OPENED = 36;
+  private static final int BRIDGE_DEFECT = 37;
+  private static final int BRIDGE_FORCED = 38;
+  private static final int COMPLETION_PORT_IN_USE = 39;
+  private static final int UNCAUGHT = 40;
   /** Exit status of a canceled worker, transport design section 5. */
   static final int CANCELLED = 21;
 
   /** Project text, as a careless parser would print it. The Go tests search for it. */
   private static final String TASK_NOTE = "Task note: pay invoice 4711";
 
-  private UnixSessionFixture() {}
+  private SessionFixture() {}
 
   public static void main(String[] args) {
     if (args.length != 1 || !(args[0].equals("ready") || args[0].equals("incompatible"))) {
       System.exit(UNEXPECTED_MESSAGE);
     }
+    var main = Thread.currentThread();
+    Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
+      failure.printStackTrace();
+      // A failure on another thread must not hide behind a session that succeeds (BR-6b).
+      if (thread != main) {
+        Runtime.getRuntime().halt(UNCAUGHT);
+      }
+    });
     System.exit(WorkerStartup.run(System.in, InstantSource.system(),
         startup -> run(startup, args[0].equals("incompatible"))));
   }
 
   private static int run(BootstrapReader.Startup startup, boolean incompatible) {
-    if (!startup.transportId().equals("uds")) {
-      return UNEXPECTED_MESSAGE;
-    }
-    var loop = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
-    ManagedChannel channel = null;
-    int result;
-    try {
-      channel = NettyChannelBuilder.forAddress(UnixDomainSocketAddress.of(startup.address()))
-          .channelType(NioDomainSocketChannel.class, UnixDomainSocketAddress.class)
-          .eventLoopGroup(loop)
-          .usePlaintext()
-          .build();
-      result = exchange(startup, channel, incompatible);
-    } catch (GeneralSecurityException | IOException | StatusException | RuntimeException failure) {
-      result = SESSION_ERROR;
-    } catch (InterruptedException interrupted) {
-      Thread.currentThread().interrupt();
-      result = SESSION_ERROR;
-    } finally {
-      if (channel != null) {
-        channel.shutdownNow();
-      }
-      loop.shutdownGracefully(0, 1, TimeUnit.SECONDS);
-    }
-    try {
-      if (channel != null && !channel.awaitTermination(2, TimeUnit.SECONDS)) {
-        return CLEANUP_ERROR;
-      }
-      if (!loop.terminationFuture().await(2, TimeUnit.SECONDS)) {
-        return CLEANUP_ERROR;
-      }
-    } catch (InterruptedException interrupted) {
-      Thread.currentThread().interrupt();
-      return CLEANUP_ERROR;
-    }
+    int result = switch (startup.transportId()) {
+      case "uds" -> overSocket(startup, incompatible);
+      case "npipe-async" -> overPipe(startup, incompatible);
+      default -> UNEXPECTED_MESSAGE;
+    };
     if (result == THROW) {
       // Uncaught, so the runtime prints the message and ends with status 1.
       throw new IllegalStateException(TASK_NOTE);
     }
     return result;
+  }
+
+  private static int overSocket(BootstrapReader.Startup startup, boolean incompatible) {
+    var loop = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
+    int result = session(startup, incompatible,
+        NettyChannelBuilder.forAddress(UnixDomainSocketAddress.of(startup.address()))
+            .channelType(NioDomainSocketChannel.class, UnixDomainSocketAddress.class)
+            .eventLoopGroup(loop));
+    loop.shutdownGracefully(0, 1, TimeUnit.SECONDS);
+    return loop.terminationFuture().awaitUninterruptibly(2, TimeUnit.SECONDS) ? result : CLEANUP_ERROR;
+  }
+
+  private static int overPipe(BootstrapReader.Startup startup, boolean incompatible) {
+    PipeBridge bridge;
+    try {
+      bridge = PipeBridge.connect(startup.address());
+    } catch (IOException | InterruptedException failure) {
+      return PIPE_NOT_OPENED;
+    }
+    int result = session(startup, incompatible, NettyChannelBuilder.forAddress(bridge.address())
+        .channelType(LocalChannel.class, LocalAddress.class)
+        .eventLoopGroup(bridge.eventLoopGroup()));
+    bridge.close();
+    var diagnostics = bridge.diagnostics();
+    if (diagnostics.failure() != null && !(diagnostics.failure() instanceof IOException)) {
+      return BRIDGE_DEFECT;
+    }
+    if (diagnostics.forcedShutdowns() != 0) {
+      return BRIDGE_FORCED;
+    }
+    try {
+      return PipeBridgeFixture.completionPortInUse() ? COMPLETION_PORT_IN_USE : result;
+    } catch (InterruptedException interrupted) {
+      return CLEANUP_ERROR;
+    }
+  }
+
+  private static int session(BootstrapReader.Startup startup, boolean incompatible,
+      NettyChannelBuilder connection) {
+    var channel = connection.usePlaintext().build();
+    try {
+      return exchange(startup, channel, incompatible);
+    } catch (GeneralSecurityException | IOException | StatusException | InterruptedException
+        | RuntimeException failure) {
+      return SESSION_ERROR;
+    } finally {
+      channel.shutdownNow();
+      try {
+        if (!channel.awaitTermination(2, TimeUnit.SECONDS)) {
+          System.exit(CLEANUP_ERROR);
+        }
+      } catch (InterruptedException interrupted) {
+        System.exit(CLEANUP_ERROR);
+      }
+    }
   }
 
   private static int exchange(BootstrapReader.Startup startup, ManagedChannel channel,
@@ -180,6 +222,7 @@ public final class UnixSessionFixture {
         case "fixture-exception" -> {
           return THROW;
         }
+        case "fixture-crash" -> crash();
         default -> {
           return UNEXPECTED_MESSAGE;
         }
@@ -203,6 +246,18 @@ public final class UnixSessionFixture {
     var held = new ArrayList<byte[]>();
     while (true) {
       held.add(new byte[1 << 20]);
+    }
+  }
+
+  /** Writes to address 0 in the runtime's own code, which ends the runtime. */
+  @SuppressWarnings({"removal", "deprecation"})
+  private static void crash() {
+    try {
+      var field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+      field.setAccessible(true);
+      ((sun.misc.Unsafe) field.get(null)).putAddress(0, 0);
+    } catch (ReflectiveOperationException unavailable) {
+      throw new IllegalStateException(unavailable);
     }
   }
 

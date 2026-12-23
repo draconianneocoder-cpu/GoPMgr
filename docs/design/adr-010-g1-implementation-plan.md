@@ -525,8 +525,8 @@ first.
 
 This covers the missing-executable, handshake-timeout and broken-runtime
 parts of TPT-014 on the host. The last uses a real Java launcher that
-cannot create its VM, on Unix only, through
-`scripts/check-interop-java.sh --unix-session`. Failures after READY and
+cannot create its VM, through
+`scripts/check-interop-java.sh --session`. Failures after READY and
 version mismatch are covered under
 [G1-6 failure codes](#g1-6-failure-codes), and the retry under
 [G1-6 bounded retry](#g1-6-bounded-retry). `PLUGIN_NOT_INSTALLED` comes from
@@ -832,7 +832,7 @@ Execute send while a completion is read and check both send outcomes.
 They also verify that duplicate Execute never reaches transport.
 
 For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
-on PATH and run `bash scripts/check-interop-java.sh --unix-session`
+on PATH and run `bash scripts/check-interop-java.sh --session`
 on macOS or Linux. This compiles the test-only Java peer and launches
 it through the same Go process owner. It reads the private stdin frame,
 opens a generated Connect RPC over a JDK NIO Unix socket with the
@@ -1103,7 +1103,10 @@ compares the two.
 **A user's directory with a name that is not ASCII.** Java on Linux could not
 load its jars from one, because the worker had no locale. No Java worker
 could have started there. The host now sets `LC_ALL=C.UTF-8` for workers on Linux. macOS does not
-need it. Windows is not tested.
+need it. On Windows the test uses a name with `ö`, which the system's code
+page has. Java's launcher there converts its arguments to that code page, so a
+directory with a character outside it is expected to fail. That is not tested,
+and packaging has to deal with it.
 
 **How a Java worker ends**, measured on macOS (OpenJDK 27.0.1.1) and Ubuntu
 26.04 (Temurin 21.0.12.1) on 2026-12-22, each time without a forced exit:
@@ -1120,23 +1123,66 @@ writes it to a file and, for the exception, puts it in the message. The text
 is in no error or log of the host, and the worker's directory is gone
 afterwards.
 
-Run `bash scripts/check-interop-java.sh --unix-session` with the pinned
+Run `bash scripts/check-interop-java.sh --session` with the pinned
 Temurin 21 and Maven 3.9.11 on PATH. It builds the worker's directory with
-`jlink`, under a name that is not ASCII. CI runs it on Linux. The macOS
+`jlink`, under a name that is not ASCII. CI runs it on Linux and, over the
+[pipe bridge](#g1-8-java-pipe-bridge), on Windows Server. The macOS
 results come from a manual run in which OpenJDK 27's `javac --release 21`
 took Maven's place, and the wire fixture, which needs JDK 21, did not run.
 
+### G1-8 Java pipe bridge
+
+Netty has no channel for a Windows named pipe. `PipeBridge` in
+`workers/contract/` carries one gRPC connection over one pipe. gRPC connects to
+an address inside the Java process, and the bridge moves the bytes with
+`AsynchronousFileChannel`. Nothing listens outside the process, and there is
+no other transport to fall back to. It is shared code for every Java worker,
+so it is beside the contract and not in a worker's own directory.
+
+One thread, the bridge's event loop, owns all state, runs gRPC's transport and
+gets every completion from the JDK. This is how it meets the
+[bridge rules](adr-010-g1-transport-design.md#7-requirements-for-java-pipe-bridges):
+
+| Rule | In the bridge | Check |
+|---|---|---|
+| BR-1 | The event loop only starts operations. Closing the pipe can wait, so a thread of its own does it | The event loop answers while the host reads nothing |
+| BR-2 | One read. The next one starts when gRPC's side has the bytes | The test pipe reports a second operation in flight |
+| BR-3 | gRPC's side is paused above 1 MiB of waiting bytes and resumed at 256 KiB | 8 MiB sent to a stalled host: at most 1 MiB and one block wait, and all bytes arrive later |
+| BR-4 | A second connection is closed and counted | The first connection still works |
+| BR-5 | `close` takes at most 0.6 seconds, below the second that the host waits before it ends a worker. A completion that comes later still releases its buffer | Buffers are released in both cases |
+| BR-6, BR-6a | The event loop is the pipe's own executor, so the JDK gives the pipe its own completion port. The loop ends after the last completion | On Windows the worker reports a completion-port thread that is still there. The same check has to find one for a channel without its own executor |
+| BR-6b | An exception in any task reaches the thread's handler. Netty alone would only log it. The test worker then exits with its own code | A planted exception fails the bridge check and the real worker |
+| BR-7 | Every failed operation, and a write that moves no bytes, is recorded and closes the bridge | Both sides close without a call to `close` |
+| BR-7a | An empty buffer is dropped and counted | The test pipe reports an empty write |
+| BR-8 | `diagnostics()` returns the counters and the first failure | All of the checks above read it |
+
+When the host closes a pipe, Windows reports a failed read. One failure at the
+end of a session is therefore normal, and the supervisor's verdict does not
+depend on it. Nothing sends these numbers to the host yet.
+
+The bridge checks run on every system against a test pipe that behaves as the
+JDK's does. 23 planted faults each fail one. The [Java worker
+tests](#g1-8-java-worker-launch) run over a real pipe in the Windows preview
+job, with the pinned Temurin 21 and the trimmed runtime. 50 new workers then
+connect there one after another, get READY and leave on a cancel command. On
+Windows a crashed runtime exits with 1 with or without a dump, so the test does
+not prove the core-file argument there. A dump would be in scratch, which is
+deleted. That job is a Windows Server machine: it is
+no evidence for the desktop editions.
+
 Still open in G1-8:
 
-- Java on Windows, which needs the pipe bridge (BR-1 to BR-8);
-- [flow control](#g1-6-flow-control) (TPT-012) with Java on Windows, and the bridge rows of [transport
-  design section 8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized);
-- the measured cancel, crash and repeat scenarios of [section 5](#5-test-plan);
-- the fake worker's own directory, `workers/fake-worker/`. Until the bridge
-  gives it code of its own, it is a test class in `workers/contract/`;
-- the approved Netty condition, [the latest 4.2.x patch when G1-8
-  starts](../DEPENDENCIES.md). This slice adds no production Java dependency,
-  and the test fixture stays on 4.2.17.Final.
+- the rows of [transport design section
+  8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized)
+  that no test runs on Windows with Java yet: cancellation latency over 30
+  runs, cancellation under backpressure, a grandchild after a crash,
+  `connect-flood`, `impersonate`, `replay` and four sessions at once. Until
+  every row passes, the Windows transport is not final;
+- the measured cancel and crash scenarios of [section 5](#5-test-plan) on
+  every system;
+- Windows 10 and 11, and a signed, installed worker;
+- the fake worker's own directory, `workers/fake-worker/`. It is still a test
+  class in `workers/contract/`.
 
 ## 5. Test plan
 

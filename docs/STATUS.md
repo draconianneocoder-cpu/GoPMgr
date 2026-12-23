@@ -186,7 +186,7 @@ or session maps to [one stable error code](design/adr-010-g1-implementation-plan
 and a worker that fails to start is [replaced once](design/adr-010-g1-implementation-plan.md#g1-6-bounded-retry).
 A job can upload its source while it receives records, with
 [credit enforced in both directions](design/adr-010-g1-implementation-plan.md#g1-6-flow-control)
-(TPT-012; Java on Windows is still open). Application
+(TPT-012; the Windows transport has further required tests, see below). Application
 integration, the packaged Java worker and packaged qualification remain
 open. G1 offers [no debug logs](review/owner-decisions-2026-12-21.md). On Windows the same supervisor
 [launches the worker inside a kill-on-close Job Object](design/adr-010-g1-implementation-plan.md#g1-5-windows-process-ownership)
@@ -206,10 +206,14 @@ decides what a bundled worker may be used for. GoPMgr keeps the limits and the
 stage of each release: off, which is the default, inspect only, or import
 ([decision](review/owner-decisions-2026-12-22.md)). The supervisor
 [checks a worker's files](design/adr-010-g1-implementation-plan.md#g1-7-verified-launch)
-against the release before every start. On macOS and Linux a test-only
+against the release before every start. A test-only
 [Java worker](design/adr-010-g1-implementation-plan.md#g1-8-java-worker-launch)
-starts that way, from its own trimmed runtime with fixed arguments. Java on
-Windows remains open. No worker is bundled yet.
+starts that way, from its own trimmed runtime with fixed arguments. On Windows
+it reaches the host through a
+[pipe bridge](design/adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge),
+tested on the Windows Server preview runner only. The Windows transport is not
+final: several of its required tests have not run with Java. No worker is
+bundled yet.
 
 ## Professional scheduling work packages
 
