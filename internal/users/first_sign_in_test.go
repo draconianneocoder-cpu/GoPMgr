@@ -6,6 +6,7 @@ package users
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -338,6 +339,53 @@ func TestExistingAccountsCreatedByAnAdministratorGetOneNotice(t *testing.T) {
 	}
 	if notices, _ := store.UnreadAccessNotices("bob"); len(notices) != 0 {
 		t.Fatalf("notice still unread after acknowledging: %v", notices)
+	}
+}
+
+// A deleted account's name can be used again. Whether an administrator
+// created the account that holds the name now, and who, is told by the
+// events since the deletion, not by those of the account before it.
+func TestRecoveryCodeNoticeIgnoresAnEarlierAccountOfTheName(t *testing.T) {
+	store, aliceDEK := escrowStore(t)
+	session := openEscrow(t, store, "alice", aliceDEK)
+	for _, name := range []string{"bob", "carol", "dave"} {
+		if _, err := store.IssueRecoveryCodes(name, addUser(t, store, name, session)); err != nil {
+			t.Fatalf("codes for %s: %v", name, err)
+		}
+	}
+	mustExec(t, store, `UPDATE users SET must_set_password = 0`)
+	// alice created the first account of each name. bob's was told of it.
+	for _, e := range [][3]string{
+		{"alice", "bob", AccountAdminCodesNotice}, {"alice", "bob", AccountPurged}, {"erin", "bob", AccountCreated},
+		{"alice", "carol", AccountPurged}, {"erin", "carol", AccountCreated}, {"erin", "carol", AccountPurged}, {"alice", "carol", AccountCreated},
+		{"alice", "dave", AccountPurged}, {"dave", "dave", AccountCreated},
+	} {
+		mustExec(t, store, `INSERT INTO account_events (occurred_at, actor, username, action, detail) VALUES ('2026-09-01T00:00:00Z', ?, ?, ?, '')`,
+			e[0], e[1], e[2])
+	}
+
+	root := store.RootDir()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(root)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	got := map[string]string{}
+	for _, name := range []string{"bob", "carol", "dave"} {
+		notices, err := store.UnreadAccessNotices(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range notices {
+			got[name] += n.Actor + " "
+		}
+	}
+	// dave made his own account, so his codes are his own.
+	if want := map[string]string{"bob": "erin ", "carol": "alice "}; !maps.Equal(got, want) {
+		t.Fatalf("notices name %v, want %v", got, want)
 	}
 }
 
