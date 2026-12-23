@@ -77,7 +77,10 @@ else:
             minimum = plistlib.load(bundle)['LSMinimumSystemVersion']
         result = self.make()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'] + '.0', minimum)
+        # The bundle may spell 27.0 as 27 or 27.0.0.
+        floor, minimum = ([int(part) for part in (version + '.0.0').split('.')[:3]]
+                          for version in (self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'], minimum))
+        self.assertEqual(floor, minimum)
 
     def test_compiler_precedence_and_race_arguments_are_preserved(self):
         result = self.make('race', env={'CC':'environment-cc'})
