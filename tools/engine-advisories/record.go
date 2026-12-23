@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -21,12 +22,35 @@ import (
 // recordPath is the reviewed record, relative to the repository root.
 const recordPath = "tools/engine-advisories/reviewed.json"
 
-// sbomPath holds the SBOM's reviewed metadata, whose native entries must
-// name the same components, versions and CPEs as the record.
+// sbomPath holds the SBOM's reviewed metadata, whose native entries for
+// engineModule must name the same components, versions and CPEs as the
+// record.
 const sbomPath = "tools/sbom/components.json"
 
 // engineDir holds the vendored engine.
 const engineDir = "third_party/go-sqlcipher"
+
+// engineModule is the module engineDir holds, and the parent_module of its
+// components in the SBOM.
+const engineModule = "github.com/mutecomm/go-sqlcipher/v4"
+
+// engineComponent is a project whose code engineFiles holds, and the product
+// NVD lists its CVEs under.
+type engineComponent struct{ name, cpeVendor, cpeProduct string }
+
+func (c engineComponent) String() string {
+	return fmt.Sprintf("%s (%s:%s)", c.name, c.cpeVendor, c.cpeProduct)
+}
+
+// engineComponents are the components the review must cover, no more and no
+// fewer: the scan reads NVD's lists only for the components in the record.
+// checkSBOM also compares the record with the SBOM, but passes when both lose
+// a component or give it another product's CPE name.
+var engineComponents = []engineComponent{
+	{"SQLite", "sqlite", "sqlite"},
+	{"SQLCipher", "zetetic", "sqlcipher"},
+	{"LibTomCrypt", "libtom", "libtomcrypt"},
+}
 
 // engineFiles are the vendored files that make up the compiled engine: the
 // SQLite/SQLCipher amalgamation and its header, the build flags, GoPMgr's
@@ -196,14 +220,20 @@ func (r record) validate() error {
 			add("engine_files[%s] is not a lowercase SHA-256", file)
 		}
 	}
-	if len(r.Components) == 0 {
-		add("components is empty")
+	reviewed := make([]engineComponent, len(r.Components))
+	for i, c := range r.Components {
+		reviewed[i] = engineComponent{c.Name, c.CPEVendor, c.CPEProduct}
+		if !slices.Contains(engineComponents, reviewed[i]) {
+			add("components has %s, which is not an engine component", reviewed[i])
+		}
+	}
+	for _, c := range engineComponents {
+		if !slices.Contains(reviewed, c) {
+			add("components lacks %s, so the scan would not read its advisories", c)
+		}
 	}
 	names := map[string]bool{}
-	for i, c := range r.Components {
-		if c.Name == "" || c.CPEVendor == "" || c.CPEProduct == "" {
-			add("components[%d] needs name, cpe_vendor and cpe_product", i)
-		}
+	for _, c := range r.Components {
 		if names[c.Name] {
 			add("component %q is listed twice", c.Name)
 		}
@@ -258,7 +288,8 @@ func (r record) validate() error {
 
 // checkAgainstTree fails when the vendored engine is not the reviewed one:
 // a pinned file changed (even at the same version), a version macro
-// disagrees with the record, or the SBOM names other versions or CPEs.
+// disagrees with the record, or the SBOM names other components, versions or
+// CPEs.
 func (r record) checkAgainstTree(root string) error {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
@@ -356,11 +387,14 @@ func unpinnedSources(root string, pinned map[string]string) (files, dirs []strin
 }
 
 type sbomNative struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	CPE     string `json:"cpe"`
+	ParentModule string `json:"parent_module"`
+	Name         string `json:"name"`
+	Version      string `json:"version"`
+	CPE          string `json:"cpe"`
 }
 
+// checkSBOM fails unless the SBOM's native entries for engineModule and the
+// record's components are the same.
 func (r record) checkSBOM(root string) error {
 	data, err := os.ReadFile(filepath.Join(root, sbomPath))
 	if err != nil {
@@ -376,7 +410,7 @@ func (r record) checkSBOM(root string) error {
 	for _, c := range r.Components {
 		found := false
 		for _, n := range sbom.Native {
-			if n.Name != c.Name {
+			if n.ParentModule != engineModule || n.Name != c.Name {
 				continue
 			}
 			found = true
@@ -385,7 +419,12 @@ func (r record) checkSBOM(root string) error {
 			}
 		}
 		if !found {
-			problems = append(problems, fmt.Sprintf("%s has no native entry named %s", sbomPath, c.Name))
+			problems = append(problems, fmt.Sprintf("%s has no native entry named %s with parent_module %s", sbomPath, c.Name, engineModule))
+		}
+	}
+	for _, n := range sbom.Native {
+		if n.ParentModule == engineModule && !slices.ContainsFunc(r.Components, func(c component) bool { return c.Name == n.Name }) {
+			problems = append(problems, fmt.Sprintf("%s lists %s in the vendored engine, but the review does not cover it", sbomPath, n.Name))
 		}
 	}
 	return joinProblems("SBOM", problems)

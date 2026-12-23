@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -323,6 +324,17 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 				return strings.Replace(s, `"name": "SQLCipher"`, `"name": "SQLCipher engine"`, 1)
 			})
 		}, "no native entry named SQLCipher"},
+		{"SBOM names an engine component the review lacks", func(t *testing.T, root string) {
+			editFile(t, root, sbomPath, func(s string) string {
+				return strings.Replace(s, `"native": [`, `"native": [
+    {"parent_module": "github.com/mutecomm/go-sqlcipher/v4", "name": "OpenSSL", "version": "3.0.0", "producer": "", "license": "Apache-2.0"},`, 1)
+			})
+		}, "lists OpenSSL in the vendored engine, but the review does not cover it"},
+		{"SBOM puts the engine in another module", func(t *testing.T, root string) {
+			editFile(t, root, sbomPath, func(s string) string {
+				return strings.ReplaceAll(s, `"parent_module": "github.com/mutecomm/go-sqlcipher/v4"`, `"parent_module": "example.com/moved"`)
+			})
+		}, "no native entry named SQLite"},
 		{"LibTomCrypt source changed", func(t *testing.T, root string) {
 			editFile(t, root, "third_party/go-sqlcipher/aes.c", func(s string) string { return s + "\n/* local patch */\n" })
 		}, "aes.c changed since the review"},
@@ -368,6 +380,15 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 	}
 }
 
+// dropComponent removes a component and its dispositions, which would
+// otherwise fail for naming an unknown component.
+func dropComponent(name string) func(*record) {
+	return func(r *record) {
+		r.Components = slices.DeleteFunc(r.Components, func(c component) bool { return c.Name == name })
+		r.Dispositions = slices.DeleteFunc(r.Dispositions, func(d disposition) bool { return d.Component == name })
+	}
+}
+
 func TestRecordValidation(t *testing.T) {
 	good, err := loadRecord(repoRoot)
 	if err != nil {
@@ -389,6 +410,16 @@ func TestRecordValidation(t *testing.T) {
 		{"extra engine file", func(r *record) { r.EngineFiles["third_party/go-sqlcipher/sqlite3.go"] = strings.Repeat("a", 64) }, "pins third_party/go-sqlcipher/sqlite3.go, which is not an engine file"},
 		{"bad version", func(r *record) { r.Components[0].Version = "3.54.1-1" }, "not dotted"},
 		{"duplicate component", func(r *record) { r.Components = append(r.Components, r.Components[0]) }, "listed twice"},
+		{"SQLite dropped", dropComponent("SQLite"), "components lacks SQLite (sqlite:sqlite)"},
+		{"SQLCipher dropped", dropComponent("SQLCipher"), "components lacks SQLCipher (zetetic:sqlcipher)"},
+		{"LibTomCrypt dropped", dropComponent("LibTomCrypt"), "components lacks LibTomCrypt (libtom:libtomcrypt)"},
+		{"scanned under another vendor", func(r *record) { r.Components[1].CPEVendor = "sqlite" }, "components lacks SQLCipher (zetetic:sqlcipher)"},
+		{"scanned as another product", func(r *record) { r.Components[1].CPEProduct = "sqlite" }, "components lacks SQLCipher (zetetic:sqlcipher)"},
+		{"extra component", func(r *record) {
+			c := r.Components[0]
+			c.Name, c.CPEVendor, c.CPEProduct = "OpenSSL", "openssl", "openssl"
+			r.Components = append(r.Components, c)
+		}, "components has OpenSSL (openssl:openssl), which is not an engine component"},
 		{"label of another release", func(r *record) { r.Components[2].VersionLabel = "1.19.0-develop" }, "must be its version 1.18.2 followed by"},
 		{"label without a suffix", func(r *record) { r.Components[2].VersionLabel = "1.18.2-" }, "must be its version 1.18.2 followed by"},
 		{"status affected", func(r *record) { r.Dispositions[0].Status = "affected" }, "only disposition"},

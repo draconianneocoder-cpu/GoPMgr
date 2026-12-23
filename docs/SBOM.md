@@ -139,7 +139,9 @@ Since 2026-12-07 LibTomCrypt's version is known: `1.18.2-develop`, the text
 its `tomcrypt.h` defines, with a CPE for 1.18.2, the release that copy
 follows. `make engine-advisories-check` keeps both in step with
 `tools/engine-advisories/reviewed.json`
-([why](engineering/engine-advisories.md#libtomcrypts-version)).
+([why](engineering/engine-advisories.md#libtomcrypts-version)). It also fails
+when the engine's entries here and the reviewed components are not the same
+([how](engineering/engine-advisories.md#the-components)).
 
 The Windows SBOMs also list the Microsoft Edge WebView2 Runtime Evergreen
 Bootstrapper. Its hash is known, but its version is not recorded. Microsoft's
