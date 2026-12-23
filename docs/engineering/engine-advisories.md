@@ -224,6 +224,54 @@ document.
 
 For a review that is only out of date, do steps 4 and 5.
 
+## Evidence, 2026-12-23 (UTC), after NVD changed a version range
+
+At 20:43 UTC NVD changed the versions of CVE-2026-119586 from "through 3.54.1"
+to 3.29.0 up to 3.40.0 and 3.53.1 up to 3.54.1, both excluding the end. It then
+no longer covered SQLite 3.54.1, so `make engine-advisories` stopped with "no
+longer apply by version" on macOS 27 and Ubuntu 26.04, at `6cd061e0`. NVD's
+description still says "through 3.54.1".
+
+The disposition is removed because the engine is still not affected. That does
+not rest on NVD's new range: the flaw is in the command-line shell's `.recover`
+command, and `sqlite3.c` contains none of `.recover`, `.system`, `shell_exec`
+or `sqlite3_recover_init`. If NVD widens the range again, the scan fails until
+a disposition is added back. CVE-2019-17362 still applies by version and is
+still `not_affected`: no file in `third_party/go-sqlcipher` names
+`der_decode_utf8_string`.
+
+NVD lists these newer SQLite CVEs as "Awaiting Analysis", without versions for
+the scan to compare. They were found by keyword and read by hand. SQLite's CVE
+page did not list them. A disposition for one would stop the scan ("missing
+from its list"), so they are recorded here:
+
+| CVE | Part of SQLite | In GoPMgr's engine (3.54.1) |
+| --- | --- | --- |
+| CVE-2026-145576, -156327, -156332 | `zipfile` and SHA1 extensions, command-line shell | No: not in `sqlite3.c` |
+| CVE-2026-152923, -154739, -154740, -154741, -154742, -156330 | FTS5 | Not compiled: no build sets the `sqlite_fts5` or `fts5` tag |
+| CVE-2026-156335 | `SQLITE_ENABLE_HIDDEN_COLUMNS` | Not compiled: no build sets it |
+| CVE-2026-145577 | Authorizer | Fixed in 3.54.0 |
+| CVE-2026-156329 | `VACUUM` on a crafted schema | **Present.** The published case did not reach it, see below |
+| CVE-2026-156328 | R-Tree, crafted table | **Present.** GoPMgr creates no R-Tree table |
+| CVE-2026-156333, -156334 | FTS3 and FTS4, crafted table | **Present.** GoPMgr creates no FTS table and runs no `MATCH` |
+| CVE-2026-156331 | 100 or more nested `RIGHT JOIN`s | **Present.** GoPMgr's own SQL has none |
+
+**CVE-2026-156329.** The published case crashed a program built from the
+vendored `sqlite3.c` when one connection changed the schema and ran `VACUUM`.
+When the file was closed and reopened first, `VACUUM` returned "database disk
+image is malformed". A project file with the same planted row was refused by
+the restore check, `OpenReadOnly` and `InitDB`, before any `VACUUM`. The reason
+is general: on loading a schema SQLite rejects any row whose SQL does not begin
+with "CR" (`sqlite3InitCallback`), and the flaw needs one that begins with
+"INS".
+
+**The other four are not shown to be unreachable.** GoPMgr looks for virtual
+tables and views only when it restores a backup, not when it opens a project
+file someone copied into place. SQLCipher 4.22.0 (2026-12-15, SQLite 3.55.0)
+fixes all five, and its authors strongly recommend it to applications that open
+untrusted databases. **The engine should be upgraded to it.** Until then, a
+passing scan means only that no advisory NVD has analysed applies.
+
 ## Evidence, 2026-12-23 (UTC)
 
 Run on macOS 27.3.1 arm64, Go 1.27.5, `main` at `de3b5dae` plus the change that
