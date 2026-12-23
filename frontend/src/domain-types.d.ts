@@ -191,6 +191,7 @@ declare global {
     success: boolean;
     log: string[];
     snapshot?: string;
+    records_missing?: string[] | null;
     swapped: boolean;
     damaged_copy?: string;
   }

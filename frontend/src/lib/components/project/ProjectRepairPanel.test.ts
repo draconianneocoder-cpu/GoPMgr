@@ -60,6 +60,21 @@ describe('ProjectRepairPanel', () => {
     expect(goto).toHaveBeenCalledWith('dashboard');
   });
 
+  it('says when records may be missing after the repair', async () => {
+    app.RepairAndSwap.mockResolvedValue({
+      success: true,
+      swapped: true,
+      damaged_copy: '/p/Plan.gopmgr.corrupt',
+      records_missing: ['cost_entries', 'stakeholders'],
+      log: [],
+    });
+    const utils = await run();
+    expect(await utils.findByRole('alert')).toHaveTextContent(
+      'Repaired, but some records may be missing from: cost entries, stakeholders. Compare the project with a backup. The damaged copy was kept at /p/Plan.gopmgr.corrupt.',
+    );
+    expect(utils.getByRole('button', { name: 'Reload the project' })).toBeInTheDocument();
+  });
+
   it('points to a backup when the repair fails', async () => {
     app.RepairAndSwap.mockRejectedValue('file is not a database');
     const utils = await run();
