@@ -1263,6 +1263,48 @@ and fails the second, and a block that blocks nothing fails the check. On macOS 
 missing tool and skipped tests were planted too, and each fails it. On Windows
 no fault was planted.
 
+### G1-9 workers disabled
+
+**What "disabled" means today.** GoPMgr has no switch for workers, because
+nothing in the app uses them: for macOS, Linux and Windows, none of the app's
+packages is one of `internal/interop`. The registry has a stage "off", but only
+its own tests read it. So G1-9 ran the ordinary app, which has no worker code in
+it. This tests what G1 did change for the app: the versions of the libraries that
+both share, and the build.
+
+The built macOS app confirms it: its program contains no text naming an
+`internal/interop` package (a search for `internal/db` finds 369), and the bundle
+has no `.jar` file or Java runtime. gRPC and protobuf are in it through Apache
+Arrow.
+
+A change that connects the app to the supervisor cannot pass unnoticed: it makes
+`code-map/package-dependencies.json` stale, and `make verify` fails.
+
+**Results, 2026-12-23, at commit `3dc9d51e`** (workers absent; engine SQLCipher
+4.21.0):
+
+| Check | macOS 27 (arm64) | Ubuntu 26.04 (amd64) |
+| --- | --- | --- |
+| `make verify`: full suite, frontend smoke test | passed | passed |
+| `make check-release`: race detector, production build, encrypted database, PDF/A and PAdES checks | every step passed, the last two in a second run | passed |
+
+- On macOS `make check-release` stopped at the PDF/A step, because the worktree
+  had no veraPDF 1.30.4. With it in place, `make check-pdfa` and
+  `make pades-harness-tests`, the only steps left, passed.
+- An earlier attempt at `6cd061e0` passed `make verify` on both and stopped early
+  in `make check-release` on both. NVD had changed an advisory's version range
+  that day. The cause was not in the workers or in G1; `3dc9d51e` records the new
+  review.
+- The Windows installer script was not compiled (`GOPMGR_SKIP_NSIS_COMPILE=1`).
+
+**Not established:**
+
+- **Windows.** The hosted preview job builds the app and runs the SQLCipher and
+  worker tests. The full suite, the frontend smoke test and the release checks
+  have not run there.
+- **Workers present but switched off.** The first change that connects the app
+  to the supervisor has to repeat G1-9 with the stage set to "off".
+
 ## 5. Test plan
 
 **Pyramid.**
