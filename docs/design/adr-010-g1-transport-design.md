@@ -463,7 +463,7 @@ spike.
 | Bootstrap | `bootstrap-*`, `handshake-timeout`, `missing-jvm` | TPT-022, TPT-014 |
 | Packaging | All of the above on the release's jlink image, offline | Plan §2.2 |
 | Signed execution | All of the above from the signed, installed app. Development uses controlled test-signing. Production signing and notarization need separately authorized credentials (G1-Q4) | TPT-002 (signed-app clause) |
-| Platform coverage (G1-Q4, P04-D5) | Windows 11 x64 desktop, required before any broad Windows desktop claim. Windows 10 x64, retained in the support target (P04-D5); its tests stay BLOCKED until run. Windows 11 arm64 wherever arm64 is advertised (it is not today). Unavailable coverage is reported BLOCKED; no supported platform is dropped silently | TPT-003, TPT-004 |
+| Platform coverage (G1-Q4, P04-D5) | Windows 11 x64 desktop, required before any broad Windows desktop claim. Windows 10 x64 is no G1 target since 2026-12-05 ([DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md), which supersedes P04-D5). Windows 11 arm64 wherever arm64 is advertised (it is not today). Unavailable coverage is reported BLOCKED; no supported platform is dropped silently | TPT-003, TPT-004 |
 
 The G1 status of each row is in the
 [implementation plan](adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge).

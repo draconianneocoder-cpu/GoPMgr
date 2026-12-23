@@ -212,8 +212,9 @@ starts that way, from its own trimmed runtime with fixed arguments. On Windows
 it reaches the host through a
 [pipe bridge](design/adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge),
 tested on the Windows Server preview runner only. The Windows transport is not
-final: [offline runs, desktop editions and a signed app](design/adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge)
-are among what is open. No worker is
+final: [desktop editions and a signed, installed app](design/adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge)
+are among what is open. The Java worker tests also pass
+[without a network](design/adr-010-g1-implementation-plan.md#g1-8-offline-runs). No worker is
 bundled yet.
 
 ## Professional scheduling work packages

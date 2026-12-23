@@ -1125,7 +1125,8 @@ writes it to a file and, for the exception, puts it in the message. The text
 is in no error or log of the host, and the worker's directory is gone
 afterwards.
 
-Run `bash scripts/check-interop-java.sh --session` with the pinned
+Run `bash scripts/check-interop-java.sh --session` (or `--offline`, which
+[repeats the tests without a network](#g1-8-offline-runs)) with the pinned
 Temurin 21 and Maven 3.9.11 on PATH. It builds the worker's directory with
 `jlink`, under a name that is not ASCII. CI runs it on Linux and, over the
 [pipe bridge](#g1-8-java-pipe-bridge), on Windows Server. The macOS
@@ -1192,7 +1193,7 @@ Go tests run on every system unless the table names one.
 | Resource exhaustion | `TestJavaWorkerSendsTooLargeMessage`, `TestJavaWorkerOutcomes`, `TestJavaWorkerConnectsPastIntruders` |
 | Concurrency | `TestJavaWorkersAtOnce`: four transfers of different content that all wait for each other before the first block |
 | Bootstrap | `TestSupervisorReportsTypedBootstrapExit`, `TestWorkerSessionClassifiesStartupFailure`, `TestWorkerSessionWaitsForReady` for the handshake limit, `TestLaunchFailureKinds` and `TestJavaWorkerReportsBrokenRuntime` for a missing or broken runtime, and the Java bootstrap fixture |
-| Packaging | Trimmed runtime: yes. Offline: open |
+| Packaging | Every `TestJavaWorker…` test also runs [without a network](#g1-8-offline-runs), on a trimmed runtime that the check builds. The installed release package is open: [blocked](../testing/adr-010-g1-blocked.md) |
 | Signed execution, desktop editions | Open: [blocked](../testing/adr-010-g1-blocked.md) |
 
 `TestJavaWorkerOpensNoTCPSocket` looks at the worker's sockets during a
@@ -1200,13 +1201,36 @@ transfer (TPT-020). It first has to find one of its own.
 
 Still open in G1-8, so the Windows transport is not final:
 
-- the offline runs, with the network blocked and a check that the block works;
+- the offline runs from the installed package;
 - a cancel while a write waits in the pipe itself, with the real worker;
 - the numbers of [section 5](#5-test-plan) on approved hardware. The times
   above are from CI and development machines;
 - Windows 11 desktop, and a signed, installed worker;
 - the fake worker's own directory, `workers/fake-worker/`. It is still a test
   class in `workers/contract/`.
+
+### G1-8 offline runs
+
+`bash scripts/check-interop-java.sh --offline` runs the Java worker tests twice,
+with a network and without one. CI uses it on Linux and on Windows Server; on
+macOS it is run by hand. The first run stays, because a worker that tries the
+network and ignores the failure could pass the second.
+
+| System | Block | Who is behind it | What the block leaves |
+|---|---|---|---|
+| Linux | A network namespace of its own, made by `bwrap`, which needs no root | Host and worker | A loopback interface of its own |
+| macOS | `sandbox-exec` denies IP traffic | Host and worker | Listening on loopback, and name lookups, which a system service makes |
+| Windows | Two firewall rules, in and out, for the worker's own `java.exe`. They need an administrator | The worker | Not checked: loopback, and name lookups by a system service |
+
+The worker's own `java` first has to reach a public address, then has to fail
+behind the block, and has to reach it again at the end. Otherwise the check
+fails. It also fails without the tool for the block: there is no fallback to an
+ordinary run.
+
+On macOS and Linux, a planted worker that needs the network passes the first run
+and fails the second, and a block that blocks nothing fails the check. On macOS a
+missing tool and skipped tests were planted too, and each fails it. On Windows
+no fault was planted.
 
 ## 5. Test plan
 

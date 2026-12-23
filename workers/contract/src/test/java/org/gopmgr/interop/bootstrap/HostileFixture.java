@@ -7,11 +7,12 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.BlockingClientCall;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.UnixDomainSocketAddress;
 import java.nio.channels.AsynchronousFileChannel;
 import java.nio.channels.SocketChannel;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.TimeUnit;
@@ -136,18 +137,22 @@ final class HostileFixture {
    * it lasts as long as that connection, and another process could take a name that is free.
    */
   private static boolean secondConnectionRefused(BootstrapReader.Startup startup) {
+    var address = Path.of(startup.address());
+    boolean unix = startup.transportId().equals("uds");
     try {
-      if (startup.transportId().equals("uds")) {
-        SocketChannel.open(UnixDomainSocketAddress.of(startup.address())).close();
+      if (unix) {
+        SocketChannel.open(UnixDomainSocketAddress.of(address)).close();
       } else {
-        AsynchronousFileChannel.open(Path.of(startup.address()),
-            StandardOpenOption.READ, StandardOpenOption.WRITE).close();
+        AsynchronousFileChannel.open(address, StandardOpenOption.READ, StandardOpenOption.WRITE).close();
       }
       return false;
-    } catch (NoSuchFileException free) {
-      return false;
     } catch (IOException refused) {
-      return true;
+      if (unix) {
+        // The host stops listening before it removes the address.
+        return refused instanceof ConnectException || Files.notExists(address);
+      }
+      // The JDK has a type for a missing pipe and for a refused one, but none for a busy one.
+      return refused.getClass() == FileSystemException.class;
     }
   }
 
