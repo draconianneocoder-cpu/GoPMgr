@@ -43,9 +43,9 @@ func (c engineComponent) String() string {
 }
 
 // engineComponents are the components the review must cover, no more and no
-// fewer. The scan reads only the components in the record, so without this
-// list one dropped from it, or given another product's CPE name, would go
-// unscanned and the scan would still pass.
+// fewer: the scan reads NVD's lists only for the components in the record.
+// checkSBOM also compares the record with the SBOM, but passes when both lose
+// a component or give it another product's CPE name.
 var engineComponents = []engineComponent{
 	{"SQLite", "sqlite", "sqlite"},
 	{"SQLCipher", "zetetic", "sqlcipher"},
