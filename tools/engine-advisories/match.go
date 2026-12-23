@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -21,11 +22,12 @@ func parseVersion(s string) (version, error) {
 	parts := strings.Split(s, ".")
 	v := make(version, len(parts))
 	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 || p == "" || (len(p) > 1 && p[0] == '0') {
+		// ParseUint takes digits only: no sign, no empty part.
+		n, err := strconv.ParseUint(p, 10, 31)
+		if err != nil || (len(p) > 1 && p[0] == '0') {
 			return nil, fmt.Errorf("version %q is not dotted decimal numbers", s)
 		}
-		v[i] = n
+		v[i] = int(n)
 	}
 	return v, nil
 }
@@ -81,104 +83,207 @@ type nvdCPEMatch struct {
 	VersionEndExcluding   string `json:"versionEndExcluding"`
 }
 
-// applies decides whether a CVE NVD returned applies to c, and why. It only
-// ever narrows NVD's own match, and when in doubt it says the CVE applies:
+// verdict is what NVD's configurations say about one CVE and one component.
+type verdict int
+
+const (
+	notApplicable verdict = iota
+	applicable
+	// incomparable: NVD's data is missing, contradicts itself or does not
+	// parse, and nothing readable shows that the CVE applies.
+	incomparable
+)
+
+// applies decides whether a CVE NVD lists for c's product applies to c's
+// version, and why.
 //
-//   - no configurations, or none that names c's vendor and product (NVD
-//     returned it for a reason it does not show);
-//   - a negated configuration or node;
-//   - a version or bound that does not parse.
+// It applies when some cpeMatch for c's vendor and product is vulnerable and
+// covers c's version. Whether that match is AND-ed with a platform is
+// ignored: it can only add false positives, never hide a CVE. An entry for c
+// that is not vulnerable (c as a platform of another product's bug) does not
+// apply. When a person has to judge, it says the CVE applies, which a
+// disposition can answer: a configuration or node is negated, or nothing
+// covers c's version but NVD has not finished its analysis.
 //
-// Otherwise it applies when some cpeMatch for c's vendor and product is
-// vulnerable and covers c's version. Whether that match is AND-ed with a
-// platform is ignored: it can only add false positives, never hide a CVE.
-// An entry for c that is not vulnerable (c as a platform of another
-// product's bug) does not apply.
-func applies(cve nvdCVE, c component) (bool, string) {
+// It is incomparable, which no disposition answers, when NVD's data is
+// missing, contradicts itself or does not parse, unless another match
+// applies: no configurations, or none that names c's product, though NVD
+// listed the CVE for it; a configuration without nodes or a node without
+// matches; or a criteria, version or bound that covers cannot use.
+func applies(cve nvdCVE, c component) (verdict, string) {
 	ours, err := parseVersion(c.Version)
 	if err != nil {
-		return true, fmt.Sprintf("cannot compare: %v", err)
+		return incomparable, err.Error()
 	}
 	if len(cve.Configurations) == 0 {
-		return true, "NVD gives no configurations to decide by"
+		return incomparable, "NVD gives no configurations"
 	}
 	named := false
+	unreadable := ""
 	for _, cfg := range cve.Configurations {
 		if cfg.Negate {
-			return true, "a configuration is negated"
+			return applicable, "a configuration is negated"
+		}
+		if len(cfg.Nodes) == 0 {
+			unreadable = "a configuration has no nodes"
 		}
 		for _, node := range cfg.Nodes {
 			if node.Negate {
-				return true, "a configuration node is negated"
+				return applicable, "a configuration node is negated"
+			}
+			if len(node.CPEMatch) == 0 {
+				unreadable = "a configuration node has no matches"
 			}
 			for _, m := range node.CPEMatch {
-				part, vendor, product, exact, err := splitCPE(m.Criteria)
+				ourProduct, exact, err := names(m.Criteria, c)
 				if err != nil {
-					return true, fmt.Sprintf("cannot read criteria %q: %v", m.Criteria, err)
+					unreadable = fmt.Sprintf("criteria %q: %v", m.Criteria, err)
+					continue
 				}
-				if part != "a" || !strings.EqualFold(vendor, c.CPEVendor) || !strings.EqualFold(product, c.CPEProduct) {
+				if !ourProduct {
 					continue
 				}
 				named = true
 				if m.Vulnerable != nil && !*m.Vulnerable {
 					continue
 				}
-				covered, why := covers(ours, exact, m)
+				covered, why, err := covers(ours, c.VersionLabel != "", exact, m)
+				if err != nil {
+					unreadable = err.Error()
+					continue
+				}
 				if covered {
-					return true, why
+					return applicable, why
 				}
 			}
 		}
 	}
-	if !named {
-		return true, "no configuration names " + c.CPEVendor + ":" + c.CPEProduct
+	switch {
+	case unreadable != "":
+		return incomparable, unreadable
+	case !named:
+		return incomparable, "no configuration names " + c.CPEVendor + ":" + c.CPEProduct
+	case !analysed(cve.VulnStatus):
+		return applicable, fmt.Sprintf("NVD's analysis is not finished (status %q), so its versions may change", cve.VulnStatus)
 	}
-	return false, "no vulnerable configuration covers " + c.Version
+	return notApplicable, "no vulnerable configuration covers " + c.Version
 }
+
+// analysed reports whether NVD has finished analysing a CVE with this
+// status. Any other status, known or not, leaves the CVE for a person to
+// judge.
+func analysed(status string) bool {
+	return status == "Analyzed" || status == "Modified"
+}
+
+// names reports whether a criteria names c's product, and the version it
+// gives. A part, vendor or product of "*" is any, so it names c. One with a
+// wildcard inside it is an error unless another field rules c out.
+func names(criteria string, c component) (ours bool, version string, err error) {
+	part, vendor, product, version, err := splitCPE(criteria)
+	if err != nil {
+		return false, "", err
+	}
+	var pattern error
+	for _, f := range []struct{ got, want string }{{part, "a"}, {vendor, c.CPEVendor}, {product, c.CPEProduct}} {
+		switch {
+		case f.got == "*" || strings.EqualFold(f.got, f.want):
+		case strings.ContainsAny(unescaped.Replace(f.got), "*?"):
+			pattern = fmt.Errorf("%q is a wildcard pattern", f.got)
+		default:
+			return false, "", nil
+		}
+	}
+	return pattern == nil, version, pattern
+}
+
+// unescaped drops the backslash escapes that make a wildcard literal.
+var unescaped = strings.NewReplacer(`\\`, "", `\*`, "", `\?`, "")
 
 // covers reports whether a vulnerable cpeMatch covers ours: the criteria's
 // version is any ("*"), not applicable ("-", read as any) or equal to ours,
-// and every bound given holds.
-func covers(ours version, exact string, m nvdCPEMatch) (bool, string) {
-	switch exact {
-	case "*", "-":
-	default:
-		v, err := parseVersion(exact)
-		if err != nil {
-			return true, fmt.Sprintf("cannot compare criteria version %q", exact)
-		}
-		if v.compare(ours) != 0 {
-			return false, ""
-		}
+// and every bound given holds. One that parses and excludes ours settles
+// it; otherwise a version or bound that does not parse is an error. So is a
+// match that contradicts itself, whatever it excludes.
+//
+// later says that the copy was taken after the release ours names, at a
+// point no release number gives. A bug that starts in a later release may
+// then be in it, so a start or an exact version above ours covers it.
+func covers(ours version, later bool, exact string, m nvdCPEMatch) (bool, string, error) {
+	if err := m.contradiction(exact); err != nil {
+		return false, "", err
 	}
-	bounds := []struct {
+	limits := []struct {
 		value string
 		ok    func(c int) bool
 		text  string
 	}{
-		{m.VersionStartIncluding, func(c int) bool { return c >= 0 }, "from %s"},
-		{m.VersionStartExcluding, func(c int) bool { return c > 0 }, "after %s"},
+		{exact, func(c int) bool { return c == 0 || later && c < 0 }, "at %s"},
+		{m.VersionStartIncluding, func(c int) bool { return c >= 0 || later }, "from %s"},
+		{m.VersionStartExcluding, func(c int) bool { return c > 0 || later }, "after %s"},
 		{m.VersionEndIncluding, func(c int) bool { return c <= 0 }, "through %s"},
 		{m.VersionEndExcluding, func(c int) bool { return c < 0 }, "before %s"},
 	}
+	if anyVersion(exact) {
+		limits = limits[1:]
+	}
 	var described []string
-	for _, b := range bounds {
-		if b.value == "" {
+	var unreadable error
+	for _, l := range limits {
+		if l.value == "" {
 			continue
 		}
-		limit, err := parseVersion(b.value)
+		limit, err := parseVersion(l.value)
 		if err != nil {
-			return true, fmt.Sprintf("cannot compare bound %q", b.value)
+			unreadable = err
+			continue
 		}
-		if !b.ok(ours.compare(limit)) {
-			return false, ""
+		if !l.ok(ours.compare(limit)) {
+			return false, "", nil
 		}
-		described = append(described, fmt.Sprintf(b.text, b.value))
+		described = append(described, fmt.Sprintf(l.text, l.value))
+	}
+	if unreadable != nil {
+		return false, "", unreadable
 	}
 	if len(described) == 0 {
-		return true, "vulnerable: " + m.Criteria
+		return true, "vulnerable at any version", nil
 	}
-	return true, "vulnerable " + strings.Join(described, ", ")
+	return true, "vulnerable " + strings.Join(described, ", "), nil
+}
+
+// anyVersion reports whether a criteria's version leaves the range to the
+// bounds.
+func anyVersion(exact string) bool { return exact == "*" || exact == "-" }
+
+// contradiction is an error when the match has no version, gives an exact
+// version and a range, gives two starts or two ends, or gives a range that
+// holds no version. Bounds that do not parse are left to covers.
+func (m nvdCPEMatch) contradiction(exact string) error {
+	start, end := m.VersionStartIncluding+m.VersionStartExcluding, m.VersionEndIncluding+m.VersionEndExcluding
+	switch {
+	case exact == "":
+		return errors.New("criteria without a version")
+	case !anyVersion(exact) && start+end != "":
+		return fmt.Errorf("criteria gives version %s and a range", exact)
+	case m.VersionStartIncluding != "" && m.VersionStartExcluding != "":
+		return errors.New("the range has two starts")
+	case m.VersionEndIncluding != "" && m.VersionEndExcluding != "":
+		return errors.New("the range has two ends")
+	}
+	from, err := parseVersion(start)
+	if err != nil {
+		return nil
+	}
+	to, err := parseVersion(end)
+	if err != nil {
+		return nil
+	}
+	oneVersion := m.VersionStartIncluding != "" && m.VersionEndIncluding != ""
+	if c := from.compare(to); c > 0 || c == 0 && !oneVersion {
+		return fmt.Errorf("the range from %s to %s holds no version", start, end)
+	}
+	return nil
 }
 
 // splitCPE returns the part, vendor, product and version of a CPE 2.3

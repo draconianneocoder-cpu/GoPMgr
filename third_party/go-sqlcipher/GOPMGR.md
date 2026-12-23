@@ -147,8 +147,9 @@ When refreshing the engine:
    the versions in `tools/sbom/components.json`, and
    `THIRD_PARTY_NOTICES.txt` if upstream's notice changed.
 4. Review the new engine's advisories and record the review in
-   `tools/engine-advisories/reviewed.json`: the four engine files' hashes,
-   the versions and any disposition, then run `make engine-advisories`
+   `tools/engine-advisories/reviewed.json`: the hash of every pinned engine
+   file, the versions and any disposition. Remove a disposition the new version
+   no longer needs, or the scan fails. Then run `make engine-advisories`
    ([procedure](../../docs/engineering/engine-advisories.md)). Until then
    `make test` fails: the hashes there pin the reviewed engine, as the
    provenance test pins its source, and both must change together.

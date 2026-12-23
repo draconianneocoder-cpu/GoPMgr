@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command engine-advisories checks the SQLite and SQLCipher engine vendored
-// in third_party/go-sqlcipher against the review recorded in reviewed.json
-// (SEC-06). govulncheck cannot see this C code. See
+// Command engine-advisories checks the SQLite, SQLCipher and LibTomCrypt
+// code vendored in third_party/go-sqlcipher against the review recorded in
+// reviewed.json (SEC-06). govulncheck cannot see this C code. See
 // docs/engineering/engine-advisories.md.
 //
 // From the repository root:
@@ -11,10 +11,10 @@
 //	go run ./tools/engine-advisories check   # offline: the engine is the reviewed one
 //	go run ./tools/engine-advisories scan    # online: NVD has no advisory without a disposition
 //
-// check fails when an engine file, a version or the SBOM differs from the
-// review. scan runs check, then asks NVD for the CVEs matching each
-// component's version, and fails on any that applies without a
-// not_affected disposition, or when NVD gives no answer.
+// check fails when the record breaks its own rules, or the vendored sources,
+// a version or the SBOM differ from it. scan runs check, then reads every CVE
+// NVD lists for each component's product and compares the versions itself.
+// What fails it is listed at scanNVD and checkReviewAge.
 package main
 
 import (
@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -97,12 +98,11 @@ func checkReviewAge(reviewedOn string, days int) error {
 	return nil
 }
 
-// scan reports every CVE NVD returns and fails on any that applies without
-// a disposition, when NVD gives no answer, or when the review is out of
-// date (checkReviewAge). An out-of-date review still queries NVD, so the
-// output is what the next review needs; its error is joined with any other.
-// Warnings never fail it: a disposition NVD no longer returns, and a
-// dispositioned CVE NVD changed after the review.
+// scan reports every CVE NVD lists and fails as scanNVD does, or when the
+// review is out of date (checkReviewAge). An out-of-date review still
+// queries NVD, so the output is what the next review needs; its error is
+// joined with any other. A dispositioned CVE that NVD changed on or after the
+// review day is only a warning.
 func scan(ctx context.Context, r record, nvd *nvdClient, out io.Writer, now func() time.Time) error {
 	reviewed, err := r.reviewDate()
 	if err != nil {
@@ -115,7 +115,7 @@ func scan(ctx context.Context, r record, nvd *nvdClient, out io.Writer, now func
 	}
 	_, _ = fmt.Fprintf(out, "Review of %s, %d %s ago (UTC dates); the scan allows %d.\n", r.ReviewedOn, days, unit, maxReviewAgeDays)
 	ageErr := checkReviewAge(r.ReviewedOn, days)
-	if err := errors.Join(scanNVD(ctx, r, reviewed, nvd, out), ageErr); err != nil {
+	if err := errors.Join(scanNVD(ctx, r, reviewed, nvd, out, now), ageErr); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintln(out, "No advisory applies without a disposition.")
@@ -123,56 +123,54 @@ func scan(ctx context.Context, r record, nvd *nvdClient, out io.Writer, now func
 }
 
 // scanNVD queries NVD for each component in turn and fails on the first
-// component NVD gives no answer for, or, once all are read, on any
-// applicable advisory without a disposition.
-func scanNVD(ctx context.Context, r record, reviewed time.Time, nvd *nvdClient, out io.Writer) error {
+// component NVD gives no complete answer for. Once all are read it fails on
+// any applicable advisory without a disposition, and on any whose versions it
+// cannot compare, which a disposition does not settle.
+//
+// The engine files are pinned to the review, so a disposition that stops
+// matching means NVD's data changed. It fails on one whose CVE is missing
+// from the list, no longer applies, or has no readable change date.
+func scanNVD(ctx context.Context, r record, reviewed time.Time, nvd *nvdClient, out io.Writer, now func() time.Time) error {
 	byID := map[string]disposition{}
 	for _, d := range r.Dispositions {
 		byID[d.ID] = d
 	}
-	returned := map[string]bool{}
-	var undisposed, warnings []string
+	listed := map[string]bool{}
+	var undisposed, incomparables, stale, undated, missing, reviewedIDs, warnings []string
 	for _, c := range r.Components {
-		// Control: NVD must know the product at all, or a wrong CPE name
-		// would pass for want of anything to match.
-		u, total, err := nvd.known(ctx, c.CPEVendor, c.CPEProduct)
-		_, _ = fmt.Fprintf(out, "GET %s\n", u)
-		if err != nil {
-			return fmt.Errorf("%s: %w", c.Name, err)
-		}
-		if total == 0 {
-			return fmt.Errorf("%s: %w: NVD lists no CVE for %s:%s at any version; check the CPE name", c.Name, errNoVerdict, c.CPEVendor, c.CPEProduct)
-		}
-		_, _ = fmt.Fprintf(out, "%s:%s: NVD lists %d CVEs at any version\n", c.CPEVendor, c.CPEProduct, total)
-		q, err := nvd.cvesFor(ctx, c.cpe())
-		for _, u := range q.URLs {
+		l, err := nvd.list(ctx, c.CPEVendor, c.CPEProduct, now)
+		for _, u := range l.URLs {
 			_, _ = fmt.Fprintf(out, "GET %s\n", u)
 		}
 		if err != nil {
-			return fmt.Errorf("%s %s: %w", c.Name, c.Version, err)
+			return fmt.Errorf("%s: %w", c.Name, err)
 		}
-		_, _ = fmt.Fprintf(out, "%s %s: NVD returned %d CVEs (NVD time %s)\n", c.Name, c.Version, len(q.CVEs), q.Timestamp)
-		for _, cve := range q.CVEs {
-			applicable, why := applies(cve, c)
+		_, _ = fmt.Fprintf(out, "%s %s: NVD lists %d CVEs for %s:%s at any version (NVD time %s)\n", c.Name, c.Version, len(l.CVEs), c.CPEVendor, c.CPEProduct, l.Timestamp)
+		for _, cve := range l.CVEs {
+			result, why := applies(cve, c)
 			d, disposed := byID[cve.ID]
 			disposed = disposed && d.Component == c.Name
 			if disposed {
-				returned[cve.ID] = true
+				listed[cve.ID] = true
 			}
 			switch {
-			case !applicable:
+			case result == incomparable:
+				_, _ = fmt.Fprintf(out, "  %s (%s): CANNOT COMPARE with %s: %s\n", cve.ID, cve.VulnStatus, c.Version, why)
+				incomparables = append(incomparables, c.Name+" "+cve.ID)
+			case result == notApplicable && disposed:
+				_, _ = fmt.Fprintf(out, "  %s (%s): NO LONGER APPLIES, but has a disposition: %s\n", cve.ID, cve.VulnStatus, why)
+				stale = append(stale, c.Name+" "+cve.ID)
+			case result == notApplicable:
 				_, _ = fmt.Fprintf(out, "  %s (%s): does not apply: %s\n", cve.ID, cve.VulnStatus, why)
-				if disposed {
-					warnings = append(warnings, fmt.Sprintf("%s no longer applies to %s %s; remove its disposition at the next review", cve.ID, c.Name, c.Version))
-				}
 			case disposed:
 				_, _ = fmt.Fprintf(out, "  %s (%s): applies (%s); disposition %s\n", cve.ID, cve.VulnStatus, why, d.Status)
+				reviewedIDs = append(reviewedIDs, c.Name+" "+cve.ID)
 				// NVD's times are UTC. A change on the review day itself is
 				// reported too: the review may have read the earlier entry.
-				modified, err := time.Parse("2006-01-02T15:04:05", trimFraction(cve.LastModified))
+				modified, err := time.Parse(nvdTimeLayout, cve.LastModified)
 				switch {
 				case err != nil:
-					warnings = append(warnings, fmt.Sprintf("%s has an unreadable lastModified %q; check its disposition still holds", cve.ID, cve.LastModified))
+					undated = append(undated, fmt.Sprintf("%s %s (%q)", c.Name, cve.ID, cve.LastModified))
 				case !modified.Before(reviewed):
 					warnings = append(warnings, fmt.Sprintf("%s changed at NVD on %s, on or after the review; check its disposition still holds", cve.ID, cve.LastModified))
 				}
@@ -183,23 +181,32 @@ func scanNVD(ctx context.Context, r record, reviewed time.Time, nvd *nvdClient, 
 		}
 	}
 	for _, d := range r.Dispositions {
-		if !returned[d.ID] {
-			warnings = append(warnings, fmt.Sprintf("NVD no longer returns %s for %s; remove its disposition at the next review", d.ID, d.Component))
+		if !listed[d.ID] {
+			missing = append(missing, d.Component+" "+d.ID)
 		}
 	}
 	for _, w := range warnings {
 		_, _ = fmt.Fprintf(out, "warning: %s\n", w)
 	}
-	if len(undisposed) > 0 {
-		return fmt.Errorf("%d advisories apply to the vendored engine without a disposition: %v; see docs/engineering/engine-advisories.md", len(undisposed), undisposed)
+	if len(reviewedIDs) > 0 {
+		_, _ = fmt.Fprintf(out, "Applies by version, reviewed as %s: %s\n", statusNotAffected, strings.Join(reviewedIDs, ", "))
 	}
-	return nil
-}
-
-// trimFraction drops NVD's fractional seconds ("2026-06-17T04:45:50.960").
-func trimFraction(s string) string {
-	if i := len("2006-01-02T15:04:05"); len(s) > i && s[i] == '.' {
-		return s[:i]
+	var problems []error
+	for _, p := range []struct {
+		advisories []string
+		text       string
+	}{
+		{undisposed, "%d advisories apply to the vendored engine without a disposition: %v; see docs/engineering/engine-advisories.md"},
+		{incomparables, "%d advisories give versions that cannot be compared: %v; see docs/engineering/engine-advisories.md"},
+		{stale, "%d reviewed advisories no longer apply by version: %v; see docs/engineering/engine-advisories.md"},
+		{undated, "%d reviewed advisories have no readable change date: %v; see docs/engineering/engine-advisories.md"},
+	} {
+		if len(p.advisories) > 0 {
+			problems = append(problems, fmt.Errorf(p.text, len(p.advisories), p.advisories))
+		}
 	}
-	return s
+	if len(missing) > 0 {
+		problems = append(problems, fmt.Errorf("%w: reviewed advisories missing from its list: %v; run the scan again, then see docs/engineering/engine-advisories.md", errNoVerdict, missing))
+	}
+	return errors.Join(problems...)
 }

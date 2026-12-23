@@ -25,8 +25,9 @@ For a prerelease, first resolve the decisions and evidence matrix in
    which needs `services.nvd.nist.gov` and fails when the review in
    `tools/engine-advisories/reviewed.json` is more than 90 days old. The tag's
    preflight runs it again on the hosted runner, so make sure the review has
-   days to spare. A "no verdict" there is fixed by re-running the job, never by
-   skipping; see [engine advisories](engineering/engine-advisories.md).
+   days to spare. On a "no verdict", re-run the job; if it repeats, or for any
+   other message, follow [engine advisories](engineering/engine-advisories.md).
+   Never skip it.
 
 3. Confirm the package and release documentation describe only verified
    platforms and known limitations.
