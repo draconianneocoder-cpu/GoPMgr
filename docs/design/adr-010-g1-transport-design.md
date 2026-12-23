@@ -424,6 +424,14 @@ that bridges an OS handle into gRPC through an in-JVM channel.
 | BR-7a | Never issue a zero-length pipe write; drop empty buffers. grpc-netty writes an empty buffer when a client transport starts. `LocalChannel` merges it into the next buffer only when both are queued. Read alone, it reached the overlapped channel, which completes a zero-length write with 0 bytes, and the bridge then closed the connection | B9 (found in G0 on Windows; intermittent, 1–3 of 10 second connections) |
 | BR-8 | The bridge exposes counters (refused children, autoRead toggles, peak queued bytes, late completions, forced pool shutdowns, dropped empty buffers) and the exception behind any I/O failure, for the supervisor's diagnostics | Evidence for §8; B9 was found from the recorded exception |
 
+**How the G1 bridge meets BR-6 and BR-6a** (2026-12-23): the channel's own
+executor is the bridge's event loop, not a second thread. The reason for BR-6
+still holds: a channel that is opened with any executor gets a completion port
+of its own, and that port's thread ends with the channel. The loop stops only
+after every operation has completed, within a bounded wait, and a completion
+that comes later still runs. See the
+[implementation plan](adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge).
+
 **Note on blocking pipes:** a synchronous Windows `ReadFile` is not
 cancelled by closing the handle from another thread. A blocking bridge
 (`npipe-dual`) therefore depends on the far end closing to free its

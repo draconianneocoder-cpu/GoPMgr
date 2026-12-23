@@ -115,9 +115,9 @@ if sys.argv[1:]==['engine-advisories']:
         self.stub('mvn', '''import sys
 from pathlib import Path
 options=dict(x.split('=',1) for x in sys.argv[1:] if x.startswith('-D') and '=' in x)
-jar=Path(options['-Dinterop.build.directory']).parent/'dependency.jar'
-jar.write_text('fixture jar')
-Path(options['-Dmdep.outputFile']).write_text(str(jar))
+lib=Path(options['-DoutputDirectory'])
+lib.mkdir()
+(lib/'netty-common-1.0.Final.jar').write_text('fixture jar')
 ''')
         self.stub('java', '')
         self.stub('jlink', '''import sys
@@ -130,14 +130,14 @@ Path(sys.argv[2]).write_text('fixture jar')
 ''')
         def run(extra=None):
             self.log.unlink(missing_ok=True)
-            return subprocess.run(['bash','scripts/check-interop-java.sh','--unix-session'],cwd=self.root,
+            return subprocess.run(['bash','scripts/check-interop-java.sh','--session'],cwd=self.root,
                                   env={**self.env,**(extra or {})},capture_output=True,text=True,timeout=25)
         result=run()
         self.assertEqual(result.returncode,73,result.stdout+result.stderr)
         go=[x for x in self.calls() if isinstance(x,dict)]
         self.assertEqual(len(go),1,self.calls())
         self.assertEqual(go[0]['args'],['test','-race','-count=1','-v','./internal/interop/supervisor',
-                                       '-run','^TestUnixJavaWorker'])
+                                       '-run','^TestJavaWorker'])
         self.assertEqual(Path(go[0]['java_bundle']).name,'wörker')
         self.assertEqual(go[0]['floor'],'27.0')
         self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=27.0')

@@ -18,6 +18,12 @@ import (
 	"gopmgr/internal/interop/ipc"
 )
 
+const (
+	javaProgram = "runtime/bin/java"
+	// What jcmd reports for a runtime that lets no tool attach.
+	attachRefusal = "AttachNotSupportedException"
+)
+
 var fixtureTransport ipc.Transport = ipc.UnixTransport{}
 
 func dialFixture(ctx context.Context, address string) (net.Conn, error) {

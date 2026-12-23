@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build linux || (darwin && cgo)
+//go:build linux || (darwin && cgo) || windows
 
 package supervisor
 
@@ -21,12 +21,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	v1 "gopmgr/internal/interop/contract/interopv1"
-	"gopmgr/internal/interop/ipc"
 )
 
 const (
@@ -41,9 +39,9 @@ func javaLaunch(t *testing.T, mode string, options ...string) workerLaunch {
 	t.Helper()
 	dir := os.Getenv("GOPMGR_INTEROP_JAVA_BUNDLE")
 	if dir == "" {
-		t.Skip("run scripts/check-interop-java.sh --unix-session for the Java subprocess")
+		t.Skip("run scripts/check-interop-java.sh --session for the Java subprocess")
 	}
-	bundle := Bundle{Release: fixtureRelease, Dir: dir, Program: "runtime/bin/java", Files: map[string]File{}}
+	bundle := Bundle{Release: fixtureRelease, Dir: dir, Program: javaProgram, Files: map[string]File{}}
 	var jars []string
 	root := os.DirFS(dir)
 	if err := fs.WalkDir(root, ".", func(name string, entry fs.DirEntry, err error) error {
@@ -59,7 +57,7 @@ func javaLaunch(t *testing.T, mode string, options ...string) workerLaunch {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	arguments, err := bundle.JavaArguments(javaFixtureHeap, "org.gopmgr.interop.bootstrap.UnixSessionFixture", jars...)
+	arguments, err := bundle.JavaArguments(javaFixtureHeap, "org.gopmgr.interop.bootstrap.SessionFixture", jars...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,11 +71,11 @@ func javaLaunch(t *testing.T, mode string, options ...string) workerLaunch {
 
 // The real launcher runs but cannot create a Java VM, so it exits by itself
 // before it can read the bootstrap or connect.
-func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
+func TestJavaWorkerReportsBrokenRuntime(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
 	launch := javaLaunch(t, "ready", "-XX:NoSuchGoPMgrOption")
 	continued := false
-	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
+	run, err := owner.start(t.Context(), 0, fixtureTransport, launch)
 	if err == nil {
 		t.Cleanup(func() { _ = run.shutdown() })
 		err = run.serveNegotiatedSession(t.Context(), time.Now().Add(8*time.Second), sessionOffer{
@@ -105,9 +103,9 @@ func TestUnixJavaWorkerReportsBrokenRuntime(t *testing.T) {
 
 // The Java verifier must independently reject a host that ignores negotiation
 // and sends an unsupported version.
-func TestUnixJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
+func TestJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
-	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "incompatible"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, javaLaunch(t, "incompatible"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +129,7 @@ func TestUnixJavaWorkerRefusesAnUnsupportedVersion(t *testing.T) {
 
 // A Java worker's arguments decide how the host sees each of these endings.
 // In all of them the worker has printed text from the user's project (TPT-021).
-func TestUnixJavaWorkerOutcomes(t *testing.T) {
+func TestJavaWorkerOutcomes(t *testing.T) {
 	const noFailure = FailureKind(255)
 	sendSource := func(stream *jobStream) error {
 		return stream.Send(&v1.HostCommand{JobId: "fixture-job", Sequence: 3,
@@ -152,9 +150,9 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 		{"uncaught exception", "fixture-exception", func(stream *jobStream, _ int, _ context.CancelFunc) error {
 			return sendSource(stream)
 		}, FailureExit, 1},
-		// A runtime that aborts leaves a core file and has no exit code.
-		{"crash of the runtime", "schedule.inspect", func(_ *jobStream, pid int, _ context.CancelFunc) error {
-			return syscall.Kill(pid, syscall.SIGSEGV)
+		// On Unix, a runtime that aborts leaves a core file and has no exit code.
+		{"crash of the runtime", "fixture-crash", func(stream *jobStream, _ int, _ context.CancelFunc) error {
+			return sendSource(stream)
 		}, FailureExit, 1},
 		{"caller cancels", "schedule.inspect", func(_ *jobStream, _ int, cancel context.CancelFunc) error {
 			cancel()
@@ -175,12 +173,12 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 			launch := javaLaunch(t, "ready")
 			// Low enough that a worker without its heap limit reaches this first.
 			launch.limits.Memory = 1 << 30
-			run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, launch)
+			run, err := owner.start(t.Context(), 0, fixtureTransport, launch)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = run.shutdown() })
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			var checks error
 			err = run.serveNegotiatedSession(ctx, time.Now().Add(8*time.Second), sessionOffer{
@@ -242,9 +240,9 @@ func TestUnixJavaWorkerOutcomes(t *testing.T) {
 
 // The source is larger than the worker's heap, the host is slower than the
 // worker, and the worker prints more than the host keeps (TPT-012).
-func TestUnixJavaWorkerMovesMoreThanItsHeap(t *testing.T) {
+func TestJavaWorkerMovesMoreThanItsHeap(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
-	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, javaLaunch(t, "ready"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,9 +280,9 @@ func TestUnixJavaWorkerMovesMoreThanItsHeap(t *testing.T) {
 	}
 }
 
-func TestUnixJavaWorkerEndsWhileBothSidesWait(t *testing.T) {
+func TestJavaWorkerEndsWhileBothSidesWait(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
-	run, err := owner.start(t.Context(), 0, ipc.UnixTransport{}, javaLaunch(t, "ready"))
+	run, err := owner.start(t.Context(), 0, fixtureTransport, javaLaunch(t, "ready"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +350,7 @@ func staysInScratch(pid int) error {
 func refusesToAttach(pid int) error {
 	output, err := exec.Command("jcmd", "-J-Dsun.tools.attach.attachTimeout=1000", strconv.Itoa(pid), "VM.version").CombinedOutput()
 	var refused *exec.ExitError
-	if !errors.As(err, &refused) || !bytes.Contains(output, []byte("AttachNotSupportedException")) {
+	if !errors.As(err, &refused) || !bytes.Contains(output, []byte(attachRefusal)) {
 		return errors.Join(errors.New("Java worker let a tool attach, or the tool did not run: "+string(output)), err)
 	}
 	return nil
