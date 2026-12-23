@@ -9,8 +9,10 @@
 package deletionlog
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -61,10 +63,16 @@ type Deletion struct {
 
 type Log struct{ db *sql.DB }
 
-// Open opens or creates the encrypted deletion log. Commits are fully synced
-// (synchronous=FULL): the "requested" entry must be on disk before a project
-// is removed, and the log is written rarely enough that the cost does not
-// matter.
+// Open opens or creates the encrypted deletion log. The "requested" entry must
+// be on disk before a project is removed, so every connection syncs each
+// commit before it returns (synchronous=FULL), and on macOS also asks the drive
+// to empty its own cache (fullfsync, F_FULLFSYNC). Other systems ignore
+// fullfsync. A connection without both settings is refused. The log is written
+// rarely enough that the cost does not matter.
+//
+// That proves the settings, not what the drive does: on a macOS volume that
+// refuses F_FULLFSYNC, SQLite falls back to a plain fsync without an error. A
+// real power loss has not been tested.
 func Open(path string, sessionDEK []byte) (*Log, error) {
 	if strings.ContainsAny(path, "?#") {
 		return nil, errors.New("deletion log: path contains an illegal character")
@@ -82,7 +90,7 @@ func Open(path string, sessionDEK []byte) (*Log, error) {
 		return nil, fmt.Errorf("deletion log: create directory: %w", err)
 	}
 	dsn := path + "?_pragma_key=x'" + hexKey + "'&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_busy_timeout=5000"
-	db, err := sql.Open(sqlitedriver.Name, dsn)
+	db, err := openSynced(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("deletion log: open: %w", err)
 	}
@@ -100,6 +108,65 @@ func Open(path string, sessionDEK []byte) (*Log, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// openSynced opens dsn so that syncFully sets up each connection as it is made.
+// The driver has no DSN option for fullfsync and ignores unknown ones, and
+// database/sql may replace a connection at any time.
+func openSynced(dsn string) (*sql.DB, error) {
+	registered, err := sql.Open(sqlitedriver.Name, dsn)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = registered.Close() }() // It never connected.
+	return sql.OpenDB(connector{registered.Driver(), dsn}), nil
+}
+
+type connector struct {
+	driver driver.Driver
+	dsn    string
+}
+
+func (c connector) Driver() driver.Driver { return c.driver }
+
+func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.driver.Open(c.dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := syncFully(ctx, conn); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("make commits durable: %w", err)
+	}
+	return conn, nil
+}
+
+// syncFully reads the settings back, because SQLite can ignore a pragma
+// without an error.
+func syncFully(ctx context.Context, conn driver.Conn) error {
+	c, ok := conn.(interface {
+		driver.ExecerContext
+		driver.QueryerContext
+	})
+	if !ok {
+		return fmt.Errorf("%T cannot run a pragma", conn)
+	}
+	if _, err := c.ExecContext(ctx, "PRAGMA fullfsync = 1", nil); err != nil {
+		return err
+	}
+	rows, err := c.QueryContext(ctx, "SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f", nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	got := make([]driver.Value, 2)
+	if err := rows.Next(got); err != nil {
+		return err
+	}
+	if got[0] != int64(2) || got[1] != int64(1) { // 2 = FULL
+		return fmt.Errorf("synchronous and fullfsync are %v and %v, not 2 and 1", got[0], got[1])
+	}
+	return nil
 }
 
 func (l *Log) Close() error {
