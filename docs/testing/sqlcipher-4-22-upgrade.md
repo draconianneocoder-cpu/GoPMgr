@@ -65,22 +65,25 @@ cipher settings, `trusted_schema`, foreign keys and `checkpoint_fullfsync`. The
 only build option that differs is the upper limit for memory-mapped reads, which
 GoPMgr leaves switched off.
 
-**No result depends on an order the engine chooses.** A newer query planner may
-return rows in another order when a query names none. The queries in `internal/`
-that name none were read by hand. The order can decide which account's audit
-entry is written first, but no list, total or choice, with one exception that is
-older than this upgrade: see "Found on the way".
+**No list or total depends on an order the engine chooses.** A newer query
+planner may return rows in another order when a query names none. The list
+queries in `internal/` that name none were read by hand. Their order can decide
+which account's audit entry is written first, and nothing a user sees.
+Single-row reads select by a key, or from a table that holds one row per
+project.
+
+**A project the old engine called sound can now be reported damaged.** SQLite
+3.55.0 also reports a partial index that holds entries it should not. GoPMgr has
+one such index, `idx_scenarios_one_active`. On a project given that fault by
+hand, the old engine reported no damage and made a backup. The new engine
+reports the damage and refuses a backup. Check and repair could not cure the
+file at first, because `VACUUM INTO` copies an index as it is. The repair now
+rebuilds the copy's indexes (PROJ-06 in [STATUS](../STATUS.md)). With that, the
+same file was repaired, all 1,726 rows in its 32 tables were unchanged, and a
+backup succeeded. No project with this fault is known.
 
 These were one-time checks on macOS arm64. The files written by SQLCipher 4.4.2
 in `internal/sqlitedriver/testdata` are still opened by a permanent test.
-
-## Found on the way
-
-`migrateFirstSignIn` (`internal/users/first_sign_in.go`) reads who created an
-account. If a user name was deleted and used again, the old and the new creation
-events both match, and SQLite returns the administrator of either. The notice
-can then name the wrong one. This does not come from the upgrade and is not
-fixed here.
 
 ## Verification
 

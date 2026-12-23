@@ -109,9 +109,10 @@ Before the tag, also require:
   since the prior alpha.
 - `make check-encrypted-db` from the candidate commit, including the SQLCipher
   source-provenance, WAL-reset (with its guard-removed control), and
-  old-engine fixture tests. The Windows build of the SQLCipher 4.21.0 engine
-  must also be built and run on Windows; it is unverified
-  ([4.21 evidence](testing/sqlcipher-4-21-upgrade.md),
+  old-engine fixture tests. The SQLCipher 4.22.0 engine
+  must also be built and run on Windows; @@WIN@@
+  ([4.22 evidence](testing/sqlcipher-4-22-upgrade.md),
+  [4.21 evidence](testing/sqlcipher-4-21-upgrade.md),
   [4.20 evidence](testing/sqlcipher-4.20-upgrade.md)). A future SQLCipher source refresh must update the pinned
   provenance and retain equivalent evidence before a tag.
 
