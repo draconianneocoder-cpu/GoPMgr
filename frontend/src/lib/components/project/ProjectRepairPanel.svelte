@@ -52,9 +52,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   >{busy ? 'Checking…' : 'Check and repair'}</button>
 
   {#if result?.swapped}
-    <div class="space-y-2" role="status">
-      <p class="text-xs text-emerald-300">
-        Repaired. The damaged copy was kept at <span class="break-all">{result.damaged_copy}</span>.
+    {@const missing = result.records_missing ?? []}
+    <div class="space-y-2" role={missing.length ? 'alert' : 'status'}>
+      <p class="text-xs {missing.length ? 'text-amber-300' : 'text-emerald-300'}">
+        {missing.length
+          ? `Repaired, but some records may be missing from: ${missing.join(', ').replaceAll('_', ' ')}. Compare the project with a backup.`
+          : 'Repaired.'}
+        The damaged copy was kept at <span class="break-all">{result.damaged_copy}</span>.
       </p>
       <button
         type="button"
