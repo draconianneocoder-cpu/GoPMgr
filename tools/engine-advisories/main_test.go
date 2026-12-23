@@ -149,40 +149,46 @@ func TestApplies(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		cve  nvdCVE
-		want bool
+		want verdict
 	}{
 		// The two shapes NVD returned for 3.54.1 on 2026-11-13.
-		{"shell bug through our version", cveWith(match(true, anySQLite, "ei", "3.54.1")), true},
+		{"shell bug through our version", cveWith(match(true, anySQLite, "ei", "3.54.1")), applicable},
 		{"sqlite only as the platform of a PHP bug", nvdCVE{Configurations: []nvdConfiguration{{Operator: "AND", Nodes: []nvdNode{
 			{Operator: "OR", CPEMatch: []nvdCPEMatch{match(true, "cpe:2.3:a:php:php:*:*:*:*:*:*:*:*", "se", "8.0.0")}},
 			{Operator: "OR", CPEMatch: []nvdCPEMatch{match(false, anySQLite, "si", "3.39.2")}},
-		}}}}, false},
+		}}}}, notApplicable},
 		{"vulnerable and AND-ed with a platform", nvdCVE{Configurations: []nvdConfiguration{{Operator: "AND", Nodes: []nvdNode{
 			{Operator: "OR", CPEMatch: []nvdCPEMatch{match(true, anySQLite, "ee", "3.60")}},
 			{Operator: "OR", CPEMatch: []nvdCPEMatch{match(false, "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*")}},
-		}}}}, true},
-		{"fixed in our version", cveWith(match(true, anySQLite, "ee", "3.54.1")), false},
-		{"fixed before our version", cveWith(match(true, anySQLite, "si", "3.30.0", "ee", "3.50.0")), false},
-		{"starts after our version", cveWith(match(true, anySQLite, "se", "3.54.1")), false},
-		{"starts at our version", cveWith(match(true, anySQLite, "si", "3.54.1")), true},
-		{"exact other version", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.0:*:*:*:*:*:*:*")), false},
-		{"exact our version with an update field", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.1:beta:*:*:*:*:*:*")), true},
-		{"version not applicable", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:-:*:*:*:*:*:*:*")), true},
-		{"four-part end bound below", cveWith(match(true, anySQLite, "ei", "3.54.0.9")), false},
-		{"four-part end bound above", cveWith(match(true, anySQLite, "ee", "3.54.1.1")), true},
-		{"vendor in another case", cveWith(match(true, "cpe:2.3:a:SQLite:SQLite:*:*:*:*:*:*:*:*")), true},
+		}}}}, applicable},
+		{"fixed in our version", cveWith(match(true, anySQLite, "ee", "3.54.1")), notApplicable},
+		{"fixed before our version", cveWith(match(true, anySQLite, "si", "3.30.0", "ee", "3.50.0")), notApplicable},
+		{"starts after our version", cveWith(match(true, anySQLite, "se", "3.54.1")), notApplicable},
+		{"starts at our version", cveWith(match(true, anySQLite, "si", "3.54.1")), applicable},
+		{"exact other version", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.0:*:*:*:*:*:*:*")), notApplicable},
+		{"exact our version with an update field", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.1:beta:*:*:*:*:*:*")), applicable},
+		{"version not applicable", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:-:*:*:*:*:*:*:*")), applicable},
+		{"four-part end bound below", cveWith(match(true, anySQLite, "ei", "3.54.0.9")), notApplicable},
+		{"four-part end bound above", cveWith(match(true, anySQLite, "ee", "3.54.1.1")), applicable},
+		{"vendor in another case", cveWith(match(true, "cpe:2.3:a:SQLite:SQLite:*:*:*:*:*:*:*:*")), applicable},
 		// Fail closed.
-		{"no configurations", nvdCVE{ID: "CVE-2026-0002"}, true},
-		{"only another product", cveWith(match(true, "cpe:2.3:a:other:thing:*:*:*:*:*:*:*:*")), true},
-		{"negated node", nvdCVE{Configurations: []nvdConfiguration{{Nodes: []nvdNode{{Negate: true, CPEMatch: []nvdCPEMatch{match(true, anySQLite, "ee", "3.0")}}}}}}, true},
-		{"negated configuration", nvdCVE{Configurations: []nvdConfiguration{{Negate: true, Nodes: []nvdNode{{CPEMatch: []nvdCPEMatch{match(true, anySQLite, "ee", "3.0")}}}}}}, true},
-		{"unreadable bound", cveWith(match(true, anySQLite, "ee", "3.60-rc1")), true},
-		{"unreadable criteria version", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.x:*:*:*:*:*:*:*")), true},
-		{"unreadable criteria", cveWith(match(false, "cpe:2.3:a:sqlite")), true},
-		{"vulnerable missing from NVD's entry", cveWith(nvdCPEMatch{Criteria: anySQLite, VersionEndExcluding: "3.60"}), true},
+		{"no configurations", nvdCVE{ID: "CVE-2026-0002"}, applicable},
+		{"only another product", cveWith(match(true, "cpe:2.3:a:other:thing:*:*:*:*:*:*:*:*")), applicable},
+		{"negated node", nvdCVE{Configurations: []nvdConfiguration{{Nodes: []nvdNode{{Negate: true, CPEMatch: []nvdCPEMatch{match(true, anySQLite, "ee", "3.0")}}}}}}, applicable},
+		{"negated configuration", nvdCVE{Configurations: []nvdConfiguration{{Negate: true, Nodes: []nvdNode{{CPEMatch: []nvdCPEMatch{match(true, anySQLite, "ee", "3.0")}}}}}}, applicable},
+		// Versions this program cannot read.
+		{"unreadable bound", cveWith(match(true, anySQLite, "ee", "3.60-rc1")), incomparable},
+		{"unreadable criteria version", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite:3.54.x:*:*:*:*:*:*:*")), incomparable},
+		{"unreadable criteria", cveWith(match(false, "cpe:2.3:a:sqlite")), incomparable},
+		{"empty criteria version", cveWith(match(true, "cpe:2.3:a:sqlite:sqlite::*:*:*:*:*:*:*")), incomparable},
+		{"unreadable match after one that does not cover", cveWith(match(true, anySQLite, "ee", "3.50"), match(true, anySQLite, "ei", "3.54.1b")), incomparable},
+		{"unreadable match beside one that covers", cveWith(match(true, anySQLite, "ee", "3.60-rc1"), match(true, anySQLite, "ei", "3.54.1")), applicable},
+		{"unreadable start, but fixed before our version", cveWith(match(true, anySQLite, "si", "3.5-beta", "ee", "3.50.0")), notApplicable},
+		{"unreadable platform entry", cveWith(match(false, anySQLite, "si", "3.x")), notApplicable},
+		{"vulnerable missing from NVD's entry", cveWith(nvdCPEMatch{Criteria: anySQLite, VersionEndExcluding: "3.60"}), applicable},
 	} {
 		if got, why := applies(tc.cve, sqliteComponent); got != tc.want {
-			t.Errorf("%s: applies = %v (%s), want %v", tc.name, got, why, tc.want)
+			t.Errorf("%s: applies = %d (%s), want %d", tc.name, got, why, tc.want)
 		}
 	}
 }
@@ -364,18 +370,17 @@ func TestRecordRejectsUnknownFields(t *testing.T) {
 }
 
 // fakeNVD serves pages for each virtualMatchString from pages, in order of
-// startIndex, after failing the first fails requests with failStatus. A
-// query without a version (the scan's control) gets a page listing known
-// CVEs, unless unknownProduct is set.
+// startIndex, after failing the first fails requests with failStatus and,
+// when set, a Retry-After header. A name it has no pages for gets an empty
+// list, as from NVD.
 type fakeNVD struct {
-	mu             sync.Mutex
-	pages          map[string][]nvdPage
-	failStatus     int
-	fails          int
-	body           string
-	versionBody    string // served to version queries only
-	unknownProduct bool
-	requests       []string
+	mu         sync.Mutex
+	pages      map[string][]nvdPage
+	failStatus int
+	retryAfter string
+	fails      int
+	body       string
+	requests   []string
 }
 
 func (f *fakeNVD) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -384,6 +389,9 @@ func (f *fakeNVD) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r.URL.RawQuery)
 	if f.fails > 0 {
 		f.fails--
+		if f.retryAfter != "" {
+			w.Header().Set("Retry-After", f.retryAfter)
+		}
 		w.WriteHeader(f.failStatus)
 		return
 	}
@@ -391,30 +399,27 @@ func (f *fakeNVD) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(f.body))
 		return
 	}
-	cpe := r.URL.Query().Get("virtualMatchString")
-	if strings.Count(cpe, ":") == 4 {
-		total := 3
-		if f.unknownProduct {
-			total = 0
-		}
-		_ = json.NewEncoder(w).Encode(page(0, total))
-		return
-	}
-	if f.versionBody != "" {
-		_, _ = w.Write([]byte(f.versionBody))
-		return
-	}
 	start := 0
 	if s := r.URL.Query().Get("startIndex"); s != "" {
 		_, _ = fmt.Sscan(s, &start)
 	}
-	for _, p := range f.pages[cpe] {
+	for _, p := range f.pages[r.URL.Query().Get("virtualMatchString")] {
 		if *p.StartIndex == start {
 			_ = json.NewEncoder(w).Encode(p)
 			return
 		}
 	}
 	_ = json.NewEncoder(w).Encode(page(start, start))
+}
+
+// nvdListing is a fake NVD whose list for SQLite is the given pages, and
+// for the other two components the shape of NVD's own.
+func nvdListing(sqlite ...nvdPage) *fakeNVD {
+	return &fakeNVD{pages: map[string][]nvdPage{
+		sqliteName:      sqlite,
+		sqlcipherName:   {page(0, 1, exportBug)},
+		libtomcryptName: {page(0, 1, derBug)},
+	}}
 }
 
 func page(start, total int, cves ...nvdCVE) nvdPage {
@@ -436,15 +441,17 @@ func named(id, lastModified string, c nvdCVE) nvdCVE {
 // nvdTimeLayout is the form of NVD's lastModified field.
 const nvdTimeLayout = "2006-01-02T15:04:05.000"
 
+// The names NVD is asked about: each product, never a version.
 const (
-	sqliteCPE    = "cpe:2.3:a:sqlite:sqlite:3.54.1:*:*:*:*:*:*:*"
-	sqlcipherCPE = "cpe:2.3:a:zetetic:sqlcipher:4.21.0:*:*:*:*:*:*:*"
-	// NVD is asked about the 1.18.2 release, not the copy's label
-	// 1.18.2-develop: a fake keyed on this name serves nothing to a scan
-	// that asks about the label.
-	libtomcryptCPE = "cpe:2.3:a:libtom:libtomcrypt:1.18.2:*:*:*:*:*:*:*"
-	anyLibTomCrypt = "cpe:2.3:a:libtom:libtomcrypt:*:*:*:*:*:*:*:*"
+	sqliteName      = "cpe:2.3:a:sqlite:sqlite"
+	sqlcipherName   = "cpe:2.3:a:zetetic:sqlcipher"
+	libtomcryptName = "cpe:2.3:a:libtom:libtomcrypt"
+	anyLibTomCrypt  = "cpe:2.3:a:libtom:libtomcrypt:*:*:*:*:*:*:*:*"
 )
+
+// exportBug has CVE-2021-3119's shape in NVD: fixed long before the
+// vendored SQLCipher.
+var exportBug = named("CVE-2021-3119", "2026-06-17T00:00:00.000", cveWith(match(true, "cpe:2.3:a:zetetic:sqlcipher:*:*:*:*:*:*:*:*", "si", "4.0", "ee", "4.4.3")))
 
 // derBug has CVE-2019-17362's shape in NVD: every LibTomCrypt version
 // through 1.18.2.
@@ -456,16 +463,23 @@ var shellBug = named("CVE-2026-119586", "2026-11-01T00:00:00.000", cveWith(match
 // review, so the tests hold whatever the record's date.
 func scanWith(t *testing.T, f *fakeNVD, waits *[]time.Duration) (string, error) {
 	t.Helper()
-	return scanRootAt(t, repoRoot, f, waits, reviewDay(t, repoRoot).AddDate(0, 0, 18))
+	r, err := loadRecord(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scanRecordAt(t, r, f, waits, reviewDay(t, repoRoot).AddDate(0, 0, 18))
 }
 
-func scanRootAt(t *testing.T, root string, f *fakeNVD, waits *[]time.Duration, at time.Time) (string, error) {
+// scanRecordAt runs the scan alone. The offline check that the command runs
+// first hashes and searches the whole engine, which takes seconds under the
+// race detector; TestScanRunsCheckFirst and TestScanFindsAdvisoriesGivenAsRanges
+// run the command itself.
+func scanRecordAt(t *testing.T, r record, f *fakeNVD, waits *[]time.Duration, at time.Time) (string, error) {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	var out bytes.Buffer
-	now := func() time.Time { return at }
-	err := run(context.Background(), []string{"scan", "-root", root}, &out, testClient(srv, waits), now)
+	err := scan(context.Background(), r, testClient(srv, waits), &out, func() time.Time { return at })
 	return out.String(), err
 }
 
@@ -485,7 +499,7 @@ func reviewDay(t *testing.T, root string) time.Time {
 
 func TestScanPassesWhenEveryApplicableAdvisoryHasADisposition(t *testing.T) {
 	var waits []time.Duration
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}, libtomcryptCPE: {page(0, 1, derBug)}}}
+	f := nvdListing(page(0, 1, shellBug))
 	out, err := scanWith(t, f, &waits)
 	if err != nil {
 		t.Fatalf("scan: %v\n%s", err, out)
@@ -496,14 +510,14 @@ func TestScanPassesWhenEveryApplicableAdvisoryHasADisposition(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	if len(f.requests) != 6 || fmt.Sprint(waits) != fmt.Sprint([]time.Duration{7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second}) {
-		t.Errorf("requests %d, waits %v; want 6 requests (a control and a version query for each of the three components) spaced by 7s", len(f.requests), waits)
+	if len(f.requests) != 3 || fmt.Sprint(waits) != "[7s 7s]" {
+		t.Errorf("requests %d, waits %v; want one request for each of the three components, spaced by 7s", len(f.requests), waits)
 	}
 }
 
 func TestScanFailsOnAnApplicableAdvisoryWithoutADisposition(t *testing.T) {
 	other := named("CVE-2026-0042", "2026-11-01T00:00:00.000", cveWith(match(true, anySQLite, "ee", "3.55.0")))
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 2, shellBug, other)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 2, shellBug, other))
 	out, err := scanWith(t, f, nil)
 	if err == nil || !strings.Contains(err.Error(), "SQLite CVE-2026-0042") {
 		t.Fatalf("scan = %v, want a failure naming CVE-2026-0042\n%s", err, out)
@@ -515,7 +529,8 @@ func TestScanFailsOnAnApplicableAdvisoryWithoutADisposition(t *testing.T) {
 
 func TestScanFailsOnALibTomCryptAdvisoryWithoutADisposition(t *testing.T) {
 	other := named("CVE-2026-0043", "2026-11-01T00:00:00.000", cveWith(match(true, anyLibTomCrypt, "ee", "1.18.3")))
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}, libtomcryptCPE: {page(0, 2, derBug, other)}}}
+	f := nvdListing(page(0, 1, shellBug))
+	f.pages[libtomcryptName] = []nvdPage{page(0, 2, derBug, other)}
 	out, err := scanWith(t, f, nil)
 	if err == nil || !strings.Contains(err.Error(), "LibTomCrypt CVE-2026-0043") {
 		t.Fatalf("scan = %v, want a failure naming CVE-2026-0043\n%s", err, out)
@@ -524,7 +539,7 @@ func TestScanFailsOnALibTomCryptAdvisoryWithoutADisposition(t *testing.T) {
 
 func TestScanFailsOnAnAdvisoryNVDHasNotAnalysed(t *testing.T) {
 	waiting := nvdCVE{ID: "CVE-2026-0043", VulnStatus: "Awaiting Analysis"}
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 2, shellBug, waiting)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 2, shellBug, waiting))
 	if out, err := scanWith(t, f, nil); err == nil || !strings.Contains(err.Error(), "CVE-2026-0043") {
 		t.Fatalf("scan = %v, want a failure naming CVE-2026-0043\n%s", err, out)
 	}
@@ -535,7 +550,7 @@ func TestScanIgnoresAnEntryWhereTheEngineIsOnlyAPlatform(t *testing.T) {
 		{Operator: "OR", CPEMatch: []nvdCPEMatch{match(true, "cpe:2.3:a:php:php:*:*:*:*:*:*:*:*", "ee", "8.0.27")}},
 		{Operator: "OR", CPEMatch: []nvdCPEMatch{match(false, anySQLite, "si", "3.39.2")}},
 	}}}})
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 2, php, shellBug)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 2, php, shellBug))
 	out, err := scanWith(t, f, nil)
 	if err != nil || !strings.Contains(out, "CVE-2022-31631 (Analyzed): does not apply") {
 		t.Fatalf("scan = %v\n%s", err, out)
@@ -544,10 +559,7 @@ func TestScanIgnoresAnEntryWhereTheEngineIsOnlyAPlatform(t *testing.T) {
 
 func TestScanReadsEveryPage(t *testing.T) {
 	late := named("CVE-2026-0044", "2026-11-01T00:00:00.000", cveWith(match(true, anySQLite)))
-	f := &fakeNVD{pages: map[string][]nvdPage{
-		sqliteCPE:    {page(0, 2, shellBug), page(1, 2, late)},
-		sqlcipherCPE: {page(0, 0)},
-	}}
+	f := nvdListing(page(0, 2, shellBug), page(1, 2, late))
 	out, err := scanWith(t, f, nil)
 	if err == nil || !strings.Contains(err.Error(), "CVE-2026-0044") {
 		t.Fatalf("scan = %v, want the CVE on the second page\n%s", err, out)
@@ -562,39 +574,95 @@ func TestScanWarnsWithoutFailing(t *testing.T) {
 	week := reviewDay(t, repoRoot).AddDate(0, 0, 7)
 	changed := shellBug
 	changed.LastModified = week.Add(8 * time.Hour).Format(nvdTimeLayout)
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, changed)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 1, changed))
 	out, err := scanWith(t, f, nil)
 	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 changed at NVD on "+week.Format("2006-01-02")) {
 		t.Fatalf("scan = %v\n%s", err, out)
 	}
-	f = &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 0)}, sqlcipherCPE: {page(0, 0)}}}
-	out, err = scanWith(t, f, nil)
-	if err != nil || !strings.Contains(out, "warning: NVD no longer returns CVE-2026-119586") {
-		t.Fatalf("scan = %v\n%s", err, out)
+}
+
+// A reviewed advisory that NVD's list lacks means the list is incomplete,
+// even when its counts add up, or the record is out of date.
+func TestScanGivesNoVerdictWhenAReviewedAdvisoryIsMissing(t *testing.T) {
+	fixed := named("CVE-2025-6965", "2026-06-17T00:00:00.000", cveWith(match(true, anySQLite, "ee", "3.50.2")))
+	out, err := scanWith(t, nvdListing(page(0, 1, fixed)), nil)
+	if !errors.Is(err, errNoVerdict) || !strings.Contains(err.Error(), "reviewed advisories missing from its list: [SQLite CVE-2026-119586]") {
+		t.Fatalf("scan = %v, want no verdict naming CVE-2026-119586\n%s", err, out)
+	}
+	if strings.Contains(out, "No advisory applies") {
+		t.Fatalf("an incomplete list reported a clean result:\n%s", out)
+	}
+}
+
+// A disposition is a judgement about a range. It does not stand in for a
+// range the scan could not read.
+func TestScanFailsOnAVersionItCannotCompareDespiteADisposition(t *testing.T) {
+	unreadable := shellBug
+	unreadable.Configurations = cveWith(match(true, anySQLite, "ei", "3.54.1-rc1")).Configurations
+	out, err := scanWith(t, nvdListing(page(0, 1, unreadable)), nil)
+	if err == nil || !strings.Contains(err.Error(), "cannot be compared: [SQLite CVE-2026-119586]") {
+		t.Fatalf("scan = %v, want a failure to compare CVE-2026-119586\n%s", err, out)
+	}
+	if strings.Contains(out, "No advisory applies") {
+		t.Fatalf("an unread version reported a clean result:\n%s", out)
 	}
 }
 
 func TestScanRetriesAServerErrorThenSucceeds(t *testing.T) {
 	var waits []time.Duration
-	f := &fakeNVD{failStatus: http.StatusServiceUnavailable, fails: 2, pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 1, shellBug))
+	f.failStatus, f.fails = http.StatusServiceUnavailable, 2
 	if out, err := scanWith(t, f, &waits); err != nil {
 		t.Fatalf("scan: %v\n%s", err, out)
 	}
-	// Two retries, then the 7 s spacing before each of the other five requests.
-	want := []time.Duration{10 * time.Second, 20 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second, 7 * time.Second}
-	if fmt.Sprint(waits) != fmt.Sprint(want) {
-		t.Fatalf("waits = %v, want %v", waits, want)
+	// Two retries, then the 7 s spacing before each of the other two requests.
+	if fmt.Sprint(waits) != "[10s 20s 7s 7s]" {
+		t.Fatalf("waits = %v, want [10s 20s 7s 7s]", waits)
 	}
 }
 
-func TestScanGivesNoVerdictWhenNVDDoesNotAnswer(t *testing.T) {
+// NVD counts requests over a rolling 30 seconds, so a refused client waits
+// at least that long, and longer when NVD says so.
+func TestScanWaitsOutTheRateLimit(t *testing.T) {
+	for _, tc := range []struct {
+		status     int
+		retryAfter string
+		want       string
+	}{
+		{http.StatusForbidden, "", "[30s 7s 7s]"},
+		{http.StatusTooManyRequests, "", "[30s 7s 7s]"},
+		{http.StatusTooManyRequests, "5", "[30s 7s 7s]"},
+		{http.StatusTooManyRequests, "120", "[2m0s 7s 7s]"},
+	} {
+		var waits []time.Duration
+		f := nvdListing(page(0, 1, shellBug))
+		f.failStatus, f.retryAfter, f.fails = tc.status, tc.retryAfter, 1
+		if out, err := scanWith(t, f, &waits); err != nil {
+			t.Fatalf("%d, Retry-After %q: scan: %v\n%s", tc.status, tc.retryAfter, err, out)
+		}
+		if fmt.Sprint(waits) != tc.want {
+			t.Errorf("%d, Retry-After %q: waits = %v, want %s", tc.status, tc.retryAfter, waits, tc.want)
+		}
+	}
+}
+
+func TestScanGivesNoVerdictWithoutACompleteAnswer(t *testing.T) {
+	// One reviewed CVE, then 20 that do not apply, one to a page: a scan that
+	// stopped at its page limit and passed would look clean.
+	tooMany := []nvdPage{page(0, 21, shellBug)}
+	for i := 1; i <= 20; i++ {
+		tooMany = append(tooMany, page(i, 21, named(fmt.Sprintf("CVE-2020-%04d", i), "2026-06-17T00:00:00.000", cveWith(match(true, anySQLite, "ee", "3.0")))))
+	}
+	old := named("CVE-2026-0044", "2026-11-01T00:00:00.000", cveWith(match(true, anySQLite, "ee", "3.0")))
 	for _, tc := range []struct {
 		name     string
 		f        *fakeNVD
 		requests int
 	}{
 		{"server errors past every retry", &fakeNVD{failStatus: http.StatusServiceUnavailable, fails: 100}, 3},
-		{"refused (NVD's rate limit), not retried", &fakeNVD{failStatus: http.StatusForbidden, fails: 100}, 1},
+		{"rate limit past every retry", &fakeNVD{failStatus: http.StatusForbidden, fails: 100}, 3},
+		{"rate limit longer than the scan waits", &fakeNVD{failStatus: http.StatusTooManyRequests, retryAfter: "121", fails: 100}, 1},
+		{"a request NVD rejects, not retried", &fakeNVD{failStatus: http.StatusNotFound, fails: 100}, 1},
 		{"not JSON", &fakeNVD{body: "<html>maintenance</html>"}, 1},
 		// JSON that is not a CVE API page must not read as "no CVEs".
 		{"empty object", &fakeNVD{body: "{}"}, 1},
@@ -603,12 +671,15 @@ func TestScanGivesNoVerdictWhenNVDDoesNotAnswer(t *testing.T) {
 		{"page without totalResults", &fakeNVD{body: `{"format":"NVD_CVE","version":"2.0","resultsPerPage":1,"startIndex":0,"timestamp":"2026-11-13T12:00:00.000","vulnerabilities":[{"cve":{"id":"CVE-2026-0001"}}]}`}, 1},
 		{"page without timestamp", &fakeNVD{body: `{"format":"NVD_CVE","version":"2.0","resultsPerPage":0,"startIndex":0,"totalResults":0,"vulnerabilities":[]}`}, 1},
 		{"more results than the page holds", &fakeNVD{body: `{"format":"NVD_CVE","version":"2.0","resultsPerPage":0,"startIndex":0,"totalResults":5,"timestamp":"t","vulnerabilities":[{"cve":{"id":"CVE-2026-0001"}}]}`}, 1},
-		{"empty page short of the total", &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 5)}}}, 2},
-		{"product unknown to NVD", &fakeNVD{unknownProduct: true}, 1},
-		{"version query answers in another format", &fakeNVD{versionBody: `{"format":"NVD_CPE","version":"2.0","resultsPerPage":0,"startIndex":0,"totalResults":0,"timestamp":"t","vulnerabilities":[]}`}, 2},
-		// The control query answers properly; the version query does not.
-		{"version query answers {}", &fakeNVD{versionBody: "{}"}, 2},
-		{"version query lacks totalResults", &fakeNVD{versionBody: `{"format":"NVD_CVE","version":"2.0","resultsPerPage":1,"startIndex":0,"timestamp":"t","vulnerabilities":[{"cve":{"id":"CVE-2026-0001"}}]}`}, 2},
+		{"another format", &fakeNVD{body: `{"format":"NVD_CPE","version":"2.0","resultsPerPage":0,"startIndex":0,"totalResults":0,"timestamp":"t","vulnerabilities":[]}`}, 1},
+		{"result without a CVE ID", nvdListing(page(0, 1, nvdCVE{})), 1},
+		{"product unknown to NVD", nvdListing(page(0, 0)), 1},
+		{"empty page short of the total", nvdListing(page(0, 2, shellBug), page(1, 2)), 2},
+		// Both lists changed while they were read, so an entry may have moved
+		// past the page boundary unseen.
+		{"total changed between pages", nvdListing(page(0, 3, shellBug), page(1, 2, old)), 2},
+		{"entry repeated on the next page", nvdListing(page(0, 2, shellBug), page(1, 2, shellBug)), 2},
+		{"more pages than the scan reads", nvdListing(tooMany...), 20},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := scanWith(t, tc.f, nil)
@@ -626,13 +697,13 @@ func TestScanGivesNoVerdictWhenNVDDoesNotAnswer(t *testing.T) {
 }
 
 func TestScanGivesNoVerdictWhenCancelled(t *testing.T) {
-	srv := httptest.NewServer(&fakeNVD{})
+	srv := httptest.NewServer(nvdListing(page(0, 1, shellBug)))
 	t.Cleanup(srv.Close)
 	c := testClient(srv, nil)
 	c.sleep = func(ctx context.Context, d time.Duration) error { return context.Canceled }
 	day := reviewDay(t, repoRoot)
 	err := run(context.Background(), []string{"scan", "-root", repoRoot}, &bytes.Buffer{}, c, func() time.Time { return day })
-	if !errors.Is(err, errNoVerdict) || errors.Is(err, errReviewAge) {
+	if !errors.Is(err, errNoVerdict) || !errors.Is(err, context.Canceled) || errors.Is(err, errReviewAge) {
 		t.Fatalf("scan = %v, want no verdict", err)
 	}
 }
@@ -640,7 +711,7 @@ func TestScanGivesNoVerdictWhenCancelled(t *testing.T) {
 func TestScanWarnsOnADispositionThatNoLongerApplies(t *testing.T) {
 	fixed := shellBug
 	fixed.Configurations = cveWith(match(true, anySQLite, "ee", "3.54.1")).Configurations
-	f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, fixed)}, sqlcipherCPE: {page(0, 0)}}}
+	f := nvdListing(page(0, 1, fixed))
 	out, err := scanWith(t, f, nil)
 	if err != nil || !strings.Contains(out, "warning: CVE-2026-119586 no longer applies to SQLite 3.54.1") {
 		t.Fatalf("scan = %v\n%s", err, out)
@@ -656,7 +727,7 @@ func TestScanWarnsOnAChangeOnTheReviewDayOrAnUnreadableDate(t *testing.T) {
 	} {
 		c := shellBug
 		c.LastModified = tc.modified
-		f := &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, c)}, sqlcipherCPE: {page(0, 0)}}}
+		f := nvdListing(page(0, 1, c))
 		out, err := scanWith(t, f, nil)
 		if err != nil || !strings.Contains(out, tc.want) {
 			t.Fatalf("%s: scan = %v\n%s", tc.modified, err, out)
@@ -718,7 +789,7 @@ func TestScanFailsOnAReviewOutOfDate(t *testing.T) {
 	reviewed := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	other := named("CVE-2026-0042", "2025-11-01T00:00:00.000", cveWith(match(true, anySQLite, "ee", "3.55.0")))
 	clean := func() *fakeNVD {
-		return &fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 1, shellBug)}, sqlcipherCPE: {page(0, 0)}}}
+		return nvdListing(page(0, 1, shellBug))
 	}
 	cases := []struct {
 		name          string
@@ -733,16 +804,17 @@ func TestScanFailsOnAReviewOutOfDate(t *testing.T) {
 		{"day 91", reviewed.AddDate(0, 0, 91), clean(), true, nil, ""},
 		{"an hour before the review day", reviewed.Add(-time.Hour), clean(), true, nil, ""},
 		{"day 91 and an advisory without a disposition", reviewed.AddDate(0, 0, 91),
-			&fakeNVD{pages: map[string][]nvdPage{sqliteCPE: {page(0, 2, shellBug, other)}, sqlcipherCPE: {page(0, 0)}}}, true, nil, "SQLite CVE-2026-0042"},
-		{"day 91 and no answer from NVD", reviewed.AddDate(0, 0, 91), &fakeNVD{failStatus: http.StatusForbidden, fails: 1}, true, errNoVerdict, ""},
+			nvdListing(page(0, 2, shellBug, other)), true, nil, "SQLite CVE-2026-0042"},
+		{"day 91 and no answer from NVD", reviewed.AddDate(0, 0, 91), &fakeNVD{failStatus: http.StatusForbidden, fails: 100}, true, errNoVerdict, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			root := writeTree(t)
-			editFile(t, root, recordPath, func(s string) string {
-				return regexp.MustCompile(`"reviewed_on": "[0-9-]+"`).ReplaceAllString(s, `"reviewed_on": "`+reviewedOn+`"`)
-			})
-			out, err := scanRootAt(t, root, tc.nvd, nil, tc.at)
+			r, err := loadRecord(repoRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.ReviewedOn = reviewedOn
+			out, err := scanRecordAt(t, r, tc.nvd, nil, tc.at)
 			if got := errors.Is(err, errReviewAge); got != tc.wantAge {
 				t.Fatalf("scan = %v; out of date: %v, want %v\n%s", err, got, tc.wantAge, out)
 			}

@@ -103,12 +103,13 @@ type component struct {
 	Name       string `json:"name"`
 	CPEVendor  string `json:"cpe_vendor"`
 	CPEProduct string `json:"cpe_product"`
-	// Version is the dotted release version NVD is asked about.
+	// Version is the dotted release version compared with NVD's version
+	// bounds.
 	Version string `json:"version"`
 	// VersionLabel, when set, is the exact version text the source
 	// defines and the SBOM states, for a copy taken after the release
 	// Version names (LibTomCrypt's "1.18.2-develop"). It must be Version
-	// followed by "-". NVD is still asked about Version: its ranges compare
+	// followed by "-". The scan still compares Version: NVD's ranges give
 	// release numbers, so a range through Version covers the copy.
 	VersionLabel   string          `json:"version_label,omitempty"`
 	VersionSources []versionSource `json:"version_sources"`
@@ -135,7 +136,7 @@ type disposition struct {
 	Evidence  []string `json:"evidence"`
 }
 
-// cpe is the CPE 2.3 name NVD and the SBOM use for the component's version.
+// cpe is the CPE 2.3 name the SBOM gives the component's version.
 func (c component) cpe() string {
 	return fmt.Sprintf("cpe:2.3:a:%s:%s:%s:*:*:*:*:*:*:*", c.CPEVendor, c.CPEProduct, c.Version)
 }

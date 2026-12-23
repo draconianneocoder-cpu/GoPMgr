@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -81,40 +82,54 @@ type nvdCPEMatch struct {
 	VersionEndExcluding   string `json:"versionEndExcluding"`
 }
 
-// applies decides whether a CVE NVD returned applies to c, and why. It only
-// ever narrows NVD's own match, and when in doubt it says the CVE applies:
+// verdict is what NVD's configurations say about one CVE and one component.
+type verdict int
+
+const (
+	notApplicable verdict = iota
+	applicable
+	// incomparable: NVD gives a version or name this program cannot read,
+	// and nothing it can read shows that the CVE applies.
+	incomparable
+)
+
+// applies decides whether a CVE NVD lists for c's product applies to c's
+// version, and why. When NVD gives too little to decide by, it says the CVE
+// applies:
 //
 //   - no configurations, or none that names c's vendor and product (NVD
 //     returned it for a reason it does not show);
-//   - a negated configuration or node;
-//   - a version or bound that does not parse.
+//   - a negated configuration or node.
 //
 // Otherwise it applies when some cpeMatch for c's vendor and product is
 // vulnerable and covers c's version. Whether that match is AND-ed with a
 // platform is ignored: it can only add false positives, never hide a CVE.
 // An entry for c that is not vulnerable (c as a platform of another
-// product's bug) does not apply.
-func applies(cve nvdCVE, c component) (bool, string) {
+// product's bug) does not apply. A criteria, version or bound that does not
+// parse makes the CVE incomparable, unless another match already applies.
+func applies(cve nvdCVE, c component) (verdict, string) {
 	ours, err := parseVersion(c.Version)
 	if err != nil {
-		return true, fmt.Sprintf("cannot compare: %v", err)
+		return incomparable, err.Error()
 	}
 	if len(cve.Configurations) == 0 {
-		return true, "NVD gives no configurations to decide by"
+		return applicable, "NVD gives no configurations to decide by"
 	}
 	named := false
+	unreadable := ""
 	for _, cfg := range cve.Configurations {
 		if cfg.Negate {
-			return true, "a configuration is negated"
+			return applicable, "a configuration is negated"
 		}
 		for _, node := range cfg.Nodes {
 			if node.Negate {
-				return true, "a configuration node is negated"
+				return applicable, "a configuration node is negated"
 			}
 			for _, m := range node.CPEMatch {
 				part, vendor, product, exact, err := splitCPE(m.Criteria)
 				if err != nil {
-					return true, fmt.Sprintf("cannot read criteria %q: %v", m.Criteria, err)
+					unreadable = fmt.Sprintf("criteria %q: %v", m.Criteria, err)
+					continue
 				}
 				if part != "a" || !strings.EqualFold(vendor, c.CPEVendor) || !strings.EqualFold(product, c.CPEProduct) {
 					continue
@@ -123,62 +138,71 @@ func applies(cve nvdCVE, c component) (bool, string) {
 				if m.Vulnerable != nil && !*m.Vulnerable {
 					continue
 				}
-				covered, why := covers(ours, exact, m)
+				covered, why, err := covers(ours, exact, m)
+				if err != nil {
+					unreadable = err.Error()
+					continue
+				}
 				if covered {
-					return true, why
+					return applicable, why
 				}
 			}
 		}
 	}
-	if !named {
-		return true, "no configuration names " + c.CPEVendor + ":" + c.CPEProduct
+	if unreadable != "" {
+		return incomparable, unreadable
 	}
-	return false, "no vulnerable configuration covers " + c.Version
+	if !named {
+		return applicable, "no configuration names " + c.CPEVendor + ":" + c.CPEProduct
+	}
+	return notApplicable, "no vulnerable configuration covers " + c.Version
 }
 
 // covers reports whether a vulnerable cpeMatch covers ours: the criteria's
 // version is any ("*"), not applicable ("-", read as any) or equal to ours,
-// and every bound given holds.
-func covers(ours version, exact string, m nvdCPEMatch) (bool, string) {
-	switch exact {
-	case "*", "-":
-	default:
-		v, err := parseVersion(exact)
-		if err != nil {
-			return true, fmt.Sprintf("cannot compare criteria version %q", exact)
-		}
-		if v.compare(ours) != 0 {
-			return false, ""
-		}
-	}
-	bounds := []struct {
+// and every bound given holds. One that parses and excludes ours settles
+// it; otherwise a version or bound that does not parse is an error.
+func covers(ours version, exact string, m nvdCPEMatch) (bool, string, error) {
+	limits := []struct {
 		value string
 		ok    func(c int) bool
 		text  string
 	}{
+		{exact, func(c int) bool { return c == 0 }, "at %s"},
 		{m.VersionStartIncluding, func(c int) bool { return c >= 0 }, "from %s"},
 		{m.VersionStartExcluding, func(c int) bool { return c > 0 }, "after %s"},
 		{m.VersionEndIncluding, func(c int) bool { return c <= 0 }, "through %s"},
 		{m.VersionEndExcluding, func(c int) bool { return c < 0 }, "before %s"},
 	}
+	switch exact {
+	case "*", "-":
+		limits = limits[1:]
+	case "":
+		return false, "", errors.New("criteria without a version")
+	}
 	var described []string
-	for _, b := range bounds {
-		if b.value == "" {
+	var unreadable error
+	for _, l := range limits {
+		if l.value == "" {
 			continue
 		}
-		limit, err := parseVersion(b.value)
+		limit, err := parseVersion(l.value)
 		if err != nil {
-			return true, fmt.Sprintf("cannot compare bound %q", b.value)
+			unreadable = err
+			continue
 		}
-		if !b.ok(ours.compare(limit)) {
-			return false, ""
+		if !l.ok(ours.compare(limit)) {
+			return false, "", nil
 		}
-		described = append(described, fmt.Sprintf(b.text, b.value))
+		described = append(described, fmt.Sprintf(l.text, l.value))
+	}
+	if unreadable != nil {
+		return false, "", unreadable
 	}
 	if len(described) == 0 {
-		return true, "vulnerable: " + m.Criteria
+		return true, "vulnerable at any version", nil
 	}
-	return true, "vulnerable " + strings.Join(described, ", ")
+	return true, "vulnerable " + strings.Join(described, ", "), nil
 }
 
 // splitCPE returns the part, vendor, product and version of a CPE 2.3

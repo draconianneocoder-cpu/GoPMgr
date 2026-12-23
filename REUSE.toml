@@ -86,6 +86,13 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "MIT"
 
+# NVD's answers of 2026-12-23, cut to the fields the advisory scan reads. NVD data is a work of the US government.
+[[annotations]]
+path = "tools/engine-advisories/testdata/nvd-2026-12-23.json"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "NONE"
+SPDX-License-Identifier = "CC0-1.0"
+
 [[annotations]]
 path = ["tools/sbom/components.json", "tools/sbom/signing-key.pub", "tools/engine-advisories/reviewed.json"]
 precedence = "aggregate"

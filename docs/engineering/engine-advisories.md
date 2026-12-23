@@ -19,7 +19,7 @@ was added on 2026-12-07 as step A3 of the
 | Command | Network | Fails when | Runs in |
 | --- | --- | --- | --- |
 | `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a source, header, SWIG interface or `.syso` object the go command would compile, include or link that the record does not pin, or holds a subdirectory; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
-| `make engine-advisories` | `services.nvd.nist.gov` | The offline check fails; NVD lists a CVE that applies to a reviewed version without a `not_affected` disposition; NVD gives no answer ("no verdict"); or `reviewed_on` is more than 90 days old, or after today | `make check-release`, so every tag's preflight; and whenever someone runs it |
+| `make engine-advisories` | `services.nvd.nist.gov` | The offline check fails; NVD lists a CVE that applies to a reviewed version without a `not_affected` disposition, or whose version cannot be compared; NVD's answer is missing or incomplete ("no verdict"); or `reviewed_on` is more than 90 days old, or after today | `make check-release`, so every tag's preflight; and whenever someone runs it |
 
 The owner decided on 2026-11-14 ([record](../review/owner-decisions-2026-11-14.md),
 DEC-ADVISORY-SCAN) that the online scan is required in `check-release` before
@@ -49,49 +49,84 @@ with any other failure listed alongside.
 
 **When the gate fails in a tag's preflight:**
 
-- "no verdict" (NVD refused, failed or was unreachable): re-run the job later.
-  Never skip the scan. NVD's limit for clients without an API key applies to
+- "no verdict" (NVD refused, failed, was unreachable or gave an incomplete
+  list): re-run the job later. Never skip the scan. If it names reviewed
+  advisories that NVD's list lacks and a later run says the same, look each up
+  at NVD. Remove a disposition only for an entry NVD withdrew; if NVD still
+  has the entry, the list is incomplete and the scan needs repair. NVD's limit for clients without an API key applies to
   the hosted runner's shared address; supporting a key would put a secret
   into `release.yml`, which is not authorized.
+- a version that cannot be compared: read the entry at NVD, and teach
+  `parseVersion` or `applies` its form. A disposition does not clear it.
 - an advisory without a disposition, or an out-of-date review: follow "When an
   advisory appears" below, commit the new review, and tag again; the tag that
   failed is not reused.
 
-**Duration.** A normal run takes about 30 s; one has taken 1 min 45 s. Each
-attempt may take up to 90 s and a request makes up to four attempts with
-waits of 10, 20 and 40 s, so one slow request can take about 7.5 minutes and a
-run whose six requests all need their last attempt about 45 minutes before it
-reports. In the run of 2026-12-07, with three components, NVD's timestamps
-for its three version answers span 29 s.
+**Duration.** A normal run takes about 20 s. Each attempt may take up to 90 s
+and a request makes up to four attempts, so one slow request can take about
+7 minutes, or 12 if NVD asks for the longest wait each time, and a run whose
+three requests all do so about 36 minutes before it reports.
 
 ## What the scan decides
 
-For each component it first asks NVD how many CVEs it lists for the product
-at any version; none means the CPE name is probably wrong, and the scan stops
-with "no verdict" rather than pass for want of a match. It then asks for CVEs
-matching the version's CPE (`virtualMatchString`) and reads every page: six
-requests for the three components when each fits one page, 7 s apart. It
-retries a 5xx response or a failed connection up to three times (after 10, 20
-and 40 s); a 403, which NVD gives a rate-limited client, is not retried. Any
-failure ends with "no verdict": nothing was decided, and only the components
-queried before it are listed. Failures include NVD's 403, a reply that is not
-a CVE API 2.0 page (wrong `format` or `version`, missing counts or timestamp,
-counts that do not add up), and cancellation.
+For each component it reads every CVE NVD lists for the product, whatever the
+version (`virtualMatchString=cpe:2.3:a:<vendor>:<product>`), and compares the
+versions itself. It never asks NVD about a version: see "The false clean
+result of 2026-12-22" below. That is three requests when each list fits one
+page, 7 s apart.
 
-It then re-decides each CVE from NVD's configurations, and fails closed:
+**A complete answer or none.** The scan stops with "no verdict" when:
+
+- NVD lists nothing for the product: the CPE name is probably wrong;
+- a reply is not a CVE API 2.0 page (wrong `format` or `version`, missing
+  counts or timestamp, counts that do not add up, a result without an ID);
+- a page is empty before the total is reached, the total changes between
+  pages, or a CVE appears twice: the list changed while it was read, and
+  another entry may have moved past a page boundary unseen;
+- the list runs to more than 20 pages;
+- a request still fails after its retries, or the run is cancelled.
+
+Nothing was decided then, and only the components read before it are listed.
+Once all lists are read, "no verdict" also means that a list lacks a CVE that
+has a disposition. Either the list is incomplete, though its counts add up, or
+NVD withdrew or renamed the entry.
+
+**Retries.** NVD allows a client without an API key five requests in a rolling
+30 s. A failed connection, a 5xx response, and a 403 or 429 (the rate limit)
+are retried up to three times. The waits are 10, 20 and 40 s; after a 403 or
+429 at least 30 s, or what `Retry-After` gives in seconds. A `Retry-After`
+over 2 minutes ends the scan at once, as does any other status.
+
+**Each CVE** is then decided from NVD's configurations:
 
 - applies when a `vulnerable` match for the component covers the version
   (`versionStart`/`versionEnd`, Including or Excluding; versions compare as
   dotted numbers, missing parts as zero);
 - does not apply when every match for the component is `vulnerable: false`
-  (the engine as the platform of another product's bug);
+  (the engine as the platform of another product's bug), or excludes the
+  version;
 - applies when there are no configurations (NVD has not analysed it), none
-  name the component, a configuration is negated, a match omits
-  `vulnerable`, or a value does not parse.
+  name the component, a configuration is negated, or a match omits
+  `vulnerable`;
+- cannot be compared when a version, bound or name does not parse and nothing
+  readable settles it. This fails the scan even with a disposition, which
+  judges a range and does not stand in for one the scan could not read.
 
-Warnings, which do not fail the scan: a disposition NVD no longer returns or
-that no longer applies, and a dispositioned CVE NVD changed on or after the
-review day (or whose change date does not parse).
+Warnings, which do not fail the scan: a disposition that no longer applies,
+and a dispositioned CVE NVD changed on or after the review day (or whose
+change date does not parse).
+
+### The false clean result of 2026-12-22
+
+Until 2026-12-22 the scan asked NVD for the CVEs matching one exact version.
+Through 2026-12-07 NVD's answer included the version ranges covering it. By
+2026-12-22 it held only entries that name exact versions, so
+CVE-2026-119586 (SQLite through 3.54.1) and CVE-2019-17362 (LibTomCrypt
+through 1.18.2) disappeared and the scan passed. It printed that NVD "no
+longer returns" both, but only as warnings; that is now a failure. Both were
+already reviewed as `not_affected`. When NVD changed is not known, and no
+announcement of it was found. `make engine-advisories` results from after
+2026-12-07 and before this fix are not evidence that no advisory applies.
 
 ## LibTomCrypt's version
 
@@ -101,8 +136,8 @@ defines `SCRYPT` as `"1.18.2-develop"`. GitHub's comparison of `v1.18.2` with
 that commit reported it 595 commits ahead and none behind, so it contains all
 of the 1.18.2 release.
 
-The record therefore holds two values. `version` is `1.18.2`, the release NVD
-is asked about: NVD's ranges compare release numbers, so a CVE listed through
+The record therefore holds two values. `version` is `1.18.2`, the release
+compared with NVD's bounds: NVD's ranges give release numbers, so a CVE listed through
 1.18.2 is found. `version_label` is `1.18.2-develop`, the exact text the
 header must define and the version the SBOM states; it must be `version`
 followed by `-`. The SBOM's CPE names 1.18.2. A CVE introduced on the develop
@@ -137,6 +172,27 @@ document.
    evidence you checked, then set `reviewed_on`.
 4. Also read SQLite's CVE page for CVEs published since the last review: NVD
    cannot match a CVE it has not analysed yet (see Limits).
+
+## Evidence, 2026-12-23 (UTC)
+
+Run on macOS 27.3.1 arm64, Go 1.27.5, `main` at `de3b5dae` plus the change that
+made the scan compare versions itself.
+
+| Query | NVD returned | Applies |
+| --- | --- | --- |
+| `sqlite:sqlite`, any version | 77 | CVE-2026-119586 (through 3.54.1): `not_affected` |
+| `zetetic:sqlcipher`, any version | 2 | none at 4.21.0 |
+| `libtom:libtomcrypt`, any version | 3 | CVE-2019-17362 (through 1.18.2): `not_affected` |
+| SQLite 3.54.1 (the old query) | 29, each naming exact versions other than 3.54.1 | CVE-2026-119586 missing |
+| SQLCipher 4.21.0, LibTomCrypt 1.18.2 (the old query) | none | CVE-2019-17362 missing |
+
+`make engine-advisories` passed and named both advisories as reviewed; the
+scan before the change passed minutes earlier without them. The six answers,
+cut to the fields the scan reads, are the test fixture
+`tools/engine-advisories/testdata/nvd-2026-12-23.json`. Reading the SQLite
+list in pages of 30 gave the same 77 CVEs.
+
+The later sections record what NVD returned to the old query on their dates.
 
 ## Evidence, 2026-12-07, merged record
 
@@ -178,9 +234,7 @@ Run from an Ubuntu container, Go 1.27.4, `main` at `d764e50` plus this change.
 | SQLCipher, any version (control) | CVE-2020-27207, CVE-2021-3119 | Shows the version filter narrows |
 | SQLite 3.33.0 and SQLCipher 4.4.2 (negative control: the engine shipped until 2026-11-10, in a scratch tree) | 18 and 1 | Fails: 18 advisories without a disposition, including CVE-2021-20227 and CVE-2025-6965 |
 
-`make engine-advisories` passed on the real tree. The SQLCipher control is
-now built into the scan; the version-filter comparison above can be repeated
-by hand to re-confirm the API behaviour after any NVD change.
+`make engine-advisories` passed on the real tree.
 
 ## Evidence, 2026-12-07, LibTomCrypt branch
 
@@ -200,11 +254,22 @@ so against SQLCipher 4.20.0, before the 4.21.0 refresh was merged.
 
 ## Limits
 
-- NVD's API documentation could not be read from the build environment. The
-  matching described above was observed, not confirmed from documentation.
+- NVD's API documentation refused automated reading (HTTP 403). The matching
+  described above was observed, not confirmed from documentation, and the
+  rate limit is as NVD's site is quoted by a web search.
 - The scan sees only what NVD matches to the CPE. A CVE NVD has not yet
   analysed has no configurations and is not returned; step 4 above is the
-  manual cover for that backlog. This is residual risk.
+  manual cover for that backlog. This is residual risk. An NVD keyword search
+  on 2026-12-23 found two such entries: CVE-2026-51936 (SQLCipher before
+  4.15.0, so not 4.21.0) and CVE-2026-146431 (Dropbear, partly from
+  LibTomCrypt's ECDSA signing, which GoPMgr does not compile).
+- A CVE filed under another CPE name is not returned either. One is known:
+  CVE-2005-1600, under `libtomcrypt:libtomcrypt`, for LibTomCrypt 1.0 to
+  1.0.2.
+- An incomplete list that adds up and still holds every reviewed CVE is not
+  noticed. SQLCipher has no reviewed CVE to miss. The same holds for a list
+  of several pages in which one entry is removed and another added between two
+  requests; on 2026-12-23 each list came in one page.
 - Dispositions are keyed by CVE ID. If NVD widens a dispositioned CVE, the
   "changed after the review" warning is the only signal.
 - No NVD API key is supported, so large result sets are slow. Advisories in
