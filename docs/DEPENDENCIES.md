@@ -455,6 +455,15 @@ regular-expression denial of service in range parsing. Its dependents declare
 and `make frontend-audit` reported zero vulnerabilities (macOS 27.3, npm
 12.0.2).
 
+### Advisory review, 2026-12-23
+
+- **postcss-selector-parser 7.1.7, GHSA-67xj-gfww-g738 (medium).** Parsing a
+  long selector takes quadratic time. Only `svelte-eslint-parser` uses the
+  package, for linting this repository's own files, and it does not ship in the
+  application. The lockfile now resolves 7.2.1 (fixed since 7.1.8), within the
+  range that the parser declares. This version no longer needs `cssesc`. The
+  copy inside Vite's own bundle, described above, is not changed by this.
+
 ### TypeScript 7 beside TypeScript 6, 2026-12-21
 
 TypeScript 7.1.2 is installed as `@typescript/native`, an npm alias of
