@@ -154,7 +154,7 @@ site uses the repository's Bobby assets and a local PNG favicon.
 
 ## Linux production verification
 
-`make website-ci` downloads the official Hugo Extended Linux AMD64 archive into
+`make website-ci` downloads the official Hugo Linux AMD64 archive into
 ignored task-local storage, verifies its pinned SHA-256 before parsing it, then
 verifies the executable before installing or running it. The cache is checked
 on every reuse; corruption and symlinks fail rather than trigger a silent repair.

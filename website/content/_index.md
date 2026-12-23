@@ -10,7 +10,7 @@ last_reviewed = "2026-12-04"
 claim_ids = ["page.home"]
 [[params.sources]]
 label = "README.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c2a0f6ce6cf08a8640d1560f46eab91a90f412fe/README.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/README.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
@@ -19,7 +19,7 @@ label = "docs/branding.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/branding.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/d8ceec368713200e373172c8303dc1c65679cf69/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/user-guide.md"
 +++
 
 <!--
@@ -37,7 +37,7 @@ Explore critical-path scheduling, calendars and baselines. [See development capa
 
 ### Understand the cost
 
-Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/d8ceec368713200e373172c8303dc1c65679cf69/docs/user-guide.md#portfolio-and-dashboard).
+Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/user-guide.md#portfolio-and-dashboard).
 
 ### Start with the documentation
 

@@ -1,16 +1,16 @@
 +++
 title = "Project status"
-description = "What works today, what is still open, and the known defects, as of 4 December 2026."
+description = "What works today, what is still open, and the known defects, as of 23 December 2026."
 weight = 55
 layout = "wide"
 [params]
 status = "development"
-applies_to = "Application snapshot 6090c342c049; status as of 92990c812eed (4 December 2026)"
-last_reviewed = "2026-12-08"
+applies_to = "Application snapshot 6090c342c049; status as of c6de9809ba6d (23 December 2026)"
+last_reviewed = "2026-12-23"
 claim_ids = ["page.status"]
 [[params.sources]]
-label = "docs/STATUS.md as of 4 December 2026"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/92990c812eed039e95a1407703c13fe86ccf1d74/docs/STATUS.md"
+label = "docs/STATUS.md as of 23 December 2026"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/STATUS.md"
 [[params.sources]]
 label = "docs/published-release-tags.txt"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/published-release-tags.txt"
@@ -21,7 +21,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GFDL-1.3-or-later
 -->
 
-This page summarises the project's status file as it stood on 4 December 2026.
+This page summarises the project's status file as it stood on 23 December 2026.
 The status file changes with most merged work. For today's version, read
 [docs/STATUS.md on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/main/docs/STATUS.md).
 
@@ -31,17 +31,17 @@ The status file changes with most merged work. For today's version, read
 | --- | --- |
 | Latest release | v1.1.0-alpha.2, an unsigned evaluation build that predates most of the work below. Read the [evaluation release](../downloads/) page before installing it. |
 | Next release | v1.1.0-alpha.3, not ready yet. See the [roadmap](../roadmap/#next-prerelease-v110-alpha3). |
-| Platforms | macOS 27 and Ubuntu 26.04 are the targets but are not yet qualified. Windows is an unsupported preview. |
-| Open defects | KRN-05, listed below. Two confirmed security findings are tracked privately until they are fixed. |
+| Platforms | macOS 27 and Ubuntu 26.04 are the targets but are not yet qualified; FreeBSD is a planned intended target (not built or tested). Windows is an unsupported preview. |
+| Open defects | KRN-05, listed below. Two confirmed security findings are tracked privately (one fix is merged; details stay private until a release carries it). |
 
 "Implemented" means the code is in the main branch. It does not mean the feature
 has been qualified on your platform.
 
 ## Implemented
 
-- **Desktop foundation.** Go 1.27.4, Wails 3.1.0 and Svelte 5; GTK 4 and
+- **Desktop foundation.** Go 1.27.5, Wails 3.1.0 and Svelte 5; GTK 4 and
   WebKitGTK 6.0 on Linux.
-- **Encrypted project storage.** SQLCipher 4.20.0 on SQLite 3.54.1. The engine
+- **Encrypted project storage.** SQLCipher 4.21.0 on SQLite 3.54.1. The engine
   distrusts schemas stored in a file, and a restored backup must match the
   schema this build creates.
 - **Schedule-quality audit.** Eighteen rules, with a findings panel in the
@@ -53,7 +53,9 @@ has been qualified on your platform.
   and levelling delays. Imports are limited to 64 MiB and, by default, 100,000
   tasks; a larger file is refused with a clear message.
 - **Save protection.** A chart saved from an out-of-date copy is refused, and
-  the editor offers to reload or overwrite.
+  the editor offers to reload or overwrite. Overlapping project saves wait for
+  their turn rather than failing as locked, and signed reports and documents
+  are released only after their audit entry is synced to disk.
 - **Sign-in boundary.** Every desktop action refuses a caller who is not signed
   in, and administrator actions refuse a standard user.
 
@@ -66,8 +68,8 @@ has been qualified on your platform.
 - **Windows.** An unsupported preview: the installer is built, but no Windows
   host has built or run the current source.
 - **Large schedules.** 50,000 editable activities is the target, not a
-  qualified capacity. It depends on the normalized storage design (ADR-011
-  Amendment 2), which awaits the owner's walkthrough and ratification.
+  qualified capacity. ADR-011 Amendment 2 was ratified on 18 December 2026;
+  normalized schema and activation slices await separate approvals.
 - **Accessibility.** Keyboard and screen-reader coverage of the desktop
   application is incomplete.
 
@@ -82,6 +84,6 @@ has been qualified on your platform.
 
 ## Waiting on decisions
 
-The ADR-011 Amendment 2 walkthrough and ratification, and numeric performance
-budgets for the reference hardware. Plans beyond these are on the
-[roadmap](../roadmap/).
+Normalized-storage slice approvals under ratified ADR-011 Amendment 2, numeric
+performance budgets for the reference hardware, and remaining alpha.3 release
+gates. Plans beyond these are on the [roadmap](../roadmap/).
