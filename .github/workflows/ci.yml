@@ -158,6 +158,16 @@ jobs:
           fi
           go test -count=1 ./internal/interop/contract
 
+      # Maven Central refuses a busy runner address for minutes at a time
+      # (HTTP 429). With everything the next step needs already here, Maven
+      # sends no request. The three files decide what it needs.
+      - name: Cache Maven downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('workers/contract/pom.xml', 'scripts/check-interop-java.sh', 'spikes/adr010-g0-transport/scripts/toolchain.sh') }}
+          restore-keys: maven-${{ runner.os }}-
+
       - name: Check Java worker wire fixtures and Unix session
         run: |
           bash spikes/adr010-g0-transport/scripts/toolchain.sh linux-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
