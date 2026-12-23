@@ -270,16 +270,16 @@ grpc and protobuf modules. The pinned generator script checks
 `com.google.protobuf:protoc:3.25.9` and
 `io.grpc:protoc-gen-grpc-java:1.85.1` by checksum and verifies the Go
 generator modules for `protoc-gen-go v1.36.12` and
-`protoc-gen-go-grpc v1.6.2`. The Java fixture under `workers/contract/`
+`protoc-gen-go-grpc v1.6.2`. The Java code under `workers/`
 compiles with Temurin 21 and Maven 3.9.11. It uses protobuf-java 3.25.9,
 grpc-protobuf and grpc-stub 1.85.1, Maven Compiler Plugin 3.15.0, and
 Maven Dependency Plugin 3.8.1. These are build and test inputs. GoPMgr
 keeps the contract isolated from the desktop runtime until a later G1
 integration slice.
 
-**Session fixture.** The contract fixture adds `grpc-netty:1.85.1`
-in Maven test scope. It includes the unclassified
-`netty-transport-native-unix-common` artifact. The fixture uses JDK NIO sockets
+**Fake worker.** `workers/fake-worker/`, which is for tests only, adds
+`grpc-netty:1.85.1`. It includes the unclassified
+`netty-transport-native-unix-common` artifact. The worker uses JDK NIO sockets
 or the pipe bridge and runs in a runtime that the check script makes with the
 same JDK's `jlink`. Production packaging has its own native-library
 requirements below.

@@ -1127,8 +1127,10 @@ afterwards.
 
 Run `bash scripts/check-interop-java.sh --session` (or `--offline`, which
 [repeats the tests without a network](#g1-8-offline-runs)) with the pinned
-Temurin 21 and Maven 3.9.11 on PATH. It builds the worker's directory with
-`jlink`, under a name that is not ASCII. CI runs it on Linux and, over the
+Temurin 21 and Maven 3.9.11 on PATH. The worker's source is in
+`workers/fake-worker/`, which uses the shared code and two test classes of
+`workers/contract/`. With `jlink`, the script builds its
+directory as a release would lay one out, under a name that is not ASCII. CI runs it on Linux and, over the
 [pipe bridge](#g1-8-java-pipe-bridge), on Windows Server. The macOS
 results come from a manual run in which OpenJDK 27's `javac --release 21`
 took Maven's place, and the wire fixture, which needs JDK 21, did not run.
@@ -1208,9 +1210,7 @@ Still open in G1-8, so the Windows transport is not final:
   timer](adr-010-g1-transport-design.md#51-grace-period-escalation-and-shutdown-bound-g1-q5);
 - the numbers of [section 5](#5-test-plan) on approved hardware. The times
   above are from CI and development machines;
-- Windows 11 desktop, and a signed, installed worker;
-- the fake worker's own directory, `workers/fake-worker/`. It is still a test
-  class in `workers/contract/`.
+- Windows 11 desktop, and a signed, installed worker.
 
 ### G1-8 stuck write
 

@@ -5,67 +5,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>org.gopmgr</groupId>
-  <artifactId>interop-contract-fixture</artifactId>
-  <version>1.0.0</version>
-
-  <properties>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>21</maven.compiler.release>
-    <interop.build.directory>${project.basedir}/target</interop.build.directory>
-    <grpc.version>1.85.1</grpc.version>
-    <netty.version>4.2.22.Final</netty.version>
-  </properties>
-
-  <dependencyManagement>
-    <dependencies>
-      <!-- One version for all Netty modules, also those that gRPC brings. -->
-      <dependency>
-        <groupId>io.netty</groupId>
-        <artifactId>netty-bom</artifactId>
-        <version>${netty.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
+  <parent>
+    <groupId>org.gopmgr</groupId>
+    <artifactId>interop-workers</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>interop-contract</artifactId>
 
   <dependencies>
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
-      <version>3.25.9</version>
     </dependency>
     <dependency>
       <groupId>io.grpc</groupId>
       <artifactId>grpc-protobuf</artifactId>
-      <version>${grpc.version}</version>
     </dependency>
     <dependency>
       <groupId>io.grpc</groupId>
       <artifactId>grpc-stub</artifactId>
-      <version>${grpc.version}</version>
     </dependency>
     <dependency>
       <groupId>io.netty</groupId>
       <artifactId>netty-transport</artifactId>
     </dependency>
-    <dependency>
-      <groupId>io.grpc</groupId>
-      <artifactId>grpc-netty</artifactId>
-      <version>${grpc.version}</version>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
-
-  <build>
-    <directory>${interop.build.directory}</directory>
-    <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.15.0</version>
-      </plugin>
-    </plugins>
-  </build>
 </project>

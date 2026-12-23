@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.gopmgr</groupId>
+    <artifactId>interop-workers</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>fake-worker</artifactId>
+  <description>Java worker for tests of the Go supervisor. No release contains it.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.gopmgr</groupId>
+      <artifactId>interop-contract</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- WatchedPipe and the check for a completion port in use. -->
+    <dependency>
+      <groupId>org.gopmgr</groupId>
+      <artifactId>interop-contract</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty</artifactId>
+    </dependency>
+  </dependencies>
+</project>

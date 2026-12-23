@@ -57,7 +57,7 @@ func javaLaunch(t *testing.T, mode string, options ...string) workerLaunch {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	arguments, err := bundle.JavaArguments(javaFixtureHeap, "org.gopmgr.interop.bootstrap.SessionFixture", jars...)
+	arguments, err := bundle.JavaArguments(javaFixtureHeap, "org.gopmgr.interop.fakeworker.SessionFixture", jars...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package org.gopmgr.interop.bootstrap;
+package org.gopmgr.interop.fakeworker;
 
 import io.grpc.Status;
 import io.grpc.StatusException;
