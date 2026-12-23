@@ -92,8 +92,8 @@ sys.exit(int(os.environ.get('OPTIONAL_EXIT','0')) if os.environ.get('OPTIONAL_FA
         self.assertEqual(r.returncode,0,r.stdout+r.stderr)
         calls=self.calls()
         self.assertEqual([c['tool'] for c in calls],['go','go','staticcheck','gosec','govulncheck'])
-        self.assertTrue(all(c['floor']=='26.0' for c in calls),calls)
-        self.assertIn('-mmacosx-version-min=26.0',calls[0]['flags'])
+        self.assertTrue(all(c['floor']=='27.0' for c in calls),calls)
+        self.assertIn('-mmacosx-version-min=27.0',calls[0]['flags'])
         self.assertEqual(calls[1]['args'],['run','./tools/os-open-scan','./main.go','./internal','./tools'])
         self.assertEqual(calls[0]['args'],['vet','-tags','production','.','./internal/...','./tools/update-manifest','./tools/os-open-scan'])
 

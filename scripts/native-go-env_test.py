@@ -5,6 +5,7 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -60,15 +61,23 @@ else:
     def receipt(self):
         return json.loads((self.root / 'receipt.json').read_text())
 
-    def test_native_make_compilation_uses_26_with_go_defaults(self):
+    def test_native_make_compilation_uses_27_with_go_defaults(self):
         for target in ['test', 'race', 'coverage-ledger-drift', 'coverage-ratchet', 'coverage-ratchet-update']:
             with self.subTest(target=target):
                 result = self.make(target)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 env = self.receipt()['env']
-                self.assertEqual(env['MACOSX_DEPLOYMENT_TARGET'], '26.0')
+                self.assertEqual(env['MACOSX_DEPLOYMENT_TARGET'], '27.0')
                 for name in ['CGO_CFLAGS', 'CGO_CXXFLAGS', 'CGO_LDFLAGS']:
-                    self.assertEqual(env[name], '-O2 -g -mmacosx-version-min=26.0')
+                    self.assertEqual(env[name], '-O2 -g -mmacosx-version-min=27.0')
+
+    def test_floor_is_the_minimum_the_app_declares(self):
+        # A higher app minimum builds newer APIs in the app but not in its tests.
+        with (ROOT / 'build/darwin/Info.plist').open('rb') as bundle:
+            minimum = plistlib.load(bundle)['LSMinimumSystemVersion']
+        result = self.make()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'] + '.0', minimum)
 
     def test_compiler_precedence_and_race_arguments_are_preserved(self):
         result = self.make('race', env={'CC':'environment-cc'})
@@ -89,27 +98,27 @@ else:
         self.assertIsNone(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'])
         result = self.make(extra=['GO='+str(other)],env={'HOST_OS':'linux','TARGET_OS':'linux'})
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'],'26.0')
+        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'],'27.0')
 
     def test_make_go_command_prefix_is_used_for_probe_and_compilation(self):
         result = self.make(extra=['GO=env EXECUTOR_TAG=selected '+str(self.go)])
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(self.receipt()['executor'],'selected')
-        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'],'26.0')
+        self.assertEqual(self.receipt()['env']['MACOSX_DEPLOYMENT_TARGET'],'27.0')
 
     def test_custom_flags_keep_quoting_and_empty_is_not_unset(self):
         flags = '-I"/path with spaces" -DVALUE=1'
         result = self.make(env={'CGO_CFLAGS':flags, 'CGO_CXXFLAGS':'', 'CGO_CPPFLAGS':'-DCPP=1'})
         self.assertEqual(result.returncode, 0, result.stderr)
         env = self.receipt()['env']
-        self.assertEqual(env['CGO_CFLAGS'], flags+' -mmacosx-version-min=26.0')
-        self.assertEqual(env['CGO_CXXFLAGS'], '-mmacosx-version-min=26.0')
+        self.assertEqual(env['CGO_CFLAGS'], flags+' -mmacosx-version-min=27.0')
+        self.assertEqual(env['CGO_CXXFLAGS'], '-mmacosx-version-min=27.0')
         self.assertEqual(env['CGO_CPPFLAGS'], '-DCPP=1')
 
     def test_conflicts_stop_before_compilation_from_env_or_make(self):
-        cases = [('MACOSX_DEPLOYMENT_TARGET','13.0'), ('MACOSX_DEPLOYMENT_TARGET','27'),
-                 ('CGO_CFLAGS','-mmacosx-version-min=13'),
-                 ('CGO_CXXFLAGS','-mmacos-version-min=27'),
+        cases = [('MACOSX_DEPLOYMENT_TARGET','13.0'), ('MACOSX_DEPLOYMENT_TARGET','26.0'), ('MACOSX_DEPLOYMENT_TARGET','28'),
+                 ('CGO_CFLAGS','-mmacosx-version-min=26.0'),
+                 ('CGO_CXXFLAGS','-mmacos-version-min=28'),
                  ('CGO_LDFLAGS','-Wl,-platform_version,macos,13.0,27.2'),
                  ('CGO_LDFLAGS','-Wl,@target-flags.rsp'),
                  ('CGO_CPPFLAGS','-mtargetos=macos13'), ('CGO_CFLAGS','@flags')]
@@ -132,8 +141,8 @@ else:
             for key, value in supplied.items(): self.assertEqual(self.receipt()['env'][key],value)
 
     def test_equivalent_floor_does_not_grow_in_nested_calls(self):
-        flags = '-O3 -mmacosx-version-min=26.0.0'
-        result = self.make(env={'MACOSX_DEPLOYMENT_TARGET':'26', 'CGO_CFLAGS':flags})
+        flags = '-O3 -mmacosx-version-min=27.0.0'
+        result = self.make(env={'MACOSX_DEPLOYMENT_TARGET':'27', 'CGO_CFLAGS':flags})
         self.assertEqual(result.returncode, 0, result.stderr)
         first = self.receipt()['env']
         self.assertEqual(first['CGO_CFLAGS'], flags)

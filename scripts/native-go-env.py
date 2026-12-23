@@ -9,11 +9,13 @@ import shlex
 import subprocess
 import sys
 
-FLOOR = "26.0"
+# The app's own minimum: LSMinimumSystemVersion in build/darwin/Info.plist.
+FLOOR = "27.0"
 
 
 def require_floor(value):
-    if not re.fullmatch(r"26(?:\.0){0,2}", value):
+    major = FLOOR.split(".", 1)[0]
+    if not re.fullmatch(major + r"(?:\.0){0,2}", value):
         raise ValueError(f"deployment target {value!r} conflicts with macOS {FLOOR}")
 
 

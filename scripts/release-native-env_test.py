@@ -99,8 +99,8 @@ if sys.argv[1:]==['engine-advisories']:
                 go=[x for x in self.calls() if isinstance(x,dict)]
                 self.assertEqual(len(go),1, self.calls())
                 self.assertEqual(go[0]['args'][0],verb)
-                self.assertEqual(go[0]['floor'],'26.0')
-                self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=26.0')
+                self.assertEqual(go[0]['floor'],'27.0')
+                self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=27.0')
                 if script=='check-release.sh':
                     self.assertEqual(go[0]['args'],['test','-race','-p=1','-count=1','.',
                                                    './internal/...','./tools/update-manifest'])
@@ -123,7 +123,7 @@ if sys.argv[1:]==['engine-advisories']:
         self.assertEqual([x['args'][-1] for x in go],
                          ['./internal/sqlitedriver','./internal/db','./internal/desktop'])
         for call in go:
-            self.assertEqual(call['floor'],'26.0')
+            self.assertEqual(call['floor'],'27.0')
             self.assertEqual(call['args'][:2],['test','-count=1'])
 
     def test_all_pdf_generators_keep_the_guard(self):
@@ -132,7 +132,7 @@ if sys.argv[1:]==['engine-advisories']:
         go=[x for x in self.calls() if isinstance(x,dict)]
         self.assertEqual([Path(x['args'][1]).name for x in go],
                          ['gen_schedule.go','gen_documents.go','gen_montecarlo.go','gen_signed.go'])
-        self.assertTrue(all(x['floor']=='26.0' for x in go))
+        self.assertTrue(all(x['floor']=='27.0' for x in go))
         self.assertIn('gate PASSED',result.stdout)
         self.assertEqual(len(list(self.pdfa.glob('*.pdf'))),9)
 

@@ -38,6 +38,6 @@ if [[ ${1:-} == "--unix-session" ]]; then
 	(
 		cd "$root"
 		GOPMGR_INTEROP_JAVA_BUNDLE="$bundle" \
-			go test -race -count=1 -v ./internal/interop/supervisor -run '^TestUnixJavaWorker'
+			python3 scripts/native-go-env.py go -- go test -race -count=1 -v ./internal/interop/supervisor -run '^TestUnixJavaWorker'
 	)
 fi

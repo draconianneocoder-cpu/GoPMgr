@@ -170,7 +170,7 @@ GitHub Actions is the CI authority; the retired `.gitlab-ci.yml` must
 not be reintroduced accidentally.
 
 The failing-on-error `assurance` job in `.github/workflows/ci.yml` runs `make
-coverage-ledger-drift` on the pinned `xcode-27` runner (GitHub's image with macOS 27, which the app requires; test binaries are still built for a macOS 26 floor),
+coverage-ledger-drift` on the pinned `xcode-27` runner (GitHub's image with macOS 27, the app's minimum and the target its test binaries are built for),
 matching the Darwin/macOS coverage baseline recorded by the ledger. It builds
 `frontend/dist` for the root `main.go`'s `go:embed`. It runs on `main` after each
 merge and not on pull requests, because GitHub often has no free macOS machine

@@ -10,12 +10,17 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 GoPMgr requires **macOS 27 or later** on Apple silicon
 ([owner decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
 Bundles declare `LSMinimumSystemVersion` 27.0.0 and the app is built with a
-27.0 deployment target. Native test builds keep a 26.0 floor. It let
-them run on GitHub's `macos-26` image, as the decision explains. Since 2026-12-22
-the CI Assurance job runs on `xcode-27`, GitHub's image with macOS 27, so the floor
-can be raised in a change of its own. The signed update manifest names each macOS
-build's minimum, and the updater does not offer a build to an older Mac. That protects against later raises: builds
-that carry the check already require macOS 27. The qualification host is a Mac mini
+27.0 deployment target. Since 2026-12-22 the guarded native test builds target
+27.0 as well, so an API that exists only in macOS 27 builds in the tests as it does
+in the app. `make native-go-env-tests` fails if the bundle's minimum and the test
+floor differ, so raise them together. The floor was 26.0 before that date, so that
+the tests could run on GitHub's `macos-26` image, as the decision explains. The CI
+Assurance job and the release macOS package job now run on `xcode-27`, GitHub's
+image with macOS 27. No release has been built there yet.
+
+The signed update manifest names each macOS build's minimum, and the updater does
+not offer a build to an older Mac. That protects against later raises: builds that
+carry the check already require macOS 27. The qualification host is a Mac mini
 running macOS 27.
 
 The rest of this document is the 2026-11-05 record of the macOS 26 policy it

@@ -48,8 +48,8 @@ with explicit Finder cleanup separate. P6-D requires
 [successful licensing at every release entry point](docs/engineering/adr-013-release-license-plan.md),
 with no skip mode. P6-C [pins the CI vulnerability scanner](docs/engineering/adr-013-govulncheck.md).
 P6-E [native Make environments](docs/engineering/adr-013-native-make-environment.md)
-align test/race and three coverage targets with the macOS 26 test floor (the app
-itself requires macOS 27; see the [support policy](docs/engineering/macos26-support-policy.md)). The
+align test/race and three coverage targets with the app's minimum, macOS 27
+(see the [support policy](docs/engineering/macos26-support-policy.md)). The
 [standalone release/validator slice](docs/engineering/adr-013-release-native-environment.md)
 also guards release race execution, encrypted-database tests and PDF generators.
 The [memory-scanner repair](docs/engineering/memory-scan-integrity-plan.md)
