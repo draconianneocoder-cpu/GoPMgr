@@ -1182,7 +1182,7 @@ Go tests run on every system unless the table names one.
 | Row | Tests |
 |---|---|
 | Handshake, duplex | `TestJavaWorkerMovesMoreThanItsHeap`; `TestJavaWorkerLeavesInTimeWhenCanceled` makes 50 new connections (`connect-repeat`). V1 has no `ping` command |
-| Backpressure | `TestJavaWorkerMovesMoreThanItsHeap`, `TestJavaWorkerEndsWhileBothSidesWait`; 20 cancels while the host reads nothing and the worker has shown that its writes wait. There gRPC's window is full. A write that waits in the pipe itself is only tried by the bridge checks |
+| Backpressure | `TestJavaWorkerMovesMoreThanItsHeap`, `TestJavaWorkerEndsWhileBothSidesWait`; 20 cancels while the host reads nothing and the worker has shown that its writes wait. There gRPC's window is full. Windows only: `TestJavaWorkerLeavesWithAStuckWrite` cancels 20 more while [a write is stuck in the pipe itself](#g1-8-stuck-write) |
 | Bridge regressions | The bridge checks above |
 | Cancellation latency | The 50 runs of `TestJavaWorkerLeavesInTimeWhenCanceled`. None may need the host to end the worker, which it does after one second (G). The log has p50, p95 and p99 from the cancel to the end of the session, which includes the host's cleanup. On Windows the worker also looks, before each exit, for a completion-port thread that still waits; it would then exit with another code. Other threads are not listed |
 | Process tree | `TestJavaWorkerLeavesNoProcess`: the worker's child ends with a worker that crashed and with one that ignored the cancel. `TestWorkerJobEndsWholeTree` (Windows only) |
@@ -1202,12 +1202,43 @@ transfer (TPT-020). It first has to find one of its own.
 Still open in G1-8, so the Windows transport is not final:
 
 - the offline runs from the installed package;
-- a cancel while a write waits in the pipe itself, with the real worker;
+- a time limit after a cancel command. The command alone starts no grace period:
+  a planted worker that did not react stayed until the caller's own limit. No
+  host code sends the command yet. Code that does must also start the [grace
+  timer](adr-010-g1-transport-design.md#51-grace-period-escalation-and-shutdown-bound-g1-q5);
 - the numbers of [section 5](#5-test-plan) on approved hardware. The times
   above are from CI and development machines;
 - Windows 11 desktop, and a signed, installed worker;
 - the fake worker's own directory, `workers/fake-worker/`. It is still a test
   class in `workers/contract/`.
+
+### G1-8 stuck write
+
+A worker's write can wait in two places. Usually gRPC's flow control holds it
+back, and the pipe stays almost empty. If the host stops reading the pipe, the
+write is stuck in Windows. The worker then cannot finish it and must still
+leave within a second. `TestJavaWorkerLeavesWithAStuckWrite` tries this over a
+real pipe:
+
+1. The host stops reading. A layer of the test around the connection does this,
+   because gRPC itself always reads on.
+2. The worker starts a call with 2 MiB of metadata, which gRPC's flow control
+   does not count. The pipe holds 64 KiB.
+3. The worker reports a write that has been in the pipe for 200 ms. In a control
+   run the host reads on, and there must be no such write.
+4. The job is canceled, ten times in each of two ways. When the caller cancels,
+   the host closes the pipe. After a cancel command the host's end stays open,
+   so the worker closes a pipe that still has its write.
+
+The worker has to exit with 21 by itself. After a cancel command it gets one
+second, measured by the test, because the command starts no grace period in the
+host. A bridge that had to give up on the write makes the worker exit with 38.
+
+Three faults were planted on macOS, with the bridge over a socket: a host that
+reads on, a close that waits for the write, and a cancel command held back
+behind it. Each fails the test, so it can fail. Only the Windows preview job
+shows that Windows ends the write. macOS and Linux workers do not use the
+bridge.
 
 ### G1-8 offline runs
 

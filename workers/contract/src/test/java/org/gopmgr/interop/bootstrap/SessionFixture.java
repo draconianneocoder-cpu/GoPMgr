@@ -24,11 +24,13 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.gopmgr.interop.transport.PipeBridge;
 import org.gopmgr.interop.transport.PipeBridgeFixture;
+import org.gopmgr.interop.transport.WatchedPipe;
 import org.gopmgr.interop.v1.Session.HostCommand;
 import org.gopmgr.interop.v1.Session.JobCompleted;
 import org.gopmgr.interop.v1.Session.RecordSchemaRange;
@@ -55,6 +57,7 @@ public final class SessionFixture {
   static final int CANCELLED = 21;
   static final int REPLAY_ADMITTED = 41;
   static final int SECOND_CONNECTION_ADMITTED = 42;
+  static final int NO_STUCK_WRITE = 43;
 
   /** Project text, as a careless parser would print it. The Go tests search for it. */
   private static final String TASK_NOTE = "Task note: pay invoice 4711";
@@ -66,7 +69,7 @@ public final class SessionFixture {
       HostileFixture.runChild();
       return;
     }
-    if (args.length != 1 || !(args[0].equals("ready") || args[0].equals("incompatible"))) {
+    if (args.length != 1 || !Set.of("ready", "incompatible", "watched").contains(args[0])) {
       System.exit(UNEXPECTED_MESSAGE);
     }
     var main = Thread.currentThread();
@@ -78,13 +81,13 @@ public final class SessionFixture {
       }
     });
     System.exit(WorkerStartup.run(System.in, InstantSource.system(),
-        startup -> run(startup, args[0].equals("incompatible"))));
+        startup -> run(startup, args[0])));
   }
 
-  private static int run(BootstrapReader.Startup startup, boolean incompatible) {
+  private static int run(BootstrapReader.Startup startup, String mode) {
     int result = switch (startup.transportId()) {
-      case "uds" -> overSocket(startup, incompatible);
-      case "npipe-async" -> overPipe(startup, incompatible);
+      case "uds" -> overSocket(startup, mode);
+      case "npipe-async" -> overPipe(startup, mode);
       default -> UNEXPECTED_MESSAGE;
     };
     if (result == THROW) {
@@ -94,9 +97,9 @@ public final class SessionFixture {
     return result;
   }
 
-  private static int overSocket(BootstrapReader.Startup startup, boolean incompatible) {
+  private static int overSocket(BootstrapReader.Startup startup, String mode) {
     var loop = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
-    int result = session(startup, incompatible,
+    int result = session(startup, mode,
         NettyChannelBuilder.forAddress(UnixDomainSocketAddress.of(startup.address()))
             .channelType(NioDomainSocketChannel.class, UnixDomainSocketAddress.class)
             .eventLoopGroup(loop));
@@ -104,14 +107,15 @@ public final class SessionFixture {
     return loop.terminationFuture().awaitUninterruptibly(2, TimeUnit.SECONDS) ? result : CLEANUP_ERROR;
   }
 
-  private static int overPipe(BootstrapReader.Startup startup, boolean incompatible) {
+  private static int overPipe(BootstrapReader.Startup startup, String mode) {
     PipeBridge bridge;
     try {
-      bridge = PipeBridge.connect(startup.address());
+      bridge = mode.equals("watched")
+          ? WatchedPipe.connect(startup.address()) : PipeBridge.connect(startup.address());
     } catch (IOException | InterruptedException failure) {
       return PIPE_NOT_OPENED;
     }
-    int result = session(startup, incompatible, NettyChannelBuilder.forAddress(bridge.address())
+    int result = session(startup, mode, NettyChannelBuilder.forAddress(bridge.address())
         .channelFactory(bridge.channelFactory(), LocalAddress.class)
         .eventLoopGroup(bridge.eventLoopGroup()));
     bridge.close();
@@ -129,11 +133,11 @@ public final class SessionFixture {
     }
   }
 
-  private static int session(BootstrapReader.Startup startup, boolean incompatible,
+  private static int session(BootstrapReader.Startup startup, String mode,
       NettyChannelBuilder connection) {
     var channel = connection.usePlaintext().build();
     try {
-      return exchange(startup, channel, incompatible);
+      return exchange(startup, channel, mode.equals("incompatible"));
     } catch (GeneralSecurityException | IOException | StatusException | InterruptedException
         | RuntimeException failure) {
       return SESSION_ERROR;
@@ -235,6 +239,9 @@ public final class SessionFixture {
         case "fixture-child-lingers" -> HostileFixture.linger();
         case "fixture-flood" -> {
           return HostileFixture.flood(stream, 5);
+        }
+        case "fixture-stuck-pipe" -> {
+          return HostileFixture.leaveWithStuckWrite(channel, stream);
         }
         case "fixture-oversize" -> {
           return HostileFixture.sendOversized(stream, 5);

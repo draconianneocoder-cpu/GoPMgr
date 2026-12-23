@@ -720,7 +720,9 @@ func rawFixtureWorker() int {
 func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	reading := make(chan struct{})
 	owner := supervisor{maxWorkers: 2}
-	run, err := owner.start(t.Context(), 0, notifyingTransport{Transport: fixtureTransport, reading: reading}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
+	run, err := owner.start(t.Context(), 0, wrappingTransport{fixtureTransport, func(conn net.Conn) net.Conn {
+		return &notifyingConn{Conn: conn, reading: reading}
+	}}, makeWorkerLaunch(t, "worker-test-grpc-raw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -749,39 +751,40 @@ func TestWorkerSessionCancellationClosesAdmittedConnection(t *testing.T) {
 	}
 }
 
-type notifyingTransport struct {
+// wrappingTransport puts a test's own layer around the admitted connection.
+type wrappingTransport struct {
 	ipc.Transport
-	reading chan struct{}
+	wrap func(net.Conn) net.Conn
 }
 
-func (t notifyingTransport) Listen() (ipc.Endpoint, error) {
+func (t wrappingTransport) Listen() (ipc.Endpoint, error) {
 	endpoint, err := t.Transport.Listen()
 	if err != nil {
 		return nil, err
 	}
-	return &notifyingEndpoint{Endpoint: endpoint, reading: t.reading}, nil
+	return wrappingEndpoint{endpoint, t.wrap}, nil
 }
 
-type notifyingEndpoint struct {
+type wrappingEndpoint struct {
 	ipc.Endpoint
-	reading chan struct{}
+	wrap func(net.Conn) net.Conn
 }
 
-func (e *notifyingEndpoint) Listener() net.Listener {
-	return &notifyingListener{Listener: e.Endpoint.Listener(), reading: e.reading}
+func (e wrappingEndpoint) Listener() net.Listener {
+	return wrappingListener{e.Endpoint.Listener(), e.wrap}
 }
 
-type notifyingListener struct {
+type wrappingListener struct {
 	net.Listener
-	reading chan struct{}
+	wrap func(net.Conn) net.Conn
 }
 
-func (l *notifyingListener) Accept() (net.Conn, error) {
+func (l wrappingListener) Accept() (net.Conn, error) {
 	conn, err := l.Listener.Accept()
 	if err != nil {
 		return nil, err
 	}
-	return &notifyingConn{Conn: conn, reading: l.reading}, nil
+	return l.wrap(conn), nil
 }
 
 type notifyingConn struct {

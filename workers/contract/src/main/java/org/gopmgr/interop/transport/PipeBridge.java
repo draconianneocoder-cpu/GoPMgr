@@ -95,11 +95,15 @@ public final class PipeBridge implements AutoCloseable {
    * disconnects a process that is not its worker.
    */
   public static PipeBridge connect(String pipeName) throws IOException, InterruptedException {
+    return start(opener(pipeName));
+  }
+
+  static Opener opener(String pipeName) {
     var path = Path.of(pipeName);
     var access = Set.of(StandardOpenOption.READ, StandardOpenOption.WRITE);
     // With an executor of its own, the channel also gets its own completion port. The thread of the
     // port that channels otherwise share delays the end of the process (BR-6).
-    return start(completions -> AsynchronousFileChannel.open(path, access, completions));
+    return completions -> AsynchronousFileChannel.open(path, access, completions);
   }
 
   static PipeBridge start(Opener opener) throws IOException, InterruptedException {

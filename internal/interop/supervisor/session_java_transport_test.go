@@ -54,7 +54,12 @@ func serveJavaJob(ctx context.Context, run *worker, capability string, act func(
 
 func startJavaWorker(t *testing.T, owner *supervisor, transport ipc.Transport) *worker {
 	t.Helper()
-	launch := javaLaunch(t, "ready")
+	return startJavaWorkerIn(t, "ready", owner, transport)
+}
+
+func startJavaWorkerIn(t *testing.T, mode string, owner *supervisor, transport ipc.Transport) *worker {
+	t.Helper()
+	launch := javaLaunch(t, mode)
 	launch.limits.Memory = 1 << 30
 	run, err := owner.start(t.Context(), 0, transport, launch)
 	if err != nil {
@@ -101,17 +106,21 @@ func requireJavaExit(t *testing.T, run *worker, code int) {
 
 // Fifty fresh connections, each canceled by the caller: connect-repeat, cancel
 // and cancel-backpressure. The host gives a worker one second to leave, so a
-// run without an escalation is within that bound.
+// run without an escalation is within that bound. gRPC holds the writes back
+// here, not the pipe: see TestJavaWorkerLeavesWithAStuckWrite.
 func TestJavaWorkerLeavesInTimeWhenCanceled(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		runs int
-		run  func(ctx context.Context, run *worker, cancel func()) error
+		run  func(ctx context.Context, run *worker, canceled func()) error
 	}{
-		{"while data moves", 30, func(ctx context.Context, run *worker, cancel func()) error {
+		{"while data moves", 30, func(ctx context.Context, run *worker, canceled func()) error {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
 			_, err := runTransfer(ctx, run, "fixture-flow", transfer{source: endlessSource{}, window: flowWindow,
 				accept: func(_ context.Context, event *v1.WorkerEvent) error {
 					if event.GetRecord() != nil {
+						canceled()
 						cancel()
 					}
 					return nil
@@ -119,7 +128,9 @@ func TestJavaWorkerLeavesInTimeWhenCanceled(t *testing.T) {
 			return err
 		}},
 		// The worker says when none of its writes gets through any more.
-		{"while the host reads nothing", 20, func(ctx context.Context, run *worker, cancel func()) error {
+		{"while the host reads nothing", 20, func(ctx context.Context, run *worker, canceled func()) error {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
 			return serveJavaJob(ctx, run, "fixture-flood", func(stream *jobStream) error {
 				if err := sendLastSource(stream); err != nil {
 					return err
@@ -127,6 +138,7 @@ func TestJavaWorkerLeavesInTimeWhenCanceled(t *testing.T) {
 				if _, err := awaitFile(stream.Context(), run.scratch, "blocked"); err != nil {
 					return err
 				}
+				canceled()
 				cancel()
 				<-stream.Context().Done()
 				return stream.Context().Err()
@@ -134,31 +146,41 @@ func TestJavaWorkerLeavesInTimeWhenCanceled(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			took := make([]time.Duration, 0, tc.runs)
-			for i := range tc.runs {
-				owner := supervisor{maxWorkers: 1}
-				run := startJavaWorker(t, &owner, fixtureTransport)
-				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-				var canceled time.Time
-				err := tc.run(ctx, run, sync.OnceFunc(func() {
-					canceled = time.Now()
-					cancel()
-				}))
-				ended := time.Now()
-				cancel()
-				if canceled.IsZero() {
-					t.Fatalf("run %d ended before the cancel: %v", i, err)
-				}
-				requireFailure(t, err, Failure{Kind: FailureCanceled, ExitCode: -1})
-				requireJavaExit(t, run, 21)
-				took = append(took, ended.Sub(canceled))
-			}
-			slices.Sort(took)
-			at := func(percent int) time.Duration { return took[(percent*len(took)+99)/100-1].Round(time.Millisecond) }
-			// Longer than the worker needs: it includes the host's own cleanup.
-			t.Logf("%d runs, cancel to end of session: p50 %v, p95 %v, p99 %v", tc.runs, at(50), at(95), at(99))
+			cancelJavaJobs(t, tc.runs, func(t *testing.T, owner *supervisor) *worker {
+				return startJavaWorker(t, owner, fixtureTransport)
+			}, tc.run)
 		})
 	}
+}
+
+// cancelJavaJobs starts a new worker for each run and requires that it leaves
+// by itself, as canceled. The job says when it cancels.
+func cancelJavaJobs(t *testing.T, runs int, start func(*testing.T, *supervisor) *worker,
+	job func(ctx context.Context, run *worker, canceled func()) error) {
+	t.Helper()
+	took := make([]time.Duration, 0, runs)
+	for i := range runs {
+		owner := supervisor{maxWorkers: 1}
+		run := start(t, &owner)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		var canceled time.Time
+		err := job(ctx, run, sync.OnceFunc(func() { canceled = time.Now() }))
+		ended := time.Now()
+		cancel()
+		if canceled.IsZero() {
+			t.Fatalf("run %d ended before the cancel: %v", i, err)
+		}
+		requireFailure(t, err, Failure{Kind: FailureCanceled, ExitCode: -1})
+		requireJavaExit(t, run, 21)
+		if t.Failed() {
+			return // The next runs would only take as long again.
+		}
+		took = append(took, ended.Sub(canceled))
+	}
+	slices.Sort(took)
+	at := func(percent int) time.Duration { return took[(percent*len(took)+99)/100-1].Round(time.Millisecond) }
+	// Longer than the worker needs: it includes the host's own cleanup.
+	t.Logf("%d runs, cancel to end of session: p50 %v, p95 %v, p99 %v", runs, at(50), at(95), at(99))
 }
 
 // A worker may not start programs. If it does, they must not outlive it.
