@@ -12,7 +12,6 @@ import io.grpc.stub.BlockingClientCall;
 import io.grpc.stub.MetadataUtils;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.local.LocalAddress;
-import io.netty.channel.local.LocalChannel;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioDomainSocketChannel;
 import java.io.IOException;
@@ -113,7 +112,7 @@ public final class SessionFixture {
       return PIPE_NOT_OPENED;
     }
     int result = session(startup, incompatible, NettyChannelBuilder.forAddress(bridge.address())
-        .channelType(LocalChannel.class, LocalAddress.class)
+        .channelFactory(bridge.channelFactory(), LocalAddress.class)
         .eventLoopGroup(bridge.eventLoopGroup()));
     bridge.close();
     var diagnostics = bridge.diagnostics();

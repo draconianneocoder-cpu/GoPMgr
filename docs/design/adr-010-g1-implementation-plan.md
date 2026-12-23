@@ -1155,13 +1155,14 @@ gets every completion from the JDK. This is how it meets the
 | BR-7 | Every failed operation, and a write that moves no bytes, is recorded and closes the bridge | Both sides close without a call to `close` |
 | BR-7a | An empty buffer is dropped and counted | The test pipe reports an empty write |
 | BR-8 | `diagnostics()` returns the counters and the first failure | All of the checks above read it |
+| BR-9 | gRPC's end of the connection comes from `channelFactory()`. It fails a write itself once the bridge has stopped | A write before gRPC's side closes, and one before gRPC hears of it, both fail as on a socket. 30 real workers are canceled while they write |
 
 When the host closes a pipe, Windows reports a failed read. One failure at the
 end of a session is therefore normal, and the supervisor's verdict does not
 depend on it. Nothing sends these numbers to the host yet.
 
 The bridge checks run on every system against a test pipe that behaves as the
-JDK's does. 23 planted faults each fail one. The [Java worker
+JDK's does. 27 planted faults each fail one. The [Java worker
 tests](#g1-8-java-worker-launch) run over a real pipe in the Windows preview
 job, with the pinned Temurin 21 and the trimmed runtime. On
 Windows a crashed runtime exits with 1 with or without a dump, so the test does

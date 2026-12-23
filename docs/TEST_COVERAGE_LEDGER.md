@@ -1049,6 +1049,8 @@ directions with partial writes, a bounded queue for a stalled host, a bounded
 close that releases every buffer, a refused second connection, dropped empty
 buffers, every failed operation, a defect in a completion and a busy pipe.
 Only the session tests use a real pipe.
+A write after the bridge has stopped fails as on a socket and releases its
+buffer, before and after gRPC's side of the connection closes.
 
 ## `internal/interop/ipc` — 72.8%
 

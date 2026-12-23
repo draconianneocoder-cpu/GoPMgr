@@ -423,6 +423,7 @@ that bridges an OS handle into gRPC through an in-JVM channel.
 | BR-7 | No swallowed errors: every I/O failure closes the bridge and is counted | B6 |
 | BR-7a | Never issue a zero-length pipe write; drop empty buffers. grpc-netty writes an empty buffer when a client transport starts. `LocalChannel` merges it into the next buffer only when both are queued. Read alone, it reached the overlapped channel, which completes a zero-length write with 0 bytes, and the bridge then closed the connection | B9 (found in G0 on Windows; intermittent, 1–3 of 10 second connections) |
 | BR-8 | The bridge exposes counters (refused children, autoRead toggles, peak queued bytes, late completions, forced pool shutdowns, dropped empty buffers) and the exception behind any I/O failure, for the supervisor's diagnostics | Evidence for §8; B9 was found from the recorded exception |
+| BR-9 | After the bridge has stopped, what gRPC still writes fails with an `IOException` that is not a `ClosedChannelException`. gRPC then reports `UNAVAILABLE`, as it does for a socket | Found in G1 on 2026-12-23: 8 of 30 canceled Windows workers saw `UNKNOWN` and could not tell a host that left from a defect |
 
 **How the G1 bridge meets BR-6 and BR-6a** (2026-12-23): the channel's own
 executor is the bridge's event loop, not a second thread. The reason for BR-6
