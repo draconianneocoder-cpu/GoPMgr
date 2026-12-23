@@ -149,7 +149,10 @@ When refreshing the engine:
 4. Review the new engine's advisories and record the review in
    `tools/engine-advisories/reviewed.json`: the hash of every pinned engine
    file, the versions and any disposition. Remove a disposition the new version
-   no longer needs, or the scan fails. Then run `make engine-advisories`
+   no longer needs, or the scan fails. If the engine gained or lost a component,
+   change the component lists too
+   ([where](../../docs/engineering/engine-advisories.md#the-components)). Then
+   run `make engine-advisories`
    ([procedure](../../docs/engineering/engine-advisories.md)). Until then
    `make test` fails: the hashes there pin the reviewed engine, as the
    provenance test pins its source, and both must change together.

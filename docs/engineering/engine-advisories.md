@@ -18,7 +18,7 @@ was added on 2026-12-07 as step A3 of the
 
 | Command | Network | Fails when | Runs in |
 | --- | --- | --- | --- |
-| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a source, header, SWIG interface or `.syso` object the go command would compile, include or link that the record does not pin, or holds a subdirectory; a version macro differs from the record; the SBOM's native entries name another version or CPE; the record breaks its own rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
+| `make engine-advisories-check` | None | An engine file (`sqlite3.c`, `sqlite3.h`, `flags.go`, `gopmgr_rng.c`, every LibTomCrypt `.c` and `.h` file, and `sqlite3_opt_unlock_notify.c`) differs from the reviewed hash, even at the same version; `third_party/go-sqlcipher` holds a source, header, SWIG interface or `.syso` object the go command would compile, include or link that the record does not pin, or holds a subdirectory; a version macro differs from the record; the SBOM's native entries for the engine's module name other components, versions or CPEs; the record does not cover exactly SQLite, SQLCipher and LibTomCrypt under their CPE names, or breaks another of its rules | `make test`, so `make verify` and CI (`TestVendoredEngineIsTheReviewedOne`) |
 | `make engine-advisories` | `services.nvd.nist.gov` | The offline check fails; NVD lists a CVE that applies to a reviewed version without a `not_affected` disposition, or whose versions cannot be compared; a reviewed CVE no longer applies or has no readable change date; NVD's answer is missing or incomplete ("no verdict"); or `reviewed_on` is more than 90 days old, or after today | `make check-release`, so every tag's preflight; and whenever someone runs it |
 
 The owner decided on 2026-11-14 ([record](../review/owner-decisions-2026-11-14.md),
@@ -54,7 +54,7 @@ that failed is not reused.
 | Message | What to do |
 | --- | --- |
 | "no verdict" | Re-run the job later: NVD refused, failed or was unreachable, or its list changed while it was read. If the same message returns, use the rows below that start with "no verdict" |
-| "no verdict": "lists no CVE for" | Correct the product's CPE name in `reviewed.json` and `tools/sbom/components.json`; NVD may have renamed it |
+| "no verdict": "lists no CVE for" | Correct the product's CPE name in `reviewed.json`, `engineComponents` in `record.go`, that package's tests and `tools/sbom/components.json`; NVD may have renamed it |
 | "no verdict": "from this computer's clock" | Correct the clock. If it is right, NVD or a proxy is serving an old copy: wait |
 | "no verdict": "more than 20 pages", or "response larger than" | Raise the limit in `nvd.go` |
 | "no verdict": "not an NVD CVE API 2.0 page", "response lacks", "do not add up", "has no CVE ID", "does not parse", or a 3xx or 4xx status other than 403 and 429 | NVD's address or format changed: repair the client |
@@ -64,7 +64,8 @@ that failed is not reused.
 | "no readable change date" | As for "cannot be compared"; the form is `nvdTimeLayout` in `nvd.go` |
 | "without a disposition", or "days ago, more than" | Follow "When an advisory appears" below |
 | "is after today's UTC date" | Correct `reviewed_on` |
-| "the vendored engine is not the reviewed one", or an error in `reviewed.json` | Restore the file, or review the engine as below |
+| "components lacks", "components has" or "but the review does not cover it" | Put the component back as it was. If the engine really gained or lost one, see "The components" below |
+| "the vendored engine is not the reviewed one", or another error in `reviewed.json` | Restore the file, or review the engine as below |
 
 NVD's limit for clients without an API key applies to the hosted runner's
 shared address. Supporting a key would put a secret into `release.yml`, which
@@ -149,6 +150,28 @@ longer returns" both, but only as warnings; that is now a failure. Both were
 already reviewed as `not_affected`. When NVD changed is not known, and no
 announcement of it was found. `make engine-advisories` results from after
 2026-12-07 and before this fix are not evidence that no advisory applies.
+
+## The components
+
+The scan reads NVD's lists only for the components in `reviewed.json`. Until
+2026-12-23 (UTC) nothing required all three, so with SQLCipher deleted from the
+record both the offline check and the scan passed without reading its CVEs. The
+same held when it was deleted from the SBOM too, or given SQLite's CPE name in
+both.
+
+The offline check now compares three lists, and the scan runs it first:
+
+- `engineComponents` in `record.go`: each component's name, CPE vendor and CPE
+  product;
+- `components` in `reviewed.json`;
+- the entries in `tools/sbom/components.json` whose `parent_module` is the
+  engine's module.
+
+When an upgrade adds or removes a component, change all three and the
+component names in the package's tests, in the same commit as the new review.
+The check cannot tell from the C code which projects it came from: a new
+source file fails until it is pinned, and naming its project is then up to the
+reviewer.
 
 ## LibTomCrypt's version
 
