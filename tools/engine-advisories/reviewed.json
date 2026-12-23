@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-22",
+  "reviewed_on": "2026-12-23",
   "engine_files": {
     "third_party/go-sqlcipher/aes.c": "94c7d020516d8b379266c47f546dc3d74cf7084a63e50a1bccd330dd27f1879e",
     "third_party/go-sqlcipher/aes_tab.h": "3c3d6cd3c6f461dd0512379fb37e4aefd56a4bedf5e9280cff103302eab2fd27",
@@ -84,16 +84,6 @@
     }
   ],
   "dispositions": [
-    {
-      "id": "CVE-2026-119586",
-      "component": "SQLite",
-      "status": "not_affected",
-      "reason": "Affects only the sqlite3 command-line shell's .recover dot-command, whose output can carry dot-commands such as .shell. GoPMgr links the library alone: the vendored sqlite3.c contains no shell or .recover code, and GoPMgr neither ships nor runs the shell. This holds for any SQLite version while that stays true; NVD's range for this CVE is open-ended.",
-      "evidence": [
-        "https://www.sqlite.org/cves.html: \"Not a bug in the core SQLite library\" (read 2026-11-13)",
-        "third_party/go-sqlcipher/sqlite3.c has no match for sqlite3_recover, do_meta_command or .recover (SQLCipher 4.21.0, 2026-12-07)"
-      ]
-    },
     {
       "id": "CVE-2019-17362",
       "component": "LibTomCrypt",
