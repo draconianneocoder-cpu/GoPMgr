@@ -31,6 +31,12 @@ import (
 	"gopmgr/internal/interop/ipc"
 )
 
+func workerProof(credential []byte, operationID, workerID string) string {
+	auth := hmac.New(sha256.New, credential)
+	_, _ = io.WriteString(auth, "gopmgr-g0spike/connect/v1\x00"+operationID+"\x00"+workerID)
+	return hex.EncodeToString(auth.Sum(nil))
+}
+
 func grpcFixtureWorker(role string) int {
 	bootstrap := readFixtureBootstrap()
 	if bootstrap == nil {
@@ -48,10 +54,9 @@ func grpcFixtureWorker(role string) int {
 		return 81
 	}
 	defer func() { _ = conn.Close() }()
-	auth := hmac.New(sha256.New, bootstrap.Credential)
-	_, _ = io.WriteString(auth, "gopmgr-g0spike/connect/v1\x00"+bootstrap.OperationId+"\x00"+bootstrap.WorkerId)
 	if role != "worker-test-grpc-no-proof" {
-		ctx = metadata.AppendToOutgoingContext(ctx, "x-g0-proof", hex.EncodeToString(auth.Sum(nil)))
+		ctx = metadata.AppendToOutgoingContext(ctx, "x-g0-proof",
+			workerProof(bootstrap.Credential, bootstrap.OperationId, bootstrap.WorkerId))
 	}
 	stream, err := v1.NewWorkerSessionClient(conn).Connect(ctx)
 	if err != nil {

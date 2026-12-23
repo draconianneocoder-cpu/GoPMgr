@@ -1163,21 +1163,42 @@ depend on it. Nothing sends these numbers to the host yet.
 The bridge checks run on every system against a test pipe that behaves as the
 JDK's does. 23 planted faults each fail one. The [Java worker
 tests](#g1-8-java-worker-launch) run over a real pipe in the Windows preview
-job, with the pinned Temurin 21 and the trimmed runtime. 50 new workers then
-connect there one after another, get READY and leave on a cancel command. On
+job, with the pinned Temurin 21 and the trimmed runtime. On
 Windows a crashed runtime exits with 1 with or without a dump, so the test does
 not prove the core-file argument there. A dump would be in scratch, which is
 deleted. That job is a Windows Server machine: it is
 no evidence for the desktop editions.
 
-Still open in G1-8:
+**The rows of [transport design section
+8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized).**
+The `TestJavaWorker…` tests run where the Java worker check runs: the Windows
+preview job, CI on Linux, and by hand on macOS. The others run in the Go tests
+of every system unless the table names one.
 
-- the rows of [transport design section
-  8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized)
-  that no test runs on Windows with Java yet: cancellation latency over 30
-  runs, cancellation under backpressure, a grandchild after a crash,
-  `connect-flood`, `impersonate`, `replay` and four sessions at once. Until
-  every row passes, the Windows transport is not final;
+| Row | Tests |
+|---|---|
+| Handshake, duplex | `TestJavaWorkerMovesMoreThanItsHeap`; `TestJavaWorkerLeavesInTimeWhenCanceled` makes 50 new connections (`connect-repeat`). V1 has no `ping` command |
+| Backpressure | `TestJavaWorkerMovesMoreThanItsHeap`, `TestJavaWorkerEndsWhileBothSidesWait`; 20 cancels while the host reads nothing and the worker has shown that its writes wait. There gRPC's window is full. A write that waits in the pipe itself is only tried by the bridge checks |
+| Bridge regressions | The bridge checks above |
+| Cancellation latency | The 50 runs of `TestJavaWorkerLeavesInTimeWhenCanceled`. None may need the host to end the worker, which it does after one second (G). The log has p50, p95 and p99 from the cancel to the end of the session, which includes the host's cleanup. On Windows the worker also looks, before each exit, for a completion-port thread that still waits; it would then exit with another code. Other threads are not listed |
+| Process tree | `TestJavaWorkerLeavesNoProcess`: the worker's child ends with a worker that crashed and with one that ignored the cancel. `TestWorkerJobEndsWholeTree` (Windows only) |
+| Abnormal JVM exit | `TestJavaWorkerOutcomes`, `TestJavaWorkerReportsBrokenRuntime`; in place of `kill`, a crash that the host has to notice and a worker that the host ends |
+| Peer identity | `TestJavaWorkerConnectsPastIntruders`: 50 connections from a process that is not the worker, the first with the stolen credential. That process is the test itself. The endpoint closes them before the protocol, and the job completes |
+| Credential protection | `TestJavaWorkerCannotConnectAgain`: ten calls with the used proof, then a second connection. `TestWorkerAdmissionOnGRPCStream` for a malformed or wrong proof, `TestWorkerSessionClassifiesStartupFailure` for none. In place of the leak detector, `TestWorkerReceivesOnlyLaunchInputs` (Windows only) and `TestWorkerReceivesNoneOfTheUsersEnvironment` (macOS and Linux) compare what a worker receives |
+| Endpoint squatting | Windows only: `TestPipeRefusesANameInUse`, and `TestPipeTakesNoSecondInstance`, which tries it from another process. On macOS and Linux the socket is in a new private directory with a random name; no test tries to take that name first |
+| Resource exhaustion | `TestJavaWorkerSendsTooLargeMessage`, `TestJavaWorkerOutcomes` |
+| Concurrency | `TestJavaWorkersAtOnce`: four transfers of different content that all wait for each other before the first block |
+| Bootstrap | `TestSupervisorReportsTypedBootstrapExit`, `TestWorkerSessionClassifiesStartupFailure`, `TestLaunchFailureKinds`, and the Java bootstrap fixture |
+| Packaging | Trimmed runtime: yes. Offline: open |
+| Signed execution, desktop editions | Open: [blocked](../testing/adr-010-g1-blocked.md) |
+
+`TestJavaWorkerOpensNoTCPSocket` looks at the worker's sockets during a
+transfer (TPT-020). It first has to find one of its own.
+
+Still open in G1-8, so the Windows transport is not final:
+
+- the offline runs, with the network blocked and a check that the block works;
+- a cancel while a write waits in the pipe itself, with the real worker;
 - the measured cancel and crash scenarios of [section 5](#5-test-plan) on
   every system;
 - Windows 10 and 11, and a signed, installed worker;

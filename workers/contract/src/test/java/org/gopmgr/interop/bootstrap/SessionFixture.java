@@ -43,7 +43,7 @@ import org.gopmgr.interop.v1.WorkerSessionGrpc;
 /** Java worker for tests of the Go supervisor. The host's capability ID chooses how a job ends. */
 public final class SessionFixture {
   private static final int UNSUPPORTED_SELECTION = 31;
-  private static final int UNEXPECTED_MESSAGE = 32;
+  static final int UNEXPECTED_MESSAGE = 32;
   static final int SESSION_ERROR = 33;
   private static final int CLEANUP_ERROR = 34;
   private static final int THROW = 35;
@@ -54,6 +54,8 @@ public final class SessionFixture {
   private static final int UNCAUGHT = 40;
   /** Exit status of a canceled worker, transport design section 5. */
   static final int CANCELLED = 21;
+  static final int REPLAY_ADMITTED = 41;
+  static final int SECOND_CONNECTION_ADMITTED = 42;
 
   /** Project text, as a careless parser would print it. The Go tests search for it. */
   private static final String TASK_NOTE = "Task note: pay invoice 4711";
@@ -61,6 +63,10 @@ public final class SessionFixture {
   private SessionFixture() {}
 
   public static void main(String[] args) {
+    if (args.length == 1 && args[0].equals(HostileFixture.CHILD)) {
+      HostileFixture.runChild();
+      return;
+    }
     if (args.length != 1 || !(args[0].equals("ready") || args[0].equals("incompatible"))) {
       System.exit(UNEXPECTED_MESSAGE);
     }
@@ -156,10 +162,10 @@ public final class SessionFixture {
         .setRecordSchemas(RecordSchemaRange.newBuilder().setMinimum(1).setMaximum(1))
         .build();
 
-    BlockingClientCall<WorkerEvent, HostCommand> stream = WorkerSessionGrpc.newBlockingV2Stub(channel)
-        .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(workerProof(startup)))
-        .withDeadlineAfter(30, TimeUnit.SECONDS)
-        .connect();
+    var stub = WorkerSessionGrpc.newBlockingV2Stub(channel)
+        .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(workerProof(startup)));
+    BlockingClientCall<WorkerEvent, HostCommand> stream =
+        stub.withDeadlineAfter(30, TimeUnit.SECONDS).connect();
     try {
       if (!stream.write(WorkerEvent.newBuilder().setSequence(1).setHello(offer).build())) {
         return UNEXPECTED_MESSAGE;
@@ -191,11 +197,15 @@ public final class SessionFixture {
       System.err.println(TASK_NOTE);
       // Its name tells the host which process to look at.
       Files.writeString(Files.createTempFile("pid-" + ProcessHandle.current().pid() + "-", null), TASK_NOTE);
+      String capability = execute.getExecute().getCapabilityId();
+      if (capability.startsWith("fixture-child-")) {
+        HostileFixture.startChild();
+      }
       if (!stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(3)
           .setHealth(WorkerHealth.newBuilder().setState(WorkerState.WORKER_STATE_DRAINING)).build())) {
         return UNEXPECTED_MESSAGE;
       }
-      if (execute.getExecute().getCapabilityId().equals("fixture-flow")) {
+      if (capability.equals("fixture-flow")) {
         return new FlowFixture(stream, first.getHello().getLimits().getMaxMessageBytes(), 4).run();
       }
       // Enough for the one empty block that the host sends.
@@ -216,13 +226,26 @@ public final class SessionFixture {
       if (next == null || !next.hasSource()) {
         return UNEXPECTED_MESSAGE;
       }
-      switch (execute.getExecute().getCapabilityId()) {
+      switch (capability) {
         case "schedule.inspect" -> { }
         case "fixture-out-of-memory" -> fillHeap();
         case "fixture-exception" -> {
           return THROW;
         }
-        case "fixture-crash" -> crash();
+        case "fixture-crash", "fixture-child-crash" -> crash();
+        case "fixture-child-lingers" -> HostileFixture.linger();
+        case "fixture-flood" -> {
+          return HostileFixture.flood(stream, 5);
+        }
+        case "fixture-oversize" -> {
+          return HostileFixture.sendOversized(stream, 5);
+        }
+        case "fixture-replay" -> {
+          int refused = HostileFixture.replay(stub, startup);
+          if (refused != 0) {
+            return refused;
+          }
+        }
         default -> {
           return UNEXPECTED_MESSAGE;
         }
