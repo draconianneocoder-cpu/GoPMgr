@@ -41,7 +41,7 @@
         "page.features"
       ],
       "status": "development",
-      "last_reviewed": "2026-12-18",
+      "last_reviewed": "2026-12-22",
       "reviewer": "GoPMgr guide reference source review",
       "dependencies": [
         {
@@ -156,7 +156,7 @@
         "page.roadmap"
       ],
       "status": "planned",
-      "last_reviewed": "2026-12-18",
+      "last_reviewed": "2026-12-22",
       "reviewer": "GoPMgr resource-resilience planning source review",
       "dependencies": [
         {

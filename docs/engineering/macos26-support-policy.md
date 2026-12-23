@@ -11,8 +11,7 @@ GoPMgr requires **macOS 27 or later** on Apple silicon
 ([owner decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
 Bundles declare `LSMinimumSystemVersion` 27.0.0 and the app is built with a
 27.0 deployment target. Since 2026-12-22 the guarded native test builds target
-27.0 as well, so an API that exists only in macOS 27 builds in the tests as it does
-in the app. `make native-go-env-tests` fails if the bundle's minimum and the test
+27.0 as well, so both builds treat the same macOS APIs as available. `make native-go-env-tests` fails if the bundle's minimum and the test
 floor differ, so raise them together. The floor was 26.0 before that date, so that
 the tests could run on GitHub's `macos-26` image, as the decision explains. The CI
 Assurance job and the release macOS package job now run on `xcode-27`, GitHub's

@@ -6,7 +6,7 @@ layout = "wide"
 [params]
 status = "development"
 applies_to = "Application snapshot 6090c342c049; planning review 594dcf08d23d; manual review 4f4ab0c7572a, f54b26428f70"
-last_reviewed = "2026-12-18"
+last_reviewed = "2026-12-22"
 claim_ids = ["page.features"]
 [[params.sources]]
 label = "docs/ROADMAP.md"

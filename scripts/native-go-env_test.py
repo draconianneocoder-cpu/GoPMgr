@@ -72,7 +72,7 @@ else:
                     self.assertEqual(env[name], '-O2 -g -mmacosx-version-min=27.0')
 
     def test_floor_is_the_minimum_the_app_declares(self):
-        # A higher app minimum builds newer APIs in the app but not in its tests.
+        # Raise them together, so both builds see the same macOS APIs as available.
         with (ROOT / 'build/darwin/Info.plist').open('rb') as bundle:
             minimum = plistlib.load(bundle)['LSMinimumSystemVersion']
         result = self.make()
@@ -116,7 +116,7 @@ else:
         self.assertEqual(env['CGO_CPPFLAGS'], '-DCPP=1')
 
     def test_conflicts_stop_before_compilation_from_env_or_make(self):
-        cases = [('MACOSX_DEPLOYMENT_TARGET','13.0'), ('MACOSX_DEPLOYMENT_TARGET','26.0'), ('MACOSX_DEPLOYMENT_TARGET','28'),
+        cases = [('MACOSX_DEPLOYMENT_TARGET','13.0'), ('MACOSX_DEPLOYMENT_TARGET','26.0'), ('MACOSX_DEPLOYMENT_TARGET','27.1'),
                  ('CGO_CFLAGS','-mmacosx-version-min=26.0'),
                  ('CGO_CXXFLAGS','-mmacos-version-min=28'),
                  ('CGO_LDFLAGS','-Wl,-platform_version,macos,13.0,27.2'),

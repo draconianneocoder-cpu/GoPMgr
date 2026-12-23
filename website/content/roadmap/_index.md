@@ -6,7 +6,7 @@ layout = "wide"
 [params]
 status = "planned"
 applies_to = "Application snapshot 6090c342c049; planning review 594dcf08d23d"
-last_reviewed = "2026-12-18"
+last_reviewed = "2026-12-22"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
@@ -116,9 +116,10 @@ The worker foundation and storage design have separate approval gates:
 1. **A dependable application.** The current work above.
 2. **A worker foundation.** Heavy jobs, such as reading other tools' project
    files, would run in separate processes that GoPMgr starts, checks and
-   stops. The dependency slice is complete. The next slice waits for the
-   Windows preview check to pass on main. File inspection also needs its
-   own approval after the worker foundation.
+   stops. This is in progress: the dependency slice is complete, and code
+   for most later slices is on main, not all of it complete. No worker is
+   bundled yet. File inspection also needs its own approval after the
+   worker foundation.
 3. **A new storage design.** Plugins that change project data need a
    storage format with typed, checked changes and a compact audit trail.
    The design is ratified and the compact audit proof passed on a

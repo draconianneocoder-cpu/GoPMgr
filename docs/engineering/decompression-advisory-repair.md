@@ -121,6 +121,10 @@ claimed in the script. Follow-up: test those failures first, apply the existing
 environment guard, distinguish execution failure from a clean result, and
 review traversal/error handling separately without weakening checks.
 
+Since resolved: the [memory-scanner repair](memory-scan-integrity-plan.md) guards
+these commands, reports their failures and limits the helper to explicit roots. The
+guard targets macOS 27 since 2026-12-22.
+
 The baseline also reports fourteen gosec findings, including integer conversions,
 dynamic paths/commands and SQL construction. These are unadjudicated scanner
 findings, not confirmed vulnerabilities or cleared results. Retain the receipts
