@@ -8,7 +8,10 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,6 +61,38 @@ func requireProcessGone(t *testing.T, pid int) {
 	if event, err := windows.WaitForSingleObject(process, 0); err != nil || event != windows.WAIT_OBJECT_0 {
 		t.Fatalf("child PID %d still runs after cleanup: wait result %#x, %v", pid, event, err)
 	}
+}
+
+// watchProcess returns a function that waits for the end of a process. The open
+// handle keeps the ID from being given to another one.
+func watchProcess(t *testing.T, pid int) (func(time.Duration) bool, error) {
+	process, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return nil, err
+	}
+	t.Cleanup(func() { _ = windows.CloseHandle(process) })
+	return func(limit time.Duration) bool {
+		event, err := windows.WaitForSingleObject(process, uint32(limit.Milliseconds()))
+		return err == nil && event == windows.WAIT_OBJECT_0
+	}, nil
+}
+
+// tcpSockets counts a process's TCP sockets in any state.
+func tcpSockets(pid int) (int, error) {
+	count := 0
+	for _, protocol := range []string{"TCP", "TCPv6"} {
+		rows, err := exec.Command("netstat", "-ano", "-p", protocol).Output()
+		if err != nil {
+			return 0, err
+		}
+		for row := range strings.Lines(string(rows)) {
+			fields := strings.Fields(row)
+			if len(fields) > 3 && strings.HasPrefix(fields[0], "TCP") && fields[len(fields)-1] == strconv.Itoa(pid) {
+				count++
+			}
+		}
+	}
+	return count, nil
 }
 
 func duplicateWriter(writer *os.File) (*os.File, error) {

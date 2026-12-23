@@ -6,12 +6,19 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -43,6 +50,60 @@ func requireProcessGone(t *testing.T, pid int) {
 	if err := unix.Kill(pid, 0); !errors.Is(err, unix.ESRCH) {
 		t.Fatalf("child PID %d after cleanup: %v, want no such process", pid, err)
 	}
+}
+
+// watchProcess returns a function that waits for the end of a process.
+func watchProcess(_ *testing.T, pid int) (func(time.Duration) bool, error) {
+	return func(limit time.Duration) bool {
+		for end := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
+			if errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
+				return true
+			}
+			if !time.Now().Before(end) {
+				return false
+			}
+		}
+	}, nil
+}
+
+// tcpSockets counts a process's TCP sockets in any state.
+func tcpSockets(pid int) (int, error) {
+	if runtime.GOOS == "darwin" {
+		// This lists every open file. Asked for TCP alone, lsof answers the same
+		// for a process without any and for one that it cannot look at.
+		output, err := exec.Command("lsof", "-nP", "-p", strconv.Itoa(pid), "-FP").Output()
+		if err != nil {
+			return 0, fmt.Errorf("list the process's open files: %w", err)
+		}
+		return bytes.Count(output, []byte("\nPTCP")), nil
+	}
+	owned := map[string]bool{}
+	descriptors, err := filepath.Glob(filepath.Join("/proc", strconv.Itoa(pid), "fd", "*"))
+	if err != nil || len(descriptors) == 0 {
+		return 0, errors.Join(errors.New("cannot read the process's open files"), err)
+	}
+	for _, descriptor := range descriptors {
+		target, err := os.Readlink(descriptor)
+		if err != nil && !errors.Is(err, os.ErrNotExist) { // One can close meanwhile.
+			return 0, err
+		}
+		if inode, ok := strings.CutPrefix(target, "socket:["); ok {
+			owned[strings.TrimSuffix(inode, "]")] = true
+		}
+	}
+	count := 0
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		rows, err := os.ReadFile(table)
+		if err != nil {
+			return 0, err
+		}
+		for row := range strings.Lines(string(rows)) {
+			if fields := strings.Fields(row); len(fields) > 9 && owned[fields[9]] {
+				count++
+			}
+		}
+	}
+	return count, nil
 }
 
 func duplicateWriter(writer *os.File) (*os.File, error) {

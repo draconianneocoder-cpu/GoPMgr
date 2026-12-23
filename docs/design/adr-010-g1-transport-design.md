@@ -174,9 +174,10 @@ maintainer made both mandatory (P04-D3).
     second client cannot connect at all;
   - rule 1 refuses a foreign peer at accept time, before any byte reaches
     HTTP/2.
-- So the server's single-use proof check (rule 3) cannot be reached
-  through the production listener. It is tested separately on a test-only
-  listener that admits many connections (TPT-024). The refusal itself is
+- So a second client cannot reach the server's single-use proof check
+  (rule 3) through the production listener. The admitted worker can, with
+  another call on its own connection, and G1 tests that. A replay by another
+  client is tested separately on a test-only listener that admits many connections (TPT-024). The refusal itself is
   tested on the production listener (TPT-023).
 
 ## 4. Transport selection
@@ -380,7 +381,8 @@ here, is in the [G1 plan](adr-010-g1-implementation-plan.md#g1-6-failure-codes).
   gates before release. This decision does not cover them.
 
 **JVM flags** ([built and tested](adr-010-g1-implementation-plan.md#g1-8-java-worker-launch)
-on macOS and Linux):
+on macOS, Linux and Windows Server; on Windows the test does not prove the
+core-file flag):
 
 - `-XX:+DisableAttachMechanism`;
 - `-XX:+ExitOnOutOfMemoryError`;
@@ -407,7 +409,7 @@ final values:
 
 ## 7. Requirements for Java pipe bridges
 
-These rules come from the G0 bridge review. They apply to any transport
+These rules come from the G0 bridge review, except BR-9. They apply to any transport
 that bridges an OS handle into gRPC through an in-JVM channel.
 
 | ID | Requirement | Why (G0) |
@@ -423,6 +425,7 @@ that bridges an OS handle into gRPC through an in-JVM channel.
 | BR-7 | No swallowed errors: every I/O failure closes the bridge and is counted | B6 |
 | BR-7a | Never issue a zero-length pipe write; drop empty buffers. grpc-netty writes an empty buffer when a client transport starts. `LocalChannel` merges it into the next buffer only when both are queued. Read alone, it reached the overlapped channel, which completes a zero-length write with 0 bytes, and the bridge then closed the connection | B9 (found in G0 on Windows; intermittent, 1–3 of 10 second connections) |
 | BR-8 | The bridge exposes counters (refused children, autoRead toggles, peak queued bytes, late completions, forced pool shutdowns, dropped empty buffers) and the exception behind any I/O failure, for the supervisor's diagnostics | Evidence for §8; B9 was found from the recorded exception |
+| BR-9 | After the bridge has stopped, what gRPC still writes fails with an `IOException` that is not a `ClosedChannelException`. gRPC then reports `UNAVAILABLE`, as it does for a socket | Found in G1 on 2026-12-23: 8 of 30 canceled Windows workers took a host that had left for a defect. The same failure on macOS showed `UNKNOWN` |
 
 **How the G1 bridge meets BR-6 and BR-6a** (2026-12-23): the channel's own
 executor is the bridge's event loop, not a second thread. The reason for BR-6
@@ -462,7 +465,9 @@ spike.
 | Signed execution | All of the above from the signed, installed app. Development uses controlled test-signing. Production signing and notarization need separately authorized credentials (G1-Q4) | TPT-002 (signed-app clause) |
 | Platform coverage (G1-Q4, P04-D5) | Windows 11 x64 desktop, required before any broad Windows desktop claim. Windows 10 x64, retained in the support target (P04-D5); its tests stay BLOCKED until run. Windows 11 arm64 wherever arm64 is advertised (it is not today). Unavailable coverage is reported BLOCKED; no supported platform is dropped silently | TPT-003, TPT-004 |
 
-Current status per platform is in the [G0 Windows transport report](../testing/adr-010-g0-windows-transport-report.md).
+The G1 status of each row is in the
+[implementation plan](adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge).
+The results of the spike are in the [G0 Windows transport report](../testing/adr-010-g0-windows-transport-report.md).
 Every unrun row is BLOCKED.
 
 ## 9. Maintainer decisions on the open questions (2026-10-26)

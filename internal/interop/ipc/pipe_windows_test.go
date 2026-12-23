@@ -4,8 +4,12 @@
 package ipc
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -20,13 +24,10 @@ import (
 
 const pipeTestTimeout = 15 * time.Second
 const fixtureAddressEnv = "GOPMGR_IPC_TEST_ADDRESS"
+const fixtureIntruderEnv = "GOPMGR_IPC_TEST_INTRUDER"
 
 func TestPipeEndpointAdmitsOnlyRegisteredProcessAndTransfersConnection(t *testing.T) {
 	endpoint, accepted := openPipeFixture(t)
-	var limit uint32
-	if err := windows.GetNamedPipeInfo(endpoint.handle, nil, nil, nil, &limit); err != nil || limit != 1 {
-		t.Fatalf("kernel pipe instance limit = %d, error %v", limit, err)
-	}
 	sd, err := windows.GetSecurityInfo(endpoint.handle, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +135,88 @@ func TestPipeWorkerFixture(t *testing.T) {
 	if _, err := io.ReadFull(conn, reply[:]); err != nil || string(reply[:]) != "host" {
 		t.Fatalf("worker fixture reply: %q, %v", reply, err)
 	}
+}
+
+// A process that adds an instance could receive the worker's connection
+// (TPT-009, TPT-023). It is tried from another process, without the flag that
+// asks for the first instance.
+func TestPipeTakesNoSecondInstance(t *testing.T) {
+	intrude := func(address string) string {
+		ctx, cancel := context.WithTimeout(t.Context(), pipeTestTimeout)
+		defer cancel()
+		command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPipeIntruderFixture$")
+		command.Env = append(os.Environ(), fixtureIntruderEnv+"="+address)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("intruder: %v\n%s", err, output)
+		}
+		result, _, _ := strings.Cut(string(output), "\n")
+		return strings.TrimSpace(result)
+	}
+	endpoint, err := (PipeTransport{}).Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = endpoint.Close() })
+	if got, want := intrude(endpoint.Descriptor().Address), windows.ERROR_PIPE_BUSY.Error(); got != want {
+		t.Errorf("second instance of the worker's pipe: %q, want %q", got, want)
+	}
+	// The same attempt succeeds on a pipe that allows more instances.
+	open := createSharedPipe(t, `\\.\pipe\gopmgr-test-`+rand.Text())
+	if got := intrude(open); got != "created" {
+		t.Errorf("second instance of a shared pipe: %q, want it created", got)
+	}
+}
+
+func TestPipeIntruderFixture(t *testing.T) {
+	address := os.Getenv(fixtureIntruderEnv)
+	if address == "" {
+		t.Skip("intruder subprocess fixture")
+	}
+	if handle, err := newSharedPipe(address); err != nil {
+		fmt.Println(err)
+	} else {
+		fmt.Println("created")
+		_ = windows.CloseHandle(handle)
+	}
+}
+
+// If a name could be guessed, a process could create the pipe first and wait
+// for the worker there. The host must then refuse to use the name (TPT-006).
+func TestPipeRefusesANameInUse(t *testing.T) {
+	nonce := bytes.Repeat([]byte{0x5a}, 16)
+	previous := rand.Reader
+	t.Cleanup(func() { rand.Reader = previous })
+	rand.Reader = bytes.NewReader(nonce)
+	createSharedPipe(t, `\\.\pipe\gopmgr-worker-`+hex.EncodeToString(nonce))
+	endpoint, err := (PipeTransport{}).Listen()
+	if err == nil {
+		_ = endpoint.Close()
+	}
+	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		t.Fatalf("listen on a name in use: %v, want access denied", err)
+	}
+}
+
+// createSharedPipe makes a pipe to which any process of this user can add
+// instances.
+func createSharedPipe(t *testing.T, name string) string {
+	t.Helper()
+	handle, err := newSharedPipe(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = windows.CloseHandle(handle) })
+	return name
+}
+
+func newSharedPipe(name string) (windows.Handle, error) {
+	path, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return 0, err
+	}
+	return windows.CreateNamedPipe(path, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_OVERLAPPED,
+		windows.PIPE_TYPE_BYTE|windows.PIPE_WAIT, windows.PIPE_UNLIMITED_INSTANCES, 4096, 4096, 0, nil)
 }
 
 func TestPipeCloseRetiresPendingConnect(t *testing.T) {

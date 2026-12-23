@@ -30,7 +30,7 @@ decision 6.
 | ID | Target | Blocks | Why it is blocked |
 |---|---|---|---|
 | BLK-01 | Windows 11 x64 **desktop** | TPT-003, TPT-004 on the advertised Windows target; design §8 platform row; any Windows desktop claim | No hosted standard runner has a Windows 11 x64 client image |
-| BLK-02 | Windows 10 x64 (22H2) | The same, while Windows 10 stays supported (P04-D5) | No hosted image of any kind |
+| BLK-02 | Windows 10 x64 (22H2) | Nothing in G1 since 2026-12-05: [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md) removed Windows 10 from the targets. Before that, the same as BLK-01 (P04-D5) | No hosted image of any kind |
 | BLK-03 | Elevated host and non-elevated same-user intruder, on BLK-01 and BLK-02 | TPT-026; P04-D3 privileged and unprivileged interactions | Needs a desktop session with UAC split tokens. Hosted runners run as an administrator without one |
 | BLK-04 | macOS 13 arm64 (stated minimum) | TPT-002 on the minimum version | The oldest hosted image is macOS 14 |
 | BLK-05 | macOS Developer ID test signing, notarization, Gatekeeper | TPT-002 signed-app clause; Team-ID library validation | Needs an Apple Developer ID identity in a secured signing service |

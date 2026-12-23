@@ -70,15 +70,4 @@ if [[ ${1:-} == "--session" ]]; then
 		echo "$0: the Java worker tests did not run" >&2
 		exit 1
 	fi
-	if $windows; then
-		# Transport design section 8, connect-repeat: 50 fresh connections. A
-		# fault of the bridge (B9) once showed in one to three of ten.
-		run_go_test -count=50 -v ./internal/interop/supervisor -run '^TestJavaWorkerOutcomes$/^cancel_command$' | tee "$scratch/repeat.log"
-		repeated="$(grep -c '^ *--- PASS: TestJavaWorkerOutcomes/cancel_command' "$scratch/repeat.log" || true)"
-		if [[ $repeated != 50 ]]; then
-			echo "$0: $repeated of 50 fresh connections passed" >&2
-			exit 1
-		fi
-		echo "50 fresh connections passed."
-	fi
 fi

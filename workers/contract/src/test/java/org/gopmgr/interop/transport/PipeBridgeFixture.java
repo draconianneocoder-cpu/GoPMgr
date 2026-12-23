@@ -7,12 +7,13 @@ import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
-import io.netty.channel.local.LocalChannel;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.channels.AsynchronousFileChannel;
+import java.nio.channels.ClosedChannelException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -59,6 +60,7 @@ public final class PipeBridgeFixture {
     check("empty buffer", PipeBridgeFixture::dropsEmptyBuffers);
     check("host closes", PipeBridgeFixture::endsWithTheHost);
     check("failed operations", PipeBridgeFixture::everyFailureClosesTheBridge);
+    check("writes after the host left", PipeBridgeFixture::laterWritesFailAsOnASocket);
     check("defect in a completion", PipeBridgeFixture::reportsDefects);
     check("busy pipe", PipeBridgeFixture::waitsForABusyPipe);
     if (System.getProperty("os.name").startsWith("Windows")) {
@@ -180,23 +182,55 @@ public final class PipeBridgeFixture {
     var cause = new IOException("fixture");
     failure(end -> end.pipe.endRead(cause), cause);
     failure(end -> end.pipe.endWrite(cause), cause);
-    failure(end -> end.pipe.endWriteWith(0), null);
+    require(failure(end -> end.pipe.endWriteWith(0), null) instanceof IllegalStateException,
+        "a write without progress looks like a host that left");
     // The JDK can call the handler before the call that starts the operation returns.
-    failure(end -> {
+    require(failure(end -> {
       end.pipe.failInline();
       end.pipe.hostSends(new byte[1]);
-    }, null);
+    }, null) instanceof IOException, "wrong failure");
   }
 
-  private static void failure(Consumer<Ends> fail, Throwable cause) throws Exception {
+  // BR-9: gRPC reports a ClosedChannelException as UNKNOWN, and other I/O errors as UNAVAILABLE.
+  private static void laterWritesFailAsOnASocket() throws Exception {
+    try (var end = new Ends(UnaryOperator.identity())) {
+      var sent = new ArrayList<ByteBuf>();
+      // gRPC does not know yet that its side is closed: it hears that in a later task.
+      var afterClose = end.grpc.eventLoop().<ChannelFuture>newPromise();
+      end.grpc.closeFuture().addListener(closed -> afterClose.setSuccess(writeByte(end, sent)));
+      end.pipe.failInline();
+      // The first write ends the bridge. The second runs before gRPC's side is closed.
+      var beforeClose = end.grpc.eventLoop().submit(() -> {
+        writeByte(end, sent);
+        require(end.grpc.isActive(), "gRPC's side was closed too early for this check");
+        return writeByte(end, sent);
+      });
+      require(afterClose.await(5, TimeUnit.SECONDS), "gRPC's side stays open");
+      for (var write : List.of(beforeClose.sync().getNow(), afterClose.getNow())) {
+        require(write.await(5, TimeUnit.SECONDS), "a write never ended");
+        require(write.cause() instanceof IOException && !(write.cause() instanceof ClosedChannelException),
+            "write ended with " + write.cause());
+      }
+      requireReleased(sent);
+    }
+  }
+
+  private static ChannelFuture writeByte(Ends end, List<ByteBuf> sent) {
+    sent.add(Unpooled.wrappedBuffer(new byte[1]));
+    return end.grpc.writeAndFlush(sent.getLast());
+  }
+
+  /** Returns what the bridge recorded, which is the cause if there is one. */
+  private static Throwable failure(Consumer<Ends> fail, Throwable cause) throws Exception {
     try (var end = new Ends(FakePipe::stall)) {
       var sent = sendBlocks(end, 3);
       fail.accept(end);
       end.requireEndedByItself();
       requireReleased(sent);
       var diagnostics = end.bridge.diagnostics();
-      require(diagnostics.failures() == 1 && diagnostics.failure() instanceof IOException
-          && (cause == null || diagnostics.failure() == cause), "recorded " + diagnostics);
+      require(diagnostics.failures() == 1 && (cause == null || diagnostics.failure() == cause),
+          "recorded " + diagnostics);
+      return diagnostics.failure();
     }
   }
 
@@ -293,7 +327,7 @@ public final class PipeBridgeFixture {
   }
 
   private static Channel connect(PipeBridge bridge, Consumer<byte[]> received) throws InterruptedException {
-    return new Bootstrap().group(bridge.eventLoopGroup()).channel(LocalChannel.class)
+    return new Bootstrap().group(bridge.eventLoopGroup()).channelFactory(bridge.channelFactory())
         .handler(new ChannelInboundHandlerAdapter() {
           @Override
           public void channelRead(ChannelHandlerContext context, Object message) {

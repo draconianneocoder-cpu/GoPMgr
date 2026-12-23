@@ -5,15 +5,19 @@ package org.gopmgr.interop.transport;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelFactory;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelInitializer;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.local.LocalAddress;
 import io.netty.channel.local.LocalChannel;
 import io.netty.channel.local.LocalIoHandler;
 import io.netty.channel.local.LocalServerChannel;
+import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import io.netty.util.concurrent.Promise;
 import java.io.IOException;
@@ -37,7 +41,7 @@ import java.util.function.IntConsumer;
 /**
  * Carries one gRPC connection over one Windows named pipe. Netty has no channel for a named pipe,
  * so gRPC connects to {@link #address} inside this process, and the bridge moves the bytes. Nothing
- * listens outside the process. The rules BR-1 to BR-8 are in section 7 of the transport design.
+ * listens outside the process. The rules BR-1 to BR-9 are in section 7 of the transport design.
  *
  * <p>One thread, the event loop, owns all state and runs gRPC's transport too. It also gets every
  * completion from the JDK. Nothing on it may block.
@@ -133,9 +137,33 @@ public final class PipeBridge implements AutoCloseable {
     }
   }
 
-  /** Where gRPC connects, with {@link LocalChannel} on {@link #eventLoopGroup}. */
+  /** Where gRPC connects, with {@link #channelFactory} on {@link #eventLoopGroup}. */
   public LocalAddress address() {
     return address;
+  }
+
+  /**
+   * Makes gRPC's end of the connection. A write after the bridge has stopped fails as on a socket
+   * whose peer has left. Netty's own error for it would make gRPC report UNKNOWN in place of
+   * UNAVAILABLE (BR-9).
+   */
+  public ChannelFactory<LocalChannel> channelFactory() {
+    return () -> {
+      var channel = new LocalChannel();
+      // First, so that everything gRPC writes passes it.
+      channel.pipeline().addFirst(new ChannelOutboundHandlerAdapter() {
+        @Override
+        public void write(ChannelHandlerContext to, Object message, ChannelPromise written) {
+          if (stopped) {
+            ReferenceCountUtil.release(message);
+            written.tryFailure(new IOException("the worker pipe is closed", failure.get()));
+          } else {
+            to.write(message, written);
+          }
+        }
+      });
+      return channel;
+    };
   }
 
   /** The bridge's event loop. It runs until {@link #close}. */
@@ -360,7 +388,8 @@ public final class PipeBridge implements AutoCloseable {
       pipe.write(bytes, 0, null, new Completion(count -> {
         if (count <= 0) {
           finishWrite(buffer);
-          fail(new IOException("the pipe accepted no bytes"));
+          // Not an IOException: those can mean that the host has left.
+          fail(new IllegalStateException("the pipe accepted no bytes"));
           reportDrained();
         } else if (bytes.hasRemaining() && !stopped) {
           write(buffer, bytes);

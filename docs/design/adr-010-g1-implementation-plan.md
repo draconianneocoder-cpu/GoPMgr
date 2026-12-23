@@ -156,7 +156,8 @@ with test budgets; the product's numbers come from G2 measurement. The
 TPT-021, G1 offers no debug logs. The rule that worker text reaches no log
 passes with a [Java worker](#g1-8-java-worker-launch) on Linux with the pinned
 Temurin 21, and in a manual run on macOS with OpenJDK 27, which CI does not
-repeat. It stays open for Windows.
+repeat. The Java part also runs on Windows Server in CI. Windows desktop
+editions stay open.
 
 G1-5's TPT-014 left `PLUGIN_NOT_INSTALLED` to G1-7, where it is now
 [built](#g1-7-verified-launch).
@@ -170,7 +171,7 @@ G1-5's TPT-014 left `PLUGIN_NOT_INSTALLED` to G1-7, where it is now
 | G1-5 | Supervisor | Launch with fixed argv and clean environment; Job Object (Windows) or process group (Unix); bootstrap over stdin (INT-02); capped, unpersisted stdout and stderr; §5.1 grace, escalation and bound M; fail-closed containment | TPT-007, TPT-013, TPT-014, TPT-017, TPT-021, TPT-022 |
 | G1-6 | Job lifecycle | D-06 states; cancellation; exit-code and status mapping to `interop.*` codes and ADR-008 keys; no raw worker text in user messages | TPT-012, TPT-014 |
 | G1-7 | Registry | Manifests embedded in or verified against the signed release; capability filtering by version and direction; unknown mandatory schema or protocol major rejected | TPT-015, TPT-016, TPT-017 |
-| G1-8 | Fake worker and the G1 suite | Java fake worker (test only), the bridge under BR-1 to BR-8 (BR-6a, BR-6b, BR-7a), and the full §5 suite in CI on every reachable platform | TPT-003, TPT-004, TPT-012, TPT-013, TPT-018, TPT-019 |
+| G1-8 | Fake worker and the G1 suite | Java fake worker (test only), the bridge under BR-1 to BR-9 (with BR-6a, BR-6b and BR-7a), and the full §5 suite in CI on every reachable platform | TPT-003, TPT-004, TPT-012, TPT-013, TPT-018, TPT-019 |
 | G1-9 | Worker-disabled regression | GoPMgr with workers disabled: full existing suite, frontend smoke, release checks | Existing gates |
 
 ### G1-2 wire contract
@@ -833,7 +834,7 @@ They also verify that duplicate Execute never reaches transport.
 
 For the cross-language fixture, put pinned Temurin 21 and Maven 3.9.11
 on PATH and run `bash scripts/check-interop-java.sh --session`
-on macOS or Linux. This compiles the test-only Java peer and launches
+on macOS, Linux or Windows. This compiles the test-only Java peer and launches
 it through the same Go process owner. It reads the private stdin frame,
 opens a generated Connect RPC over a JDK NIO Unix socket with the
 worker metadata proof, verifies the host proof, checks the negotiated
@@ -843,7 +844,8 @@ after READY and checks the Java acknowledgement and
 selection through the lower-level exchange. Java verifies that host proof and
 withholds READY. Go checks the distinct worker exit
 status and confirms the continuation never ran. CI runs this check on
-Linux.
+Linux and on Windows Server, where the [pipe bridge](#g1-8-java-pipe-bridge)
+takes the socket's place.
 
 Both cases use synthetic job data and fixed fixture versions. The
 packaged Java worker, application integration and Windows desktop
@@ -1155,32 +1157,54 @@ gets every completion from the JDK. This is how it meets the
 | BR-7 | Every failed operation, and a write that moves no bytes, is recorded and closes the bridge | Both sides close without a call to `close` |
 | BR-7a | An empty buffer is dropped and counted | The test pipe reports an empty write |
 | BR-8 | `diagnostics()` returns the counters and the first failure | All of the checks above read it |
+| BR-9 | gRPC's end of the connection comes from `channelFactory()`. It fails a write itself once the bridge has stopped | A write before gRPC's side closes, and one after it but before gRPC is told, both fail as on a socket. 30 real workers are canceled while data moves |
 
 When the host closes a pipe, Windows reports a failed read. One failure at the
 end of a session is therefore normal, and the supervisor's verdict does not
 depend on it. Nothing sends these numbers to the host yet.
 
 The bridge checks run on every system against a test pipe that behaves as the
-JDK's does. 23 planted faults each fail one. The [Java worker
+JDK's does. 28 planted faults each fail one. The [Java worker
 tests](#g1-8-java-worker-launch) run over a real pipe in the Windows preview
-job, with the pinned Temurin 21 and the trimmed runtime. 50 new workers then
-connect there one after another, get READY and leave on a cancel command. On
+job, with the pinned Temurin 21 and the trimmed runtime. On
 Windows a crashed runtime exits with 1 with or without a dump, so the test does
 not prove the core-file argument there. A dump would be in scratch, which is
 deleted. That job is a Windows Server machine: it is
 no evidence for the desktop editions.
 
-Still open in G1-8:
+**The rows of [transport design section
+8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized).**
+The `TestJavaWorker…` tests run where the Java worker check runs: the Windows
+preview job, CI on Linux, and by hand on macOS. So do the bridge checks and the Java bootstrap fixture. The other
+Go tests run on every system unless the table names one.
 
-- the rows of [transport design section
-  8](adr-010-g1-transport-design.md#8-regression-tests-required-before-a-windows-transport-is-finalized)
-  that no test runs on Windows with Java yet: cancellation latency over 30
-  runs, cancellation under backpressure, a grandchild after a crash,
-  `connect-flood`, `impersonate`, `replay` and four sessions at once. Until
-  every row passes, the Windows transport is not final;
-- the measured cancel and crash scenarios of [section 5](#5-test-plan) on
-  every system;
-- Windows 10 and 11, and a signed, installed worker;
+| Row | Tests |
+|---|---|
+| Handshake, duplex | `TestJavaWorkerMovesMoreThanItsHeap`; `TestJavaWorkerLeavesInTimeWhenCanceled` makes 50 new connections (`connect-repeat`). V1 has no `ping` command |
+| Backpressure | `TestJavaWorkerMovesMoreThanItsHeap`, `TestJavaWorkerEndsWhileBothSidesWait`; 20 cancels while the host reads nothing and the worker has shown that its writes wait. There gRPC's window is full. A write that waits in the pipe itself is only tried by the bridge checks |
+| Bridge regressions | The bridge checks above |
+| Cancellation latency | The 50 runs of `TestJavaWorkerLeavesInTimeWhenCanceled`. None may need the host to end the worker, which it does after one second (G). The log has p50, p95 and p99 from the cancel to the end of the session, which includes the host's cleanup. On Windows the worker also looks, before each exit, for a completion-port thread that still waits; it would then exit with another code. Other threads are not listed |
+| Process tree | `TestJavaWorkerLeavesNoProcess`: the worker's child ends with a worker that crashed and with one that ignored the cancel. `TestWorkerJobEndsWholeTree` (Windows only) |
+| Abnormal JVM exit | `TestJavaWorkerOutcomes`, `TestJavaWorkerReportsBrokenRuntime`; in place of `kill`, a crash that the host has to notice and the worker of `TestJavaWorkerLeavesNoProcess` that the host ends |
+| Peer identity | `TestJavaWorkerConnectsPastIntruders`: up to 50 connections from a process that is not the worker, here the test itself. The first comes before the worker and uses the stolen credential. The endpoint closes each one before the protocol, and the job completes. The worker can take the one Windows instance from those that still wait, so the test asks for at least 10. The pairing tests are for `npipe-dual`, which G1 does not use |
+| Credential protection | `TestJavaWorkerCannotConnectAgain`: ten calls with the used proof, then a second connection. `TestWorkerAdmissionOnGRPCStream` for a missing, malformed or wrong proof, `TestWorkerSessionWaitsForReady` for a worker that sends none. In place of the leak detector, `TestWorkerReceivesOnlyLaunchInputs` (Windows only) checks arguments and variables, and `TestWorkerReceivesNoneOfTheUsersEnvironment` (macOS and Linux) the variables only. No test searches for the credential itself |
+| Endpoint squatting | Windows only: `TestPipeRefusesANameInUse`, and `TestPipeTakesNoSecondInstance`, which tries it from another process. On macOS and Linux the socket is in a new private directory with a random name; no test tries to take that name first |
+| Resource exhaustion | `TestJavaWorkerSendsTooLargeMessage`, `TestJavaWorkerOutcomes`, `TestJavaWorkerConnectsPastIntruders` |
+| Concurrency | `TestJavaWorkersAtOnce`: four transfers of different content that all wait for each other before the first block |
+| Bootstrap | `TestSupervisorReportsTypedBootstrapExit`, `TestWorkerSessionClassifiesStartupFailure`, `TestWorkerSessionWaitsForReady` for the handshake limit, `TestLaunchFailureKinds` and `TestJavaWorkerReportsBrokenRuntime` for a missing or broken runtime, and the Java bootstrap fixture |
+| Packaging | Trimmed runtime: yes. Offline: open |
+| Signed execution, desktop editions | Open: [blocked](../testing/adr-010-g1-blocked.md) |
+
+`TestJavaWorkerOpensNoTCPSocket` looks at the worker's sockets during a
+transfer (TPT-020). It first has to find one of its own.
+
+Still open in G1-8, so the Windows transport is not final:
+
+- the offline runs, with the network blocked and a check that the block works;
+- a cancel while a write waits in the pipe itself, with the real worker;
+- the numbers of [section 5](#5-test-plan) on approved hardware. The times
+  above are from CI and development machines;
+- Windows 11 desktop, and a signed, installed worker;
 - the fake worker's own directory, `workers/fake-worker/`. It is still a test
   class in `workers/contract/`.
 
