@@ -34,7 +34,14 @@ const (
 	// maxRetryAfter is the longest wait NVD may ask for before the scan
 	// gives up instead.
 	maxRetryAfter = 2 * time.Minute
+	// maxClockGap is how far the time NVD puts on a page may be from this
+	// computer's clock. An older page is a stale copy that may lack new CVEs.
+	maxClockGap = 24 * time.Hour
 )
+
+// nvdTimeLayout is the form of the times NVD gives, in UTC. Parsing accepts
+// the fraction NVD adds to the seconds.
+const nvdTimeLayout = "2006-01-02T15:04:05"
 
 // nvdClient queries NVD one request at a time. Without an API key NVD
 // allows five requests in a rolling 30 seconds, so requests are spaced by
@@ -50,9 +57,14 @@ type nvdClient struct {
 	sent    bool
 }
 
+// newNVDClient is the client for NVD itself. It does not follow a redirect:
+// the answer must come from the address the output names.
 func newNVDClient() *nvdClient {
 	return &nvdClient{
-		http:    &http.Client{Timeout: 90 * time.Second},
+		http: &http.Client{
+			Timeout:       90 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		baseURL: nvdAPI,
 		delay:   7 * time.Second,
 		backoff: []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second},
@@ -71,8 +83,8 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// errNoVerdict marks a failure to get NVD's whole answer: the scan decided
-// nothing, which is not the same as finding an advisory.
+// errNoVerdict marks an answer from NVD that is missing or incomplete. It is
+// not a finding, but may be joined with one.
 var errNoVerdict = errors.New("no verdict: NVD gave no complete answer")
 
 // nvdPage is one response page. The counts are pointers so that a missing
@@ -91,8 +103,9 @@ type nvdPage struct {
 	} `json:"vulnerabilities"`
 }
 
-// check rejects a page that is not a CVE API 2.0 page starting at start.
-func (p nvdPage) check(start int) error {
+// check rejects a page that is not a CVE API 2.0 page starting at start and
+// written within maxClockGap of now.
+func (p nvdPage) check(start int, now time.Time) error {
 	switch {
 	case p.Format != "NVD_CVE" || p.Version != "2.0":
 		return fmt.Errorf("response is not an NVD CVE API 2.0 page (format %q, version %q)", p.Format, p.Version)
@@ -104,6 +117,13 @@ func (p nvdPage) check(start int) error {
 		start+len(p.Vulnerabilities) > *p.TotalResults:
 		return fmt.Errorf("page counts do not add up (start %d, %d results of %d per page, total %d)",
 			start, len(p.Vulnerabilities), *p.ResultsPerPage, *p.TotalResults)
+	}
+	written, err := time.Parse(nvdTimeLayout, p.Timestamp)
+	if err != nil {
+		return fmt.Errorf("page time %q does not parse", p.Timestamp)
+	}
+	if gap := now.Sub(written).Abs(); gap > maxClockGap {
+		return fmt.Errorf("page time %s UTC is %s from this computer's clock, more than the %s allowed", p.Timestamp, gap.Round(time.Minute), maxClockGap)
 	}
 	return nil
 }
@@ -123,7 +143,7 @@ type listing struct {
 // a page boundary, unseen. A changed total or a repeated CVE shows it; one
 // entry removed and another added between two pages would not. On
 // 2026-12-23 each product's list came in one page.
-func (n *nvdClient) list(ctx context.Context, vendor, product string) (listing, error) {
+func (n *nvdClient) list(ctx context.Context, vendor, product string, now func() time.Time) (listing, error) {
 	var l listing
 	name := vendor + ":" + product
 	seen := map[string]bool{}
@@ -140,7 +160,7 @@ func (n *nvdClient) list(ctx context.Context, vendor, product string) (listing, 
 		if err != nil {
 			return l, err
 		}
-		if err := p.check(start); err != nil {
+		if err := p.check(start, now()); err != nil {
 			return l, fmt.Errorf("%w: %s: %w", errNoVerdict, u, err)
 		}
 		if page == 0 {

@@ -40,21 +40,43 @@ func recordedNVD(t *testing.T) http.Handler {
 	})
 }
 
+// testReviewDay is testReview's reviewed_on.
+var testReviewDay = time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+
+// testReview has the components and dispositions reviewed.json had when NVD's
+// answers were recorded. The scan tests use it instead of reviewed.json, so
+// that a new review, a new disposition or an engine upgrade does not break
+// them.
+func testReview() record {
+	return record{
+		ReviewedOn: "2026-12-07",
+		Components: []component{
+			{Name: "SQLite", CPEVendor: "sqlite", CPEProduct: "sqlite", Version: "3.54.1"},
+			{Name: "SQLCipher", CPEVendor: "zetetic", CPEProduct: "sqlcipher", Version: "4.21.0"},
+			{Name: "LibTomCrypt", CPEVendor: "libtom", CPEProduct: "libtomcrypt", Version: "1.18.2", VersionLabel: "1.18.2-develop"},
+		},
+		Dispositions: []disposition{
+			{ID: "CVE-2026-119586", Component: "SQLite", Status: statusNotAffected},
+			{ID: "CVE-2019-17362", Component: "LibTomCrypt", Status: statusNotAffected},
+		},
+	}
+}
+
 // On 2026-12-22 the scan reported a clean result while two advisories
-// covered the engine by version range. Against NVD's answers of that day it
-// must name both as reviewed, and fail on exactly those two when the record
-// has no disposition for them.
+// covered the engine by version range. Against the answers NVD gave hours
+// later it must name both as reviewed, and fail on exactly those two when
+// the review has no disposition for them.
 func TestScanFindsAdvisoriesGivenAsRanges(t *testing.T) {
 	srv := httptest.NewServer(recordedNVD(t))
 	t.Cleanup(srv.Close)
-	scan := func(root string) (string, error) {
-		day := reviewDay(t, root)
+	scanned := func(r record) (string, error) {
 		var out bytes.Buffer
-		err := run(context.Background(), []string{"scan", "-root", root}, &out, testClient(srv, nil), func() time.Time { return day })
+		err := scan(context.Background(), r, testClient(srv, nil), &out, func() time.Time { return time.Date(2026, 12, 23, 0, 26, 0, 0, time.UTC) })
 		return out.String(), err
 	}
 
-	out, err := scan(repoRoot)
+	r := testReview()
+	out, err := scanned(r)
 	if err != nil {
 		t.Fatalf("scan: %v\n%s", err, out)
 	}
@@ -68,21 +90,9 @@ func TestScanFindsAdvisoriesGivenAsRanges(t *testing.T) {
 		}
 	}
 
-	root := writeTree(t)
-	editFile(t, root, recordPath, func(s string) string {
-		var r map[string]any
-		if err := json.Unmarshal([]byte(s), &r); err != nil {
-			t.Fatal(err)
-		}
-		r["dispositions"] = []any{}
-		edited, err := json.Marshal(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(edited)
-	})
+	r.Dispositions = nil
 	const both = "2 advisories apply to the vendored engine without a disposition: [SQLite CVE-2026-119586 LibTomCrypt CVE-2019-17362]"
-	if out, err := scan(root); err == nil || !strings.Contains(err.Error(), both) {
+	if out, err := scanned(r); err == nil || !strings.Contains(err.Error(), both) {
 		t.Fatalf("scan without dispositions = %v, want %q\n%s", err, both, out)
 	}
 }
