@@ -33,8 +33,8 @@
     "third_party/go-sqlcipher/sha1.c": "a22a94d00b99572e16177a1e9bdff793adb87cd8268cac5831b6e72771f6ac14",
     "third_party/go-sqlcipher/sha256.c": "20381c460d63e2c95873ad2edb1723b810853e645901fbe516459bcc7a46f9b2",
     "third_party/go-sqlcipher/sha512.c": "5b6d9351bcff12027659a78c919d92aeb6e06de4aa688732725ebc4f14b12d0f",
-    "third_party/go-sqlcipher/sqlite3.c": "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b",
-    "third_party/go-sqlcipher/sqlite3.h": "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec",
+    "third_party/go-sqlcipher/sqlite3.c": "0f8237c71c862d8d57fbc93cfda5e275d19b5f40730b01290737cd86a133d319",
+    "third_party/go-sqlcipher/sqlite3.h": "7112a45d5602ab2c4e2905b4ca64999fbc27a878a86b46d19251d078ad36eee6",
     "third_party/go-sqlcipher/sqlite3_opt_unlock_notify.c": "e7bb554fc02d2893c601788b44bec1ba68cba18cfd456e73a2920d56eb4f7f92",
     "third_party/go-sqlcipher/tomcrypt.h": "9d3b93d7725c7bf84e16901db65515c873d9977d710313758456c4bcca785af3",
     "third_party/go-sqlcipher/tomcrypt_argchk.h": "348aed2c8ba23ac07180408958771bb89bc8582495d76c91ba00f4636656d2af",
@@ -57,7 +57,7 @@
       "name": "SQLite",
       "cpe_vendor": "sqlite",
       "cpe_product": "sqlite",
-      "version": "3.54.1",
+      "version": "3.55.0",
       "version_sources": [
         {"file": "third_party/go-sqlcipher/sqlite3.h", "macro": "SQLITE_VERSION"},
         {"file": "third_party/go-sqlcipher/sqlite3.c", "macro": "SQLITE_VERSION"}
@@ -67,7 +67,7 @@
       "name": "SQLCipher",
       "cpe_vendor": "zetetic",
       "cpe_product": "sqlcipher",
-      "version": "4.21.0",
+      "version": "4.22.0",
       "version_sources": [
         {"file": "third_party/go-sqlcipher/sqlite3.c", "macro": "CIPHER_VERSION_NUMBER"}
       ]

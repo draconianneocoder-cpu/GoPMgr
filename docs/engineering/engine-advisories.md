@@ -224,6 +224,23 @@ document.
 
 For a review that is only out of date, do steps 4 and 5.
 
+## Evidence, 2026-12-23 (UTC), SQLCipher 4.22.0
+
+SQLCipher 4.22.0 with SQLite 3.55.0, on macOS 27, from the branch carrying the
+upgrade ([upgrade evidence](../testing/sqlcipher-4-22-upgrade.md)).
+
+| Query | NVD returned | Applies |
+| --- | --- | --- |
+| `sqlite:sqlite`, any version | 77 | none at 3.55.0 |
+| `zetetic:sqlcipher`, any version | 2 | none at 4.22.0 |
+| `libtom:libtomcrypt`, any version | 3 | CVE-2019-17362 (through 1.18.2): `not_affected` |
+
+`make engine-advisories` passed. The five advisories marked **Present** in the
+section below all end before 3.55.0, so the upgrade fixes them. NVD still has no
+version data for them. Five FTS5 advisories (CVE-2026-152923 and -154739 to
+-154742) also cover 3.55.0; GoPMgr does not compile FTS5. A build that sets the
+`sqlite_fts5` or `fts5` tag would need a later engine first.
+
 ## Evidence, 2026-12-23 (UTC), after NVD changed a version range
 
 At 20:43 UTC NVD changed the versions of CVE-2026-119586 from "through 3.54.1"

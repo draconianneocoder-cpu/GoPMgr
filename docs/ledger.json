@@ -1,5 +1,5 @@
 {
-  "next_id": 279,
+  "next_id": 280,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2647,6 +2647,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/signed-documents-and-workers-owner-decisions-2026-12-22.md",
       "summary": "Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel"
+    },
+    {
+      "id": "DOC-0279",
+      "path": "docs/testing/sqlcipher-4-22-upgrade.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/sqlcipher-4-22-upgrade.md",
+      "summary": "SQLCipher 4.22.0 upgrade evidence (2026-12-23)"
     }
   ],
   "planned": [
