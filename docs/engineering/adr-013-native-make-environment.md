@@ -69,8 +69,8 @@ uses the launcher for its Go test since 2026-12-22. A manual guarded command can
 python3 scripts/native-go-env.py go -- go test ./internal/auth
 ```
 
-This bounded completion does not close all of P6-E or establish macOS 26 native
-execution. The original [characterization](adr-013-compiler-policy.md) remains
+This bounded completion does not close all of P6-E or establish native execution
+on the minimum macOS. The original [characterization](adr-013-compiler-policy.md) remains
 historical evidence for its recorded revision and compiler settings.
 
 ## Risk and verification
@@ -142,5 +142,5 @@ The subsequent [standalone release/validator slice](adr-013-release-native-envir
 aligns release race execution, encrypted-database tests and PDF generators.
 Other direct analysis helpers and standalone coverage invocations still need
 their own caller review; this Make-only evidence does not qualify those paths.
-Minimum-version macOS 26 execution, installer and notarization evidence, and
-hosted runner suitability remain release gates.
+Execution on the minimum macOS (27 since 2026-12-08), installer and notarization
+evidence, and hosted runner suitability remain release gates.

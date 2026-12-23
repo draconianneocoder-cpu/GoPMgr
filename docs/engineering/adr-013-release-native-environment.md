@@ -103,6 +103,6 @@ Standalone coverage-script invocation still remains outside these slices;
 canonical Make coverage is already guarded.
 
 This does not complete all of P6-E, execute the full release pipeline or qualify
-minimum-version macOS 26, Ubuntu 24.04, Windows, installer/notarization or trusted
+the minimum macOS (27 since 2026-12-08) or Ubuntu (26.04 since 2026-11-09), Windows, installer/notarization or trusted
 external PAdES interoperability. No hosted checks or publication are authorized
 by this slice. Local receipts are retained in ignored task state.
