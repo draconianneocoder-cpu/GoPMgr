@@ -264,7 +264,10 @@ Run from an Ubuntu container, Go 1.27.4, `main` at `d764e50` plus this change.
 | SQLCipher, any version (control) | CVE-2020-27207, CVE-2021-3119 | Shows the version filter narrows |
 | SQLite 3.33.0 and SQLCipher 4.4.2 (negative control: the engine shipped until 2026-11-10, in a scratch tree) | 18 and 1 | Fails: 18 advisories without a disposition, including CVE-2021-20227 and CVE-2025-6965 |
 
-`make engine-advisories` passed on the real tree.
+`make engine-advisories` passed on the real tree. The SQLCipher control is
+now built into the scan; the version-filter comparison above can be repeated
+by hand to re-confirm the API behaviour after any NVD change. (Superseded on
+2026-12-22: the scan no longer uses NVD's version filter.)
 
 ## Evidence, 2026-12-07, LibTomCrypt branch
 
@@ -288,8 +291,10 @@ so against SQLCipher 4.20.0, before the 4.21.0 refresh was merged.
   described above was observed, not confirmed from documentation, and the
   rate limit is as NVD's site is quoted by a web search.
 - The scan sees only what NVD matches to the CPE. A CVE NVD has not yet
-  analysed has no configurations and is not returned; step 4 above is the
-  manual cover for that backlog. This is residual risk. An NVD keyword search
+  analysed usually has no configurations, so it is not returned; step 4 above
+  is the manual cover for that backlog. This is residual risk. One that NVD
+  does list for the product before finishing its analysis fails the scan until
+  a person reviews it. An NVD keyword search
   on 2026-12-23 found two such entries: CVE-2026-51936 (SQLCipher before
   4.15.0, so not 4.21.0) and CVE-2026-146431 (Dropbear, partly from
   LibTomCrypt's ECDSA signing, which GoPMgr does not compile).

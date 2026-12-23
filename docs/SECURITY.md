@@ -356,8 +356,8 @@ ones, against Go 1.27.5 and the 40 modules it scanned.
 
 Fix an advisory when a fixed version exists and nothing else breaks. List one
 here as accepted risk only when no fix exists, with the reason it does not
-affect GoPMgr. The SQLCipher and SQLite C engine is outside `govulncheck`'s
-view; its advisories are reviewed with `tools/engine-advisories`
+affect GoPMgr. The vendored SQLCipher, SQLite and LibTomCrypt C code is outside
+`govulncheck`'s view; its advisories are reviewed with `tools/engine-advisories`
 ([procedure](engineering/engine-advisories.md)).
 
 ## Reporting
