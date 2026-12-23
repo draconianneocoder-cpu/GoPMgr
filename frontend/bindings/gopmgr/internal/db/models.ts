@@ -133,6 +133,13 @@ export interface RepairResult {
     "snapshot"?: string;
 
     /**
+     * RecordsMissing names the tables that lack a record one of their indexes
+     * still listed, so a record may be lost. It is not a full list of losses:
+     * damage can take a record and its index entries together.
+     */
+    "records_missing"?: string[] | null;
+
+    /**
      * Swapped and DamagedCopy are set by the caller that swaps the
      * snapshot into place: DamagedCopy is where the damaged file was kept.
      */

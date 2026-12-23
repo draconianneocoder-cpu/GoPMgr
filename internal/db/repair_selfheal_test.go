@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -389,5 +390,135 @@ func TestInformativeSelfHeal_StaleBackupRemovalFailureIsReported(t *testing.T) {
 	}
 	if result.Report.Context != "STALE_BACKUP_REMOVE_FAILED" {
 		t.Errorf("report context = %q, want STALE_BACKUP_REMOVE_FAILED", result.Report.Context)
+	}
+}
+
+// projectKind is one of the two kinds of project file.
+type projectKind struct {
+	name string
+	open func(path string) (*Database, error)
+	swap func(d *Database, path string) (*Database, error)
+}
+
+func projectKinds(t *testing.T) []projectKind {
+	dek := testDEK(t, 0x66)
+	return []projectKind{
+		{"plain", InitDB, (*Database).SwapInSnapshot},
+		{"encrypted",
+			func(path string) (*Database, error) { return InitEncryptedDB(path, dek) },
+			func(d *Database, path string) (*Database, error) { return d.SwapInEncryptedSnapshot(path, dek) }},
+	}
+}
+
+// loseWrite makes a project file whose disk lost the last write of one page:
+// it runs setup, then change, and puts back the page of the named table or
+// index as it was in between. SQLCipher accepts an older page of the same
+// file, so the fault is the same on an encrypted project.
+func loseWrite(t *testing.T, kind projectKind, object string, setup, change func(d *Database)) (path string) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "project.gopmgr")
+	var root, pageSize int
+	afterClosing := func(run func(d *Database)) []byte {
+		d, err := kind.open(path)
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		run(d)
+		if err := d.Conn.QueryRow(`SELECT rootpage FROM sqlite_master WHERE name = ?`, object).Scan(&root); err != nil {
+			t.Fatalf("page of %s: %v", object, err)
+		}
+		if err := d.Conn.QueryRow(`PRAGMA page_size`).Scan(&pageSize); err != nil {
+			t.Fatalf("page size: %v", err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatalf("close: %v", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		return data
+	}
+	before := afterClosing(setup)
+	after := afterClosing(change)
+	start, end := (root-1)*pageSize, root*pageSize
+	copy(after[start:end], before[start:end])
+	if err := os.WriteFile(path, after, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return path
+}
+
+// VACUUM INTO copies an index as it is, so an index that disagrees with its
+// table survived the repair: the copy then failed the check before the swap,
+// and the project could be neither repaired nor backed up. The table is what
+// the repair keeps. When an index still names a record the table lacks, that
+// record may be lost, and the result has to say so.
+func TestRepairRebuildsAnIndexThatDisagreesWithItsTable(t *testing.T) {
+	for _, fault := range []struct {
+		lost, kept string
+		missing    []string
+	}{
+		{lost: "idx_stakeholders_project", kept: "Ann Bo Cy"},
+		{lost: "stakeholders", kept: "Ann", missing: []string{"stakeholders"}},
+	} {
+		for _, kind := range projectKinds(t) {
+			t.Run(fault.lost+"/"+kind.name, func(t *testing.T) {
+				var project Project
+				save := func(d *Database, names ...string) {
+					for _, name := range names {
+						if _, err := d.SaveStakeholder(Stakeholder{ProjectID: project.ID, Name: name, Category: StakeholderTeam}); err != nil {
+							t.Fatalf("stakeholder: %v", err)
+						}
+					}
+				}
+				path := loseWrite(t, kind, fault.lost, func(d *Database) {
+					var err error
+					if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
+						t.Fatalf("project: %v", err)
+					}
+					save(d, "Ann")
+				}, func(d *Database) { save(d, "Bo", "Cy") })
+
+				d, err := kind.open(path)
+				if err != nil {
+					t.Fatalf("reopen: %v", err)
+				}
+				t.Cleanup(func() { _ = d.Close() })
+				if ok, err := d.CheckIntegrity(); err != nil || ok {
+					t.Fatalf("CheckIntegrity before the repair = %v, %v; want the damage reported", ok, err)
+				}
+				result, err := d.InformativeSelfHeal(path)
+				if err != nil || !result.Success || result.Snapshot == "" {
+					t.Fatalf("InformativeSelfHeal = %+v, %v; want a rebuilt copy", result, err)
+				}
+				if !slices.Equal(result.RecordsMissing, fault.missing) {
+					t.Errorf("RecordsMissing = %q, want %q", result.RecordsMissing, fault.missing)
+				}
+				// --repair prints only the log.
+				if warned := strings.Contains(strings.Join(result.Log, "\n"), "Some records may be missing from: stakeholders."); warned != (fault.missing != nil) {
+					t.Errorf("log = %q, warning = %v", result.Log, warned)
+				}
+				fresh, err := kind.swap(d, path)
+				if err != nil {
+					t.Fatalf("swap in the rebuilt copy: %v", err)
+				}
+				d = fresh
+				if ok, err := d.CheckIntegrity(); err != nil || !ok {
+					t.Fatalf("CheckIntegrity after the repair = %v, %v; want a sound file", ok, err)
+				}
+				list, err := d.ListStakeholders(project.ID, "")
+				if err != nil {
+					t.Fatalf("ListStakeholders: %v", err)
+				}
+				var names []string
+				for _, s := range list {
+					names = append(names, s.Name)
+				}
+				if got := strings.Join(names, " "); got != fault.kept {
+					t.Fatalf("stakeholders after the repair = %q, want %q", got, fault.kept)
+				}
+			})
+		}
 	}
 }

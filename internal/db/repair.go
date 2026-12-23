@@ -4,9 +4,13 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"gopmgr/internal/sqlitedriver"
 
@@ -25,6 +29,10 @@ type RepairResult struct {
 	// run's snapshot may be swapped in: a leftover .bak from an earlier
 	// run is an older copy of the project.
 	Snapshot string `json:"snapshot,omitempty"`
+	// RecordsMissing names the tables that lack a record one of their indexes
+	// still listed, so a record may be lost. It is not a full list of losses:
+	// damage can take a record and its index entries together.
+	RecordsMissing []string `json:"records_missing,omitempty"`
 	// Swapped and DamagedCopy are set by the caller that swaps the
 	// snapshot into place: DamagedCopy is where the damaged file was kept.
 	Swapped     bool   `json:"swapped"`
@@ -36,7 +44,7 @@ type RepairResult struct {
 //  1. PRAGMA integrity_check; on the live database.
 //  2. If clean, return success immediately.
 //  3. If dirty, rebuild a side-by-side .bak copy via VACUUM INTO from the
-//     pages SQLite can still read.
+//     pages SQLite can still read, then rebuild the copy's indexes.
 //
 // It never replaces the live file and does not check the copy: the app's
 // Check and repair verifies it and swaps it in (SwapInSnapshot); the
@@ -79,7 +87,18 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
 		return result, err
 	}
+	missing, err := db.rebuildSnapshotIndexes(snapshotPath)
+	if err != nil {
+		result.Report = debug.Wrap(err, "SNAPSHOT_REINDEX_FAILED")
+		result.Log = append(result.Log, "Could not rebuild the copy's indexes: "+err.Error())
+		return result, err
+	}
 	result.Snapshot = snapshotPath
+	if len(missing) > 0 {
+		result.RecordsMissing = missing
+		result.Log = append(result.Log, fmt.Sprintf(
+			"Some records may be missing from: %s. An index still listed them. Compare with a backup.", strings.Join(missing, ", ")))
+	}
 
 	// 3. The caller swaps the copy in (SwapInSnapshot), after checking
 	// it. It cannot happen here because db.Conn is held by the rest of
@@ -87,6 +106,87 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 	result.Success = true
 	result.Log = append(result.Log, fmt.Sprintf("Wrote the rebuilt copy to %s.", snapshotPath))
 	return result, nil
+}
+
+// rebuildSnapshotIndexes makes every index of the copy from its table.
+// VACUUM INTO does not: it copies an index as it is, so one that disagrees
+// with its table would still disagree in the copy. Only the copy is
+// changed. It is attached to the live connection because that holds the
+// key: SQLCipher opens an attached file with the main file's key.
+//
+// Rebuilding removes the index entries of records the table no longer has,
+// which can be the only sign of a lost record, so missing names those
+// tables first.
+func (db *Database) rebuildSnapshotIndexes(snapshotPath string) (missing []string, err error) {
+	ctx := context.Background()
+	conn, err := db.Conn.Conn(ctx) // ATTACH holds for one connection
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS snapshot", snapshotPath); err != nil {
+		return nil, fmt.Errorf("open the rebuilt copy: %w", err)
+	}
+	defer func() {
+		_, detachErr := conn.ExecContext(ctx, "DETACH DATABASE snapshot")
+		err = errors.Join(err, detachErr)
+	}()
+
+	indexes, err := snapshotIndexes(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("list the rebuilt copy's indexes: %w", err)
+	}
+	for _, x := range indexes {
+		if x.listsEveryRow && !slices.Contains(missing, x.table) {
+			var orphaned bool
+			query := fmt.Sprintf("SELECT EXISTS (SELECT rowid FROM snapshot.%[1]s INDEXED BY %[2]s EXCEPT SELECT rowid FROM snapshot.%[1]s NOT INDEXED)", // #nosec G201 -- both names are quoted.
+				quoteName(x.table), quoteName(x.name))
+			if err := conn.QueryRowContext(ctx, query).Scan(&orphaned); err != nil {
+				return nil, fmt.Errorf("compare index %s with its table: %w", x.name, err)
+			}
+			if orphaned {
+				missing = append(missing, x.table)
+			}
+		}
+	}
+	for _, x := range indexes {
+		// A bare REINDEX would also rebuild the live file's indexes.
+		if _, err := conn.ExecContext(ctx, "REINDEX snapshot."+quoteName(x.name)); err != nil {
+			return nil, fmt.Errorf("rebuild index %s: %w", x.name, err)
+		}
+	}
+	return missing, nil
+}
+
+type snapshotIndex struct {
+	name, table string
+	// listsEveryRow is false for a partial index, whose surplus entries are
+	// of records that exist, and for a table without rowids to compare.
+	listsEveryRow bool
+}
+
+func snapshotIndexes(ctx context.Context, conn *sql.Conn) (indexes []snapshotIndex, err error) {
+	rows, err := conn.QueryContext(ctx, `
+		SELECT i.name, t.name, NOT i.partial AND NOT t.wr
+		FROM pragma_table_list AS t, pragma_index_list(t.name, 'snapshot') AS i
+		WHERE t.schema = 'snapshot' AND NOT (t.wr AND i.origin = 'pk')
+		ORDER BY t.name, i.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var x snapshotIndex
+		if err := rows.Scan(&x.name, &x.table, &x.listsEveryRow); err != nil {
+			return nil, err
+		}
+		indexes = append(indexes, x)
+	}
+	return indexes, rows.Err()
+}
+
+func quoteName(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 // dropIdleConnections closes the pool's idle connections, so the next
