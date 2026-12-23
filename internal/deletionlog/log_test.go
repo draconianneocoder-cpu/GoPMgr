@@ -105,16 +105,56 @@ func TestDeletionLogIsAppendOnly(t *testing.T) {
 	}
 }
 
-// The "requested" entry must be on disk before a project is removed, so
-// commits must be fully synced, not WAL's default NORMAL.
+// The "requested" entry must be on disk before a project is removed. On macOS
+// that needs fullfsync as well as synchronous=FULL, on whichever pooled
+// connection writes the entry, not only on the one Open used.
 func TestDeletionLogSyncsEveryCommit(t *testing.T) {
-	l := openTestLog(t, filepath.Join(t.TempDir(), "deletions.gopmgr"), testDEK(0x42))
-	var mode int
-	if err := l.db.QueryRow(`PRAGMA synchronous`).Scan(&mode); err != nil {
+	for _, tc := range []struct {
+		name string
+		held int // connections kept busy while the entry is written
+	}{{"first connection", 0}, {"later connection", 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			l := openTestLog(t, filepath.Join(t.TempDir(), "deletions.gopmgr"), testDEK(0x42))
+			// Leave Requested exactly one connection, the one with the trigger.
+			l.db.SetMaxOpenConns(tc.held + 1)
+			for range tc.held {
+				held, err := l.db.Conn(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = held.Close() })
+			}
+			if _, err := l.db.ExecContext(ctx, `CREATE TEMP TABLE seen (synchronous, fullfsync);
+				CREATE TEMP TRIGGER record_sync BEFORE INSERT ON deletion_events BEGIN
+					INSERT INTO seen SELECT s.synchronous, f.fullfsync FROM pragma_synchronous s, pragma_fullfsync f;
+				END`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := l.Requested(Request{Actor: "alice", ProjectName: "Bridge"}); err != nil {
+				t.Fatal(err)
+			}
+			var synchronous, full int
+			if err := l.db.QueryRowContext(ctx, `SELECT synchronous, fullfsync FROM seen`).Scan(&synchronous, &full); err != nil {
+				t.Fatal(err)
+			}
+			if synchronous != 2 || full != 1 { // 2 = FULL
+				t.Fatalf("while the entry is written: synchronous, fullfsync = %d, %d, want 2, 1", synchronous, full)
+			}
+		})
+	}
+}
+
+// An entry that may not be on disk must not let a project be removed, so a
+// connection that would sync less is refused rather than used.
+func TestDeletionLogRefusesAConnectionThatSyncsLess(t *testing.T) {
+	db, err := openSynced(filepath.Join(t.TempDir(), "log.db") + "?_journal_mode=WAL&_synchronous=NORMAL")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if mode != 2 { // 2 = FULL
-		t.Fatalf("PRAGMA synchronous = %d, want 2 (FULL)", mode)
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Ping(); err == nil || !strings.Contains(err.Error(), "synchronous and fullfsync are 1 and 1") {
+		t.Fatalf("Ping with synchronous=NORMAL = %v, want the connection refused", err)
 	}
 }
 
