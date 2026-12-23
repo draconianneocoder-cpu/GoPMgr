@@ -90,4 +90,25 @@ in `internal/sqlitedriver/testdata` are still opened by a permanent test.
 
 ## Verification
 
-@@TABLE@@
+At commit `90ee313b`; later commits change documentation only.
+
+| Check | macOS 27 (arm64) | Ubuntu 26.04 (amd64) |
+| --- | --- | --- |
+| `make verify` | passed | passed |
+| `make check-release`: race detector, production build, encrypted database, live advisory scan, PDF/A and PAdES checks | passed | @@UBU@@ |
+| golangci-lint, `memory-scan`, `secret-scan`, `license-check` | passed | not run |
+| `make coverage-ledger-drift` | passed after two percentages were corrected | not run |
+
+On Windows, the hosted preview job (Windows Server) builds the app with this
+engine and passes `go test ./internal/sqlitedriver`, which includes the source
+hashes, encryption and the files written by SQLCipher 4.4.2.
+
+**Not verified:**
+
+- The published cases for CVE-2026-156328, -156331, -156333 and -156334 were not
+  run. The fixes are taken from SQLite's release notes and source.
+- On Windows, the full suite and the release checks have not run, and nor has
+  the app on a desktop edition.
+- The Windows installer script was not compiled
+  (`GOPMGR_SKIP_NSIS_COMPILE=1`).
+- A real power loss is not tested (SEC-07).

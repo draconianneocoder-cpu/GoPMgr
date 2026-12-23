@@ -110,7 +110,8 @@ Before the tag, also require:
 - `make check-encrypted-db` from the candidate commit, including the SQLCipher
   source-provenance, WAL-reset (with its guard-removed control), and
   old-engine fixture tests. The SQLCipher 4.22.0 engine
-  must also be built and run on Windows; @@WIN@@
+  must also be built and run on a Windows desktop. So far only the hosted
+  preview job (Windows Server) has built it and passed the driver tests
   ([4.22 evidence](testing/sqlcipher-4-22-upgrade.md),
   [4.21 evidence](testing/sqlcipher-4-21-upgrade.md),
   [4.20 evidence](testing/sqlcipher-4.20-upgrade.md)). A future SQLCipher source refresh must update the pinned
