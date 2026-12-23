@@ -137,7 +137,8 @@ jobs:
         run: |
           sudo apt-get update
           # make verify includes source-contract checks implemented with rg.
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config ripgrep
+          # The Java worker check runs without a network under bubblewrap.
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config ripgrep bubblewrap
           command -v rg >/dev/null
 
       - name: Download Go modules
@@ -168,7 +169,7 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('workers/contract/pom.xml', 'scripts/check-interop-java.sh', 'spikes/adr010-g0-transport/scripts/toolchain.sh') }}
           restore-keys: maven-${{ runner.os }}-
 
-      - name: Check Java worker wire fixtures, pipe bridge and Unix session
+      - name: Check Java worker wire fixtures, pipe bridge and Unix session, also offline
         run: |
           bash spikes/adr010-g0-transport/scripts/toolchain.sh linux-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
           JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
@@ -177,7 +178,7 @@ jobs:
           test -x "$maven_bin/mvn"
           export JAVA_HOME
           export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
-          bash scripts/check-interop-java.sh --session
+          bash scripts/check-interop-java.sh --offline
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -289,7 +290,7 @@ jobs:
           key: maven-${{ runner.os }}-${{ hashFiles('workers/contract/pom.xml', 'scripts/check-interop-java.sh', 'spikes/adr010-g0-transport/scripts/toolchain.sh') }}
           restore-keys: maven-${{ runner.os }}-
 
-      - name: Check Java worker wire fixtures, pipe bridge and pipe session
+      - name: Check Java worker wire fixtures, pipe bridge and pipe session, also offline
         run: |
           bash spikes/adr010-g0-transport/scripts/toolchain.sh windows-x64 "$PWD/.tmp/interop-jdk" > .tmp/interop-java-tools
           JAVA_HOME="$(sed -n 's/^JDK_HOME=//p' .tmp/interop-java-tools)"
@@ -299,7 +300,9 @@ jobs:
           export PATH="$JAVA_HOME/bin:$maven_bin:$PATH"
           JAVA_HOME="$(cygpath -m "$JAVA_HOME")"
           export JAVA_HOME
-          bash scripts/check-interop-java.sh --session
+          # The offline run blocks the worker with firewall rules.
+          powershell -NoProfile -NonInteractive -Command 'Set-NetFirewallProfile -All -Enabled True -ErrorAction Stop'
+          bash scripts/check-interop-java.sh --offline
 
   license:
     name: License check (REUSE)

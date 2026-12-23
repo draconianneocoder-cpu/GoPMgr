@@ -31,8 +31,8 @@ decision 6.
 |---|---|---|---|
 | BLK-01 | Windows 11 x64 **desktop** | TPT-003, TPT-004 on the advertised Windows target; design §8 platform row; any Windows desktop claim | No hosted standard runner has a Windows 11 x64 client image |
 | BLK-02 | Windows 10 x64 (22H2) | Nothing in G1 since 2026-12-05: [DEC-CI-PLATFORMS](../review/owner-decisions-2026-12-05.md) removed Windows 10 from the targets. Before that, the same as BLK-01 (P04-D5) | No hosted image of any kind |
-| BLK-03 | Elevated host and non-elevated same-user intruder, on BLK-01 and BLK-02 | TPT-026; P04-D3 privileged and unprivileged interactions | Needs a desktop session with UAC split tokens. Hosted runners run as an administrator without one |
-| BLK-04 | macOS 13 arm64 (stated minimum) | TPT-002 on the minimum version | The oldest hosted image is macOS 14 |
+| BLK-03 | Elevated host and non-elevated same-user intruder, on BLK-01 | TPT-026; P04-D3 privileged and unprivileged interactions | Needs a desktop session with UAC split tokens. Hosted runners run as an administrator without one |
+| BLK-04 | macOS 13 arm64 (the minimum until 2026-11-05) | Nothing: the minimum is macOS 27 since 2026-12-08 ([current state](../design/adr-010-g1-implementation-plan.md#7-blocked-items-and-the-resources-they-need)). Before that, TPT-002 on the minimum version | The oldest hosted image was macOS 14 |
 | BLK-05 | macOS Developer ID test signing, notarization, Gatekeeper | TPT-002 signed-app clause; Team-ID library validation | Needs an Apple Developer ID identity in a secured signing service |
 | BLK-06 | Windows Authenticode test signing and WDAC | Signed execution on Windows; design §8 signed row | Needs a test-signing service and a WDAC test machine |
 | BLK-07 | Installed, signed application on every OS | TPT-002, the design §8 packaging and signed rows, the plan §2.2 offline package | Needs G1 packaging, which needs BLK-05 and BLK-06 |
@@ -40,19 +40,17 @@ decision 6.
 
 ## 2. Acquisition and validation plan
 
-### BLK-01 and BLK-02: Windows 11 and Windows 10 x64 desktops
+### BLK-01: Windows 11 x64 desktop
 
 **Options, in order of preference:**
 
 1. **Self-hosted, ephemeral runner on licensed VMs.** One Windows 11 Pro
-   or Enterprise 24H2 VM and one Windows 10 22H2 VM, under Hyper-V,
-   VirtualBox or VMware on an owner machine, or in Azure.
-   - Licensing: each VM needs its own licensed Windows. Azure Windows 11
-     and 10 client images need eligible licensing; the maintainer
-     confirms it.
+   or Enterprise 24H2 VM, under Hyper-V, VirtualBox or VMware on an owner
+   machine, or in Azure.
+   - Licensing: the VM needs its own licensed Windows. Azure Windows 11
+     client images need eligible licensing; the maintainer confirms it.
    - Registration: repository **Settings → Actions → Runners → New
-     self-hosted runner**, with labels `self-hosted, windows, x64, win11`
-     (or `win10`).
+     self-hosted runner**, with labels `self-hosted, windows, x64, win11`.
    - Run the runner with `--ephemeral`, and revert the VM to a clean
      snapshot after each job.
    - **Security:** this repository is public, so the job must not run for
@@ -62,12 +60,12 @@ decision 6.
 2. **GitHub larger runner with the "Windows 11 desktop" partner image.**
    It is paid. The documentation says it needs a credit card, but does not
    say which plans may use it; check plan eligibility for this account
-   first. It covers BLK-01 only, not Windows 10.
+   first.
 3. **Owner device, manual run.** Use the same commands as CI, and commit
    the evidence files from that run. This is acceptable evidence when the
    run is recorded with its commit and OS build.
 
-**Validation, on each OS:**
+**Validation:**
 
 - the G0 probe now, and the G1 suite (plan §5) once it exists, on the
   jlink runtime;
@@ -81,7 +79,7 @@ stays within G with no escalation.
 
 ### BLK-03: privilege interactions
 
-- On the BLK-01 and BLK-02 machines, add a second, standard same-user
+- On the BLK-01 machine, add a second, standard same-user
   logon session, with UAC on.
 - Start the host elevated. Start the intruder from the unelevated session:
   try to add a second instance, connect first, and impersonate the client.
@@ -89,16 +87,6 @@ stays within G with no escalation.
 - Record what Windows allows at each integrity level.
 - **PASS:** the intruder gets no instance, no connection and no session,
   and the worker accepts no command from it.
-
-### BLK-04: macOS 13
-
-- **Option 1:** an owner Apple-silicon Mac running macOS 13. Run manually,
-  or register it as a self-hosted runner in a dedicated user account.
-- **Option 2:** a macOS 13 VM on Apple hardware. Apple's license allows
-  up to two macOS VMs per Mac; use Tart or UTM with a macOS 13 restore
-  image.
-- **Validation:** the main, signed and sandbox-offline runs, as on
-  macOS 14 and 15.
 
 ### BLK-05: Developer ID signing and notarization
 
@@ -154,6 +142,6 @@ supported OS.
 
 | Item | The agent can | The agent cannot |
 |---|---|---|
-| BLK-01 to BLK-04 | Write the workflow jobs and scripts, and analyze the evidence | Provide machines, licenses or runner registration |
+| BLK-01 and BLK-03 | Write the workflow jobs and scripts, and analyze the evidence | Provide machines, licenses or runner registration |
 | BLK-05, BLK-06 | Write signing steps that read credentials from a secured store | Hold, request or see private keys or passwords |
 | BLK-08 | Run the measurements once profiles exist | Choose the profiles |
