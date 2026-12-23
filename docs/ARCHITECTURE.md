@@ -141,7 +141,8 @@ v4.4.2 Go bindings with the SQLCipher 4.22.0 engine (SQLite 3.55.0; upgraded
 2026-11-10, refreshed to 4.22.0 on 2026-12-23). The upgrade did not alter keys, schemas, journal mode, database
 format, or existing Go driver signatures. A page that fails to decrypt puts
 its connection into a permanent error state, so repair rebuilds on a fresh
-connection. Failed COMMITs attempt
+connection. `VACUUM INTO` copies an index without comparing it with its table,
+so repair then rebuilds the copy's indexes. Failed COMMITs attempt
 rollback. A failed driver-transaction ROLLBACK uses the same cleanup rule: connections
 whose transaction remains active are refused and evicted, while already-rolled-back
 connections stay usable. See the [COMMIT](testing/sqlcipher-cleanup-corrections.md#failed-commit-cleanup-evidence)

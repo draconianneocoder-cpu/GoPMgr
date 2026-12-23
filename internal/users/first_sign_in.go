@@ -77,16 +77,18 @@ func (s *Store) migrateFirstSignIn() error {
 	}
 	return s.inWriteTx("recovery code notice", func(ctx context.Context, q accountWriter) error {
 		type pending struct{ username, actor string }
+		// Earlier events belong to a deleted account that had the name.
+		const lastPurge = `COALESCE((SELECT MAX(p.id) FROM account_events p WHERE p.username = u.username AND p.action = ?), 0)`
 		var todo []pending
 		if err := func() (err error) {
 			rows, err := q.QueryContext(ctx,
 				`SELECT u.username, e.actor FROM users u
-				 JOIN account_events e ON e.username = u.username AND e.action = ? AND e.actor <> u.username
+				 JOIN account_events e ON e.username = u.username AND e.action = ? AND e.actor <> u.username AND e.id > `+lastPurge+`
 				 WHERE u.must_set_password = 0
 				   AND EXISTS (SELECT 1 FROM recovery_codes c WHERE c.username = u.username)
-				   AND NOT EXISTS (SELECT 1 FROM account_events n WHERE n.username = u.username AND n.action IN (?, ?))
+				   AND NOT EXISTS (SELECT 1 FROM account_events n WHERE n.username = u.username AND n.action IN (?, ?) AND n.id > `+lastPurge+`)
 				 GROUP BY u.username`,
-				AccountCreated, AccountAdminCodesNotice, AccountFirstPasswordSet)
+				AccountCreated, AccountPurged, AccountAdminCodesNotice, AccountFirstPasswordSet, AccountPurged)
 			if err != nil {
 				return fmt.Errorf("users: find accounts made by an administrator: %w", err)
 			}

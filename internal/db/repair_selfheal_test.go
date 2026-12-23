@@ -391,3 +391,100 @@ func TestInformativeSelfHeal_StaleBackupRemovalFailureIsReported(t *testing.T) {
 		t.Errorf("report context = %q, want STALE_BACKUP_REMOVE_FAILED", result.Report.Context)
 	}
 }
+
+// VACUUM INTO copies an index as it is when the copy's definition matches,
+// so an index that disagrees with its table survived the repair: the copy
+// then failed the check before the swap, and the project could be neither
+// repaired nor backed up although all its data was readable.
+func TestRepairRebuildsAnIndexThatDisagreesWithItsTable(t *testing.T) {
+	dek := testDEK(t, 0x66)
+	for _, mode := range []struct {
+		name string
+		open func(path string) (*Database, error)
+		swap func(d *Database, path string) (*Database, error)
+	}{
+		{"plain", InitDB, (*Database).SwapInSnapshot},
+		{"encrypted",
+			func(path string) (*Database, error) { return InitEncryptedDB(path, dek) },
+			func(d *Database, path string) (*Database, error) { return d.SwapInEncryptedSnapshot(path, dek) }},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "project.gopmgr")
+			// The file as it stands after change ran and it was closed.
+			afterClosing := func(change func(d *Database)) []byte {
+				d, err := mode.open(path)
+				if err != nil {
+					t.Fatalf("open: %v", err)
+				}
+				change(d)
+				if err := d.Close(); err != nil {
+					t.Fatalf("close: %v", err)
+				}
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read: %v", err)
+				}
+				return data
+			}
+			var project Project
+			var root, pageSize int
+			before := afterClosing(func(d *Database) {
+				var err error
+				if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
+					t.Fatalf("project: %v", err)
+				}
+				if err := d.Conn.QueryRow(`SELECT rootpage FROM sqlite_master WHERE name = 'idx_stakeholders_project'`).Scan(&root); err != nil {
+					t.Fatalf("index page: %v", err)
+				}
+				if err := d.Conn.QueryRow(`PRAGMA page_size`).Scan(&pageSize); err != nil {
+					t.Fatalf("page size: %v", err)
+				}
+			})
+			after := afterClosing(func(d *Database) {
+				for _, name := range []string{"Ann", "Bo", "Cy"} {
+					if _, err := d.SaveStakeholder(Stakeholder{ProjectID: project.ID, Name: name, Category: StakeholderTeam}); err != nil {
+						t.Fatalf("stakeholder: %v", err)
+					}
+				}
+			})
+			// The disk lost the index's last write: its page is the older,
+			// empty one. SQLCipher accepts an older page of the same file.
+			start, end := (root-1)*pageSize, root*pageSize
+			copy(after[start:end], before[start:end])
+			if err := os.WriteFile(path, after, 0o600); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+
+			d, err := mode.open(path)
+			if err != nil {
+				t.Fatalf("reopen: %v", err)
+			}
+			t.Cleanup(func() { _ = d.Close() })
+			if ok, err := d.CheckIntegrity(); err != nil || ok {
+				t.Fatalf("CheckIntegrity before the repair = %v, %v; want the damage reported", ok, err)
+			}
+			if result, err := d.InformativeSelfHeal(path); err != nil || !result.Success || result.Snapshot == "" {
+				t.Fatalf("InformativeSelfHeal = %+v, %v; want a rebuilt copy", result, err)
+			}
+			fresh, err := mode.swap(d, path)
+			if err != nil {
+				t.Fatalf("swap in the rebuilt copy: %v", err)
+			}
+			d = fresh
+			if ok, err := d.CheckIntegrity(); err != nil || !ok {
+				t.Fatalf("CheckIntegrity after the repair = %v, %v; want a sound file", ok, err)
+			}
+			list, err := d.ListStakeholders(project.ID, "")
+			if err != nil {
+				t.Fatalf("ListStakeholders: %v", err)
+			}
+			var names []string
+			for _, s := range list {
+				names = append(names, s.Name)
+			}
+			if got := strings.Join(names, " "); got != "Ann Bo Cy" {
+				t.Fatalf("stakeholders after the repair = %q, want all three", got)
+			}
+		})
+	}
+}

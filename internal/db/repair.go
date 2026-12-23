@@ -4,9 +4,12 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"gopmgr/internal/sqlitedriver"
 
@@ -36,7 +39,7 @@ type RepairResult struct {
 //  1. PRAGMA integrity_check; on the live database.
 //  2. If clean, return success immediately.
 //  3. If dirty, rebuild a side-by-side .bak copy via VACUUM INTO from the
-//     pages SQLite can still read.
+//     pages SQLite can still read, then rebuild the copy's indexes.
 //
 // It never replaces the live file and does not check the copy: the app's
 // Check and repair verifies it and swaps it in (SwapInSnapshot); the
@@ -79,6 +82,11 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
 		return result, err
 	}
+	if err := db.rebuildSnapshotIndexes(snapshotPath); err != nil {
+		result.Report = debug.Wrap(err, "SNAPSHOT_REINDEX_FAILED")
+		result.Log = append(result.Log, "Could not rebuild the copy's indexes: "+err.Error())
+		return result, err
+	}
 	result.Snapshot = snapshotPath
 
 	// 3. The caller swaps the copy in (SwapInSnapshot), after checking
@@ -87,6 +95,55 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 	result.Success = true
 	result.Log = append(result.Log, fmt.Sprintf("Wrote the rebuilt copy to %s.", snapshotPath))
 	return result, nil
+}
+
+// rebuildSnapshotIndexes makes every index of the copy from its table.
+// VACUUM INTO does not: it copies an index as it is, so one that disagrees
+// with its table would still disagree in the copy. Only the copy is
+// changed. It is attached to the live connection because that holds the
+// key: SQLCipher opens an attached file with the main file's key.
+func (db *Database) rebuildSnapshotIndexes(snapshotPath string) (err error) {
+	ctx := context.Background()
+	conn, err := db.Conn.Conn(ctx) // ATTACH holds for one connection
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS snapshot", snapshotPath); err != nil {
+		return fmt.Errorf("open the rebuilt copy: %w", err)
+	}
+	defer func() {
+		_, detachErr := conn.ExecContext(ctx, "DETACH DATABASE snapshot")
+		err = errors.Join(err, detachErr)
+	}()
+
+	names, err := indexNames(ctx, conn)
+	if err != nil {
+		return fmt.Errorf("list the rebuilt copy's indexes: %w", err)
+	}
+	for _, name := range names {
+		// A bare REINDEX would also rebuild the live file's indexes.
+		if _, err := conn.ExecContext(ctx, `REINDEX snapshot."`+strings.ReplaceAll(name, `"`, `""`)+`"`); err != nil {
+			return fmt.Errorf("rebuild index %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func indexNames(ctx context.Context, conn *sql.Conn) (names []string, err error) {
+	rows, err := conn.QueryContext(ctx, "SELECT name FROM snapshot.sqlite_master WHERE type = 'index' ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
 
 // dropIdleConnections closes the pool's idle connections, so the next
