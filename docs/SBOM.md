@@ -70,7 +70,7 @@ SPDX `sha256`.
 | Practice | How GoPMgr meets it |
 |---|---|
 | Machine-Processable Data | Both widely used open formats, each checked against its official schema (below) |
-| Coverage | Every Go module linked into the shipped executable, the Go standard library, native code inside those modules (including the WebView2 bootstrapper that the Windows executable and installer carry), every npm package in the embedded web bundle, every embedded third-party file, and the platform components the app needs but does not ship |
+| Coverage | Every Go module linked into the shipped executable, the Go standard library, native code inside those modules (including the WebView2 bootstrapper that the Windows installer carries), every npm package in the embedded web bundle, every embedded third-party file, and the platform components the app needs but does not ship |
 | Frequency | The release workflow writes the SBOMs for every package of every release |
 | Distribution and Delivery | Attached to the public GitHub release beside each package |
 | Explicitly Identifying Unknown Information | Every missing field is marked unknown with a reason. The SBOM author withholds nothing, and each SBOM says so (`gopmgr:withheld`) |
@@ -99,8 +99,11 @@ SPDX `sha256`.
   source. Anything else stops the check.
 - **Binaries inside dependencies.** A dependency that embeds an executable or
   library file (`.exe`, `.dll`, `.so`, `.dylib`, `.a`, `.lib`) with
-  `//go:embed` stops the check until it has a reviewed entry. This found
-  Microsoft's WebView2 bootstrapper, which Wails embeds on Windows.
+  `//go:embed` stops the check until it has a reviewed entry. This originally
+  caught Microsoft's WebView2 bootstrapper when Wails v2 embedded it on
+  Windows; under Wails v3, `scripts/package-windows.sh` copies the bootstrapper
+  into NSIS staging for the installer only, tracked via `in_installer` in
+  `tools/sbom/components.json`.
 - **Platform dependencies.** WebKit, WebKitGTK, GTK and WebView2 are listed
   as runtime dependencies and marked not shipped (`gopmgr:shipped=false`).
 - **Archive hashes are labelled.** Each hash says what it was computed over.

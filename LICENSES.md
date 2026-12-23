@@ -23,14 +23,15 @@ identifiers used in this project are:
 | -------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `GPL-3.0-or-later`   | Source code (Go, Svelte, TS, Makefile)    | https://www.gnu.org/licenses/gpl-3.0.txt                                                            |
 | `GPL-3.0-or-later`   | GoPMgr-owned Bobby Beaver branding artwork | [docs/branding.md](docs/branding.md)                                                                |
-| `GFDL-1.3-or-later`  | User-facing and agent-facing documentation (`docs/`, root guides such as `AGENTS.md`, `.claude/skills/`) | https://www.gnu.org/licenses/fdl-1.3.txt                                                            |
-| `CC-BY-SA-4.0`       | Third-party OWASP Cornucopia card text and GoPMgr's derived curation of it (`.claude/skills/cornucopia-risk-cards/references/`) | https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt                                        |
+| `GFDL-1.3-or-later`  | User-facing and agent-facing documentation (`docs/`, root guides such as `AGENTS.md`, `.agents/skills/` and its `.claude/skills/` mirror) | https://www.gnu.org/licenses/fdl-1.3.txt                                                            |
+| `CC-BY-SA-4.0`       | Third-party OWASP Cornucopia card text and GoPMgr's derived curation of it (`.agents/skills/cornucopia-risk-cards/references/` and its `.claude/skills/` mirror) | https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt                                        |
 | `CC0-1.0`            | Tiny config files, license notes, and compact ICC profile | https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt                  |
 | `OFL-1.1`            | Committed IBM Plex fonts (Sans, Serif, Mono, Sans Condensed, Sans JP, KR, SC, Arabic, Hebrew, Devanagari, Thai) and Source Sans 3; optional downloaded fonts (Liberation, Noto Sans, JetBrains Mono, Roboto, Arimo, Cousine, Ledger) | https://raw.githubusercontent.com/spdx/license-list-data/main/text/OFL-1.1.txt |
 | `Bitstream-Vera`     | Optional downloaded DejaVu Sans font      | https://raw.githubusercontent.com/spdx/license-list-data/main/text/Bitstream-Vera.txt |
-| `MIT`                | Wails-derived Windows installer templates; vendored `go-sqlcipher` Go code (`third_party/go-sqlcipher/`) | https://github.com/wailsapp/wails/blob/v2.13.0/LICENSE                                             |
+| `MIT`                | Wails-derived Windows installer templates and `third_party/wails-runtime-LICENSE.txt`; vendored `go-sqlcipher` Go code (`third_party/go-sqlcipher/`); website Hextra and Tailwind license files (`website/static/licenses/`) | https://github.com/wailsapp/wails/blob/v3.1.0/LICENSE                                             |
+| `Apache-2.0`         | Companion website vendored FlexSearch assets (`website/assets/js/vendor/flexsearch.bundle.min.js`, `website/static/licenses/FlexSearch.txt`) | https://www.apache.org/licenses/LICENSE-2.0.txt |
 | `BSD-3-Clause`, `blessing`, `Unlicense` | Other vendored code in `third_party/go-sqlcipher/` (SQLCipher and SQLite sources, LibTomCrypt, one Go Authors file) | SPDX License List, via `reuse download` |
-| `LicenseRef-Third-Party-Notices` | The generated `third_party/GO-MODULE-NOTICES.txt`, whose sections keep their own terms (see [Go module notices](#go-module-notices-in-release-packages)) | Written for GoPMgr; `LICENSES/LicenseRef-Third-Party-Notices.txt` |
+| `LicenseRef-Third-Party-Notices` | The generated `third_party/GO-MODULE-NOTICES.txt` and `third_party/FRONTEND-NOTICES.txt`, whose sections keep their own terms (see [Go module notices](#go-module-notices-in-release-packages) and [Frontend package notices](#frontend-package-notices)) | Written for GoPMgr; `LICENSES/LicenseRef-Third-Party-Notices.txt` |
 
 The IBM Plex fonts (the default typeface and PDF/A baseline), Source Sans 3,
 and their `OFL-1.1` license text are committed because clean release builds
@@ -54,7 +55,8 @@ curl -L -o GFDL-1.3-or-later.txt  https://www.gnu.org/licenses/fdl-1.3.txt
 curl -L -o CC0-1.0.txt            https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt
 curl -L -o OFL-1.1.txt            https://raw.githubusercontent.com/spdx/license-list-data/main/text/OFL-1.1.txt
 curl -L -o Bitstream-Vera.txt     https://raw.githubusercontent.com/spdx/license-list-data/main/text/Bitstream-Vera.txt
-curl -L -o MIT.txt                https://raw.githubusercontent.com/wailsapp/wails/v2.13.0/LICENSE
+curl -L -o MIT.txt                https://raw.githubusercontent.com/wailsapp/wails/v3.1.0/LICENSE
+curl -L -o Apache-2.0.txt         https://www.apache.org/licenses/LICENSE-2.0.txt
 curl -L -o CC-BY-SA-4.0.txt       https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt
 ```
 
@@ -102,8 +104,10 @@ carried only third-party notices. The package tests require an exact copy of
 The ADR-012 DF0 spike's Apache-2.0 Rust source overrides were removed from
 the tree with the spike on 2026-11-09 (archived at the tag
 `archive/adr012-datafusion-spike`), together with `LICENSES/Apache-2.0.txt`,
-which nothing else used. Apache-2.0 Go modules linked into the app keep their
-texts in `third_party/GO-MODULE-NOTICES.txt`.
+which nothing else used at the time. `LICENSES/Apache-2.0.txt` was later
+restored for the companion website's vendored FlexSearch assets. Apache-2.0 Go
+modules linked into the app keep their texts in
+`third_party/GO-MODULE-NOTICES.txt`.
 
 Every release binary links the Go standard library and dozens of Go modules.
 Their licenses (MIT, BSD, Apache-2.0, ISC and others) require the copyright
@@ -123,7 +127,7 @@ it:
 
 `tools/module-notices` runs `go list -deps` on the root package for each
 release target in `.github/workflows/release.yml` (darwin/arm64, linux/amd64,
-windows/amd64), with the tags `wails build` uses. For every linked module it
+windows/amd64), with the `production` build tag used by `scripts/wails-build.sh`. For every linked module it
 copies the license-like files (`LICENSE*`, `COPYING*`, `NOTICE*`, `PATENTS`
 and similar) from the module root and from each directory between the root and
 a linked package. Those are the places `go mod vendor` takes license
@@ -200,16 +204,22 @@ It fails on a module it cannot place, an unknown injected module, or a
 package with no license file. It needs only Node and the frontend's existing
 dev dependencies.
 
-Two reviewed exceptions are recorded in `frontend/scripts/bundle-notices-lib.mjs`:
+Reviewed exceptions are recorded in `frontend/scripts/bundle-notices-lib.mjs`:
 
-- **`worker-f`**, a dependency of read-excel-file, ships no license file.
+- **`@wailsio/runtime`** (pinned to `3.1.0`) ships no license file in its npm
+  package; its MIT license text is kept in `third_party/wails-runtime-LICENSE.txt`
+  from the matching Wails release tag.
+- **`worker-f`**, a dependency of `read-excel-file`, ships no license file.
   Neither does its source at the published tag. Its `package.json` declares
   MIT and names its author. The file therefore gives the standard MIT terms
   with that author as copyright holder, and says so. The entry is pinned to
   the reviewed version.
 - **Vite's `LICENSE.md`** also lists the dependencies bundled into Vite's
-  own Node.js build. Only its core license covers the two helpers Vite
-  injects into the bundle, so the file keeps that section and says why.
+  own Node.js build. Only its core license covers the helpers Vite injects
+  into the bundle, so the file keeps that section and says why (`rolldown` is
+  likewise recorded under `VIRTUAL_MODULES`).
+- **`saxen`** is vendored inside `read-excel-file` and tracked under
+  `VENDORED_CODE`.
 
 ### When to regenerate
 

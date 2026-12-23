@@ -5,14 +5,13 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # GoPMgr current status
 
-**Last reviewed:** 2026-12-16, against `main` at `2a8847d` (PR 358): the
-platform and toolchain, website, limits and build-assurance rows, known
-defects KRN-02 to KRN-04 and CI-02, and packages PS-00, PS-02, PS-03 and PS-08
-were checked against the code, the repository settings and CI run
-49918784500. Every file path and test name this file cites exists, and
+**Last reviewed:** 2026-12-23, against `main` at `8ee6b66f` (PR 414): the
+platform and toolchain, website, limits, build-assurance, known-defects, and
+owner-decision rows were checked against the code, workflows, and CI run
+51230719784. Every file path and test name this file cites exists, and
 `make docs-ledger-check` checks its links. Other rows were not re-verified;
-each stands on the evidence it cites. The previous full review was on
-2026-11-24 at `1846474` (PR 253). Unmerged work is named below.
+each stands on the evidence it cites. The previous review was on 2026-12-16
+at `2a8847d` (PR 358). Unmerged work is named below.
 
 This file says what is true now. Where it disagrees with an older document,
 this file wins for *status*; the older document still stands as the record of
@@ -260,7 +259,7 @@ This is documentary reconciliation; no new product behavior was implemented.
 | Phase | Status |
 | --- | --- |
 | P0 to P5 | Implemented; see [ROADMAP.md](ROADMAP.md) |
-| P2, P3 baselines | Restored 2026-12-05. `make shellcheck` reported 91 scripts and zero findings then, and 94 on `main` on 2026-12-16 (CI run 49918784500): the three SC2016 hits added 2026-11-19 are statement-scoped literal exceptions. `make shfmt-check` reports zero (94 scripts in that run): `scripts/release-update-ldflags_test.sh` is formatted. The CI job `shell-workflow` runs those checks with `workflow-lint` and `workflow-security` (step B2). The job is not a required branch-protection check |
+| P2, P3 baselines | Restored 2026-12-05. `make shellcheck` reported 91 scripts and zero findings then, and 97 on `main` at `8ee6b66f` on 2026-12-23 (CI run 51230719784): the three SC2016 hits added 2026-11-19 are statement-scoped literal exceptions. `make shfmt-check` reports zero (97 scripts in that run): `scripts/release-update-ldflags_test.sh` is formatted. The CI job `shell-workflow` runs those checks with `workflow-lint` and `workflow-security` (step B2). The job is not a required branch-protection check |
 | P6 | Partly implemented: checkout guard, licensing, pinned govulncheck, native Make environments |
 | P7 to P9 | Proposed |
 
@@ -367,7 +366,7 @@ The table says which slices are implemented:
 | --- | --- | --- |
 | DEC-CI-GATES | All checks, staged | Shell baselines restored 2026-12-05 (step A6). The memory-scan job fails when the scan fails (step B1): `continue-on-error` is gone, and `make config-check` rejects that flag, a discarded or relocated scan command, and a condition, dependency or shell that skips the scan. The shell and workflow job runs `make tools-bootstrap` and `make tools-install` and then ShellCheck, shfmt, actionlint and zizmor (step B2). `make config-check` rejects skipping that job, a discarded or relocated check, and a condition, dependency or shell that skips a check. Neither of those jobs is a required branch-protection check. The verify job runs `make tools-bootstrap` and `make tools-install` and then a pinned, hash-checked gitleaks 8.30.1 scan of full history (step B3). `make config-check` rejects skipping that scan, a discarded or relocated command, a shallow checkout, and a condition, dependency or shell that skips it. The verify job is already a required check, so a failed scan fails that check; this change does not edit the branch-protection ruleset. The same job runs `make frontend-audit` (`npm audit --omit=dev --audit-level=high`) after the frontend install (step B4). `make config-check` rejects skipping that audit, a discarded or relocated command, and a condition or shell that skips it. A high or critical production advisory fails the verify job. Still one pull request, not started: Dependabot for `/website`. Branch protection changes beyond the existing required checks stay a repository setting |
 | DEC-LINT-SET | Full set | errorlint, bodyclose, sqlclosecheck, nolintlint, forbidigo, gosec, tagliatelle (Wails structs only), one per PR. errorlint enabled 2026-12-07 (69 findings: 54 fixed, 15 adjudicated in place), bodyclose 2026-12-07 (1 finding, fixed) and sqlclosecheck 2026-12-07 (39 findings across 23 files, all fixed with deferred Close, 0 suppressions); see [Stage C](review/pre-plugin-audit-response-plan-2026-12-05.md#stage-c-stronger-go-lint-dec-lint-set-decided-2026-12-05). nolintlint next |
-| DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5). The maintainer accepted the existing `macos-26` Assurance Go test pass for D2 (2026-12-15); the job runs on macOS 27 since 2026-12-22 (CI-02). The D3 Windows preview job compiles the Wails app and Go packages with CGO, runs SQLCipher tests and covers the Go worker contract and named-pipe listener. D2 and D3 passed on `main` at `2fc4f1b2` ([run 50366027560](https://github.com/draconianneocoder-cpu/GoPMgr/actions/runs/50366027560)), satisfying the G1-2 entry gate. Add native G1 tests as those packages land. Cancelled jobs provide no passing evidence |
+| DEC-CI-PLATFORMS | Drop Windows 10; add CI | Windows 10 leaves G1's targets (supersedes P04-D5). The maintainer accepted the existing `macos-26` Assurance Go test pass for D2 (2026-12-15); the job runs on macOS 27 since 2026-12-22 (CI-02). The D3 Windows preview job compiles the Wails app and Go packages with CGO, runs SQLCipher tests and covers the Go worker contract, named-pipe listener, job, and supervisor packages (with `-race`). D2 and D3 passed on `main` at `2fc4f1b2` ([run 50366027560](https://github.com/draconianneocoder-cpu/GoPMgr/actions/runs/50366027560)), satisfying the G1-2 entry gate. Add native G1 tests as those packages land. Cancelled jobs provide no passing evidence |
 | DEC-PROVENANCE | Yes, from alpha.3 | Build-provenance attestations on release packages (ADR-013 P7 pilot). Not started |
 
 ## Proposed additions not yet taken up

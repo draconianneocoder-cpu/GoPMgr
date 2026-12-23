@@ -115,7 +115,7 @@ These are a **contract** — some are matched by frontend code (for example
 "account is disabled" and "Set your own password", `AdminPanel.svelte` on "the account was
 deleted", `RecoveryReset.svelte` on "older version of GoPMgr", and
 `ProjectRepairPanel.svelte` on "the project was closed", and `chart-conflict.svelte.ts` on "changed in another
-window" and "chart not found", REL-04), so don't reword an existing user-facing error string without
+window" and "db: chart not found", REL-04), so don't reword an existing user-facing error string without
 grepping the frontend for a literal match first. A chart save refused as stale or as deleted opens the
 reload-or-overwrite prompt instead of an editor's `Save failed: …` status.
 

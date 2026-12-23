@@ -271,7 +271,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0142 | [`PS-04-owner-decisions-2026-10-27.md`](review/PS-04-owner-decisions-2026-10-27.md) | decision | historical | PS-04 owner decisions, 2026-10-27 |
 | DOC-0143 | [`PS-capability-matrix.md`](review/PS-capability-matrix.md) | review | historical | Professional scheduling: requirements-to-capabilities matrix |
 | DOC-0144 | [`PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md`](review/PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md) | decision | historical | Professional scheduling and project controls: maintainer decision |
-| DOC-0248 | [`README.md`](review/README.md) | index | current | Review folder: owner decisions, reviews and triage, newest first. |
+| DOC-0248 | [`README.md`](review/README.md) | index | current | Review folder: owner decisions, then reviews and triage. |
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](review/TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
 | DOC-0146 | [`adr-012-repository-verification.md`](review/adr-012-repository-verification.md) | review | historical | ADR-012 v0.2: repository and acceptance-contract verification |
 | DOC-0147 | [`adr-012-v0.2-improvements-and-traceability.md`](review/adr-012-v0.2-improvements-and-traceability.md) | review | accepted | ADR-012 v0.2 — Critical Review, Amendment Traceability and Approval Gates |

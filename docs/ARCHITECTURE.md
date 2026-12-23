@@ -178,11 +178,11 @@ not caught by TypeScript or Vite build alone.
 
 `scripts/check-release.sh` is the release gate. It verifies configuration,
 installer tool pins, required font assets, the Windows installer scaffold,
-version consistency, REUSE/SPDX compliance (when the `reuse` CLI is
-installed — it skips rather than fails if not), frontend budget and
+version consistency, REUSE/SPDX compliance (the `reuse` CLI is required;
+the gate fails if it is missing), vendored engine advisories (online), frontend budget and
 stability, frontend runtime smoke, memory-safety checks, Go race tests,
 production build, encrypted-database create/open/migrate/backup behavior,
-the Linux CI/packaging runtime-target split, release-claim scope, strict
+the Linux GTK 4/WebKitGTK 6.0 runtime target, release-claim scope, strict
 PDF/A-2u validation, and local PAdES validation.
 
 Generated embed output under `frontend/dist` (repo root) is build output
