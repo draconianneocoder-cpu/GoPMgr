@@ -187,10 +187,10 @@ the corrections below for later application and contract imports.
 
 | Module | Version | License | Status |
 |---|---|---|---|
-| `google.golang.org/grpc` | v1.85.1 (reviewed at v1.84.0; raised 2026-12-09, same license and NOTICE, no new modules in the graph) | Apache-2.0, with `NOTICE.txt` | New direct |
+| `google.golang.org/grpc` | v1.86.0 (reviewed at v1.84.0; raised from v1.85.1, same license and NOTICE, no new modules in the graph) | Apache-2.0, with `NOTICE.txt` | New direct |
 | `google.golang.org/protobuf` | v1.36.12 | BSD-3-Clause | New direct |
 | `github.com/Microsoft/go-winio` | v0.6.4 | MIT | New direct |
-| `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20260817212433-ac3dfec99bb1 (raised with grpc v1.85.0) | Apache-2.0 | New indirect (`google.rpc.Status`) |
+| `google.golang.org/genproto/googleapis/rpc` | v0.0.0-20260921155816-b14227669459 (raised with grpc v1.86.0) | Apache-2.0 | New indirect (`google.rpc.Status`) |
 | `golang.org/x/net` | v0.65.0 (raised 2026-12-09 with x/crypto v0.61.0) | BSD-3-Clause | Existing. **Keep at v0.62.0 or later** (GO-2026-6603, -6610, -6611, -6612, -6617; raised 2026-11-02 for GO-2026-6860 and -6866 in `x/net/html`, which govulncheck found imported but not called) |
 | `golang.org/x/text` | v0.45.0 | BSD-3-Clause | Existing. **Keep at v0.41.0 or later** (GO-2026-6629) |
 | `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | Existing |

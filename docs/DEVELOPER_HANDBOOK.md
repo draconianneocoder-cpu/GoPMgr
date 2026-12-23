@@ -406,7 +406,7 @@ list from `ls internal/` and `code-map/package-dependencies.json` if it drifts.
 | `internal/cli` | GNU-style command-line flag parsing for the headless/CLI entry points |
 | `internal/printing` | Sends a short plain-text page (the administrator-key recovery code) to a printer through CUPS `lp` or PowerShell |
 | `internal/sysmem` | Reads the computer's physical memory for the MSPDI import-capacity measurement; reports `Supported` false on Windows |
-| `internal/interop` | Root of the ADR-010 worker-interop packages; today only pins the approved G1 dependencies behind the never-set `interop_deps_pin` tag |
+| `internal/interop` | Namespace directory for the ADR-010 G1 worker-interop packages (`contract`, `ipc`, `job`, `registry`, `supervisor`); no worker is bundled yet |
 | `internal/update` | Fetches the signed release manifest over HTTPS and checks for a newer version (Ed25519-pinned); on request, downloads and SHA-256-verifies the matching artifact and hands it to the OS's own installer UX |
 
 `internal/sigma` has no `package sigma` declaration at its root — treat
@@ -1248,11 +1248,14 @@ Use this before handoff for ordinary changes unless the change's risk
 requires additional gates.
 
 At the current repository state, `verify` includes checks for
-configuration, installer/tool pins, Windows installer scaffolding,
-required font assets, clean-test safety, Wails version consistency,
-package-version helpers, branding, Go tests, code-map currency, frontend
-stability/build budget, coverage-ledger currency, and selected
-repository regressions.
+configuration, documentation ledger (`docs-ledger-check`), installer/tool
+pins, Windows installer scaffolding, required font assets, clean-test safety,
+Wails version consistency, package-version helpers, branding, Go tests,
+code-map currency, third-party module/frontend notices and SBOM
+(`module-notices-check`, `frontend-notices-check`, `sbom-check`), agent-skills
+mirror sync (`agents-skills-check`), linked-module alignment, frontend
+stability/build budget, coverage-ledger currency, and selected repository
+regressions.
 
 ### 14.2 Linting
 
@@ -1807,9 +1810,10 @@ make check-release
 
 It currently covers major release contracts including version
 consistency, configuration policy, installer/tool pins, REUSE/SPDX,
-frontend build/stability, release-scope guards, runtime smoke,
-memory-safety scanning, race tests, production build, encrypted-database
-validation, PDF/A validation, and PAdES regression validation.
+vendored engine advisories (online), frontend build/stability, release-scope
+guards, Linux runtime target, runtime smoke, memory-safety scanning, race
+tests, production build, encrypted-database validation, PDF/A validation, and
+PAdES regression validation.
 
 Do not describe a release as validated unless the relevant gate actually
 ran.
@@ -2122,8 +2126,8 @@ reason.
 | `make coverage-ratchet` | Check recorded coverage high-water marks (not in `verify`; it runs the full coverage pass) |
 | `make coverage-ratchet-update` | Record legitimate improved coverage marks |
 
-Run `make help` for the live Makefile target list (108 targets on
-2026-12-16); this table curates the ones a developer needs most often.
+Run `make help` for the live Makefile target list (109 targets on
+2026-12-23); this table curates the ones a developer needs most often.
 
 ------------------------------------------------------------------------
 
@@ -2256,7 +2260,7 @@ These are high-value rules that should remain easy to find.
 | Frontend types disagree with backend behavior | Regenerate actual `frontend/bindings/`, compare the Go method and editor normalization (4.3), and resolve the explicit DTO mismatch |
 | `make verify` fails on generated map/ledger | Regenerate only through the repository-owned target; inspect the diff before committing |
 | Release documentation claims fail the scope gate | Reduce/correct the claim or supply the required gate-backed evidence |
-| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux; its only macOS job (`assurance`) runs the coverage-ledger check on `main` after each merge. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
+| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux and runs a `windows-preview` CGO build/test job on `windows-latest`; its only macOS job (`assurance`) runs the coverage-ledger check on `main` after each merge. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
 | Shell gate fails only on Linux CI, intermittently | Ubuntu 26.04's uutils coreutils differ from macOS; `mkdir` is not a lock (15.8) |
 
 ------------------------------------------------------------------------
@@ -2359,7 +2363,7 @@ rules. Read these focused documents when working in the corresponding area:
 
 *This handbook is grounded against the repository state as of the
 `internal/` package inventory, frontend structure, ADR set, CI workflows,
-and Makefile targets verified during its 2026-08-19 revision. Re-verify
+and Makefile targets verified during its 2026-12-23 revision. Re-verify
 the package table, CI platform matrix, and command reference the next
 time any of them changes materially — see the source-of-truth hierarchy
 in the Preface.*

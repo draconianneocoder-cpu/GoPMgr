@@ -57,5 +57,5 @@ as written; later decisions are new records, not edits.
 | DOC-0152 | [`reporting-extension-integration.md`](reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
-| DOC-0248 | [`README.md`](README.md) | index | current | Review folder: owner decisions, reviews and triage, newest first. |
+| DOC-0248 | [`README.md`](README.md) | index | current | Review folder: owner decisions, then reviews and triage. |
 <!-- ledger:end -->

@@ -12,7 +12,7 @@ run in the current session.
 ## Fast Local Checks
 
 ```sh
-go test . ./internal/...
+go test . ./internal/... ./tools/...
 npm --prefix frontend run check
 git diff --check && git diff --cached --check
 ```
@@ -28,7 +28,7 @@ go test -count=1 ./internal/desktop  # Wails-bound App methods, CLI dispatch
 ## Race and Runtime Checks
 
 ```sh
-go test -race . ./internal/...
+go test -race . ./internal/... ./tools/...
 make frontend-smoke
 ```
 

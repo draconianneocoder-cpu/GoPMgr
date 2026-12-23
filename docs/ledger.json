@@ -2163,7 +2163,7 @@
       "kind": "index",
       "status": "current",
       "status_evidence": "docs/design/docs-reorganization-plan.md",
-      "summary": "Review folder: owner decisions, reviews and triage, newest first."
+      "summary": "Review folder: owner decisions, then reviews and triage."
     },
     {
       "id": "DOC-0249",

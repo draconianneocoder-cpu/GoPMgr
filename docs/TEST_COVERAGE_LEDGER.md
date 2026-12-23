@@ -58,7 +58,7 @@ standalone — not in local `make verify`, because it runs the full coverage
 pass, like `coverage-ratchet` below) checks that every package-coverage heading above
 still matches live `go test -cover` output from explicit first-party package
 roots — this covers every `internal/*` heading, the root `gopmgr`
-package, `scripts`, and `tools/*`, not just `internal/*` as the original
+package, and `tools/*`, not just `internal/*` as the original
 2026-08-10 version did, while excluding incidental Go packages under
 `frontend/node_modules` — and that every package in that set with live coverage
 has a matching heading at all. Any heading it can't classify
@@ -99,7 +99,9 @@ needs the same update here.
 ## `internal/desktop` — 81.2%
 
 The application layer: the Wails-bound App struct (reached from the frontend
-as `window.go.desktop.App`), its window, menu and lifecycle, and CLI/headless
+through generated Wails v3 bindings in
+`frontend/bindings/gopmgr/internal/desktop/index.ts`, re-exported by
+`frontend/src/lib/desktop-api.ts`), its window, menu and lifecycle, and CLI/headless
 dispatch. These files and tests were the root package (`gopmgr`, package
 `main`) until 2026-11-03, when they moved here unchanged; the root package now
 holds only `main.go`, which embeds `frontend/dist` and calls `desktop.Main`,

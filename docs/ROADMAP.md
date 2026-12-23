@@ -64,7 +64,7 @@ update channel off. It is not ready to tag.
 | `system.db` reader-level gate, so a build refuses data marked by a newer one | Done (2026-11-11) |
 | Release notes: going back to `v1.1.0-alpha.2` is unsupported and untested | Done: the sentence is required in [platform-notice.md](release-notes/platform-notice.md), and `make release-scope` fails if it is removed |
 | Confirm the candidate ships with the update channel unconfigured | Partial: the release workflow's choice to embed the update manifest URL and public key is tested. An empty key leaves both unset. `linux/amd64` leaves both unset even when a key is present. On 2026-12-07 the repository had no Actions variables, so `GOPMGR_UPDATE_PUBLIC_KEY` is empty and both stay unset. No release binary has been built or inspected |
-| Review of the changes since `v1.1.0-alpha.2` (730 commits without merges) | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395`, covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
+| Review of the changes since `v1.1.0-alpha.2` | Partial: [pre-candidate review](review/alpha3-change-review.md) of `main` at `d9209395` (730 commits without merges then; 997 at `8ee6b66f`), covering migrations, restore, the unsaved-change guard, the update channel and signing order. It found a data-loss defect in the Dashboard's Close project (DASH-01, fixed) and a missing migration recovery action, now in the platform notice. Most of the frontend, scheduling and account logic is not yet reviewed |
 | macOS `.dmg`/`.pkg` install, upgrade and removal on the candidate (Linux `.deb`/`.rpm` may be attached only as unverified engineering builds, decided 2026-12-14) | Not started; the macOS 27 qualification host is available |
 | Windows installer | Local NSIS template compilation passed on macOS 27.2.1 arm64 with `makensis` 3.13 on 2026-12-11, at source `0ca17b3e` (`make windows-installer-scaffold`). Windows-native build, install, upgrade, and removal remain unverified. |
 | Target matrix, residual-risk acceptance, release operator | Target matrix decided 2026-12-14: macOS 27 arm64 `.dmg` and `.pkg` only. Silent editor data loss and the alpha.2 upgrade path block the tag ([decisions](review/owner-decisions-2026-12-15.md)). Other residual-risk dispositions, the SEC-04 private findings and the release operator are open |
@@ -112,7 +112,7 @@ acceptance precedes mandatory lint adoption. P2's
 90 tracked scripts with zero findings and approved, statement-scoped literal
 exceptions. P3's [shfmt style and read-only check](engineering/adr-013-shfmt.md)
 is implemented; 48 scripts were normalized separately, with all 90 then clean
-(94 tracked scripts, all clean, on `main` on 2026-12-16).
+(97 tracked scripts, all clean, on `main` at `8ee6b66f` on 2026-12-23, CI run 51230719784).
 P4's [local actionlint inventory and adjudication](engineering/adr-013-actionlint.md)
 is implemented for all tracked workflows (four since `pages.yml` was added on
 2026-12-04). Eight stale-label findings are resolved
@@ -417,6 +417,11 @@ Recorded proposal:
 | [ADR-001](design/ADR-001-database-encryption-at-rest.md) | Per-user database encryption at rest | Implemented |
 | [ADR-002](design/ADR-002-duckdb-vs-sqlcipher-evaluation.md) | DuckDB analytics and SQLCipher project storage | SQLCipher implemented; DuckDB retired 2026-11-02 |
 | [ADR-003](design/ADR-003-gofpdf-to-go-pdf-fpdf-migration.md) | PDF library migration | Implemented |
+| [ADR-004](design/ADR-004-administrator-access-to-user-data.md) | Administrator access to user data | Implemented (phases 1–3) |
+| [ADR-005](design/ADR-005-super-administrator-and-succession.md) | Super-administrator and succession | Implemented (parts 1–3c on `main`) |
+| [ADR-006](design/ADR-006-pdfa-2u-archival-format.md) | PDF/A-2u archival format | Implemented |
+| [ADR-007](design/ADR-007-ibm-plex-script-coverage.md) | IBM Plex script coverage | Implemented |
+| [ADR-009](design/ADR-009-yen-reporting-currency.md) | Yen reporting currency | Implemented |
 
 ## Not planned
 

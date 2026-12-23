@@ -883,12 +883,13 @@ make fonts
 
 ## Command-Line Maintenance
 
-GoPMgr also runs headless for scriptable maintenance. Two flags are
+GoPMgr also runs headless for scriptable maintenance. Three flags are
 global:
 
 - `--version` prints the version banner and exits.
 - `--update` checks the signed update channel (a no-op when the build has
   no update channel configured).
+- `--debug` enables verbose error reporting and logging.
 
 The maintenance operations take a project file path — `.gopmgr`, or `.pmforge`
 for a project created before the August 2026 rename — as the final argument:
