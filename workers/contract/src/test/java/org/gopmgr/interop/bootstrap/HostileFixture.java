@@ -3,9 +3,12 @@
 
 package org.gopmgr.interop.bootstrap;
 
+import io.grpc.Channel;
+import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.BlockingClientCall;
+import io.grpc.stub.MetadataUtils;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.UnixDomainSocketAddress;
@@ -17,11 +20,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.gopmgr.interop.transport.WatchedPipe;
 import org.gopmgr.interop.v1.Records.ProjectHeader;
 import org.gopmgr.interop.v1.Records.ScheduleRecord;
 import org.gopmgr.interop.v1.Session.HostCommand;
 import org.gopmgr.interop.v1.Session.JobProgress;
 import org.gopmgr.interop.v1.Session.WorkerEvent;
+import org.gopmgr.interop.v1.WorkerSessionGrpc;
 import org.gopmgr.interop.v1.WorkerSessionGrpc.WorkerSessionBlockingV2Stub;
 
 /** What a broken or hostile worker does, for the scenarios of transport design section 8. */
@@ -80,6 +85,29 @@ final class HostileFixture {
         sequence++;
       }
       return SessionFixture.SESSION_ERROR;
+    } catch (StatusException ended) {
+      return ended.getStatus().getCode() == Status.Code.UNAVAILABLE
+          ? SessionFixture.CANCELLED : SessionFixture.SESSION_ERROR;
+    }
+  }
+
+  /**
+   * Fills the pipe until a write is stuck in it, says so, and leaves when the host cancels. gRPC
+   * holds messages back at about the size of the pipe, but not the metadata of a call.
+   */
+  static int leaveWithStuckWrite(Channel channel, BlockingClientCall<WorkerEvent, HostCommand> stream)
+      throws IOException, InterruptedException {
+    var headers = new Metadata();
+    headers.put(Metadata.Key.of("x-filler", Metadata.ASCII_STRING_MARSHALLER), "X".repeat(2 << 20));
+    WorkerSessionGrpc.newBlockingV2Stub(channel)
+        .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers)).connect();
+    if (!WatchedPipe.awaitStuckWrite()) {
+      return SessionFixture.NO_STUCK_WRITE;
+    }
+    Files.createFile(Path.of("stuck"));
+    try {
+      HostCommand next = stream.read();
+      return next != null && next.hasCancel() ? SessionFixture.CANCELLED : SessionFixture.UNEXPECTED_MESSAGE;
     } catch (StatusException ended) {
       return ended.getStatus().getCode() == Status.Code.UNAVAILABLE
           ? SessionFixture.CANCELLED : SessionFixture.SESSION_ERROR;
