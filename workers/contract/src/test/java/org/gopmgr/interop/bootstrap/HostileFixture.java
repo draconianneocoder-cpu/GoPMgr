@@ -59,7 +59,7 @@ final class HostileFixture {
     return Path.of("child-" + pid);
   }
 
-  /** Sends until nothing moves any more, then waits in a write for the end of the session. */
+  /** Sends until a write waits, says so, and goes on until the session ends. */
   static int flood(BlockingClientCall<WorkerEvent, HostCommand> stream, long sequence)
       throws IOException, InterruptedException {
     try {
@@ -74,7 +74,10 @@ final class HostileFixture {
         }
       }
       Files.createFile(Path.of("blocked"));
-      stream.write(progress(sequence));
+      // gRPC can still make room, so this goes on until the session ends.
+      while (stream.write(progress(sequence))) {
+        sequence++;
+      }
       return SessionFixture.SESSION_ERROR;
     } catch (StatusException ended) {
       return ended.getStatus().getCode() == Status.Code.UNAVAILABLE
@@ -89,18 +92,23 @@ final class HostileFixture {
 
   /** Waits for the credit, then sends one message over the transport's limit of 4 MiB. */
   static int sendOversized(BlockingClientCall<WorkerEvent, HostCommand> stream, long sequence)
-      throws InterruptedException {
+      throws InterruptedException, StatusException {
+    HostCommand credit = stream.read();
+    if (credit == null || !credit.hasRecordCredit()) {
+      return SessionFixture.UNEXPECTED_MESSAGE;
+    }
     try {
-      HostCommand credit = stream.read();
-      if (credit == null || !credit.hasRecordCredit()) {
-        return SessionFixture.UNEXPECTED_MESSAGE;
-      }
       stream.write(WorkerEvent.newBuilder().setJobId("fixture-job").setSequence(sequence)
           .setRecord(ScheduleRecord.newBuilder().setProject(
               ProjectHeader.newBuilder().setReaderId("r".repeat((4 << 20) + 1)))).build());
-      return stream.read() == null ? SessionFixture.CANCELLED : SessionFixture.SESSION_ERROR;
+      stream.read();
+      return SessionFixture.SESSION_ERROR;
     } catch (StatusException refused) {
-      return SessionFixture.CANCELLED;
+      // The refusal, or the end of the connection if that came first.
+      return switch (refused.getStatus().getCode()) {
+        case RESOURCE_EXHAUSTED, UNAVAILABLE -> SessionFixture.CANCELLED;
+        default -> SessionFixture.SESSION_ERROR;
+      };
     }
   }
 
@@ -114,7 +122,7 @@ final class HostileFixture {
         return SessionFixture.REPLAY_ADMITTED;
       } catch (StatusException refused) {
         if (refused.getStatus().getCode() != Status.Code.UNAUTHENTICATED) {
-          return SessionFixture.REPLAY_ADMITTED;
+          return SessionFixture.SESSION_ERROR;
         }
       } finally {
         again.cancel("fixture finished", null);

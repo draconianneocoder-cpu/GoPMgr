@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -68,13 +69,13 @@ func watchProcess(_ *testing.T, pid int) (func(time.Duration) bool, error) {
 // tcpSockets counts a process's TCP sockets in any state.
 func tcpSockets(pid int) (int, error) {
 	if runtime.GOOS == "darwin" {
-		// lsof ends with status 1 and no output if there is none.
-		output, err := exec.Command("lsof", "-nP", "-a", "-p", strconv.Itoa(pid), "-iTCP", "-Fn").Output()
-		var none *exec.ExitError
-		if errors.As(err, &none) && len(output) == 0 && len(none.Stderr) == 0 {
-			return 0, nil
+		// This lists every open file. Asked for TCP alone, lsof answers the same
+		// for a process without any and for one that it cannot look at.
+		output, err := exec.Command("lsof", "-nP", "-p", strconv.Itoa(pid), "-FP").Output()
+		if err != nil {
+			return 0, fmt.Errorf("list the process's open files: %w", err)
 		}
-		return bytes.Count(output, []byte("\nn")), err
+		return bytes.Count(output, []byte("\nPTCP")), nil
 	}
 	owned := map[string]bool{}
 	descriptors, err := filepath.Glob(filepath.Join("/proc", strconv.Itoa(pid), "fd", "*"))
@@ -82,7 +83,10 @@ func tcpSockets(pid int) (int, error) {
 		return 0, errors.Join(errors.New("cannot read the process's open files"), err)
 	}
 	for _, descriptor := range descriptors {
-		target, _ := os.Readlink(descriptor) // One can close meanwhile.
+		target, err := os.Readlink(descriptor)
+		if err != nil && !errors.Is(err, os.ErrNotExist) { // One can close meanwhile.
+			return 0, err
+		}
 		if inode, ok := strings.CutPrefix(target, "socket:["); ok {
 			owned[strings.TrimSuffix(inode, "]")] = true
 		}

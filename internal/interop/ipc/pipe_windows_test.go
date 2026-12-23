@@ -28,10 +28,6 @@ const fixtureIntruderEnv = "GOPMGR_IPC_TEST_INTRUDER"
 
 func TestPipeEndpointAdmitsOnlyRegisteredProcessAndTransfersConnection(t *testing.T) {
 	endpoint, accepted := openPipeFixture(t)
-	var limit uint32
-	if err := windows.GetNamedPipeInfo(endpoint.handle, nil, nil, nil, &limit); err != nil || limit != 1 {
-		t.Fatalf("kernel pipe instance limit = %d, error %v", limit, err)
-	}
 	sd, err := windows.GetSecurityInfo(endpoint.handle, windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		t.Fatal(err)

@@ -264,10 +264,14 @@ func TestJavaWorkerConnectsPastIntruders(t *testing.T) {
 				if err != nil {
 					return
 				}
-				defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
+				giveUp := context.AfterFunc(ctx, func() { _ = conn.Close() })
 				defer func() { _ = conn.Close() }()
-				if n, _ := conn.Read(make([]byte, 1)); n != 0 {
+				n, _ := conn.Read(make([]byte, 1))
+				if n != 0 {
 					t.Error("an intruder received data")
+				}
+				if !giveUp() {
+					t.Error("the endpoint left an intruder's connection open")
 				}
 			})
 		}
@@ -276,9 +280,16 @@ func TestJavaWorkerConnectsPastIntruders(t *testing.T) {
 	owner := supervisor{maxWorkers: 1}
 	run := startJavaWorker(t, &owner, transport)
 
+	var stolen [32]byte
 	owner.mu.Lock()
-	stolen := *run.bootstrap
+	alive := run.bootstrap != nil
+	if alive {
+		stolen = *run.bootstrap
+	}
 	owner.mu.Unlock()
+	if !alive {
+		t.Fatal("the worker ended before it could be impersonated")
+	}
 	defer clear(stolen[:])
 	client, err := grpc.NewClient("passthrough:///intruder", grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) {
@@ -315,10 +326,11 @@ func TestJavaWorkerConnectsPastIntruders(t *testing.T) {
 	if status.Code(impersonated) != codes.Unavailable {
 		t.Errorf("impersonator's call = %v, want its connection closed", impersonated)
 	}
-	if refused := run.endpoint.Refused(); refused == 0 {
-		t.Error("the endpoint refused nobody")
-	} else {
-		t.Logf("%d connections refused", refused)
+	// On Windows the worker takes the one instance from those still waiting.
+	refused := run.endpoint.Refused()
+	t.Logf("%d of 50 connections refused", refused)
+	if refused < 10 {
+		t.Error("too few intruders connected before the worker")
 	}
 }
 

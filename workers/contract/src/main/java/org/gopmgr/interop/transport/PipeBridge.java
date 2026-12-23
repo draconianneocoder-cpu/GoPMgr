@@ -156,7 +156,7 @@ public final class PipeBridge implements AutoCloseable {
         public void write(ChannelHandlerContext to, Object message, ChannelPromise written) {
           if (stopped) {
             ReferenceCountUtil.release(message);
-            written.tryFailure(new IOException("the worker pipe is closed"));
+            written.tryFailure(new IOException("the worker pipe is closed", failure.get()));
           } else {
             to.write(message, written);
           }
@@ -388,7 +388,8 @@ public final class PipeBridge implements AutoCloseable {
       pipe.write(bytes, 0, null, new Completion(count -> {
         if (count <= 0) {
           finishWrite(buffer);
-          fail(new IOException("the pipe accepted no bytes"));
+          // Not an IOException: those can mean that the host has left.
+          fail(new IllegalStateException("the pipe accepted no bytes"));
           reportDrained();
         } else if (bytes.hasRemaining() && !stopped) {
           write(buffer, bytes);

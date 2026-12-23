@@ -182,12 +182,13 @@ public final class PipeBridgeFixture {
     var cause = new IOException("fixture");
     failure(end -> end.pipe.endRead(cause), cause);
     failure(end -> end.pipe.endWrite(cause), cause);
-    failure(end -> end.pipe.endWriteWith(0), null);
+    require(failure(end -> end.pipe.endWriteWith(0), null) instanceof IllegalStateException,
+        "a write without progress looks like a host that left");
     // The JDK can call the handler before the call that starts the operation returns.
-    failure(end -> {
+    require(failure(end -> {
       end.pipe.failInline();
       end.pipe.hostSends(new byte[1]);
-    }, null);
+    }, null) instanceof IOException, "wrong failure");
   }
 
   // BR-9: gRPC reports a ClosedChannelException as UNKNOWN, and other I/O errors as UNAVAILABLE.
@@ -204,7 +205,8 @@ public final class PipeBridgeFixture {
         require(end.grpc.isActive(), "gRPC's side was closed too early for this check");
         return writeByte(end, sent);
       });
-      for (var write : List.of(beforeClose.sync().getNow(), afterClose.sync().getNow())) {
+      require(afterClose.await(5, TimeUnit.SECONDS), "gRPC's side stays open");
+      for (var write : List.of(beforeClose.sync().getNow(), afterClose.getNow())) {
         require(write.await(5, TimeUnit.SECONDS), "a write never ended");
         require(write.cause() instanceof IOException && !(write.cause() instanceof ClosedChannelException),
             "write ended with " + write.cause());
@@ -218,15 +220,17 @@ public final class PipeBridgeFixture {
     return end.grpc.writeAndFlush(sent.getLast());
   }
 
-  private static void failure(Consumer<Ends> fail, Throwable cause) throws Exception {
+  /** Returns what the bridge recorded, which is the cause if there is one. */
+  private static Throwable failure(Consumer<Ends> fail, Throwable cause) throws Exception {
     try (var end = new Ends(FakePipe::stall)) {
       var sent = sendBlocks(end, 3);
       fail.accept(end);
       end.requireEndedByItself();
       requireReleased(sent);
       var diagnostics = end.bridge.diagnostics();
-      require(diagnostics.failures() == 1 && diagnostics.failure() instanceof IOException
-          && (cause == null || diagnostics.failure() == cause), "recorded " + diagnostics);
+      require(diagnostics.failures() == 1 && (cause == null || diagnostics.failure() == cause),
+          "recorded " + diagnostics);
+      return diagnostics.failure();
     }
   }
 
