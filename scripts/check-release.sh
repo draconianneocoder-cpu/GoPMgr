@@ -92,8 +92,10 @@ echo "Licensing compliant."
 # --- 2e. Vendored engine advisories (SEC-06) --------------------------
 # Owner decision DEC-ADVISORY-SCAN (2026-11-14): required before every tag,
 # with no skip mode. It needs services.nvd.nist.gov, and fails when NVD lists
-# an advisory without a disposition, when NVD gives no verdict, or when the
-# review in tools/engine-advisories/reviewed.json is more than 90 days old.
+# an advisory without a disposition or with versions that cannot be compared,
+# when a reviewed advisory stops matching, when NVD gives no verdict, or when
+# the review in tools/engine-advisories/reviewed.json is more than 90 days old
+# or dated after today.
 # Its output is release evidence. See docs/engineering/engine-advisories.md.
 if ! make engine-advisories; then
 	echo "Vendored engine advisory scan failed. Run 'make engine-advisories' for details." >&2

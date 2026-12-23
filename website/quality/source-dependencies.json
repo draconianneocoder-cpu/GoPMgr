@@ -211,8 +211,8 @@
         },
         {
           "path": "docs/SECURITY.md",
-          "sha256": "1442891607bbd074dcd57b3b046a26efccfdfb3c0aeb73d9bd0f570ab24952ee",
-          "reviewed_commit": "9c965c5864add1c2c080661ce29e553b5edddf10"
+          "sha256": "21ba98ca39e6536dec023001a4cd0c1d8a98d736d9ec2d7ee71609184f0fa72d",
+          "reviewed_commit": "eb3cc1d2d28eed68dae5d5f9a0c8db9ecbd1743d"
         }
       ]
     },
@@ -228,8 +228,8 @@
       "dependencies": [
         {
           "path": "docs/SECURITY.md",
-          "sha256": "1442891607bbd074dcd57b3b046a26efccfdfb3c0aeb73d9bd0f570ab24952ee",
-          "reviewed_commit": "9c965c5864add1c2c080661ce29e553b5edddf10"
+          "sha256": "21ba98ca39e6536dec023001a4cd0c1d8a98d736d9ec2d7ee71609184f0fa72d",
+          "reviewed_commit": "eb3cc1d2d28eed68dae5d5f9a0c8db9ecbd1743d"
         },
         {
           "path": "docs/user-guide.md",
