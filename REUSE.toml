@@ -136,6 +136,12 @@ SPDX-FileCopyrightText = "2026 The Compact ICC Profiles contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
+path = "internal/desktop/testdata/backup-sqlcipher-4.21.0-extra-index-entry.fixture"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 James L. Burns and The GoPMgr Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
 path = "internal/sqlitedriver/testdata/sqlcipher-4.4.2-*.db"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 James L. Burns and The GoPMgr Contributors"

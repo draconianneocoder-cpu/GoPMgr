@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gopmgr/internal/crypto"
+	"gopmgr/internal/sqlitedriver"
 )
 
 const sqliteHeader = "SQLite format 3\x00"
@@ -42,9 +43,30 @@ var ErrCopyDamaged = errors.New("db: project copy fails its integrity check")
 
 // OpenEncryptedCopyReadOnly opens a copy of an encrypted project for
 // reading only (ADR-004 administrator access). path must be the copy, never
-// the owner's file. The copy is not migrated. Its integrity is checked on
-// the same read-only pool, which refuses writes on every connection.
+// the owner's file. The copy is not migrated; only a partial index in it can
+// be rebuilt (EnsureIntegrity). Its integrity is then checked on the same
+// read-only pool, which refuses writes on every connection.
 func OpenEncryptedCopyReadOnly(path string, dek []byte) (*Database, error) {
+	d, err := openCheckedReadOnly(path, dek)
+	if !errors.Is(err, ErrCopyDamaged) {
+		return d, err
+	}
+	dsn, dsnErr := encryptedDSN(path, dek)
+	if dsnErr != nil {
+		return nil, dsnErr
+	}
+	conn, openErr := sql.Open(sqlitedriver.Name, withConnPragmas(dsn))
+	if openErr != nil {
+		return nil, openErr
+	}
+	ok, _, rebuildErr := ensureIntegrity(conn)
+	if closeErr := conn.Close(); !ok || rebuildErr != nil || closeErr != nil {
+		return nil, errors.Join(err, rebuildErr, closeErr)
+	}
+	return openCheckedReadOnly(path, dek)
+}
+
+func openCheckedReadOnly(path string, dek []byte) (*Database, error) {
 	d, err := OpenEncryptedReadOnly(path, dek)
 	if err != nil {
 		return nil, err
@@ -263,7 +285,8 @@ func encryptedDSN(path string, dek []byte) (string, error) {
 }
 
 func exportEncryptedCopy(conn *sql.DB, encryptedPath, hexKey string) error {
-	ok, err := checkIntegrity(conn)
+	// A plaintext project does not open, so its owner cannot repair it first.
+	ok, _, err := ensureIntegrity(conn)
 	if err != nil {
 		return fmt.Errorf("db: source integrity: %w", err)
 	}

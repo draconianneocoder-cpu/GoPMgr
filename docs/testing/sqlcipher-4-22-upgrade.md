@@ -85,12 +85,30 @@ its 32 tables were unchanged, and a backup succeeded.
 `TestRepairRemovesAnEntryAPartialIndexShouldNotHave` keeps this; it fails on the
 old engine. No project with this fault is known.
 
+**Three paths would have locked such a project.** Check and repair needs an open
+project, so it cannot help with these. Each was refused by the new engine and
+accepted by the old one:
+
+- **Restoring a backup.** The old engine made a backup of the faulty project
+  without complaint, and the new one refused to restore it.
+- **Encrypting an unencrypted project.** Such a project does not open until it is
+  encrypted.
+- **An administrator viewing a copy** of another account's project.
+
+All three now rebuild the partial indexes in one transaction, and keep that only
+if the whole file then passes the check. No other index is rebuilt, because a
+disagreement there can be the sign of a lost record: those files are refused, as
+before. A restore records the rebuild in the project's audit log.
+`TestRestoreAcceptsABackupWithAnExtraPartialIndexEntry` uses a real backup made
+with SQLCipher 4.21.0, and
+`TestAnExtraPartialIndexEntryDoesNotLockAProject` covers the other two.
+
 These were one-time checks on macOS arm64. The files written by SQLCipher 4.4.2
 in `internal/sqlitedriver/testdata` are still opened by a permanent test.
 
 ## Verification
 
-At commit `90ee313b`; later commits change documentation only.
+At commit `@@C@@`; later commits change documentation only.
 
 | Check | macOS 27 (arm64) | Ubuntu 26.04 (amd64) |
 | --- | --- | --- |

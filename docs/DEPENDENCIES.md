@@ -596,7 +596,7 @@ the COMMIT/ROLLBACK regressions and the same encrypted-file interchange checks.
 
 **Since then:** SQLite 3.55.0 was adopted on 2026-12-23 with SQLCipher 4.22.0
 ([evidence](testing/sqlcipher-4-22-upgrade.md), which includes the repair and
-backup test asked for below). The analysis below is as written on 2026-12-07.
+restore checks asked for below). The analysis below is as written on 2026-12-07.
 
 **SQLite 3.55.0** (released 2026-12-07) is not adopted. GoPMgr's engine is
 SQLCipher's amalgamation, so a SQLite release arrives only in a SQLCipher

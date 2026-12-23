@@ -87,6 +87,11 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
 		return result, err
 	}
+	// SQLite creates the copy readable by other accounts.
+	if err := ensurePrivateSQLiteFiles(snapshotPath); err != nil {
+		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
+		return result, err
+	}
 	missing, err := db.rebuildSnapshotIndexes(snapshotPath)
 	if err != nil {
 		result.Report = debug.Wrap(err, "SNAPSHOT_REINDEX_FAILED")
@@ -156,6 +161,67 @@ func (db *Database) rebuildSnapshotIndexes(snapshotPath string) (missing []strin
 		}
 	}
 	return missing, nil
+}
+
+// EnsureIntegrity is CheckIntegrity for a file on which nobody can run Check
+// and repair. If the check fails, it rebuilds the partial indexes, and keeps
+// that only when the whole file then passes; rebuilt reports it.
+//
+// Before SQLite 3.55.0 the check passed a partial index with entries its
+// condition excludes, so GoPMgr may have made backups of such projects. Any
+// other fault was refused then and still is: it can be the sign of a lost
+// record.
+func (db *Database) EnsureIntegrity() (ok, rebuilt bool, err error) {
+	return ensureIntegrity(db.Conn)
+}
+
+func ensureIntegrity(conn *sql.DB) (ok, rebuilt bool, err error) {
+	if ok, err := checkIntegrity(conn); ok || err != nil {
+		return ok, false, err
+	}
+	tx, err := conn.Begin()
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = tx.Rollback() }() // no effect after the commit
+	names, err := partialIndexes(tx)
+	if err != nil {
+		return false, false, fmt.Errorf("list the partial indexes: %w", err)
+	}
+	for _, name := range names {
+		if _, err := tx.Exec("REINDEX main." + quoteName(name)); err != nil {
+			return false, false, fmt.Errorf("rebuild index %s: %w", name, err)
+		}
+	}
+	var result string
+	if err := tx.QueryRow("PRAGMA integrity_check;").Scan(&result); err != nil {
+		return false, false, err
+	}
+	if result != "ok" {
+		return false, false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return true, true, nil
+}
+
+func partialIndexes(tx *sql.Tx) (names []string, err error) {
+	rows, err := tx.Query(`
+		SELECT i.name FROM pragma_table_list AS t, pragma_index_list(t.name, 'main') AS i
+		WHERE t.schema = 'main' AND i.partial`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
 
 type snapshotIndex struct {

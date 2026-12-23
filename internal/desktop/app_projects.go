@@ -258,10 +258,11 @@ func (a *App) restoreProjectArchiveFrom(archivePath string, s sessionRef) (resul
 			err = closeErr
 		}
 	}()
-	if ok, integrityErr := restored.CheckIntegrity(); integrityErr != nil || !ok {
-		if integrityErr != nil {
-			return result, fmt.Errorf("check restored project integrity: %w", integrityErr)
-		}
+	ok, rebuilt, err := restored.EnsureIntegrity()
+	if err != nil {
+		return result, fmt.Errorf("check restored project integrity: %w", err)
+	}
+	if !ok {
 		return result, errors.New("restored project failed its database integrity check")
 	}
 	project, err := restored.GetProject()
@@ -270,6 +271,11 @@ func (a *App) restoreProjectArchiveFrom(archivePath string, s sessionRef) (resul
 	}
 	if manifest.DatabaseID != "" && manifest.DatabaseID != project.ID {
 		return result, errors.New("backup manifest database ID does not match the restored project")
+	}
+	if rebuilt {
+		if err := restored.LogAction("System", "RESTORE_INDEX_REBUILT", project.ID, "an index in the backup listed entries it should not and was rebuilt; no records were changed"); err != nil {
+			return result, fmt.Errorf("record rebuilt index: %w", err)
+		}
 	}
 	// The backup's signing settings name files, keys and a server chosen by
 	// whoever made it. Signing is set up again on this machine.
