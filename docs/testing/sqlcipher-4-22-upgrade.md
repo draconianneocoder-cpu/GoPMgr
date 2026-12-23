@@ -69,18 +69,21 @@ GoPMgr leaves switched off.
 planner may return rows in another order when a query names none. The list
 queries in `internal/` that name none were read by hand. Their order can decide
 which account's audit entry is written first, and nothing a user sees.
-Single-row reads select by a key, or from a table that holds one row per
-project.
+Single-row reads select by a key, or rows the code or an index keeps single: the
+project itself, its default Agile board and the current administrator key.
 
 **A project the old engine called sound can now be reported damaged.** SQLite
-3.55.0 also reports a partial index that holds entries it should not. GoPMgr has
-one such index, `idx_scenarios_one_active`. On a project given that fault by
-hand, the old engine reported no damage and made a backup. The new engine
-reports the damage and refuses a backup. Check and repair could not cure the
-file at first, because `VACUUM INTO` copies an index as it is. The repair now
-rebuilds the copy's indexes (PROJ-06 in [STATUS](../STATUS.md)). With that, the
-same file was repaired, all 1,726 rows in its 32 tables were unchanged, and a
-backup succeeded. No project with this fault is known.
+3.55.0 also reports a partial index that holds entries it should not, as after a
+lost disk write. Project files have one such index, `idx_scenarios_one_active`.
+(`system.db` has another, but GoPMgr runs no integrity check on that file.) On a
+project given this fault by hand, the old engine reported no damage and made a
+backup. The new engine reports the damage and refuses a backup. Check and repair
+could not cure the file at first, because `VACUUM INTO` copies an index as it is.
+The repair now rebuilds the copy's indexes (PROJ-06 in
+[STATUS](../STATUS.md)). With that, the same file was repaired, all 1,726 rows in
+its 32 tables were unchanged, and a backup succeeded.
+`TestRepairRemovesAnEntryAPartialIndexShouldNotHave` keeps this; it fails on the
+old engine. No project with this fault is known.
 
 These were one-time checks on macOS arm64. The files written by SQLCipher 4.4.2
 in `internal/sqlitedriver/testdata` are still opened by a permanent test.

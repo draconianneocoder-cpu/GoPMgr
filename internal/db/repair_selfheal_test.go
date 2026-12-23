@@ -522,3 +522,41 @@ func TestRepairRebuildsAnIndexThatDisagreesWithItsTable(t *testing.T) {
 		}
 	}
 }
+
+// SQLite reports a partial index with an entry its condition excludes since
+// 3.55.0; before that, such a project passed the check. The entry is of a
+// record that exists, so the repair has nothing to warn about.
+func TestRepairRemovesAnEntryAPartialIndexShouldNotHave(t *testing.T) {
+	kind := projectKinds(t)[0]
+	var scenario Scenario
+	path := loseWrite(t, kind, "idx_scenarios_one_active", func(d *Database) {
+		project, err := d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"})
+		if err != nil {
+			t.Fatalf("project: %v", err)
+		}
+		if scenario, err = d.SaveScenario(Scenario{ProjectID: project.ID, Name: "Plan B", IsActive: true}); err != nil {
+			t.Fatalf("scenario: %v", err)
+		}
+	}, func(d *Database) {
+		scenario.IsActive = false
+		if _, err := d.SaveScenario(scenario); err != nil {
+			t.Fatalf("deactivate: %v", err)
+		}
+	})
+
+	d, err := kind.open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if ok, err := d.CheckIntegrity(); err != nil || ok {
+		t.Fatalf("CheckIntegrity = %v, %v; want the extra entry reported", ok, err)
+	}
+	result, err := d.InformativeSelfHeal(path)
+	if err != nil || result.Snapshot == "" || len(result.RecordsMissing) != 0 {
+		t.Fatalf("InformativeSelfHeal = %+v, %v; want a rebuilt copy and no warning", result, err)
+	}
+	if err := checkSnapshotIntegrity(result.Snapshot); err != nil {
+		t.Fatalf("the rebuilt copy: %v", err)
+	}
+}
