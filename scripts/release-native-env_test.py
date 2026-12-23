@@ -22,7 +22,7 @@ class ReleaseNativeEnvironmentTests(unittest.TestCase):
         (self.root/'scripts').mkdir()
         for name in ['check-release.sh','native-go-env.py','validate-encrypted-db.sh',
                      'validate-pdfa.sh','validate-pdfa-lib.sh','validate-pades.sh',
-                     'pades-lock.sh','pades-publish.sh']:
+                     'pades-lock.sh','pades-publish.sh','check-interop-java.sh']:
             shutil.copyfile(ROOT/'scripts'/name,self.root/'scripts'/name)
         self.bin = self.root/'bin'
         self.bin.mkdir()
@@ -40,7 +40,8 @@ if sys.argv[1]=='env':
 else:
     with open(os.environ['CALL_LOG'],'a') as f:f.write(json.dumps({'args':sys.argv[1:],
         'floor':os.environ.get('MACOSX_DEPLOYMENT_TARGET'),
-        'cflags':os.environ.get('CGO_CFLAGS')})+'\\n')
+        'cflags':os.environ.get('CGO_CFLAGS'),
+        'java_bundle':os.environ.get('GOPMGR_INTEROP_JAVA_BUNDLE')})+'\\n')
     if sys.argv[1]=='run' and os.environ['CHILD_STATUS']=='0':
         from pathlib import Path
         source=Path(sys.argv[2])
@@ -99,8 +100,8 @@ if sys.argv[1:]==['engine-advisories']:
                 go=[x for x in self.calls() if isinstance(x,dict)]
                 self.assertEqual(len(go),1, self.calls())
                 self.assertEqual(go[0]['args'][0],verb)
-                self.assertEqual(go[0]['floor'],'26.0')
-                self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=26.0')
+                self.assertEqual(go[0]['floor'],'27.0')
+                self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=27.0')
                 if script=='check-release.sh':
                     self.assertEqual(go[0]['args'],['test','-race','-p=1','-count=1','.',
                                                    './internal/...','./tools/update-manifest'])
@@ -108,6 +109,42 @@ if sys.argv[1:]==['engine-advisories']:
                     self.assertLess(self.calls().index('reuse:lint'),self.calls().index('go-env'))
                     self.assertLess(self.calls().index('reuse:lint'),self.calls().index('make:engine-advisories'))
                     self.assertLess(self.calls().index('make:engine-advisories'),self.calls().index('go-env'))
+
+    def test_java_worker_go_test_uses_floor_and_keeps_its_bundle(self):
+        # The Go tests skip themselves without the bundle, so losing it would pass.
+        self.stub('mvn', '''import sys
+from pathlib import Path
+options=dict(x.split('=',1) for x in sys.argv[1:] if x.startswith('-D') and '=' in x)
+jar=Path(options['-Dinterop.build.directory']).parent/'dependency.jar'
+jar.write_text('fixture jar')
+Path(options['-Dmdep.outputFile']).write_text(str(jar))
+''')
+        self.stub('java', '')
+        self.stub('jlink', '''import sys
+from pathlib import Path
+Path(sys.argv[sys.argv.index('--output')+1]).mkdir()
+''')
+        self.stub('jar', '''import sys
+from pathlib import Path
+Path(sys.argv[2]).write_text('fixture jar')
+''')
+        def run(extra=None):
+            self.log.unlink(missing_ok=True)
+            return subprocess.run(['bash','scripts/check-interop-java.sh','--unix-session'],cwd=self.root,
+                                  env={**self.env,**(extra or {})},capture_output=True,text=True,timeout=25)
+        result=run()
+        self.assertEqual(result.returncode,73,result.stdout+result.stderr)
+        go=[x for x in self.calls() if isinstance(x,dict)]
+        self.assertEqual(len(go),1,self.calls())
+        self.assertEqual(go[0]['args'],['test','-race','-count=1','-v','./internal/interop/supervisor',
+                                       '-run','^TestUnixJavaWorker'])
+        self.assertEqual(Path(go[0]['java_bundle']).name,'wörker')
+        self.assertEqual(go[0]['floor'],'27.0')
+        self.assertEqual(go[0]['cflags'],'-O2 -g -mmacosx-version-min=27.0')
+        result=run({'MACOSX_DEPLOYMENT_TARGET':'26.0'})
+        self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('native-go-env:',result.stderr)
+        self.assertFalse([x for x in self.calls() if isinstance(x,dict)],self.calls())
 
     def test_release_failed_advisory_scan_stops_before_any_go(self):
         result=self.run_script('check-release.sh',{'ADVISORY_EXIT':'1'})
@@ -123,7 +160,7 @@ if sys.argv[1:]==['engine-advisories']:
         self.assertEqual([x['args'][-1] for x in go],
                          ['./internal/sqlitedriver','./internal/db','./internal/desktop'])
         for call in go:
-            self.assertEqual(call['floor'],'26.0')
+            self.assertEqual(call['floor'],'27.0')
             self.assertEqual(call['args'][:2],['test','-count=1'])
 
     def test_all_pdf_generators_keep_the_guard(self):
@@ -132,7 +169,7 @@ if sys.argv[1:]==['engine-advisories']:
         go=[x for x in self.calls() if isinstance(x,dict)]
         self.assertEqual([Path(x['args'][1]).name for x in go],
                          ['gen_schedule.go','gen_documents.go','gen_montecarlo.go','gen_signed.go'])
-        self.assertTrue(all(x['floor']=='26.0' for x in go))
+        self.assertTrue(all(x['floor']=='27.0' for x in go))
         self.assertIn('gate PASSED',result.stdout)
         self.assertEqual(len(list(self.pdfa.glob('*.pdf'))),9)
 

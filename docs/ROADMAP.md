@@ -161,7 +161,8 @@ extends the guard to release race execution, encrypted-database tests and
 PDF/A/PAdES generators. Direct analysis helpers and standalone coverage remain
 outside these slices. The owner adopted the
 [macOS 27 minimum](engineering/macos26-support-policy.md) for current
-builds and package metadata (test builds keep a macOS 26 floor for hosted CI); compiler selection is unchanged. On 2026-12-05 the
+builds and package metadata, and test builds target it too since 2026-12-22;
+compiler selection is unchanged. On 2026-12-05 the
 verify job gained a pinned gitleaks scan of full history; a finding fails that
 job. The shell checks stayed opt-in until the same day, and before that they
 were behind: three
@@ -311,7 +312,7 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | --- | --- | --- |
 | 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
 | 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | Not started |
-| 2. G1 foundation | Hosted macOS 26 and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | G1-1 done. The existing macOS 26 Assurance job counts for D2. The Windows D3 workflow is prepared locally and needs a qualifying result on `main` before G1-2 |
+| 2. G1 foundation | Hosted macOS and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | In progress. Both hosted test jobs passed on `main`, which opened G1-2: macOS in the Assurance job (on macOS 27 since 2026-12-22, after each merge) and the Windows preview job. G1-1 is done, and code for G1-2 to G1-8 is on `main`, not all of it complete. [STATUS](STATUS.md) lists what is still open. No worker is bundled yet |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
 | 3. Storage gates | DEC-FORMAT ratified. DEC-AUDIT, ARC-02 to ARC-04 and MR-3 still have separate gates | DEC-AUDIT disposable encrypted proof verified. [Later format gates](design/professional-scheduling-modernization-plan.md#11-first-format-implementation-slice) require separate approval |
 | 4. Interop and extensions | MPXJ G2 and G3, ADR-014, ADR-015 EX0–EX6 | G2 inspection scope endorsed for review after G1. Implementation needs separate approval |

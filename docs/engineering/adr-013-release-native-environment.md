@@ -9,7 +9,13 @@ Baseline `6193845`, 2026-11-05. This slice extends the existing
 [native environment contract](adr-013-native-make-environment.md) to four
 standalone scripts. These callers previously bypassed the Make launcher,
 allowing macOS test/generator compilation under a different deployment floor
-from the application's approved macOS 26 baseline. Since 2026-12-08 the app requires macOS 27; these Make and release test paths keep 26.0 as the test floor, chosen so that they could run on hosted `macos-26`, which the Assurance job used until 2026-12-22 ([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
+from the application's approved macOS 26 baseline.
+
+**Current floor: 27.0.** The app has required macOS 27 since 2026-12-08
+([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)). These Make and
+release test paths followed on 2026-12-22, when the hosted macOS job had moved from
+`macos-26` to `xcode-27`. The contract below states the current value; the
+verification results record the original 26.0 slice.
 
 ## Plan and acceptance criteria
 
@@ -31,7 +37,7 @@ from the application's approved macOS 26 baseline. Since 2026-12-08 the app requ
 
 The existing launcher probes PATH Go, matching these scripts' original
 executable selection. A Make `GO` override does not change standalone behavior.
-Native Darwin receives the reviewed 26.0 settings; other hosts/targets retain
+Native Darwin receives the reviewed 27.0 settings; other hosts/targets retain
 their environment. Each actual Go call is wrapped even after preflight, because
 the preflight child cannot change its parent's environment. No installation,
 dependency, compiler-selection or runtime/storage changes are introduced.
@@ -97,6 +103,6 @@ Standalone coverage-script invocation still remains outside these slices;
 canonical Make coverage is already guarded.
 
 This does not complete all of P6-E, execute the full release pipeline or qualify
-minimum-version macOS 26, Ubuntu 24.04, Windows, installer/notarization or trusted
+the minimum macOS (27 since 2026-12-08) or Ubuntu (26.04 since 2026-11-09), Windows, installer/notarization or trusted
 external PAdES interoperability. No hosted checks or publication are authorized
 by this slice. Local receipts are retained in ignored task state.

@@ -5,12 +5,12 @@ weight = 60
 layout = "wide"
 [params]
 status = "planned"
-applies_to = "Application snapshot 6090c342c049; planning review da6bd6f95758"
-last_reviewed = "2026-12-18"
+applies_to = "Application snapshot 6090c342c049; planning review 594dcf08d23d"
+last_reviewed = "2026-12-22"
 claim_ids = ["page.roadmap"]
 [[params.sources]]
 label = "docs/ROADMAP.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/da6bd6f957588b1841406d30a2d1d4ef5fc053a3/docs/ROADMAP.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/594dcf08d23d3ef4656eec15e52f10482f6dec98/docs/ROADMAP.md"
 [[params.sources]]
 label = "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md"
@@ -116,9 +116,10 @@ The worker foundation and storage design have separate approval gates:
 1. **A dependable application.** The current work above.
 2. **A worker foundation.** Heavy jobs, such as reading other tools' project
    files, would run in separate processes that GoPMgr starts, checks and
-   stops. The dependency slice is complete. The next slice waits for the
-   Windows preview check to pass on main. File inspection also needs its
-   own approval after the worker foundation.
+   stops. This is in progress: the dependency slice is complete, and code
+   for most later slices is on main, not all of it complete. No worker is
+   bundled yet. File inspection also needs its own approval after the
+   worker foundation.
 3. **A new storage design.** Plugins that change project data need a
    storage format with typed, checked changes and a compact audit trail.
    The design is ratified and the compact audit proof passed on a
@@ -157,4 +158,4 @@ npm dependencies and fails when one is high or critical.
 - DuckDB and DataFusion. DuckDB was retired in November 2026 in favour of
   analytics written in Go, and a DataFusion trial ended without adoption.
 
-[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/da6bd6f957588b1841406d30a2d1d4ef5fc053a3/docs/ROADMAP.md).
+[Read the complete roadmap on GitHub](https://github.com/draconianneocoder-cpu/GoPMgr/blob/594dcf08d23d3ef4656eec15e52f10482f6dec98/docs/ROADMAP.md).
