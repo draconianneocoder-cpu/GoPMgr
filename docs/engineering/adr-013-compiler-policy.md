@@ -9,9 +9,10 @@ Date: 2026-11-05. Baseline: `ec79bc07eaeef279ab52b9c960065ebcde24dc5e`.
 Characterization complete on the available macOS and Ubuntu hosts. These
 measurements predate the subsequent owner decision adopting macOS 26 Tahoe.
 See the [current support policy](macos26-support-policy.md). The 13.0 measurements
-below remain historical; the proposed Make correction now targets 26.0 and is
-not implemented by the support-version change. Since 2026-12-08 the app
-minimum is macOS 27 and 26.0 remains the native test floor. The subsequent
+below remain historical; the Make correction proposed then targeted 26.0 and was
+not part of that support-version change. Since 2026-12-08 the app
+minimum is macOS 27, and since 2026-12-22 the native test floor is 27.0 too.
+The subsequent
 [Make environment slice](adr-013-native-make-environment.md) implements five
 test/race/coverage paths; direct release/helper paths and full P6-E closure remain.
 

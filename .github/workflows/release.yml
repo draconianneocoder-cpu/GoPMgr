@@ -110,7 +110,10 @@ jobs:
           - os: ubuntu-26.04
             label: linux/amd64 (.deb/.rpm)
             platform: linux/amd64
-          - os: macos-26
+          # GitHub's image with macOS 27, the app's minimum, so the build uses
+          # a macOS 27 SDK. It is named after its Xcode version, so check its
+          # macOS version when it moves.
+          - os: xcode-27
             label: darwin/arm64 (.dmg)
             platform: darwin/arm64
           - os: windows-latest

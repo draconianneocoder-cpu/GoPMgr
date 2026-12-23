@@ -8,7 +8,13 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 Baseline `1e8d8b4`, 2026-11-05. This slice aligns five Make test/coverage
 entry points with the owner's [macOS 26 minimum](macos26-support-policy.md).
 Compiler selection, Go/dependency pins, package scope, race policy, coverage
-baselines, application code and hosted workflows remain unchanged. Since 2026-12-08 the app requires macOS 27; these Make and release test paths keep 26.0 as the test floor, chosen so that they could run on hosted `macos-26`, which the Assurance job used until 2026-12-22 ([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)).
+baselines, application code and hosted workflows remain unchanged.
+
+**Current floor: 27.0.** The app has required macOS 27 since 2026-12-08
+([decision](../review/macos-27-minimum-owner-decision-2026-12-08.md)). These Make and
+release test paths followed on 2026-12-22, when the hosted macOS job had moved from
+`macos-26` to `xcode-27`. The contract below states the current value; the
+verification results record the original 26.0 slice.
 
 ## Caller map and contract
 
@@ -33,15 +39,15 @@ There is no Go discovery during Make parsing/help and no installation or cache
 cleanup. The launcher uses Python 3, already a repository host prerequisite;
 regression tests use the documented Python 3.11+ environment.
 
-Only native Darwin host plus Darwin target receives the 26.0 environment.
+Only native Darwin host plus Darwin target receives the 27.0 environment.
 Linux, Windows and cross-target settings pass through unchanged. Missing,
 malformed or empty target metadata and lookup failure/30-second timeout stop
 before child execution. Missing commands and child failures remain failures.
 
 For native Darwin:
 
-- Establish `MACOSX_DEPLOYMENT_TARGET=26.0`; accept supplied `26`, `26.0` or
-  `26.0.0`, and reject conflicting lower or higher settings.
+- Establish `MACOSX_DEPLOYMENT_TARGET=27.0`; accept supplied `27`, `27.0` or
+  `27.0.0`, and reject conflicting lower or higher settings.
 - Preserve non-target option strings, including quoting. Unset C/C++/link flags
   retain Go's `-O2 -g` defaults; explicitly empty flags remain intentionally
   empty except for the required deployment flag.
@@ -56,14 +62,15 @@ For native Darwin:
 
 Other Make Go tools, direct release/validator scripts, direct `go test`, and
 app/development/binding wrappers are not newly guarded here. The app/binding
-paths already set 26 in their own wrappers. A manual guarded command can use:
+paths already set 27.0 in their own wrappers. `scripts/check-interop-java.sh`
+uses the launcher for its Go test since 2026-12-22. A manual guarded command can use:
 
 ```sh
 python3 scripts/native-go-env.py go -- go test ./internal/auth
 ```
 
-This bounded completion does not close all of P6-E or establish macOS 26 native
-execution. The original [characterization](adr-013-compiler-policy.md) remains
+This bounded completion does not close all of P6-E or establish native execution
+on the minimum macOS. The original [characterization](adr-013-compiler-policy.md) remains
 historical evidence for its recorded revision and compiler settings.
 
 ## Risk and verification
@@ -135,5 +142,5 @@ The subsequent [standalone release/validator slice](adr-013-release-native-envir
 aligns release race execution, encrypted-database tests and PDF generators.
 Other direct analysis helpers and standalone coverage invocations still need
 their own caller review; this Make-only evidence does not qualify those paths.
-Minimum-version macOS 26 execution, installer and notarization evidence, and
-hosted runner suitability remain release gates.
+Execution on the minimum macOS (27 since 2026-12-08), installer and notarization
+evidence, and hosted runner suitability remain release gates.

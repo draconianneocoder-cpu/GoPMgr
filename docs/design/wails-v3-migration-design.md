@@ -7,8 +7,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 Current status (2026-11-09): the migration is merged into `main` (merge
 commit `f0aef1a`, a local merge the owner approved after macOS and Ubuntu
-26.04 verification, instead of a cutover PR). The minimums are macOS 26 Tahoe
-([policy](../engineering/macos26-support-policy.md), 2026-11-05) and Ubuntu
+26.04 verification, instead of a cutover PR). The minimums were then macOS 26 Tahoe
+(macOS 27 since 2026-12-08, see the [policy](../engineering/macos26-support-policy.md)) and Ubuntu
 26.04 ([decision](../review/LINUX-MINIMUM-UBUNTU-26.04-OWNER-DECISION.md), 2026-11-09). Earlier macOS 13 and Ubuntu 24.04
 requirements and measurements below are historical. Release qualification
 remains open.
