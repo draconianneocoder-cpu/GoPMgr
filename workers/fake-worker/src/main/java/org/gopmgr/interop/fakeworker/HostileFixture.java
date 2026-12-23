@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package org.gopmgr.interop.bootstrap;
+package org.gopmgr.interop.fakeworker;
 
 import io.grpc.Channel;
 import io.grpc.Metadata;
@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.gopmgr.interop.bootstrap.BootstrapReader;
 import org.gopmgr.interop.transport.WatchedPipe;
 import org.gopmgr.interop.v1.Records.ProjectHeader;
 import org.gopmgr.interop.v1.Records.ScheduleRecord;

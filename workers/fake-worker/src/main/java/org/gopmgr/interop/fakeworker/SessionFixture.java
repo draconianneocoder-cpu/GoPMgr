@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package org.gopmgr.interop.bootstrap;
+package org.gopmgr.interop.fakeworker;
 
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
@@ -28,6 +28,10 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.gopmgr.interop.bootstrap.BootstrapReader;
+import org.gopmgr.interop.bootstrap.HostProof;
+import org.gopmgr.interop.bootstrap.WorkerReadiness;
+import org.gopmgr.interop.bootstrap.WorkerStartup;
 import org.gopmgr.interop.transport.PipeBridge;
 import org.gopmgr.interop.transport.PipeBridgeFixture;
 import org.gopmgr.interop.transport.WatchedPipe;

@@ -37,9 +37,9 @@ trap cleanup EXIT
 
 # Maven Central sometimes refuses requests for a while (HTTP 429). Maven waits 5
 # seconds longer before each retry, so 8 retries last three minutes.
-mvn -B -Daether.connector.http.retryHandler.count=8 -f "$root/workers/contract/pom.xml" -Dinterop.build.directory="$scratch/classes" \
+mvn -B -Daether.connector.http.retryHandler.count=8 -f "$root/workers/pom.xml" -Dinterop.build.directory="$scratch/classes" \
 	test-compile org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies \
-	-DoutputDirectory="$scratch/lib"
+	-DoutputDirectory="$scratch/lib" -DexcludeGroupIds=org.gopmgr
 netty="$(find "$scratch/lib" -name 'netty-*.jar' | sed 's/.*-\([0-9][0-9.]*\.Final\).*/\1/' | sort -u)"
 if [[ $netty != *.Final || $netty == *$'\n'* ]]; then
 	echo "$0: the worker's Netty modules do not have one version: ${netty:-none}" >&2
@@ -47,7 +47,7 @@ if [[ $netty != *.Final || $netty == *$'\n'* ]]; then
 fi
 run_java() (
 	cd "$scratch"
-	java -cp "classes/test-classes${separator}classes/classes${separator}lib/*" "$@"
+	java -cp "classes/interop-contract/test-classes${separator}classes/interop-contract/classes${separator}lib/*" "$@"
 )
 run_java org.gopmgr.interop.v1.WireFixture "$root/proto/gopmgr/interop/testdata"
 run_java org.gopmgr.interop.transport.PipeBridgeFixture
@@ -127,7 +127,8 @@ if [[ $mode != "" ]]; then
 	cp -RL "$scratch/runtime" "$bundle/runtime"
 	cp -R "$scratch/lib" "$bundle/lib"
 	# The JDK's tools cannot write to a path that is not ASCII in every locale.
-	jar -cf "$scratch/worker.jar" -C "$scratch/classes/classes" . -C "$scratch/classes/test-classes" .
+	jar -cf "$scratch/worker.jar" -C "$scratch/classes/interop-contract/classes" . \
+		-C "$scratch/classes/interop-contract/test-classes" . -C "$scratch/classes/fake-worker/classes" .
 	cp "$scratch/worker.jar" "$bundle/lib/worker.jar"
 	session_tests
 fi
