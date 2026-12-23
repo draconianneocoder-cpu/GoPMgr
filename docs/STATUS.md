@@ -215,7 +215,10 @@ tested on the Windows Server preview runner only. The Windows transport is not
 final: [desktop editions and a signed, installed app](design/adr-010-g1-implementation-plan.md#g1-8-java-pipe-bridge)
 are among what is open. The Java worker tests also pass
 [without a network](design/adr-010-g1-implementation-plan.md#g1-8-offline-runs). No worker is
-bundled yet.
+bundled yet. On 2026-12-23 the app, which has no worker code in it, passed the
+full suite and every release check on macOS 27 and Ubuntu 26.04
+([G1-9](design/adr-010-g1-implementation-plan.md#g1-9-workers-disabled)). The same
+is not established on Windows.
 
 ## Professional scheduling work packages
 
