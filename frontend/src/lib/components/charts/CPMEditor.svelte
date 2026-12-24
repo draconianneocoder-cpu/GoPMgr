@@ -755,6 +755,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <div class="flex items-center gap-2">
             <input
               bind:value={assignment.resource}
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               list="cpm-stakeholders"
               placeholder={t('cpm.assignment.resource')}
               aria-label={t('cpm.assignment.resource')}
@@ -781,6 +784,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <div class="mt-2 grid grid-cols-3 gap-2">
             <input
               bind:value={assignment.calendar_id}
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               placeholder={t('cpm.assignment.calendar')}
               title={t('cpm.assignment.calendar.hint')}
               aria-label={t('cpm.assignment.calendar')}
@@ -799,6 +805,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <input
               value={skillTagsText(assignment)}
               oninput={(e) => setSkillTags(assignment, (e.target as HTMLInputElement).value)}
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               placeholder={t('cpm.assignment.skills')}
               title={t('cpm.assignment.skills.hint')}
               aria-label={t('cpm.assignment.skills')}

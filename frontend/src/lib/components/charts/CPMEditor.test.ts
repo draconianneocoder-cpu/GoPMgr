@@ -34,6 +34,7 @@ const autosaveMock = vi.hoisted(() => {
 vi.mock('../../autosave.svelte', () => ({ autosave: autosaveMock }));
 
 import CPMEditor from './CPMEditor.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -194,6 +195,13 @@ describe('CPMEditor "Remove assignment" button (variant="remove")', () => {
     );
     // Accessible name comes from aria-label, not the "✕" text content.
     expect(getByRole('button', { name: 'Remove assignment' })).toBe(removeBtn);
+
+    // The scheduler matches these letter for letter: "ana" and "Ana" are two people.
+    expectExactText(
+      getByRole('combobox', { name: 'Resource' }),
+      getByRole('textbox', { name: 'Calendar' }),
+      getByRole('textbox', { name: 'Skills' }),
+    );
 
     await fireEvent.click(removeBtn);
     expect(queryByRole('button', { name: 'Remove assignment' })).toBeNull();

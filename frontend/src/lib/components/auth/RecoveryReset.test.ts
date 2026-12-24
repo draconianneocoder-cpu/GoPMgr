@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 
 import RecoveryReset from './RecoveryReset.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -54,6 +55,18 @@ describe('RecoveryReset', () => {
       expect(session.signInUsername).toBeNull();
       cleanup();
     }
+  });
+
+  it('keeps the username, code and shown passwords exactly as typed', async () => {
+    const utils = render(RecoveryReset);
+    for (const show of utils.getAllByRole('button', { name: 'Show password' })) await fireEvent.click(show);
+
+    expectExactText(
+      utils.getByLabelText('Username'),
+      utils.getByLabelText('Recovery code'),
+      utils.getByLabelText('New password'),
+      utils.getByLabelText('Confirm new password'),
+    );
   });
 
   it('says up front that only the password changes', () => {
