@@ -5,7 +5,11 @@
 
 package update
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+	"time"
+)
 
 // defaultLauncher opens the downloaded .dmg in Finder — the platform's
 // standard drag-to-Applications install flow. It deliberately does not
@@ -18,5 +22,9 @@ import "os/exec"
 // into a shell string, matching internal/applog/opendir_darwin.go's
 // established idiom.
 func defaultLauncher(path string) error {
-	return exec.Command("/usr/bin/open", path).Run() // #nosec G204 -- fixed binary; path passed as argv.
+	// open returns once it has handed the path over, so a longer wait means
+	// that macOS is not answering.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "/usr/bin/open", path).Run() // #nosec G204 -- fixed binary; path passed as argv.
 }

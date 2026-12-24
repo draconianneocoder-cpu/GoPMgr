@@ -15,7 +15,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // artifactManifestServer starts a TLS test server that serves a signed
@@ -153,6 +155,78 @@ func TestDownloadAndInstall_HappyPath(t *testing.T) {
 	}
 	if len(tempDownloadFilesIn(t, destDir)) != 0 {
 		t.Error("no .gopmgr-update-* temporary file should remain after a successful publish")
+	}
+}
+
+// A redirect may lead to another host, but not to plain HTTP, and not on for
+// ever. Each plain server here holds exactly what the client asked for, so
+// only the rule can stop it.
+func TestUpdateRequestsRefuseUnsafeRedirects(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	withCurrentVersion(t, "1.0.0")
+	withCurrentGOOS(t, "darwin")
+	artifact := []byte("installer bytes")
+
+	// setup serves the manifest and the artifact, with redirect in front of
+	// one of the two paths, and returns the number of plain HTTP requests.
+	setup := func(t *testing.T, path string, redirect func(plainURL string, hops int) string) *atomic.Int32 {
+		t.Helper()
+		srv, _ := artifactManifestServer(t, priv, "2.0.0", artifact, "")
+		serve := srv.Config.Handler
+		var plainHits atomic.Int32
+		plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			plainHits.Add(1)
+			serve.ServeHTTP(w, r)
+		}))
+		t.Cleanup(plain.Close)
+		var hops atomic.Int32
+		srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == path {
+				if to := redirect(plain.URL, int(hops.Add(1))); to != "" {
+					http.Redirect(w, r, to, http.StatusFound)
+					return
+				}
+			}
+			serve.ServeHTTP(w, r)
+		})
+		withTestTransport(t, srv)
+		withUpdateConfig(t, srv.URL+"/manifest.json", base64.StdEncoding.EncodeToString(pub))
+		return &plainHits
+	}
+	for _, path := range []string{"/manifest.json", "/gopmgr-artifact"} {
+		t.Run("plain HTTP"+path, func(t *testing.T) {
+			plainHits := setup(t, path, func(plainURL string, _ int) string { return plainURL + path })
+			calls := swapLauncher(t, func(string) error { return nil })
+			if _, err := DownloadAndInstall(context.Background(), t.TempDir()); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+				t.Errorf("error = %v, want a refusal that names HTTPS", err)
+			}
+			if n := plainHits.Load(); n != 0 {
+				t.Errorf("%d requests were sent over plain HTTP", n)
+			}
+			if len(*calls) != 0 {
+				t.Error("the installer was started")
+			}
+		})
+		t.Run("a few HTTPS redirects"+path, func(t *testing.T) {
+			setup(t, path, func(_ string, hop int) string {
+				if hop <= 3 {
+					return path
+				}
+				return ""
+			})
+			swapLauncher(t, func(string) error { return nil })
+			if _, err := DownloadAndInstall(context.Background(), t.TempDir()); err != nil {
+				t.Errorf("DownloadAndInstall: %v", err)
+			}
+		})
+		t.Run("endless redirects"+path, func(t *testing.T) {
+			setup(t, path, func(string, int) string { return path })
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if _, err := DownloadAndInstall(ctx, t.TempDir()); err == nil || !strings.Contains(err.Error(), "10 redirects") {
+				t.Errorf("error = %v, want a stop after 10 redirects", err)
+			}
+		})
 	}
 }
 

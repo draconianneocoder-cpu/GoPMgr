@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -64,6 +65,25 @@ const maxManifestBytes int64 = 64 * 1024
 // to give tests a seam to point CheckLatest at an httptest.NewTLSServer
 // without mutating package-level global HTTP state.
 var httpTransport http.RoundTripper
+
+// newHTTPClient returns the client for an update request. A redirect may lead
+// to another host, since the signed manifest and its checksum decide what is
+// accepted, but never to a URL that is not HTTPS.
+func newHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: httpTransport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.URL.Scheme != "https" {
+				return errors.New("update: refusing a redirect that is not HTTPS")
+			}
+			if len(via) >= 10 { // the limit that net/http applies by default
+				return errors.New("update: stopped after 10 redirects")
+			}
+			return nil
+		},
+	}
+}
 
 // Status is the result returned to the GUI / CLI.
 type Status struct {
@@ -124,7 +144,7 @@ func CheckLatest(ctx context.Context) (Status, error) {
 		return st, nil
 	}
 
-	client := &http.Client{Timeout: 8 * time.Second, Transport: httpTransport}
+	client := newHTTPClient(8 * time.Second)
 	// NewRequestWithContext's own error is disclosed-untested: it only
 	// fails on a nil ctx or an unparseable URL/method, and ManifestURL was
 	// already parsed successfully above, method is a fixed "GET" literal,

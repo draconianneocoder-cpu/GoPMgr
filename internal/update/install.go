@@ -68,10 +68,6 @@ func installerExtension(goos string) (string, error) {
 // httpTransport in check.go.
 var launcher = defaultLauncher
 
-func newDownloadClient() *http.Client {
-	return &http.Client{Timeout: 5 * time.Minute, Transport: httpTransport}
-}
-
 // DownloadAndInstall re-runs CheckLatest to obtain a freshly-verified
 // download URL and SHA-256 — it never accepts a URL or hash from the
 // caller. This closes off an entire attack class: a compromised or buggy
@@ -146,7 +142,7 @@ func downloadVerified(ctx context.Context, downloadURL, want, destPath string) (
 	if err != nil {
 		return fmt.Errorf("update: build download request: %w", err)
 	}
-	resp, err := newDownloadClient().Do(req)
+	resp, err := newHTTPClient(5 * time.Minute).Do(req)
 	if err != nil {
 		return fmt.Errorf("update: download: %w", err)
 	}
