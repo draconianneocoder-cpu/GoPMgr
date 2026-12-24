@@ -9,6 +9,8 @@
 #               `make secret-scan` over full history, `make frontend-audit` for production
 #               npm advisories at high or above, and `make docs-ledger-history` against the merge base.
 #               A failed secret scan or production audit fails this job.
+#   windows-preview, windows-suite -> build, engine and worker tests; all Go and frontend
+#               tests, on Windows Server. A failed test fails its job.
 #   build    -> `GOOS=linux GOARCH=amd64 bash scripts/wails-build.sh` smoke build + artifact (GitLab "build" stage).
 #   lint     -> golangci-lint + `npm run lint`, blocking.
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
@@ -386,36 +388,6 @@ jobs:
           path: .tmp/go-test.json
           retention-days: 7
           include-hidden-files: true
-
-  windows-files-probe:
-    name: Private files on Windows (temporary)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        env:
-          # Tests hash and compare checked-out bytes.
-          GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: core.autocrlf
-          GIT_CONFIG_VALUE_0: "false"
-        with:
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Two more faults
-        run: |
-          F=internal/privatefs/privatefs_windows.go
-          fault() { echo "=== $1"; sed -i "$2" $F; git diff --stat; go test -count=1 ./internal/privatefs | grep -E '^ *(---|ok|FAIL)|_test.go' || true; git checkout -q -- $F; }
-          fault "network folder treated as local" 's|return err == nil && int(length)|return false \&\& err == nil \&\& int(length)|'
-          fault "private folder rewritten" 's|if !opensToOthers(|if false \&\& !opensToOthers(|'
 
   license:
     name: License check (REUSE)
