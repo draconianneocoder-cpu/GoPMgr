@@ -81,6 +81,7 @@ word, typed the same way, at the start and again after the other boxes.
 All boxes were left with a click unless the table says otherwise. The last two
 rows come from a second start of the same build, without a control of their
 own. The sign-in boxes are the ones that changed in the first pass.
+
 The new account was stored as `screencheck`. macOS left the quotation marks
 alone in the control too, so this says nothing about quotation marks.
 
@@ -92,8 +93,8 @@ statement now said "In progress"; its business case had been added since.
 
 - The other boxes changed for REL-40: the App Settings password form, Admin, the
   first sign-in form, the names of stakeholders and resources, and the signing
-  settings. The stakeholder name was changed after this check. Also the new
-  names in the new-project steps. Component tests cover them; the boxes use the
-  same three attributes as the ones above.
+  settings. Component tests cover them, and they use the same three attributes
+  as the boxes above. The stakeholder name was changed after this check.
+- The names shown in the new-project steps. Component tests cover them.
 - Saving recovery codes as a PDF, and the messages for damaged data (REL-35).
 - The app on Linux or Windows.
