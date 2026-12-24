@@ -1,5 +1,5 @@
 {
-  "next_id": 282,
+  "next_id": 283,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2671,6 +2671,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/audit-owner-decisions-2026-12-24.md",
       "summary": "Owner decisions, 2026-12-24: worker cleanup retry, damaged data, SIPOC readiness and unsaved Six Sigma text"
+    },
+    {
+      "id": "DOC-0282",
+      "path": "docs/testing/macos-27-window-check-2026-12-24.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/macos-27-window-check-2026-12-24.md",
+      "summary": "macOS 27 window check, 2026-12-24"
     }
   ],
   "planned": [

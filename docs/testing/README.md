@@ -57,6 +57,7 @@ protects.
 | DOC-0252 | [`editor-timestamp-boundary.md`](editor-timestamp-boundary.md) | evidence | historical | Editor timestamp boundary: One timestamp-boundary contract, proven for two editors. |
 | DOC-0201 | [`go-1.27.3-security.md`](go-1.27.3-security.md) | evidence | historical | Go 1.27.3 security baseline |
 | DOC-0202 | [`id-generation-128-bit.md`](id-generation-128-bit.md) | evidence | historical | Identifier generation: bounded Slice C repair |
+| DOC-0282 | [`macos-27-window-check-2026-12-24.md`](macos-27-window-check-2026-12-24.md) | evidence | historical | macOS 27 window check, 2026-12-24 |
 | DOC-0204 | [`macos-package-lifecycle-2026-10-17.md`](macos-package-lifecycle-2026-10-17.md) | evidence | historical | macOS package lifecycle evidence, 2026-10-17 |
 | DOC-0260 | [`mspdi-import-limits.md`](mspdi-import-limits.md) | evidence | historical | MSPDI import keeps the 64 MiB file cap and adds no element-count cap. |
 | DOC-0205 | [`native-close-macos-2026-10-12.md`](native-close-macos-2026-10-12.md) | evidence | historical | Native editor Cmd+Q evidence, 2026-10-12 |
