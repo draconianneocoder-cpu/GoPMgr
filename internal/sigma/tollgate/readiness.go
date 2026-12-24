@@ -24,9 +24,8 @@ type Result struct {
 	MissingList string  `json:"missing_list"`
 }
 
-// SIPOCComplete reports whether every SIPOC category has at least one element.
-// The Define tollgate and the phase's tool status both use it.
-func SIPOCComplete(d *domain.SIPOCData) bool {
+// sipocComplete reports whether every SIPOC category has at least one element.
+func sipocComplete(d *domain.SIPOCData) bool {
 	if d == nil {
 		return false
 	}
@@ -77,7 +76,7 @@ func CheckDefineReadiness(c domain.Charter, sipoc *domain.SIPOCData, voc *domain
 		},
 		{
 			Name:    "SIPOC Diagram",
-			Passed:  SIPOCComplete(sipoc),
+			Passed:  sipocComplete(sipoc),
 			Message: "Add at least one element to each SIPOC category.",
 		},
 		{
