@@ -25,6 +25,7 @@ as written; later decisions are new records, not edits.
 | DOC-0144 | [`PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md`](PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md) | decision | historical | Professional scheduling and project controls: maintainer decision |
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
 | DOC-0148 | [`architecture-directive-2026-10-27.md`](architecture-directive-2026-10-27.md) | decision | historical | Maintainer architecture directive, 2026-10-27: addendum and baseline |
+| DOC-0281 | [`audit-owner-decisions-2026-12-24.md`](audit-owner-decisions-2026-12-24.md) | decision | accepted | Owner decisions, 2026-12-24: worker cleanup retry, damaged data, SIPOC readiness and unsaved Six Sigma text |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
