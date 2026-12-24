@@ -145,6 +145,9 @@ func TestWorkerRefusedMemoryReportsTheLimit(t *testing.T) {
 		t.Errorf("a refused worker's job remembers %d bytes, %v; want more than its limit of %d", used, err, limit)
 	}
 	requireStreamEnd(t, output)
+	if _, err := process.reap(); err != nil {
+		t.Error(err)
+	}
 
 	// In a session the host may look first or find the worker gone. The user
 	// is told the same.
