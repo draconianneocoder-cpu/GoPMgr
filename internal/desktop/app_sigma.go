@@ -152,9 +152,18 @@ func (a *App) SigmaAdvancePhase(projectID, phase string) error {
 
 	// Only gate the Define phase for MVP 1
 	if p.Phase == domain.PhaseDefine && phase != string(domain.PhaseDefine) {
-		charter, _ := svc.GetCharter(projectID)
-		sipoc, _ := svc.GetSIPOC(projectID)
-		voc, _ := svc.GetVoC(projectID)
+		charter, err := svc.GetCharter(projectID)
+		if err != nil {
+			return err
+		}
+		sipoc, err := svc.GetSIPOC(projectID)
+		if err != nil {
+			return err
+		}
+		voc, err := svc.GetVoC(projectID)
+		if err != nil {
+			return err
+		}
 		res := tollgate.CheckDefineReadiness(*charter, sipoc, voc)
 		if !res.CanAdvance {
 			return fmt.Errorf("sigma: Define phase readiness is %.0f%% (need 80%%). Missing: %s", res.Score, res.MissingList)
@@ -189,11 +198,26 @@ func (a *App) SigmaCheckReadiness(projectID, phase string) (tollgate.Result, err
 	if err != nil {
 		return tollgate.Result{}, err
 	}
-	sipoc, _ := svc.GetSIPOC(projectID)
-	voc, _ := svc.GetVoC(projectID)
-	fb, _ := svc.GetFishbone(projectID)
-	solutions, _ := svc.GetSolutions(projectID)
-	controlPlan, _ := svc.GetControlPlan(projectID)
+	sipoc, err := svc.GetSIPOC(projectID)
+	if err != nil {
+		return tollgate.Result{}, err
+	}
+	voc, err := svc.GetVoC(projectID)
+	if err != nil {
+		return tollgate.Result{}, err
+	}
+	fb, err := svc.GetFishbone(projectID)
+	if err != nil {
+		return tollgate.Result{}, err
+	}
+	solutions, err := svc.GetSolutions(projectID)
+	if err != nil {
+		return tollgate.Result{}, err
+	}
+	controlPlan, err := svc.GetControlPlan(projectID)
+	if err != nil {
+		return tollgate.Result{}, err
+	}
 	return tollgate.CheckPhase(domain.Phase(phase), *charter, sipoc, voc, fb, solutions, controlPlan), nil
 }
 
@@ -305,7 +329,7 @@ func (a *App) SigmaGetToolStatus(projectID, phase string) (service.PhaseTools, e
 		return service.PhaseTools{}, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.GetToolStatus(projectID, phase), nil
+	return svc.GetToolStatus(projectID, phase)
 }
 
 // SigmaExportProjectReport generates a PDF report of all phase deliverables.

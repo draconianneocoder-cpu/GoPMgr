@@ -1209,7 +1209,12 @@ func loadV1TasksAsKernel(d *db.Database) (map[string]*kernel.Task, error) {
 			return nil, fmt.Errorf("scan v1 task: %w", err)
 		}
 		var precedents []string
-		_ = json.Unmarshal([]byte(precJSON), &precedents)
+		if precJSON != "" { // an empty text means no precedents
+			if err := json.Unmarshal([]byte(precJSON), &precedents); err != nil {
+				// Without its links the schedule would look valid and be wrong.
+				return nil, fmt.Errorf("read the precedents of v1 task %q: %w", id, err)
+			}
+		}
 
 		tasks[id] = &kernel.Task{
 			ID:         id,

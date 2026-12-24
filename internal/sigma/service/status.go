@@ -21,13 +21,19 @@ type PhaseTools struct {
 }
 
 // GetToolStatus returns the completion status of all tools for the current phase.
-func (s *ProjectService) GetToolStatus(projectID string, phase string) PhaseTools {
+func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseTools, error) {
 	var tools []ToolStatus
 
 	switch phase {
 	case "define":
-		charter, _ := s.GetCharter(projectID)
-		sipoc, _ := s.GetSIPOC(projectID)
+		charter, err := s.GetCharter(projectID)
+		if err != nil {
+			return PhaseTools{}, err
+		}
+		sipoc, err := s.GetSIPOC(projectID)
+		if err != nil {
+			return PhaseTools{}, err
+		}
 
 		charterStatus := "not_started"
 		if charter != nil && len(charter.ProblemStatement) >= 20 {
@@ -57,7 +63,10 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) PhaseTool
 		}
 
 	case "analyze":
-		fb, _ := s.GetFishbone(projectID)
+		fb, err := s.GetFishbone(projectID)
+		if err != nil {
+			return PhaseTools{}, err
+		}
 
 		fishboneStatus := "not_started"
 		if fb != nil {
@@ -80,7 +89,10 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) PhaseTool
 		}
 
 	case "improve":
-		solutions, _ := s.GetSolutions(projectID)
+		solutions, err := s.GetSolutions(projectID)
+		if err != nil {
+			return PhaseTools{}, err
+		}
 
 		solutionStatus := "not_started"
 		if len(solutions) > 0 {
@@ -104,7 +116,10 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) PhaseTool
 		}
 
 	case "control":
-		controlPlan, _ := s.GetControlPlan(projectID)
+		controlPlan, err := s.GetControlPlan(projectID)
+		if err != nil {
+			return PhaseTools{}, err
+		}
 
 		cpStatus := "not_started"
 		if len(controlPlan) > 0 {
@@ -131,7 +146,7 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) PhaseTool
 		tools = []ToolStatus{}
 	}
 
-	return PhaseTools{Phase: phase, Tools: tools}
+	return PhaseTools{Phase: phase, Tools: tools}, nil
 }
 
 // GetProjectReportData assembles all phase data for export.
@@ -141,11 +156,26 @@ func (s *ProjectService) GetProjectReportData(projectID string) (domain.Project,
 		return domain.Project{}, nil, nil, nil, nil, nil, err
 	}
 
-	charter, _ := s.GetCharter(projectID)
-	sipoc, _ := s.GetSIPOC(projectID)
-	fishbone, _ := s.GetFishbone(projectID)
-	solutions, _ := s.GetSolutions(projectID)
-	controlPlan, _ := s.GetControlPlan(projectID)
+	charter, err := s.GetCharter(projectID)
+	if err != nil {
+		return domain.Project{}, nil, nil, nil, nil, nil, err
+	}
+	sipoc, err := s.GetSIPOC(projectID)
+	if err != nil {
+		return domain.Project{}, nil, nil, nil, nil, nil, err
+	}
+	fishbone, err := s.GetFishbone(projectID)
+	if err != nil {
+		return domain.Project{}, nil, nil, nil, nil, nil, err
+	}
+	solutions, err := s.GetSolutions(projectID)
+	if err != nil {
+		return domain.Project{}, nil, nil, nil, nil, nil, err
+	}
+	controlPlan, err := s.GetControlPlan(projectID)
+	if err != nil {
+		return domain.Project{}, nil, nil, nil, nil, nil, err
+	}
 
 	return *project, charter, sipoc, fishbone, solutions, controlPlan, nil
 }

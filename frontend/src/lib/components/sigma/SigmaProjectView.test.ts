@@ -228,4 +228,17 @@ describe('SigmaProjectView number entry', () => {
     expect(await ui.findByText(/Dent: 5 \(62\.5%\)/)).toBeInTheDocument();
     expect(ui.getByText(/Dent: 3 \(37\.5%\)/)).toBeInTheDocument();
   });
+
+  it('says why there is no capability when the upper limit is not above the lower one', async () => {
+    const ui = await open('measure');
+    app.SigmaCalculateDescriptive.mockResolvedValueOnce({ mean: 10.111, std_dev: 0.5, count: 3 });
+    app.SigmaCalculateCapability = vi.fn();
+    await fireEvent.input(ui.getByLabelText(/^Dataset/), { target: { value: '9, 10, 11' } });
+    await fireEvent.input(ui.getByLabelText(/USL/), { target: { value: '8' } });
+    await fireEvent.input(ui.getByLabelText(/LSL/), { target: { value: '12' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() => expect(toasts).toContain('No capability: the upper limit must be above the lower limit'));
+    expect(ui.getByText('10.111')).toBeInTheDocument();
+    expect(app.SigmaCalculateCapability).not.toHaveBeenCalled();
+  });
 });

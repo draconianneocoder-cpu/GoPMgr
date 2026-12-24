@@ -51,7 +51,10 @@ func toolStatus(t *testing.T, tools []ToolStatus, name string) string {
 
 func TestGetToolStatus_DefinePhase_NothingSaved_BothNotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	result := svc.GetToolStatus("p1", "define")
+	result, err := svc.GetToolStatus("p1", "define")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Project Charter"); got != "not_started" {
 		t.Errorf("Project Charter = %q, want not_started", got)
 	}
@@ -79,7 +82,10 @@ func TestGetToolStatus_DefinePhase_PartialContent_Active(t *testing.T) {
 		t.Fatalf("SaveSIPOC: %v", err)
 	}
 
-	result := svc.GetToolStatus("p1", "define")
+	result, err := svc.GetToolStatus("p1", "define")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Project Charter"); got != "active" {
 		t.Errorf("Project Charter = %q, want active", got)
 	}
@@ -105,7 +111,10 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 		t.Fatalf("SaveSIPOC: %v", err)
 	}
 
-	result := svc.GetToolStatus("p1", "define")
+	result, err := svc.GetToolStatus("p1", "define")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Project Charter"); got != "completed" {
 		t.Errorf("Project Charter = %q, want completed", got)
 	}
@@ -122,7 +131,10 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 // pins the practical case — an unsaved fishbone still has zero causes.
 func TestGetToolStatus_AnalyzePhase_UnsavedFishbone_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	result := svc.GetToolStatus("p1", "analyze")
+	result, err := svc.GetToolStatus("p1", "analyze")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Fishbone Diagram"); got != "not_started" {
 		t.Errorf("Fishbone Diagram = %q, want not_started", got)
 	}
@@ -135,7 +147,10 @@ func TestGetToolStatus_AnalyzePhase_BranchWithNoCauses_NotStarted(t *testing.T) 
 	}, "p1"); err != nil {
 		t.Fatalf("SaveFishbone: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "analyze")
+	result, err := svc.GetToolStatus("p1", "analyze")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Fishbone Diagram"); got != "not_started" {
 		t.Errorf("Fishbone Diagram = %q, want not_started (branch has no causes)", got)
 	}
@@ -151,7 +166,10 @@ func TestGetToolStatus_AnalyzePhase_BranchWithCause_Completed(t *testing.T) {
 	}, "p1"); err != nil {
 		t.Fatalf("SaveFishbone: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "analyze")
+	result, err := svc.GetToolStatus("p1", "analyze")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Fishbone Diagram"); got != "completed" {
 		t.Errorf("Fishbone Diagram = %q, want completed (one branch has a cause)", got)
 	}
@@ -161,7 +179,10 @@ func TestGetToolStatus_AnalyzePhase_BranchWithCause_Completed(t *testing.T) {
 
 func TestGetToolStatus_ImprovePhase_NoSolutions_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	result := svc.GetToolStatus("p1", "improve")
+	result, err := svc.GetToolStatus("p1", "improve")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Solution Matrix"); got != "not_started" {
 		t.Errorf("Solution Matrix = %q, want not_started", got)
 	}
@@ -174,7 +195,10 @@ func TestGetToolStatus_ImprovePhase_SolutionsNoneSelected_Active(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveSolutions: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "improve")
+	result, err := svc.GetToolStatus("p1", "improve")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Solution Matrix"); got != "active" {
 		t.Errorf("Solution Matrix = %q, want active", got)
 	}
@@ -188,7 +212,10 @@ func TestGetToolStatus_ImprovePhase_SolutionSelected_Completed(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveSolutions: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "improve")
+	result, err := svc.GetToolStatus("p1", "improve")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Solution Matrix"); got != "completed" {
 		t.Errorf("Solution Matrix = %q, want completed", got)
 	}
@@ -198,7 +225,10 @@ func TestGetToolStatus_ImprovePhase_SolutionSelected_Completed(t *testing.T) {
 
 func TestGetToolStatus_ControlPhase_NoControlPlan_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	result := svc.GetToolStatus("p1", "control")
+	result, err := svc.GetToolStatus("p1", "control")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Control Plan"); got != "not_started" {
 		t.Errorf("Control Plan = %q, want not_started", got)
 	}
@@ -211,7 +241,10 @@ func TestGetToolStatus_ControlPhase_ItemsNoOwner_Active(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveControlPlan: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "control")
+	result, err := svc.GetToolStatus("p1", "control")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Control Plan"); got != "active" {
 		t.Errorf("Control Plan = %q, want active", got)
 	}
@@ -225,7 +258,10 @@ func TestGetToolStatus_ControlPhase_ItemHasOwner_Completed(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveControlPlan: %v", err)
 	}
-	result := svc.GetToolStatus("p1", "control")
+	result, err := svc.GetToolStatus("p1", "control")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if got := toolStatus(t, result.Tools, "Control Plan"); got != "completed" {
 		t.Errorf("Control Plan = %q, want completed", got)
 	}

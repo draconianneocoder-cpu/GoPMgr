@@ -796,7 +796,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1231,
+      "line": 1236,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -806,7 +806,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1304,
+      "line": 1309,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -818,7 +818,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1353,
+      "line": 1358,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -1845,7 +1845,7 @@
     {
       "method": "SigmaCalculateCapability",
       "file": "internal/desktop/app_sigma.go",
-      "line": 173,
+      "line": 182,
       "params": "values []float64, usl float64, lsl float64",
       "returns": "stats.CapabilityResult, error",
       "uses_internal_packages": [
@@ -1855,7 +1855,7 @@
     {
       "method": "SigmaCalculateDescriptive",
       "file": "internal/desktop/app_sigma.go",
-      "line": 168,
+      "line": 177,
       "params": "values []float64",
       "returns": "stats.DescriptiveResult, error",
       "uses_internal_packages": [
@@ -1865,7 +1865,7 @@
     {
       "method": "SigmaCalculatePareto",
       "file": "internal/desktop/app_sigma.go",
-      "line": 178,
+      "line": 187,
       "params": "categories []string, counts []int",
       "returns": "[]sigmacharts.ParetoItem, error",
       "uses_internal_packages": [
@@ -1875,7 +1875,7 @@
     {
       "method": "SigmaCheckReadiness",
       "file": "internal/desktop/app_sigma.go",
-      "line": 183,
+      "line": 192,
       "params": "projectID string, phase string",
       "returns": "tollgate.Result, error",
       "uses_internal_packages": [
@@ -1896,7 +1896,7 @@
     {
       "method": "SigmaExportProjectReport",
       "file": "internal/desktop/app_sigma.go",
-      "line": 314,
+      "line": 338,
       "params": "projectID string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -1916,7 +1916,7 @@
     {
       "method": "SigmaGetControlPlan",
       "file": "internal/desktop/app_sigma.go",
-      "line": 250,
+      "line": 274,
       "params": "projectID string",
       "returns": "[]domain.ControlPlanItem, error",
       "uses_internal_packages": []
@@ -1924,7 +1924,7 @@
     {
       "method": "SigmaGetFishbone",
       "file": "internal/desktop/app_sigma.go",
-      "line": 210,
+      "line": 234,
       "params": "projectID string",
       "returns": "domain.FishboneData, error",
       "uses_internal_packages": [
@@ -1944,7 +1944,7 @@
     {
       "method": "SigmaGetSIPOC",
       "file": "internal/desktop/app_sigma.go",
-      "line": 268,
+      "line": 292,
       "params": "projectID string",
       "returns": "domain.SIPOCData, error",
       "uses_internal_packages": [
@@ -1954,7 +1954,7 @@
     {
       "method": "SigmaGetSolutions",
       "file": "internal/desktop/app_sigma.go",
-      "line": 232,
+      "line": 256,
       "params": "projectID string",
       "returns": "[]domain.Solution, error",
       "uses_internal_packages": []
@@ -1962,7 +1962,7 @@
     {
       "method": "SigmaGetToolStatus",
       "file": "internal/desktop/app_sigma.go",
-      "line": 303,
+      "line": 327,
       "params": "projectID string, phase string",
       "returns": "service.PhaseTools, error",
       "uses_internal_packages": [
@@ -1972,7 +1972,7 @@
     {
       "method": "SigmaGetVoC",
       "file": "internal/desktop/app_sigma.go",
-      "line": 290,
+      "line": 314,
       "params": "projectID string",
       "returns": "domain.VoCData, error",
       "uses_internal_packages": [
@@ -1998,7 +1998,7 @@
     {
       "method": "SigmaSaveControlPlan",
       "file": "internal/desktop/app_sigma.go",
-      "line": 241,
+      "line": 265,
       "params": "projectID string, items []domain.ControlPlanItem",
       "returns": "error",
       "uses_internal_packages": []
@@ -2006,7 +2006,7 @@
     {
       "method": "SigmaSaveFishbone",
       "file": "internal/desktop/app_sigma.go",
-      "line": 201,
+      "line": 225,
       "params": "projectID string, fb domain.FishboneData",
       "returns": "error",
       "uses_internal_packages": []
@@ -2014,7 +2014,7 @@
     {
       "method": "SigmaSaveSIPOC",
       "file": "internal/desktop/app_sigma.go",
-      "line": 259,
+      "line": 283,
       "params": "projectID string, data domain.SIPOCData",
       "returns": "error",
       "uses_internal_packages": []
@@ -2022,7 +2022,7 @@
     {
       "method": "SigmaSaveSolutions",
       "file": "internal/desktop/app_sigma.go",
-      "line": 223,
+      "line": 247,
       "params": "projectID string, solutions []domain.Solution",
       "returns": "error",
       "uses_internal_packages": []
@@ -2030,7 +2030,7 @@
     {
       "method": "SigmaSaveVoC",
       "file": "internal/desktop/app_sigma.go",
-      "line": 281,
+      "line": 305,
       "params": "projectID string, data domain.VoCData",
       "returns": "error",
       "uses_internal_packages": []

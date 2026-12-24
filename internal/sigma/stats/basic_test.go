@@ -24,25 +24,14 @@ func TestCalculateDescriptive_Empty(t *testing.T) {
 	}
 }
 
-func TestCalculateDescriptive_SingleValue(t *testing.T) {
-	res, err := CalculateDescriptive([]float64{42})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+// A sample standard deviation needs two values. For one it is NaN, which JSON
+// cannot carry, so the caller would get an encoding failure and no reason.
+func TestOneValueIsRefused(t *testing.T) {
+	if res, err := CalculateDescriptive([]float64{42}); err == nil {
+		t.Errorf("CalculateDescriptive of one value = %+v, want an error", res)
 	}
-	if !approxEqual(res.Mean, 42) {
-		t.Errorf("Mean: got %v, want 42", res.Mean)
-	}
-	if !approxEqual(res.Median, 42) {
-		t.Errorf("Median: got %v, want 42", res.Median)
-	}
-	if !approxEqual(res.Min, 42) {
-		t.Errorf("Min: got %v, want 42", res.Min)
-	}
-	if !approxEqual(res.Max, 42) {
-		t.Errorf("Max: got %v, want 42", res.Max)
-	}
-	if res.Count != 1 {
-		t.Errorf("Count: got %d, want 1", res.Count)
+	if res, err := CalculateCapability([]float64{42}, 50, 30); err == nil {
+		t.Errorf("CalculateCapability of one value = %+v, want an error", res)
 	}
 }
 
