@@ -33,11 +33,7 @@ func (db *Database) SaveBaseline(b Baseline) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	saved, _, err := saveBaselineTx(tx, b)
 	if err != nil {
@@ -100,15 +96,10 @@ func (db *Database) DeleteBaseline(id string) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	before, err := getBaselineTx(tx, id)
 	if errors.Is(err, ErrNoBaseline) {
-		err = nil
 		return tx.Commit()
 	}
 	if err != nil {
@@ -119,8 +110,7 @@ func (db *Database) DeleteBaseline(id string) error {
 		`SELECT name FROM scenarios WHERE source_baseline_id = ? ORDER BY name LIMIT 1`, id,
 	).Scan(&scenario); {
 	case err == nil:
-		err = &BaselineInUseError{Scenario: scenario}
-		return err
+		return &BaselineInUseError{Scenario: scenario}
 	case errors.Is(err, sql.ErrNoRows):
 		err = nil
 	default:

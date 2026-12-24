@@ -5,6 +5,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -231,6 +232,11 @@ func TestPromoteScenarioChartToBaseline_RejectsCrossProjectSourceChart(t *testin
 	if afterEvents != beforeEvents {
 		t.Errorf("audit_events count went from %d to %d, want unchanged (no approval checkpoint for a rejected promotion)", beforeEvents, afterEvents)
 	}
+	// A transaction holds the project's write lock from its start, so a refusal
+	// that left it open would block every later save.
+	if _, err := d.SaveScenario(scenario); err != nil {
+		t.Errorf("saving after a refused promotion: %v", err)
+	}
 }
 
 // TestPromoteScenarioChartToBaseline_FailsCleanlyWhenSourceChartWasDeleted
@@ -265,6 +271,41 @@ func TestPromoteScenarioChartToBaseline_FailsCleanlyWhenSourceChartWasDeleted(t 
 
 	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, "Orphaned promotion"); !errors.Is(err, ErrNoChart) {
 		t.Errorf("PromoteScenarioChartToBaseline after source chart deleted: err = %v, want ErrNoChart", err)
+	}
+}
+
+// TestSaveScenario_FailureWhileDeactivatingReleasesTheProject fails the save
+// between turning off the previously active scenario and saving the new one. The
+// old state must stand, and the project must accept the next save.
+func TestSaveScenario_FailureWhileDeactivatingReleasesTheProject(t *testing.T) {
+	d := newBackupTestDB(t)
+	project, err := d.UpsertProject(Project{Name: "Scenario Lock Project"})
+	if err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	first, err := d.SaveScenario(Scenario{ProjectID: project.ID, Name: "First", IsActive: true})
+	if err != nil {
+		t.Fatalf("SaveScenario first: %v", err)
+	}
+	if _, err := d.Conn.Exec(`CREATE TRIGGER refuse_scenario_update BEFORE INSERT ON audit_events
+		WHEN NEW.event_type = 'scenario.update' BEGIN SELECT RAISE(ABORT, 'refused by test'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	second := Scenario{ProjectID: project.ID, Name: "Second", IsActive: true}
+	if _, err := d.SaveScenario(second); err == nil || !strings.Contains(err.Error(), "refused by test") {
+		t.Fatalf("SaveScenario with a failing audit write: err = %v, want the trigger's refusal", err)
+	}
+	if got, err := d.GetScenario(first.ID); err != nil || !got.IsActive {
+		t.Errorf("first scenario after the failed save = %+v, %v; want it still active", got, err)
+	}
+	if n := countScenarios(t, d); n != 1 {
+		t.Errorf("scenarios after the failed save = %d, want 1", n)
+	}
+	if _, err := d.Conn.Exec(`DROP TRIGGER refuse_scenario_update`); err != nil {
+		t.Fatalf("writing after the failed save: %v", err)
+	}
+	if _, err := d.SaveScenario(second); err != nil {
+		t.Errorf("SaveScenario after the failed save: %v", err)
 	}
 }
 
