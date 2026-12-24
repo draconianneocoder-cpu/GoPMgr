@@ -33,7 +33,7 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "9a5e8c3d27cf6e6abffc6f94e173c5475d416cbfe45d9767e292232826983215",
+      "sha256": "1be1d399bcba7f657d1198c1c1c7ebbf8a07d57626810738e0848f2589da1c7e",
       "size": 2188,
       "mode": "100644"
     },
@@ -43,17 +43,17 @@
       "mode": "100644"
     },
     "content/docs/_index.md": {
-      "sha256": "d5b89032c27aada092eaa052d11e8e4a492f3110ba41d2666d8a9d67b82dec31",
+      "sha256": "07db57acfc8a6052c2c3f55160948c3e029f6fdf908aacf2bec9aa7acdfe329c",
       "size": 4510,
       "mode": "100644"
     },
     "content/docs/getting-started/_index.md": {
-      "sha256": "7b1b7e9b4b7b73607d4b9afaf04b61af92b0ee7e2acbb6f95a84127a23638c99",
+      "sha256": "eb3eea719b36675ccb4f13bc0d8d09fc488f2777aa2ee9b74e209ac8d1875669",
       "size": 2279,
       "mode": "100644"
     },
     "content/docs/getting-started/first-project.md": {
-      "sha256": "ac2dd7356e3a5ee1c2e963e88116c177778cf5601259294a90fa6345e40bc4a5",
+      "sha256": "7f0c066765e38685670a0a0ec9832c1172b14638374db1b6e9571171b6a1f737",
       "size": 2798,
       "mode": "100644"
     },
@@ -63,7 +63,7 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "9d7524b82027b5620e1ffe26b4fa3a712228413320ed171ed87d8712df05aa21",
+      "sha256": "687997f9b04934d13de0f8923eead11c5292c098de59deb77329f1735a52b572",
       "size": 7060,
       "mode": "100644"
     },
@@ -78,7 +78,7 @@
       "mode": "100644"
     },
     "content/security/_index.md": {
-      "sha256": "96dea303f6abba1b6aa7e3e3e49a742a303f8c00c89867f62e61d2b89ec96c32",
+      "sha256": "ac5ce6d7dc97d253e1239755acc0912fe6fa197711df4fd9efe1bc93b223bdf8",
       "size": 2180,
       "mode": "100644"
     },
@@ -163,7 +163,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "f9d6b2637bb926eea5d2b491a08a314d2ac4e14c28c16e46d5955d0fdda63b0b",
+      "sha256": "150d981fbe1bdd880b68b6c6a441e42bb87bdc93bc7f25bab09180b5a7129126",
       "size": 9205,
       "mode": "100644"
     },
@@ -268,5 +268,5 @@
       "mode": "100644"
     }
   },
-  "reviewed_at": "2026-12-23"
+  "reviewed_at": "2026-12-24"
 }
