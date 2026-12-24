@@ -637,7 +637,7 @@ import Button from '../Button.svelte';
           {#if fishboneError}
             <SigmaLoadError what={t('sigma.load.fishbone')} error={fishboneError} onretry={loadFishbone} />
           {:else if fishboneData}
-            <SigmaFishbone bind:data={fishboneData} projectId={project.id} />
+            <SigmaFishbone bind:data={fishboneData} projectId={project.id} onSaved={loadToolStatus} />
           {/if}
         </section>
       {/if}
@@ -646,7 +646,7 @@ import Button from '../Button.svelte';
       {#if project.phase === 'improve'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Solution Selection Matrix</h2>
-          <SigmaSolutionMatrix projectID={project.id} />
+          <SigmaSolutionMatrix projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}
 
@@ -654,7 +654,7 @@ import Button from '../Button.svelte';
       {#if project.phase === 'control'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Control Plan</h2>
-          <SigmaControlPlan projectID={project.id} />
+          <SigmaControlPlan projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}
 

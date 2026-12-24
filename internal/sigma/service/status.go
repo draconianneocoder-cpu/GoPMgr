@@ -22,6 +22,7 @@ type PhaseTools struct {
 }
 
 // GetToolStatus returns the completion status of all tools for the current phase.
+// A tool is completed once every tollgate check about it passes.
 func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseTools, error) {
 	var tools []ToolStatus
 
@@ -35,25 +36,17 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		if err != nil {
 			return PhaseTools{}, err
 		}
-
-		charterStatus := "not_started"
-		if charter != nil && len(charter.ProblemStatement) >= 20 {
-			charterStatus = "completed"
-		} else if charter != nil && len(charter.ProblemStatement) > 0 {
-			charterStatus = "active"
+		voc, err := s.GetVoC(projectID)
+		if err != nil {
+			return PhaseTools{}, err
 		}
-
-		sipocStatus := "not_started"
-		if tollgate.SIPOCComplete(sipoc) {
-			sipocStatus = "completed"
-		} else if sipoc != nil && len(sipoc.Elements) > 0 {
-			sipocStatus = "active"
-		}
+		checks := tollgate.CheckDefineReadiness(*charter, sipoc, voc).Checks
 
 		tools = []ToolStatus{
-			{Name: "Project Charter", Icon: "📝", Status: charterStatus},
-			{Name: "SIPOC Diagram", Icon: "🔄", Status: sipocStatus},
-			{Name: "Voice of Customer", Icon: "🗣️", Status: "not_started"},
+			{Name: "Project Charter", Icon: "📝", Status: toolState(charterStarted(*charter), checks,
+				"Problem Statement", "Business Case", "Goal Statement", "Sponsor Assigned", "Scope Defined")},
+			{Name: "SIPOC Diagram", Icon: "🔄", Status: toolState(sipoc != nil && len(sipoc.Elements) > 0, checks, "SIPOC Diagram")},
+			{Name: "Voice of Customer", Icon: "🗣️", Status: toolState(voc != nil && len(voc.Entries) > 0, checks, "CTQs Defined")},
 		}
 
 	case "measure":
@@ -64,29 +57,25 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		}
 
 	case "analyze":
-		fb, err := s.GetFishbone(projectID)
+		fishbone, err := s.GetFishbone(projectID)
 		if err != nil {
 			return PhaseTools{}, err
 		}
-
-		fishboneStatus := "not_started"
-		if fb != nil {
-			hasCauses := false
-			for _, b := range fb.Branches {
-				if len(b.Causes) > 0 {
-					hasCauses = true
-					break
+		hasCause, hasWhy := false, false
+		if fishbone != nil {
+			for _, branch := range fishbone.Branches {
+				for _, cause := range branch.Causes {
+					hasCause = true
+					hasWhy = hasWhy || len(cause.FiveWhys) > 0
 				}
 			}
-			if hasCauses {
-				fishboneStatus = "completed"
-			}
 		}
+		checks := tollgate.CheckAnalyzeReadiness(fishbone).Checks
 
 		tools = []ToolStatus{
 			{Name: "Pareto Chart", Icon: "📉", Status: "not_started"},
-			{Name: "Fishbone Diagram", Icon: "🐟", Status: fishboneStatus},
-			{Name: "5 Whys", Icon: "❓", Status: "not_started"},
+			{Name: "Fishbone Diagram", Icon: "🐟", Status: toolState(hasCause, checks, "Fishbone Diagram")},
+			{Name: "5 Whys", Icon: "❓", Status: toolState(hasWhy, checks, "5 Whys Drill-Down")},
 		}
 
 	case "improve":
@@ -94,25 +83,11 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		if err != nil {
 			return PhaseTools{}, err
 		}
-
-		solutionStatus := "not_started"
-		if len(solutions) > 0 {
-			hasSelected := false
-			for _, sol := range solutions {
-				if sol.Selected {
-					hasSelected = true
-					break
-				}
-			}
-			if hasSelected {
-				solutionStatus = "completed"
-			} else {
-				solutionStatus = "active"
-			}
-		}
+		checks := tollgate.CheckImproveReadiness(solutions).Checks
 
 		tools = []ToolStatus{
-			{Name: "Solution Matrix", Icon: "✅", Status: solutionStatus},
+			{Name: "Solution Matrix", Icon: "✅", Status: toolState(len(solutions) > 0, checks,
+				"Solutions Added", "Impact/Effort Scored", "Solution Selected")},
 			{Name: "Pilot Plan", Icon: "🧪", Status: "not_started"},
 		}
 
@@ -121,25 +96,11 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		if err != nil {
 			return PhaseTools{}, err
 		}
-
-		cpStatus := "not_started"
-		if len(controlPlan) > 0 {
-			hasOwner := false
-			for _, item := range controlPlan {
-				if len(item.Owner) > 0 {
-					hasOwner = true
-					break
-				}
-			}
-			if hasOwner {
-				cpStatus = "completed"
-			} else {
-				cpStatus = "active"
-			}
-		}
+		checks := tollgate.CheckControlReadiness(controlPlan).Checks
 
 		tools = []ToolStatus{
-			{Name: "Control Plan", Icon: "🛡️", Status: cpStatus},
+			{Name: "Control Plan", Icon: "🛡️", Status: toolState(len(controlPlan) > 0, checks,
+				"Control Items Added", "Owners Assigned", "Response Plans Defined")},
 			{Name: "SOP Builder", Icon: "📖", Status: "not_started"},
 		}
 
@@ -148,6 +109,29 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 	}
 
 	return PhaseTools{Phase: phase, Tools: tools}, nil
+}
+
+// toolState is "completed" when every named tollgate check passed. A name the
+// tollgate did not report counts as not passed.
+func toolState(started bool, checks []tollgate.Check, names ...string) string {
+	if !started {
+		return "not_started"
+	}
+	passed := map[string]bool{}
+	for _, check := range checks {
+		passed[check.Name] = check.Passed
+	}
+	for _, name := range names {
+		if !passed[name] {
+			return "active"
+		}
+	}
+	return "completed"
+}
+
+func charterStarted(c domain.Charter) bool {
+	return c.ProblemStatement != "" || c.BusinessCase != "" || c.GoalStatement != "" || c.Sponsor != "" ||
+		len(c.ScopeIn) > 0 || len(c.ScopeOut) > 0
 }
 
 // GetProjectReportData assembles all phase data for export.
