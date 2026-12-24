@@ -133,8 +133,8 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	}
 }
 
-// A tool with some of what its tollgate asks for is in progress. Each case
-// was shown as completed or not started while the tollgate refused it.
+// A tool that meets only some of its tollgate checks is in progress. Each
+// case was shown as completed or not started.
 func TestGetToolStatus_PartWayToTheTollgate_Active(t *testing.T) {
 	for _, tc := range []struct {
 		name, phase, tool string

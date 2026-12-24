@@ -22,7 +22,7 @@ type PhaseTools struct {
 }
 
 // GetToolStatus returns the completion status of all tools for the current phase.
-// A tool is completed once the phase's tollgate accepts it.
+// A tool is completed once every tollgate check about it passes.
 func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseTools, error) {
 	var tools []ToolStatus
 
@@ -31,9 +31,6 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		charter, err := s.GetCharter(projectID)
 		if err != nil {
 			return PhaseTools{}, err
-		}
-		if charter == nil {
-			charter = &domain.Charter{}
 		}
 		sipoc, err := s.GetSIPOC(projectID)
 		if err != nil {
