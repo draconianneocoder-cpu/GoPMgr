@@ -105,7 +105,7 @@ func TestCopyToNewFileNeverReplacesAnEntry(t *testing.T) {
 
 func TestWriteNewPrivateUsesResolvedDestinationParent(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Unix symlink-parent traversal")
+		t.Skip("Windows resolves .. in a path before it follows a link")
 	}
 	dir := t.TempDir()
 	child := filepath.Join(dir, "real", "child")

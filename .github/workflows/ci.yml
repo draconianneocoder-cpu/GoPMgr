@@ -354,9 +354,14 @@ jobs:
         run: |
           rc=0
           go test -json -count=1 -timeout=20m . ./internal/... ./tools/... > .tmp/go-test.json || rc=$?
-          jq -Rr 'fromjson? | select(.Test == null and (.Action == "pass" or .Action == "fail" or .Action == "skip")) | "\(.Action)\t\(.Package)\t\(.Elapsed)"' .tmp/go-test.json | sort
-          jq -Rr 'fromjson? | select(.Test != null and .Action == "skip") | "skipped\t\(.Package)\t\(.Test)"' .tmp/go-test.json | sort
-          jq -Rr 'fromjson? | select(.Test != null and .Action == "fail") | "FAILED\t\(.Package)\t\(.Test)"' .tmp/go-test.json | sort
+          # Each package's result, then every skip, then what failed and why.
+          jq -Rrs '
+            [split("\n")[] | fromjson?]
+            | (map(select(.Action == "fail" and .Test) | {key: "\(.Package) \(.Test)", value: true}) | from_entries) as $failed
+            | (.[] | select((.Test | not) and (.Action == "pass" or .Action == "fail" or .Action == "skip")) | "\(.Action)\t\(.Package)\t\(.Elapsed)s"),
+              (.[] | select(.Test and .Action == "skip") | "skipped\t\(.Package)\t\(.Test)"),
+              (.[] | select(.Action == "build-output" or (.Action == "output" and (.Test | not) and (.Output | test("^(panic|FAIL)"))) or (.Action == "output" and $failed["\(.Package) \(.Test)"])) | .Output | rtrimstr("\n"))
+          ' .tmp/go-test.json
           exit "$rc"
 
       - name: Frontend type checks

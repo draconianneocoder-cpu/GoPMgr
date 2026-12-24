@@ -292,9 +292,6 @@ func TestEnumerateProjectsDoesNotDescendBeyondDepthCap(t *testing.T) {
 // projectsDir alone to provide.
 func TestEnumerateProjectsSkipsSymlinkedProjectFile(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
-	}
 	dir := t.TempDir()
 
 	outside := t.TempDir()
@@ -305,6 +302,9 @@ func TestEnumerateProjectsSkipsSymlinkedProjectFile(t *testing.T) {
 
 	link := filepath.Join(dir, "Linked Project"+projectFileExtension)
 	if err := os.Symlink(realFile, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("this Windows account may not create links: %v", err)
+		}
 		t.Fatal(err)
 	}
 
@@ -325,9 +325,6 @@ func TestEnumerateProjectsSkipsSymlinkedProjectFile(t *testing.T) {
 // symlinked project file nor a symlinked project directory is followed.
 func TestEnumerateProjectsDoesNotDescendIntoSymlinkedDirectory(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
-	}
 	dir := t.TempDir()
 
 	outside := t.TempDir()
@@ -341,6 +338,9 @@ func TestEnumerateProjectsDoesNotDescendIntoSymlinkedDirectory(t *testing.T) {
 
 	link := filepath.Join(dir, "linked-dir")
 	if err := os.Symlink(realProjectDir, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("this Windows account may not create links: %v", err)
+		}
 		t.Fatal(err)
 	}
 
