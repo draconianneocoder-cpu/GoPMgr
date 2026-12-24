@@ -208,6 +208,9 @@ func TestSwapInSnapshot_HappyPathReplacesLiveAndPreservesOriginalForForensics(t 
 // here via external deletion of the live file, the only way to reach
 // this branch deterministically.
 func TestSwapInSnapshot_NoExistingLiveFileSucceeds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to delete a project file that is open, so it cannot go missing here")
+	}
 	livePath := filepath.Join(t.TempDir(), "project.pmforge")
 	d, err := InitDB(livePath)
 	if err != nil {

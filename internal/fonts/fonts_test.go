@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -353,6 +354,9 @@ func TestImportFontAndRegister(t *testing.T) {
 }
 
 func TestImportFontTightensExistingUserDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	dir := filepath.Join(t.TempDir(), "fonts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("mkdir font dir: %v", err)

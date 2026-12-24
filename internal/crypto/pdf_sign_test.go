@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,9 @@ func TestLoadCertificate_RejectsANonRegularFile(t *testing.T) {
 }
 
 func TestLoadCertificate_ReportsAnUnreadableFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that make a file unreadable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can read a mode-000 file")
 	}

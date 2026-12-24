@@ -6,16 +6,19 @@ package db
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
-// setChartUpdatedAt directly overwrites a chart's updated_at column,
-// bypassing SaveChart's time.Now()-derived value. Same rationale as
-// documents_read_test.go's setDocumentUpdatedAt: deterministic control
-// over timestamps is necessary to exercise specific orderings without
-// relying on wall-clock jitter between calls.
+// setChartUpdatedAt gives a chart a chosen update time, in both columns that
+// hold it. Two saves in a row can read the same clock value (they did on
+// Windows), and ListCharts does not define the order of a tie.
 func setChartUpdatedAt(t *testing.T, d *Database, id, updatedAt string) {
 	t.Helper()
-	if _, err := d.Conn.Exec(`UPDATE charts SET updated_at = ? WHERE id = ?`, updatedAt, id); err != nil {
+	at, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Conn.Exec(`UPDATE charts SET updated_at = ?, updated_at_unixnano = ? WHERE id = ?`, updatedAt, at.UnixNano(), id); err != nil {
 		t.Fatalf("set updated_at for %s: %v", id, err)
 	}
 }
@@ -61,23 +64,9 @@ func TestListCharts_OrdersByMostRecentlyUpdatedDescending(t *testing.T) {
 	}
 }
 
-// TestListCharts_WholeSecondTimestampDoesNotPanicOrDropRows is charts.go's
-// counterpart to documents_read_test.go's
-// TestListDocuments_WholeSecondTimestampDoesNotPanicOrDropRows.
-//
-// Historical note: ListCharts originally ordered by the RFC3339Nano TEXT
-// `updated_at` column, which has a real string-ordering hazard (a
-// whole-second save formats without a fractional component and can sort
-// after a later same-second fractional save). That hazard was closed by
-// internal/db/timestamps.go's `updated_at_unixnano` retrofit -- ListCharts
-// now orders by that INTEGER column instead, which has no such ambiguity.
-//
-// This test's setChartUpdatedAt helper only overwrites the TEXT
-// `updated_at` column, not `updated_at_unixnano`, so it can no longer
-// reproduce the original hazard against the live query. It still pins the
-// one thing it asserts: both rows must come back present, in either order,
-// with no panic and no row silently dropped.
-func TestListCharts_WholeSecondTimestampDoesNotPanicOrDropRows(t *testing.T) {
+// TestListCharts_WholeSecondTimestampSortsByTime keeps the order from going
+// back to the text column, where "10:00:00Z" sorts after "10:00:00.5Z".
+func TestListCharts_WholeSecondTimestampSortsByTime(t *testing.T) {
 	d := newBackupTestDB(t)
 	project, err := d.UpsertProject(Project{Name: "Charts"})
 	if err != nil {
@@ -99,11 +88,10 @@ func TestListCharts_WholeSecondTimestampDoesNotPanicOrDropRows(t *testing.T) {
 		t.Fatalf("ListCharts: %v", err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("ListCharts returned %d charts, want 2 (both rows must survive regardless of ordering)", len(got))
+		t.Fatalf("ListCharts returned %d charts, want 2", len(got))
 	}
-	gotTitles := map[string]bool{got[0].Title: true, got[1].Title: true}
-	if !gotTitles["ExactSecond"] || !gotTitles["HalfSecondLater"] {
-		t.Errorf("ListCharts returned %v, want both ExactSecond and HalfSecondLater present (in either order)", []string{got[0].Title, got[1].Title})
+	if got[0].Title != "HalfSecondLater" || got[1].Title != "ExactSecond" {
+		t.Errorf("ListCharts returned %q, %q; want HalfSecondLater, then ExactSecond", got[0].Title, got[1].Title)
 	}
 }
 

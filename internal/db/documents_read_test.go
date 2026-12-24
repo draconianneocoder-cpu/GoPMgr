@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGetDocument_FetchesByID(t *testing.T) {
@@ -79,16 +80,16 @@ func TestListDocuments_FiltersByKind(t *testing.T) {
 	}
 }
 
-// setDocumentUpdatedAt directly overwrites a document's updated_at column,
-// bypassing SaveDocument's time.Now()-derived value. Deterministic control
-// over timestamps is necessary here: two SaveDocument calls in a tight test
-// loop usually get distinct RFC3339Nano values from nanosecond-resolution
-// wall-clock reads, but that isn't guaranteed, and a tie makes SQLite's
-// ORDER BY between the tied rows unspecified -- the same "don't rely on
-// wall-clock jitter" discipline used elsewhere in this repo's test suite.
+// setDocumentUpdatedAt gives a document a chosen update time, in both columns that
+// hold it. Two saves in a row can read the same clock value (they did on
+// Windows), and ListDocuments does not define the order of a tie.
 func setDocumentUpdatedAt(t *testing.T, d *Database, id, updatedAt string) {
 	t.Helper()
-	if _, err := d.Conn.Exec(`UPDATE documents SET updated_at = ? WHERE id = ?`, updatedAt, id); err != nil {
+	at, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Conn.Exec(`UPDATE documents SET updated_at = ?, updated_at_unixnano = ? WHERE id = ?`, updatedAt, at.UnixNano(), id); err != nil {
 		t.Fatalf("set updated_at for %s: %v", id, err)
 	}
 }
@@ -134,23 +135,9 @@ func TestListDocuments_OrdersByMostRecentlyUpdatedDescending(t *testing.T) {
 	}
 }
 
-// TestListDocuments_WholeSecondTimestampDoesNotPanicOrDropRows.
-//
-// Historical note: ListDocuments originally ordered by the RFC3339Nano
-// TEXT `updated_at` column, which has a real string-ordering hazard (a
-// whole-second save formats without a fractional component and, being
-// lexicographically smaller, can sort after a later same-second
-// fractional save). That hazard was closed by internal/db/timestamps.go's
-// `updated_at_unixnano` retrofit -- ListDocuments now orders by that
-// INTEGER column instead, which has no such ambiguity. charts_test.go has
-// the equivalent test and note for ListCharts, which got the same fix.
-//
-// This test's setDocumentUpdatedAt helper only overwrites the TEXT
-// `updated_at` column, not `updated_at_unixnano`, so it can no longer
-// reproduce the original hazard against the live query. It still pins the
-// one thing it asserts: both rows must come back present, in either order,
-// with no panic and no row silently dropped.
-func TestListDocuments_WholeSecondTimestampDoesNotPanicOrDropRows(t *testing.T) {
+// TestListDocuments_WholeSecondTimestampSortsByTime keeps the order from going
+// back to the text column, where "10:00:00Z" sorts after "10:00:00.5Z".
+func TestListDocuments_WholeSecondTimestampSortsByTime(t *testing.T) {
 	d := newBackupTestDB(t)
 	project, err := d.UpsertProject(Project{Name: "Docs"})
 	if err != nil {
@@ -172,11 +159,10 @@ func TestListDocuments_WholeSecondTimestampDoesNotPanicOrDropRows(t *testing.T) 
 		t.Fatalf("ListDocuments: %v", err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("ListDocuments returned %d documents, want 2 (both rows must survive regardless of ordering)", len(got))
+		t.Fatalf("ListDocuments returned %d documents, want 2", len(got))
 	}
-	gotTitles := map[string]bool{got[0].Title: true, got[1].Title: true}
-	if !gotTitles["ExactSecond"] || !gotTitles["HalfSecondLater"] {
-		t.Errorf("ListDocuments returned %v, want both ExactSecond and HalfSecondLater present (in either order)", []string{got[0].Title, got[1].Title})
+	if got[0].Title != "HalfSecondLater" || got[1].Title != "ExactSecond" {
+		t.Errorf("ListDocuments returned %q, %q; want HalfSecondLater, then ExactSecond", got[0].Title, got[1].Title)
 	}
 }
 

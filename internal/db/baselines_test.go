@@ -61,6 +61,10 @@ func TestBaselineCRUD(t *testing.T) {
 		t.Errorf("empty Data should default to {}, got %q", second.Data)
 	}
 
+	// Two saves in a row can read the same clock value.
+	if _, err := d.Conn.Exec(`UPDATE baselines SET created_at_unixnano = created_at_unixnano + 1 WHERE id = ?`, second.ID); err != nil {
+		t.Fatal(err)
+	}
 	list, err := d.ListBaselines(chartID)
 	if err != nil {
 		t.Fatalf("ListBaselines: %v", err)

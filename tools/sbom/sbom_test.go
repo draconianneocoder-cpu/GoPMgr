@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"sort"
 	"strings"
@@ -675,7 +676,7 @@ func TestSignAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(keyFile); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(keyFile); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("private key mode: %v %v", fi, err)
 	}
 	if _, err := generateKey(keyFile); err == nil {
@@ -787,8 +788,8 @@ func TestSignatureStatementNeverFallsBackSilently(t *testing.T) {
 	if s, err := signatureStatement(good, true); err != nil || !strings.Contains(s, "sha-256:") {
 		t.Fatalf("published key = %q, %v", s, err)
 	}
-	if got := inRepo("/repo", "/abs/key.pub"); got != "/abs/key.pub" {
-		t.Errorf("inRepo kept an absolute path as %q", got)
+	if got := inRepo("/repo", good); got != good {
+		t.Errorf("inRepo kept the absolute path %q as %q", good, got)
 	}
 	if got := inRepo("/repo", "tools/sbom/x"); got != filepath.Join("/repo", "tools/sbom/x") {
 		t.Errorf("inRepo relative = %q", got)

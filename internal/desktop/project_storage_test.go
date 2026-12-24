@@ -36,7 +36,7 @@ func TestReserveProjectFolderRetriesCollisionsAndKeepsPrivateMode(t *testing.T) 
 	if err != nil {
 		t.Fatalf("stat reserved folder: %v", err)
 	}
-	if got, want := info.Mode().Perm(), os.FileMode(0o700); got != want {
+	if got, want := info.Mode().Perm(), os.FileMode(0o700); runtime.GOOS != "windows" && got != want {
 		t.Fatalf("reserved folder mode = %o, want %o", got, want)
 	}
 	if got, err := os.ReadFile(sentinelPath); err != nil || string(got) != "original" {

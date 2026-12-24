@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -132,7 +131,7 @@ func testWorkItemFailureIsAtomic(t *testing.T, encrypted, update bool, fault str
 	}
 
 	// Read the actual file without migrations or any other write before retrying.
-	dsn := (&url.URL{Scheme: "file", Path: path}).String() + "?mode=ro&_query_only=1"
+	dsn := fileURI(path) + "?mode=ro&_query_only=1"
 	if encrypted {
 		dsn += fmt.Sprintf("&_pragma_key=x'%x'", key)
 	}

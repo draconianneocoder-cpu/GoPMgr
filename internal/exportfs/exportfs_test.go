@@ -28,7 +28,7 @@ func TestWriteNewPrivateCreatesPrivateFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %#o, want 0600", info.Mode().Perm())
 	}
 }
@@ -52,7 +52,7 @@ func TestWriteNewPrivateRefusesExistingArtifactWithoutMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o644 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
 		t.Fatalf("existing mode = %#o, want unchanged 0644", info.Mode().Perm())
 	}
 }

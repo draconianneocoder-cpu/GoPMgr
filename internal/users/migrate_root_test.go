@@ -52,7 +52,7 @@ func TestMigrateLegacyRootCopiesTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Fatalf("migrated system.db perm = %o, want 600", perm)
 	}
 	// The original must be left intact (copy, not move).

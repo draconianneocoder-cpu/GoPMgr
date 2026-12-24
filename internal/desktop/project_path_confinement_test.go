@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -356,7 +357,12 @@ func TestProjectWithInvalidUTF8FolderIsReachableFromWirePath(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	projects := filepath.Join(app.requireUser().DataDir, "projects")
-	realFolder := filepath.Join(projects, "20260922-150405-工程\xe5\xb7")
+	badName := "20260922-150405-工程\xe5\xb7"
+	if runtime.GOOS == "windows" {
+		// Names are UTF-16 there. Go reads a lone surrogate as these bytes.
+		badName = "20260922-150405-工程\xed\xa0\x80"
+	}
+	realFolder := filepath.Join(projects, badName)
 	if err := os.Rename(filepath.Dir(created.Path), realFolder); err != nil {
 		if errors.Is(err, syscall.EILSEQ) {
 			t.Skip("filesystem rejects invalid UTF-8 names (APFS); Linux CI runs this")

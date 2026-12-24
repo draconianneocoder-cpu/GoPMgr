@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -178,7 +179,7 @@ func TestExportChartMonteCarloRiskReportWritesPrivatePDF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat report: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("report mode = %v, want 0600", got)
 	}
 	raw, err := os.ReadFile(outPath)

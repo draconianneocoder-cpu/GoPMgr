@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"html"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -233,7 +234,10 @@ func TestRenderDocumentExportsRefuseBadInput(t *testing.T) {
 // The DOCX library saves through a temporary file; when none can be made
 // the export fails with that error instead of returning empty bytes.
 func TestRenderDOCXFailsWithoutATempDirectory(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir()+"/missing")
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // Windows reads TMP, then TEMP
+		t.Setenv(name, missing)
+	}
 	raw, err := RenderDocumentDOCX(documents.KindStatusReport, "", "P", "USD")
 	if err == nil || raw != nil {
 		t.Fatalf("RenderDocumentDOCX with no temp directory = %d bytes, %v; want an error", len(raw), err)

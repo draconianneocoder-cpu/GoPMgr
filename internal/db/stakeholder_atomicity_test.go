@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -57,7 +56,7 @@ func (f stakeholderAtomicFixture) open(t *testing.T) *Database {
 // Reopen without running migrations, which could repair or hide a failed write.
 func (f stakeholderAtomicFixture) readOnly(t *testing.T) *Database {
 	t.Helper()
-	dsn := (&url.URL{Scheme: "file", Path: f.path}).String() + "?mode=ro&_query_only=1"
+	dsn := fileURI(f.path) + "?mode=ro&_query_only=1"
 	if f.key != nil {
 		dsn += fmt.Sprintf("&_pragma_key=x'%x'", f.key)
 	}
