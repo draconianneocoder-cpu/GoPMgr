@@ -113,14 +113,14 @@ in `internal/sqlitedriver/testdata` are still opened by a permanent test.
 
 ## Verification
 
-At commit `@@C@@`; later commits change documentation only.
+At commit `e1b12fb9`; later commits change documentation only.
 
 | Check | macOS 27 (arm64) | Ubuntu 26.04 (amd64) |
 | --- | --- | --- |
 | `make verify` | passed | passed |
-| `make check-release`: race detector, production build, encrypted database, live advisory scan, PDF/A and PAdES checks | passed | @@UBU@@ |
+| `make check-release`: race detector, production build, encrypted database, live advisory scan, PDF/A and PAdES checks | passed | passed |
 | golangci-lint, `memory-scan`, `secret-scan`, `license-check` | passed | not run |
-| `make coverage-ledger-drift` | passed after two percentages were corrected | not run |
+| `make coverage-ledger-drift` | passed | not run |
 
 On Windows, the hosted preview job (Windows Server) builds the app with this
 engine and passes `go test ./internal/sqlitedriver`, which includes the source
