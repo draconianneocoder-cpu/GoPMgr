@@ -75,9 +75,10 @@ func TestGetToolStatus_DefinePhase_PartialContent_Active(t *testing.T) {
 	if err := svc.SaveCharter(domain.Charter{ProjectID: "p1", ProblemStatement: "short"}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
 	}
-	// Under the 5-element completion threshold.
+	// Enough elements, but no output and no customer.
 	if err := svc.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
 		{Category: "supplier"}, {Category: "input"}, {Category: "process"},
+		{Category: "process"}, {Category: "process"},
 	}}); err != nil {
 		t.Fatalf("SaveSIPOC: %v", err)
 	}
@@ -103,7 +104,7 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
 	}
-	// At-or-over the 5-element completion threshold.
+	// An element in every category.
 	if err := svc.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
 		{Category: "supplier"}, {Category: "input"}, {Category: "process"},
 		{Category: "output"}, {Category: "customer"},

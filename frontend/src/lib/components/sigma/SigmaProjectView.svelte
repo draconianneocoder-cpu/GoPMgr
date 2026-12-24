@@ -6,7 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { normaliseCharter, normaliseFishbone } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
 import { onMount } from 'svelte';
-import { session, goto } from '../../session.svelte';
+import { session, goto, requestNavigation } from '../../session.svelte';
+import { autosave } from '../../autosave.svelte';
 import { showToast } from '../../toast.svelte';
 import SigmaPhaseStepper from './SigmaPhaseStepper.svelte';
 import SigmaParetoChart from './SigmaParetoChart.svelte';
@@ -16,6 +17,7 @@ import SigmaControlPlan from './SigmaControlPlan.svelte';
 import SigmaSIPOC from './SigmaSIPOC.svelte';
 import SigmaVoCCTQ from './SigmaVoCCTQ.svelte';
 import SigmaLoadError from './SigmaLoadError.svelte';
+import { createSectionDraft } from './section-draft';
 import { t } from '../../i18n/i18n.svelte';
 import TollgateChecklist from './TollgateChecklist.svelte';
 import Button from '../Button.svelte';
@@ -50,6 +52,7 @@ import Button from '../Button.svelte';
   // Tollgate
   let readiness = $state<TollgateResult | null>(null);
   let showTollgate = $state(false);
+  let advancing = $state(false);
 
   onMount(async () => {
     await loadProject();
@@ -78,20 +81,30 @@ import Button from '../Button.svelte';
     return text.split('\n').map((line) => line.trim()).filter(Boolean);
   }
 
+  const charterDraft = createSectionDraft(
+    () => JSON.stringify([charter, scopeIn, scopeOut]),
+    async () => {
+      if (!charter || !project) return;
+      await desktopApi.SigmaSaveCharter({
+        ...$state.snapshot(charter),
+        project_id: project.id,
+        scope_in: lines(scopeIn),
+        scope_out: lines(scopeOut),
+      });
+      void loadToolStatus();
+    },
+  );
+
   async function saveCharter() {
-    if (!charter || !project) return;
     saving = true;
     status = '';
     try {
-      charter.project_id = project.id;
-      charter.scope_in = lines(scopeIn);
-      charter.scope_out = lines(scopeOut);
-      await desktopApi.SigmaSaveCharter(charter);
+      await charterDraft.save();
       status = 'Charter saved.';
       showToast('Charter saved successfully', 'success');
     } catch (err: any) {
-      status = `Save failed: ${err}`;
-      showToast(`Charter save failed: ${err}`, 'error');
+      status = `Save failed: ${err?.message ?? err}`;
+      showToast(`Charter save failed: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -100,12 +113,14 @@ import Button from '../Button.svelte';
   async function loadCharter() {
     if (!project) return;
     charterError = '';
+    charterDraft.close();
     charter = null;
     try {
       const loaded = normaliseCharter(await desktopApi.SigmaGetCharter(project.id));
       scopeIn = loaded.scope_in.join('\n');
       scopeOut = loaded.scope_out.join('\n');
       charter = loaded;
+      charterDraft.open();
     } catch (err: any) {
       charterError = String(err?.message ?? err);
     }
@@ -273,8 +288,24 @@ import Button from '../Button.svelte';
     }
   }
 
-  async function advancePhase() {
+  // Unsaved text is saved or discarded before the phase is checked, because
+  // the check reads what is stored.
+  function advancePhase() {
+    if (advancing) return;
+    const hadDraft = autosave.hasDirty();
+    requestNavigation(session.view, session.editingId, async () => {
+      await advance(hadDraft);
+      return false; // this view stays, or the one opened meanwhile
+    });
+  }
+
+  async function advance(hadDraft: boolean) {
     if (!project) return;
+    advancing = true;
+    // Discarded text is still on screen and would look saved.
+    let reload = hadDraft;
+    // A save still being written would land after the check and the reload.
+    await autosave.settle();
     try {
       const res = await desktopApi.SigmaCheckReadiness(project.id, project.phase);
       if (!res.can_advance) {
@@ -288,10 +319,13 @@ import Button from '../Button.svelte';
       if (idx < phases.length - 1) {
         await desktopApi.SigmaAdvancePhase(project.id, phases[idx + 1]);
         showToast(`Advanced to ${phases[idx + 1]} phase`, 'success');
-        await loadProject();
+        reload = true;
       }
     } catch (err: any) {
       showToast(`Advance failed: ${err}`, 'error');
+    } finally {
+      if (reload) await loadProject();
+      advancing = false;
     }
   }
 
@@ -344,7 +378,7 @@ import Button from '../Button.svelte';
     <SigmaPhaseStepper currentPhase={project.phase} projectId={project.id} />
   {/if}
 
-  <main class="p-6 max-w-5xl mx-auto space-y-6">
+  <main class="p-6 max-w-5xl mx-auto space-y-6" inert={advancing}>
     {#if status}
       <p class="text-xs {status.includes('failed') ? 'text-red-400' : 'text-cyan-400'}">{status}</p>
     {/if}
@@ -453,7 +487,7 @@ import Button from '../Button.svelte';
         {/if}
 
          <section class="mt-6">
-           <SigmaSIPOC projectID={project.id} />
+           <SigmaSIPOC projectID={project.id} onSaved={loadToolStatus} />
          </section>
 
          <!-- Define Phase: Voice of Customer to CTQ Tree -->

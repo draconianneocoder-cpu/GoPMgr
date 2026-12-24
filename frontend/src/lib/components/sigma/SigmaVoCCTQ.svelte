@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
+  import { createSectionDraft } from './section-draft';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -29,6 +30,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let vocData = $state<VoCData>(blankVoC());
   let loading = $state(true);
   let loadError = $state('');
+  let saving = $state(false);
+
+  const draft = createSectionDraft(
+    () => JSON.stringify(vocData),
+    async () => {
+      await desktopApi.SigmaSaveVoC(projectID, $state.snapshot(vocData));
+      void onSaved?.();
+    },
+  );
 
   onMount(async () => {
     await loadVoC();
@@ -40,6 +50,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const data = await desktopApi.SigmaGetVoC(projectID);
       vocData = { ...data, entries: data.entries ?? [] };
+      draft.open();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -48,12 +59,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function saveVoC() {
+    saving = true;
     try {
-      await desktopApi.SigmaSaveVoC(projectID, vocData);
+      await draft.save();
       showToast('VoC data saved', 'success');
-      void onSaved?.();
-    } catch (e) {
-      showToast('Failed to save VoC data', 'error');
+    } catch (err: any) {
+      showToast(`Failed to save VoC data: ${err?.message ?? err}`, 'error');
+    } finally {
+      saving = false;
     }
   }
 
@@ -101,7 +114,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addEntry}>+ Add Entry</Button>
-        <Button variant="primary" size="lg" onclick={saveVoC}>Save</Button>
+        <Button variant="primary" size="lg" onclick={saveVoC} disabled={saving}>Save</Button>
       </div>
     {/if}
   </div>

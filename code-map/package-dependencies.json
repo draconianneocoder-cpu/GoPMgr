@@ -619,7 +619,8 @@
       ],
       "imports_internal": [
         "gopmgr/internal/db",
-        "gopmgr/internal/sigma/domain"
+        "gopmgr/internal/sigma/domain",
+        "gopmgr/internal/sigma/tollgate"
       ],
       "notable_external_deps": []
     },
@@ -636,7 +637,8 @@
     "gopmgr/internal/sigma/tollgate": {
       "dir": "internal/sigma/tollgate",
       "imported_by_internal": [
-        "gopmgr/internal/desktop"
+        "gopmgr/internal/desktop",
+        "gopmgr/internal/sigma/service"
       ],
       "imports_internal": [
         "gopmgr/internal/sigma/domain"

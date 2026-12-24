@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
+  import { createSectionDraft } from './section-draft';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -22,8 +23,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let solutions = $state<SigmaSolution[]>([]);
   let loading = $state(true);
   let loadError = $state('');
+  let saving = $state(false);
   // Costs are in the project's reporting currency.
   let currency = $state('');
+
+  const draft = createSectionDraft(
+    () => JSON.stringify(solutions),
+    async () => {
+      await desktopApi.SigmaSaveSolutions(projectID, $state.snapshot(solutions));
+      void onSaved?.();
+    },
+  );
 
   onMount(async () => {
     void loadCurrency();
@@ -45,6 +55,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loadError = '';
     try {
       solutions = (await desktopApi.SigmaGetSolutions(projectID) ?? []);
+      draft.open();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -53,12 +64,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function saveSolutions() {
+    saving = true;
     try {
-      await desktopApi.SigmaSaveSolutions(projectID, solutions);
+      await draft.save();
       showToast('Solutions saved', 'success');
-      void onSaved?.();
-    } catch (e) {
-      showToast('Failed to save solutions', 'error');
+    } catch (err: any) {
+      showToast(`Failed to save solutions: ${err?.message ?? err}`, 'error');
+    } finally {
+      saving = false;
     }
   }
 
@@ -98,7 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addSolution}>+ Add Solution</Button>
-        <Button variant="primary" size="lg" onclick={saveSolutions}>Save</Button>
+        <Button variant="primary" size="lg" onclick={saveSolutions} disabled={saving}>Save</Button>
       </div>
     {/if}
   </div>
