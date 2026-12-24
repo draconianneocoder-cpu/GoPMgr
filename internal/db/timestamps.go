@@ -477,11 +477,7 @@ func (db *Database) repointUnixNanoIndex(indexName, table, sortCol string, other
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 	if len(observed) > 0 {
 		if _, err = tx.Exec("DROP INDEX " + indexName); err != nil { // #nosec G201 -- indexName comes only from the hardcoded unixNanoIndexTargets list, never user input.
 			return err
