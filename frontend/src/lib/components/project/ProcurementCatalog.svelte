@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { modalFocus } from '../../modal-focus';
   import { desktopApi } from '../../desktop-api';
   import { latestRequest } from '../../latest-request';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
   import { goto } from '../../session.svelte';
   import Button from '../Button.svelte';
@@ -50,28 +50,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => (vendor ? saveVendor() : saveItem()),
     () => error || (vendor ? 'Supplier name is required.' : 'Item name is required.'),
   );
-  onDestroy(() => draftGuard.disarm());
+  onDestroy(() => draftGuard.close());
+  // A save closes the dialog when it ends, so no other may open meanwhile.
   function openVendor(record: CatalogVendor) {
+    if (saving) return;
     vendor = record; item = null; draftGuard.arm();
   }
   function openItem(record: CatalogItem) {
+    if (saving) return;
     item = record; vendor = null; draftGuard.arm();
   }
   function closeDraft() {
     vendor = null; item = null; draftGuard.disarm();
   }
+  function cancelDraft() {
+    if (!saving) closeDraft();
+  }
 
   async function saveVendor(): Promise<boolean> {
     if (!vendor || !vendor.name.trim() || saving) return false;
     saving = true; error = '';
-    try { await desktopApi.SaveCatalogVendor(vendor); closeDraft(); await refresh(); return true; }
+    try { await desktopApi.SaveCatalogVendor(vendor); closeDraft(); }
     catch (err) { error = String(err); return false; } finally { saving = false; }
+    await refresh();
+    return true;
   }
   async function saveItem(): Promise<boolean> {
     if (!item || !item.name.trim() || saving) return false;
     saving = true; error = '';
-    try { await desktopApi.SaveCatalogItem(item); closeDraft(); await refresh(); return true; }
+    try { await desktopApi.SaveCatalogItem(item); closeDraft(); }
     catch (err) { error = String(err); return false; } finally { saving = false; }
+    await refresh();
+    return true;
+  }
+
+  // A form loses the focus while it is locked. The leave prompt saves
+  // without this, since it holds the focus itself.
+  let dialog = $state<HTMLElement | null>(null);
+  async function submit(save: () => Promise<boolean>) {
+    if (await save()) return;
+    await tick();
+    dialog?.focus();
   }
 </script>
 
@@ -99,8 +118,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </main>
 
 {#if vendor}
-  <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="catalog-vendor-title" tabindex="-1" use:modalFocus={{ onEscape: closeDraft }}><form class="w-full max-w-2xl rounded-xl border border-slate-700 bg-slate-900" onsubmit={(event) => { event.preventDefault(); void saveVendor(); }}><header class="flex items-center justify-between border-b border-slate-800 px-5 py-3"><h2 id="catalog-vendor-title" class="font-semibold">{vendor.id ? 'Edit supplier' : 'New supplier'}</h2><button type="button" onclick={closeDraft} aria-label={t('common.close')} title={t('common.close')} class="px-2 text-slate-400 hover:text-slate-100">×</button></header><div class="grid gap-3 p-5 md:grid-cols-2"><label>Name<Input bind:value={vendor.name} required /></label><label>Primary contact<Input bind:value={vendor.primary_contact} /></label><label class="md:col-span-2">Address<Textarea bind:value={vendor.address} rows={2} /></label><label>Phone<Input bind:value={vendor.phone} /></label><label>Fax<Input bind:value={vendor.fax} /></label><label>Email<Input type="email" bind:value={vendor.email} /></label><label class="flex items-end gap-2"><input type="checkbox" bind:checked={vendor.archived} /> Archive supplier</label><label class="md:col-span-2">Notes<Textarea bind:value={vendor.notes} rows={3} /></label></div><footer class="flex justify-end gap-2 border-t border-slate-800 px-5 py-3"><Button variant="secondary" size="sm" onclick={closeDraft}>Cancel</Button><Button variant="primary" size="sm" onclick={() => void saveVendor()} disabled={saving || !vendor.name.trim()}>{saving ? 'Saving…' : 'Save supplier'}</Button></footer></form></div>
+  <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="catalog-vendor-title" tabindex="-1" bind:this={dialog} use:modalFocus={{ onEscape: cancelDraft }}><form inert={saving} class="w-full max-w-2xl rounded-xl border border-slate-700 bg-slate-900" onsubmit={(event) => { event.preventDefault(); void submit(saveVendor); }}><header class="flex items-center justify-between border-b border-slate-800 px-5 py-3"><h2 id="catalog-vendor-title" class="font-semibold">{vendor.id ? 'Edit supplier' : 'New supplier'}</h2><button type="button" onclick={cancelDraft} aria-label={t('common.close')} title={t('common.close')} class="px-2 text-slate-400 hover:text-slate-100">×</button></header><div class="grid gap-3 p-5 md:grid-cols-2"><label>Name<Input bind:value={vendor.name} required /></label><label>Primary contact<Input bind:value={vendor.primary_contact} /></label><label class="md:col-span-2">Address<Textarea bind:value={vendor.address} rows={2} /></label><label>Phone<Input bind:value={vendor.phone} /></label><label>Fax<Input bind:value={vendor.fax} /></label><label>Email<Input type="email" bind:value={vendor.email} /></label><label class="flex items-end gap-2"><input type="checkbox" bind:checked={vendor.archived} /> Archive supplier</label><label class="md:col-span-2">Notes<Textarea bind:value={vendor.notes} rows={3} /></label></div><footer class="flex justify-end gap-2 border-t border-slate-800 px-5 py-3"><Button variant="secondary" size="sm" onclick={cancelDraft}>Cancel</Button><Button variant="primary" size="sm" onclick={() => void submit(saveVendor)} disabled={saving || !vendor.name.trim()}>{saving ? 'Saving…' : 'Save supplier'}</Button></footer></form></div>
 {/if}
 {#if item}
-  <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="catalog-item-title" tabindex="-1" use:modalFocus={{ onEscape: closeDraft }}><form class="w-full max-w-2xl rounded-xl border border-slate-700 bg-slate-900" onsubmit={(event) => { event.preventDefault(); void saveItem(); }}><header class="flex items-center justify-between border-b border-slate-800 px-5 py-3"><h2 id="catalog-item-title" class="font-semibold">{item.id ? 'Edit item' : 'New item'}</h2><button type="button" onclick={closeDraft} aria-label={t('common.close')} title={t('common.close')} class="px-2 text-slate-400 hover:text-slate-100">×</button></header><div class="grid gap-3 p-5 md:grid-cols-2"><label>Name<Input bind:value={item.name} required /></label><label>SKU<Input bind:value={item.sku} /></label><label>Kind<Input bind:value={item.kind} placeholder="Material, product, or service" /></label><label>Default unit<Input bind:value={item.default_unit} placeholder="each, hour, bag" /></label><label class="md:col-span-2">Description<Textarea bind:value={item.description} rows={3} /></label><label class="flex items-center gap-2"><input type="checkbox" bind:checked={item.archived} /> Archive item</label></div><footer class="flex justify-end gap-2 border-t border-slate-800 px-5 py-3"><Button variant="secondary" size="sm" onclick={closeDraft}>Cancel</Button><Button variant="primary" size="sm" onclick={() => void saveItem()} disabled={saving || !item.name.trim()}>{saving ? 'Saving…' : 'Save item'}</Button></footer></form></div>
+  <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="catalog-item-title" tabindex="-1" bind:this={dialog} use:modalFocus={{ onEscape: cancelDraft }}><form inert={saving} class="w-full max-w-2xl rounded-xl border border-slate-700 bg-slate-900" onsubmit={(event) => { event.preventDefault(); void submit(saveItem); }}><header class="flex items-center justify-between border-b border-slate-800 px-5 py-3"><h2 id="catalog-item-title" class="font-semibold">{item.id ? 'Edit item' : 'New item'}</h2><button type="button" onclick={cancelDraft} aria-label={t('common.close')} title={t('common.close')} class="px-2 text-slate-400 hover:text-slate-100">×</button></header><div class="grid gap-3 p-5 md:grid-cols-2"><label>Name<Input bind:value={item.name} required /></label><label>SKU<Input bind:value={item.sku} /></label><label>Kind<Input bind:value={item.kind} placeholder="Material, product, or service" /></label><label>Default unit<Input bind:value={item.default_unit} placeholder="each, hour, bag" /></label><label class="md:col-span-2">Description<Textarea bind:value={item.description} rows={3} /></label><label class="flex items-center gap-2"><input type="checkbox" bind:checked={item.archived} /> Archive item</label></div><footer class="flex justify-end gap-2 border-t border-slate-800 px-5 py-3"><Button variant="secondary" size="sm" onclick={cancelDraft}>Cancel</Button><Button variant="primary" size="sm" onclick={() => void submit(saveItem)} disabled={saving || !item.name.trim()}>{saving ? 'Saving…' : 'Save item'}</Button></footer></form></div>
 {/if}

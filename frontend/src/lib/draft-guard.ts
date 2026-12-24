@@ -11,11 +11,15 @@ import { autosave } from './autosave.svelte';
 // arm() takes the current snapshot as the saved state. Call it when the
 // form shows stored or blank values: after loading, and after each
 // successful save (the backend may store normalised values, so the state
-// after a save, not before it, is what counts as clean). disarm() removes
-// the draft, for example when its dialog closes or the form unmounts.
+// after a save, not before it, is what counts as clean). That also takes
+// text typed during the save as saved, so lock the form while it saves.
+// disarm() removes the draft, for example when its dialog closes. close()
+// removes it for good: call it when the form unmounts, because a save that
+// ends later would arm it again.
 export interface DraftGuard {
   arm(): void;
   disarm(): void;
+  close(): void;
 }
 
 export function createDraftGuard(
@@ -26,14 +30,19 @@ export function createDraftGuard(
   reason: () => string,
 ): DraftGuard {
   let stop: (() => void) | null = null;
+  let closed = false;
   const guard: DraftGuard = {
     arm() {
       stop?.();
-      stop = autosave.register(snapshot, saveFromPrompt, false);
+      stop = closed ? null : autosave.register(snapshot, saveFromPrompt, false);
     },
     disarm() {
       stop?.();
       stop = null;
+    },
+    close() {
+      closed = true;
+      guard.disarm();
     },
   };
   async function saveFromPrompt(): Promise<boolean> {

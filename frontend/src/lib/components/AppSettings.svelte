@@ -106,7 +106,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onDestroy(() => {
     destroyed = true;
-    draftGuard.disarm();
+    draftGuard.close();
     if (info) applyTheme(committedAppTheme);
   });
 

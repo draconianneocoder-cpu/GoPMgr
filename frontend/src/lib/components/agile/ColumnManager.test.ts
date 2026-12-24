@@ -145,6 +145,40 @@ describe('ColumnManager unsaved edits', () => {
   });
 });
 
+describe('ColumnManager while its columns are being saved', () => {
+  // The save reloads the columns, so an edit made meanwhile would be lost.
+  // jsdom does not enforce `inert`, so this checks the property.
+  it('is locked until the save ends', async () => {
+    let finish!: () => void;
+    app.SaveColumn.mockImplementationOnce((c: AgileColumn) => new Promise((resolve) => { finish = () => resolve(c); }));
+    const { utils } = setup();
+    const panel = utils.getByRole('region', { name: 'Columns' });
+    await fireEvent.input(utils.getAllByPlaceholderText('Column name')[0], { target: { value: 'Backlog' } });
+    expect(panel.inert).toBeFalsy();
+    await fireEvent.click(utils.getByRole('button', { name: /save columns/i }));
+    expect(panel.inert).toBe(true);
+    finish();
+    await waitFor(() => expect(panel.inert).toBe(false));
+  });
+
+  // A chart's Overwrite saves every registered draft, so one left behind
+  // would write these columns over later changes to the board.
+  it('leaves no draft behind when the panel is closed', async () => {
+    let finish!: () => void;
+    app.SaveColumn.mockImplementationOnce((c: AgileColumn) => new Promise((resolve) => { finish = () => resolve(c); }));
+    const { utils } = setup();
+    await fireEvent.input(utils.getAllByPlaceholderText('Column name')[0], { target: { value: 'Backlog' } });
+    await fireEvent.click(utils.getByRole('button', { name: /save columns/i }));
+    utils.unmount();
+    finish();
+    await waitFor(() => expect(app.EnsureDefaultBoard).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    app.SaveColumn.mockClear();
+    await autosave.saveAllNow();
+    expect(app.SaveColumn).not.toHaveBeenCalled();
+  });
+});
+
 // A save that fails part-way keeps the user's columns, with the IDs of any
 // created before the failure, so a retry updates them instead of creating
 // them again (backlog known limit, fixed 2026-11-24).

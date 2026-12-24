@@ -46,7 +46,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => recordDeployment(),
     () => error,
   );
-  onDestroy(() => draftGuard.disarm());
+  onDestroy(() => draftGuard.close());
 
   onMount(() => draftGuard.arm());
 
@@ -301,7 +301,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     <!-- Inline record-deployment form -->
     {#if showForm}
-      <section class="bg-slate-900 border border-cyan-700 rounded-lg p-4 space-y-3">
+      <section inert={recording} class="bg-slate-900 border border-cyan-700 rounded-lg p-4 space-y-3">
         <h2 class="text-xs font-bold tracking-widest uppercase text-cyan-400">
           Record a deployment
         </h2>
