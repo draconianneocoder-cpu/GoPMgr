@@ -1219,7 +1219,7 @@ Six Sigma Pareto chart calculation.
 | --- | --- | --- | --- | --- |
 | `enums_test.go` | 1 | Sigma enum string values | unit | Enum string values are persisted to the DB and JSON — a renamed constant's *string value* changing would silently corrupt or orphan existing stored data even though the Go identifier looks unchanged. |
 
-## `internal/sigma/service` — 83.7%
+## `internal/sigma/service` — 81.3%
 
 Six Sigma project service layer (DMAIC phase data, tool-completion status).
 
