@@ -153,7 +153,7 @@ func truncatePDF(s string, maxChars int) string {
 	if maxChars < 4 {
 		maxChars = 4
 	}
-	return truncateRunes(s, maxChars)
+	return pdfdoc.Truncate(s, maxChars)
 }
 
 func drawEmptyChartPlaceholder(pdf *pdfdoc.PDF, frame Frame, label string) {

@@ -210,3 +210,15 @@ func (p *PDF) SplitText(txt string, w float64) []string {
 func (p *PDF) SplitLines(txt []byte, w float64) [][]byte {
 	return p.Fpdf.SplitLines([]byte(SafeText(string(txt))), w)
 }
+
+// Truncate shortens s to at most n characters, the last an ellipsis. It
+// counts characters, not bytes, so an accented letter or a Japanese or Korean
+// title is cut between characters rather than inside one. An n below 1 is
+// taken as 1.
+func Truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:max(n, 1)-1]) + "…"
+}

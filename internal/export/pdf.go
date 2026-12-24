@@ -71,7 +71,7 @@ func renderPDF(payload ReportPayload, opts ExportOptions) ([]byte, error) {
 		}
 		row := []string{
 			t.ID,
-			truncate(t.Title, 40),
+			pdfdoc.Truncate(t.Title, 40),
 			fmt.Sprintf("%.1f", t.Duration),
 			fmt.Sprintf("%.1f", t.ES),
 			fmt.Sprintf("%.1f", t.EF),
@@ -130,17 +130,6 @@ func registerPDFABaseline(pdf *pdfdoc.PDF) {
 	if err := fonts.NewManager("").RegisterAs(pdf, fonts.DefaultFamily, "Helvetica"); err != nil {
 		log.Printf("[export] PDF/A baseline font did not register, falling back to a non-embedded core font: %v", err)
 	}
-}
-
-// truncate shortens s to n characters, the last an ellipsis. It counts
-// characters, not bytes, so a Japanese or Korean title is cut between
-// characters rather than inside one.
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }
 
 // exportVersion is a small indirection so the PDF metadata block can

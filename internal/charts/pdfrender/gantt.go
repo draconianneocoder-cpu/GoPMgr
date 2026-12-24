@@ -5,6 +5,7 @@ package pdfrender
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/go-pdf/fpdf"
 
@@ -77,10 +78,10 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 	chartW := frame.W - labelW
 	scale := chartW / layout.Horizon
 
-	maxRows := int(frame.H / rowH)
+	maxRows := max(1, int(frame.H/rowH))
 	rows := layout.Rows
 	if len(rows) > maxRows {
-		rows = rows[:maxRows]
+		rows = rows[:maxRows-1] // the last row says how many are left out
 	}
 
 	// Light vertical day grid (skip when days are too dense).
@@ -98,11 +99,7 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 
 		pdf.SetFont("Helvetica", "", 8)
 		pdf.SetTextColor(30, 41, 59)
-		label := r.Label
-		if len(label) > 28 {
-			label = label[:27] + "…"
-		}
-		pdf.Text(frame.X, y+rowH-2.2, label)
+		pdf.Text(frame.X, y+rowH-2.2, pdfdoc.Truncate(r.Label, 28))
 
 		if r.Milestone {
 			// Diamond at ES.
@@ -167,6 +164,12 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 		}
 	}
 
+	if left := len(layout.Rows) - len(rows); left > 0 {
+		pdf.SetXY(frame.X, frame.Y+float64(len(rows))*rowH)
+		pdf.SetFont("Helvetica", "I", 7)
+		setText(pdf, inkMuted)
+		pdf.CellFormat(frame.W, rowH, fmt.Sprintf("… and %d more rows", left), "", 0, "C", false, 0, "")
+	}
 	pdf.SetTextColor(0, 0, 0)
 	return nil
 }

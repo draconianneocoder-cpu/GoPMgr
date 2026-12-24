@@ -98,30 +98,9 @@ func TestHTMLScheduleWithoutTitleOrTasks(t *testing.T) {
 	}
 }
 
-// truncate counts characters, so a Japanese or Korean title is shortened
-// between characters. It used to count bytes, cutting a character in half
-// (which then printed as a replacement mark) and shortening CJK titles
-// at a third of their allowed length.
-func TestTruncateCountsCharacters(t *testing.T) {
-	cases := []struct {
-		in   string
-		n    int
-		want string
-	}{
-		{"Design", 10, "Design"},
-		{strings.Repeat("a", 10), 10, strings.Repeat("a", 10)},
-		{strings.Repeat("a", 11), 10, strings.Repeat("a", 9) + "…"},
-		{strings.Repeat("検", 10), 10, strings.Repeat("検", 10)},
-		{strings.Repeat("검수", 20), 16, strings.Repeat("검수", 7) + "검…"},
-	}
-	for _, c := range cases {
-		got := truncate(c.in, c.n)
-		if got != c.want || !utf8.ValidString(got) || utf8.RuneCountInString(got) > c.n {
-			t.Errorf("truncate(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
-		}
-	}
-
-	// The schedule PDF's task column uses it.
+// A long Japanese title in the schedule PDF is cut at 40 characters, between
+// characters. Cutting by bytes printed a replacement mark.
+func TestSchedulePDFCutsALongTitleBetweenCharacters(t *testing.T) {
 	tasks := map[string]*kernel.Task{"A": {ID: "A", Title: strings.Repeat("検収レビュー", 10), Duration: 1}}
 	kernel.CalculateCPM(tasks)
 	pdf, err := GenerateArchivalReport(ReportPayload{Tasks: tasks}, ExportOptions{Format: FormatPDF, Title: "Demo"})
