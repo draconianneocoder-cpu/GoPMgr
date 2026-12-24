@@ -196,6 +196,16 @@ export const en = {
     '60 seconds after you copy them, GoPMgr clears the clipboard if it still holds these codes.',
   'recoveryCodes.copyFailed': 'Could not copy the codes: {error}',
 
+  'sigma.load.failed':
+    'Could not load {what}: {error}. You can edit and save it once it loads, so the stored data is not overwritten.',
+  'sigma.load.retry': 'Retry',
+  'sigma.load.project': 'the project',
+  'sigma.load.charter': 'the charter',
+  'sigma.load.sipoc': 'the SIPOC',
+  'sigma.load.voc': 'the customer needs',
+  'sigma.load.fishbone': 'the Fishbone diagram',
+  'sigma.load.solutions': 'the solutions',
+  'sigma.load.controlPlan': 'the control plan',
   'sigma.controlPlan.remove': 'Remove row {number}',
   'sigma.sipoc.add': 'Add to {column}',
   'sigma.sipoc.remove': 'Remove {column} item {number}',

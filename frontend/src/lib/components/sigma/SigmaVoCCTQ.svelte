@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
+  import SigmaLoadError from './SigmaLoadError.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -26,7 +27,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   let vocData = $state<VoCData>(blankVoC());
-  let loading = $state(false);
+  let loading = $state(true);
+  let loadError = $state('');
 
   onMount(async () => {
     await loadVoC();
@@ -34,11 +36,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function loadVoC() {
     loading = true;
+    loadError = '';
     try {
       const data = await desktopApi.SigmaGetVoC(projectID);
       vocData = { ...data, entries: data.entries ?? [] };
-    } catch (e) {
-      showToast('Failed to load VoC data', 'error');
+    } catch (err: any) {
+      loadError = String(err?.message ?? err);
     } finally {
       loading = false;
     }
@@ -95,14 +98,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="voc-ctq-builder">
   <div class="header">
     <h3>Voice of Customer → CTQ Tree</h3>
-    <div class="actions">
-      <Button variant="secondary" size="lg" onclick={addEntry}>+ Add Entry</Button>
-      <Button variant="primary" size="lg" onclick={saveVoC}>Save</Button>
-    </div>
+    {#if !loading && !loadError}
+      <div class="actions">
+        <Button variant="secondary" size="lg" onclick={addEntry}>+ Add Entry</Button>
+        <Button variant="primary" size="lg" onclick={saveVoC}>Save</Button>
+      </div>
+    {/if}
   </div>
 
   {#if loading}
     <p>Loading...</p>
+  {:else if loadError}
+    <SigmaLoadError what={t('sigma.load.voc')} error={loadError} onretry={loadVoC} />
   {:else if vocData.entries.length === 0}
     <div class="empty-state">
       <p>No VoC entries yet. Click "Add Entry" to begin capturing customer needs.</p>

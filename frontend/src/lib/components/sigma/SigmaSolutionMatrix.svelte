@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
+  import SigmaLoadError from './SigmaLoadError.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -19,7 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } = $props();
 
   let solutions = $state<SigmaSolution[]>([]);
-  let loading = $state(false);
+  let loading = $state(true);
+  let loadError = $state('');
   // Costs are in the project's reporting currency.
   let currency = $state('');
 
@@ -40,10 +42,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function loadSolutions() {
     loading = true;
+    loadError = '';
     try {
       solutions = (await desktopApi.SigmaGetSolutions(projectID) ?? []);
-    } catch (e) {
-      showToast('Failed to load solutions', 'error');
+    } catch (err: any) {
+      loadError = String(err?.message ?? err);
     } finally {
       loading = false;
     }
@@ -92,14 +95,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="solution-matrix">
   <div class="header">
     <h3>Solution Selection Matrix</h3>
-    <div class="actions">
-      <Button variant="secondary" size="lg" onclick={addSolution}>+ Add Solution</Button>
-      <Button variant="primary" size="lg" onclick={saveSolutions}>Save</Button>
-    </div>
+    {#if !loading && !loadError}
+      <div class="actions">
+        <Button variant="secondary" size="lg" onclick={addSolution}>+ Add Solution</Button>
+        <Button variant="primary" size="lg" onclick={saveSolutions}>Save</Button>
+      </div>
+    {/if}
   </div>
 
   {#if loading}
     <p>Loading...</p>
+  {:else if loadError}
+    <SigmaLoadError what={t('sigma.load.solutions')} error={loadError} onretry={loadSolutions} />
   {:else if solutions.length === 0}
     <div class="empty-state">
       <p>No solutions added yet. Click "Add Solution" to begin.</p>

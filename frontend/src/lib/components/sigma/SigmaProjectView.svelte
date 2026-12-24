@@ -15,6 +15,8 @@ import SigmaSolutionMatrix from './SigmaSolutionMatrix.svelte';
 import SigmaControlPlan from './SigmaControlPlan.svelte';
 import SigmaSIPOC from './SigmaSIPOC.svelte';
 import SigmaVoCCTQ from './SigmaVoCCTQ.svelte';
+import SigmaLoadError from './SigmaLoadError.svelte';
+import { t } from '../../i18n/i18n.svelte';
 import TollgateChecklist from './TollgateChecklist.svelte';
 import Button from '../Button.svelte';
 
@@ -23,6 +25,9 @@ import Button from '../Button.svelte';
   let loading = $state(true);
   let saving = $state(false);
   let status = $state('');
+  let projectError = $state('');
+  let charterError = $state('');
+  let fishboneError = $state('');
 
   // Measure phase data
   let datasetInput = $state('');
@@ -37,7 +42,7 @@ import Button from '../Button.svelte';
   let paretoItems = $state<ParetoItem[]>([]);
 
   // Analyze phase: Fishbone data
-  let fishboneData = $state<FishboneData>({ problem_statement: '', branches: [] });
+  let fishboneData = $state<FishboneData | null>(null);
 
   // Tollgate
   let readiness = $state<TollgateResult | null>(null);
@@ -49,17 +54,18 @@ import Button from '../Button.svelte';
 
   async function loadProject() {
     loading = true;
+    projectError = '';
     try {
       const projectID = session.editingId ?? '';
       if (!projectID) {
         throw new Error('Missing Six Sigma project id');
       }
       project = await desktopApi.SigmaGetProject(projectID);
-      charter = normaliseCharter(await desktopApi.SigmaGetCharter(projectID));
-      fishboneData = normaliseFishbone(await desktopApi.SigmaGetFishbone(projectID));
+      await loadCharter();
+      await loadFishbone();
       await loadToolStatus();
     } catch (err: any) {
-      showToast(`Failed to load project: ${err}`, 'error');
+      projectError = String(err?.message ?? err);
     } finally {
       loading = false;
     }
@@ -84,11 +90,23 @@ import Button from '../Button.svelte';
 
   async function loadCharter() {
     if (!project) return;
+    charterError = '';
+    charter = null;
     try {
       charter = normaliseCharter(await desktopApi.SigmaGetCharter(project.id));
-      await loadToolStatus();
     } catch (err: any) {
-      showToast(`Failed to refresh charter: ${err}`, 'error');
+      charterError = String(err?.message ?? err);
+    }
+  }
+
+  async function loadFishbone() {
+    if (!project) return;
+    fishboneError = '';
+    fishboneData = null;
+    try {
+      fishboneData = normaliseFishbone(await desktopApi.SigmaGetFishbone(project.id));
+    } catch (err: any) {
+      fishboneError = String(err?.message ?? err);
     }
   }
 
@@ -321,6 +339,8 @@ import Button from '../Button.svelte';
 
     {#if loading}
       <p class="text-sm text-slate-500">Loading project data...</p>
+    {:else if projectError}
+      <SigmaLoadError what={t('sigma.load.project')} error={projectError} onretry={loadProject} />
     {:else if project}
       <!-- Phase-specific tools -->
       <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -338,7 +358,10 @@ import Button from '../Button.svelte';
       </section>
 
       <!-- Define Phase: Charter Builder -->
-      {#if project.phase === 'define' && charter}
+      {#if project.phase === 'define'}
+        {#if charterError}
+          <SigmaLoadError what={t('sigma.load.charter')} error={charterError} onretry={loadCharter} />
+        {:else if charter}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Project Charter</h2>
 
@@ -387,18 +410,17 @@ import Button from '../Button.svelte';
             </button>
           </div>
         </section>
+        {/if}
 
          <section class="mt-6">
            <SigmaSIPOC projectID={project.id} />
          </section>
 
          <!-- Define Phase: Voice of Customer to CTQ Tree -->
-         {#if project.phase === 'define'}
-           <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-             <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Voice of Customer → CTQ Tree</h2>
-             <SigmaVoCCTQ projectID={project.id} onSaved={loadCharter} />
-           </section>
-         {/if}
+         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
+           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Voice of Customer → CTQ Tree</h2>
+           <SigmaVoCCTQ projectID={project.id} onSaved={loadToolStatus} />
+         </section>
        {/if}
 
       <!-- Measure Phase: Analytics -->
@@ -538,7 +560,11 @@ import Button from '../Button.svelte';
         </section>
 
         <section class="mt-6">
-          <SigmaFishbone bind:data={fishboneData} projectId={project.id} />
+          {#if fishboneError}
+            <SigmaLoadError what={t('sigma.load.fishbone')} error={fishboneError} onretry={loadFishbone} />
+          {:else if fishboneData}
+            <SigmaFishbone bind:data={fishboneData} projectId={project.id} />
+          {/if}
         </section>
       {/if}
 
