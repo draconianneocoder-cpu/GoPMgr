@@ -133,15 +133,7 @@ func TestRemovePlaintextBackup(t *testing.T) {
 			},
 			dek: key,
 		},
-	}
-	if runtime.GOOS != "windows" {
-		cases = append(cases, struct {
-			name    string
-			arrange func(t *testing.T, project string)
-			dek     []byte
-			wantErr string
-			kept    []string
-		}{
+		{
 			name: "a symlink at the copy's name is left alone, and so is its target",
 			arrange: func(t *testing.T, project string) {
 				backup := PlaintextBackupPath(project)
@@ -150,13 +142,16 @@ func TestRemovePlaintextBackup(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.Symlink(target, backup); err != nil {
+					if runtime.GOOS == "windows" {
+						t.Skipf("this Windows account cannot make links: %v", err)
+					}
 					t.Fatal(err)
 				}
 			},
 			dek:     key,
 			wantErr: "not a regular file",
 			kept:    []string{"", ".moved"},
-		})
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
