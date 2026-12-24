@@ -43,6 +43,11 @@ moment the file exists. The data folder gets the list when GoPMgr starts, if it
 lets in anyone else, because SQLite and other libraries create files there
 themselves.
 
+Windows Server ran the tests on 2026-12-23. With the protection switched off, a
+report, a backup, the data folder and a temporary file each let every user in.
+With it, none did, and reports were still saved on an exFAT drive. It has not
+run on a desktop edition.
+
 ## Limits
 
 - **Network folders** keep the access that their server gives. The server may
