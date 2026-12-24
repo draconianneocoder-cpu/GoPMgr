@@ -49,6 +49,8 @@ name = pathlib.Path(sys.argv[0]).name
 if name == "openssl":
     print("OpenSSL fixture")
 elif name == "pdfsig":
+    if "GOPMGR_TEST_STOP_CHECKS" in os.environ:
+        os.kill(os.getppid(), 15)
     print("Signature Validation: Signature is Valid.")
     print("Certificate Validation: Certificate is Trusted")
 elif name == "verapdf":
@@ -94,6 +96,13 @@ exec "{sys.executable}" -c 'import os,sys; os.write(int(os.environ["GOPMGR_TEST_
         self.assertIn("evidence_source=supplied_pdf", report)
         self.assertIn("evidence_generator=not_applicable", report)
         self.assertFalse((self.sample / "signed-sample.pdf").exists())
+
+    def test_stopped_checks_leave_no_scratch_files(self):
+        before = {"external-validation-report.txt", "signed-sample.byterange.bin",
+                  "signed-sample.cms.der", "signed-sample.extract.txt"}
+        result = self.run_harness("validate-pades-external.sh", self.pdf, GOPMGR_TEST_STOP_CHECKS="1")
+        self.assertNotEqual(result.returncode, 0, result.stdout.decode())
+        self.assertEqual({path.name for path in self.sample.iterdir()}, before)
 
     def test_trusted_timeout_preserves_owner_evidence(self):
         self.trusted.mkdir(parents=True)

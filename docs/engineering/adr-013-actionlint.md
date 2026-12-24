@@ -41,7 +41,8 @@ tracked workflows; CI gained the `website` and `shell-workflow` jobs; CI's
 release Linux package row to `ubuntu-26.04`. The `assurance` job moved on to
 `xcode-27` on 2026-12-22 and runs on pushes only; its license check became the
 `license` job on Ubuntu 26.04. The release macOS package row moved to `xcode-27`
-the same day. The check covers every tracked
+the same day. On 2026-12-23 the Windows jobs moved from `windows-latest` to
+`windows-2025`, the image it stood for, and `publish` to `ubuntu-26.04`. The check covers every tracked
 workflow, so none of this changes the gate.
 
 On 2026-12-05 the security job's `continue-on-error` was removed (DEC-CI-GATES

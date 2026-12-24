@@ -42,12 +42,8 @@ PY
 [ -z "${GOARCH:-}" ] || [ "$GOARCH" = "$arch" ] || fail "PE architecture $arch does not match requested GOARCH=$GOARCH"
 # Existing macro identity/registry keys come from config.info. A clean
 # three-component product version is required by the NSIS .0 resource suffix.
-python3 - <<'PY'
-import json, pathlib, re, sys
-config = json.loads('\n'.join(line for line in pathlib.Path('build/config.yml').read_text().splitlines() if not line.startswith('#')))
-if config.get('version') != '3' or not re.fullmatch(r'\d+\.\d+\.\d+', config['info']['version']):
-    sys.exit('package-windows: config.info.version must be a clean three-component version')
-PY
+version="$(python3 -B scripts/wails-build-config.py version | tr -d '\r')"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'config.info.version must be a clean three-component version'
 mkdir -p build/bin
 stage="$(mktemp -d "$root/build/bin/.windows-package.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT

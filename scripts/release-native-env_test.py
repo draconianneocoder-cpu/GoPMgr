@@ -56,6 +56,8 @@ else:
                'gen_montecarlo.go':['monte-carlo-risk-report.pdf'],
                'gen_signed.go':['signed-document.pdf']}
         for name in names.get(source.name,[]):(source.parent/name).write_text('fixture PDF')
+    if os.environ['CHILD_STATUS']!='0':
+        print('fixture.go:1: why it failed',file=sys.stderr)
     sys.exit(int(os.environ['CHILD_STATUS']))
 ''')
         self.stub('verapdf', "import sys\nprint('veraPDF 1.30.4' if sys.argv[1]=='--version' else '<isCompliant>true</isCompliant>')\n")
@@ -104,6 +106,7 @@ if sys.argv[1:]==['engine-advisories']:
                 self.log.unlink(missing_ok=True)
                 result=self.run_script(script)
                 self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertIn('why it failed',result.stdout+result.stderr)
                 go=[x for x in self.calls() if isinstance(x,dict)]
                 self.assertEqual(len(go),1, self.calls())
                 self.assertEqual(go[0]['args'][0],verb)
