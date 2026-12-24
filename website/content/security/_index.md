@@ -10,10 +10,10 @@ last_reviewed = "2026-12-04"
 claim_ids = ["page.security"]
 [[params.sources]]
 label = "docs/SECURITY.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/SECURITY.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/b98a6160261287887753e2f640e5a0a854f9871b/docs/SECURITY.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/b98a6160261287887753e2f640e5a0a854f9871b/docs/user-guide.md"
 +++
 
 <!--
@@ -25,7 +25,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 GoPMgr is local-first. Operating-system account security, backups and careful handling of recovery codes remain essential. Project encryption, local authentication and document signatures address different risks; none is an absolute guarantee against attacks or data loss.
 
-[Read the canonical security model](https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/SECURITY.md) and [recovery-code guidance](https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/user-guide.md#recovery-codes-and-encryption).
+[Read the canonical security model](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b98a6160261287887753e2f640e5a0a854f9871b/docs/SECURITY.md) and [recovery-code guidance](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b98a6160261287887753e2f640e5a0a854f9871b/docs/user-guide.md#recovery-codes-and-encryption).
 
 ## Report a vulnerability
 
