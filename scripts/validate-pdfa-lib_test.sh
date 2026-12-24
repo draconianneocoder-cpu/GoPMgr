@@ -165,10 +165,18 @@ rm "$identity_root/bin/verapdf" "$identity_root/bin/docker"
 for tool in dirname mkdir awk tr cat mktemp rm mv chmod; do
 	ln -s "$(command -v "$tool")" "$identity_root/bin/$tool"
 done
-cat >"$identity_root/bin/sha256sum" <<'EOF'
+# The pin comes from the script, so that a new veraPDF version cannot turn the
+# cases below into failed downloads, which they would not notice.
+installer_pin="$(sed -n 's/^VERAPDF_INSTALLER_SHA256="\([0-9a-f]*\)"$/\1/p' "$ROOT/scripts/validate-pdfa.sh")"
+[ "${#installer_pin}" -eq 64 ] || fail 'installer checksum not found in validate-pdfa.sh'
+cat >"$identity_root/bin/sha256sum" <<EOF
 #!/bin/bash
-printf '6cc6341cb1af644044054b81f00a6590a7918abb18f762243de115258bcad838  %s\n' "$1"
+printf '$installer_pin  %s\\n' "\$1"
 EOF
+assert_installer_ran() {
+	[ -e "$identity_root/installer-ran" ] || fail "$1: the installer was not reached: $output"
+	/bin/rm "$identity_root/installer-ran"
+}
 cat >"$identity_root/bin/unzip" <<'EOF'
 #!/bin/bash
 mkdir -p "$4/verapdf-greenfield-1.30.4"
@@ -176,6 +184,7 @@ printf 'fixture installer' >"$4/verapdf-greenfield-1.30.4/verapdf-izpack-install
 EOF
 cat >"$identity_root/bin/java" <<'EOF'
 #!/bin/bash
+printf 'ran' >"${0%/bin/java}/installer-ran"
 install_dir="${2%/installer/*}/verapdf"
 mkdir -p "$install_dir"
 cat >"$install_dir/verapdf" <<'CLI'
@@ -190,7 +199,18 @@ printf 'fixture archive' >"$identity_root/.tmp/verapdf/verapdf-greenfield-1.30.4
 status=0
 output="$(GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'wrong installed identity accepted'
+assert_installer_ran 'wrong installed identity'
 [ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.4" ] || fail 'wrong installed identity promoted to managed cache'
+# An installer that is stopped must not leave its unpacked files behind.
+cp "$identity_root/bin/java" "$identity_root/java.saved"
+# shellcheck disable=SC2016 # The stub expands these when it runs.
+printf '#!/bin/bash\nprintf ran >"${0%%/bin/java}/installer-ran"\nkill -TERM "$PPID"\n' >"$identity_root/bin/java"
+status=0
+output="$(GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
+[ "$status" -ne 0 ] || fail 'stopped installation accepted'
+assert_installer_ran 'stopped installation'
+[ -z "$(find "$identity_root/.tmp/verapdf" -name 'install.*')" ] || fail 'stopped installation left its files behind'
+mv "$identity_root/java.saved" "$identity_root/bin/java"
 mkdir -p "$identity_root/.tmp/verapdf/verapdf-1.30.4"
 printf 'preserve cache' >"$identity_root/.tmp/verapdf/verapdf-1.30.4/sentinel"
 status=0
@@ -210,6 +230,7 @@ chmod +x "$identity_root/bin/mv"
 status=0
 output="$(FAKE_CANDIDATE_VERSION=1.30.4 GOPMGR_ICC_PROFILE="$identity_root/profile.icc" GOPMGR_PDFA_STRICT=1 GOPMGR_VERAPDF_FORCE_CLI=1 PATH="$identity_root/bin" /bin/bash "$identity_root/scripts/validate-pdfa.sh" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || fail 'promotion failure accepted'
+assert_installer_ran 'failed promotion'
 case "$output" in *'Could not install the pinned veraPDF CLI'*) ;; *) fail 'promotion failure not propagated' ;; esac
 [ ! -e "$identity_root/.tmp/verapdf/verapdf-1.30.4" ] || fail 'failed promotion left managed installation'
 ln -s "$identity_root/.tmp/gopmgr-pdfa-test" "$identity_root/.tmp/verapdf/verapdf-1.30.4"

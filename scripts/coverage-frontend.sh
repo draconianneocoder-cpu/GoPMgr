@@ -12,7 +12,7 @@
 # see TEST_COVERAGE_LEDGER.md's "Frontend" section note on `?raw` imports
 # shadowing coverage instrumentation.
 #
-# frontend/wailsjs/ (generated Wails bindings) is outside the src/** glob
+# frontend/bindings/ (generated Wails bindings) is outside the src/** glob
 # and so is never in the denominator; nothing else is currently excluded.
 
 set -euo pipefail
@@ -21,6 +21,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FRONTEND="$ROOT/frontend"
 
 rm -rf "$FRONTEND/coverage"
+trap 'rm -rf "$FRONTEND/coverage"' EXIT
 (
 	cd "$FRONTEND"
 	npx vitest run --coverage --coverage.all \
@@ -35,5 +36,3 @@ with open(sys.argv[1]) as f:
 total = d["total"]["statements"]
 print(f'{total["covered"]} {total["total"]}')
 PY
-
-rm -rf "$FRONTEND/coverage"

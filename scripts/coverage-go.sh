@@ -41,9 +41,6 @@ ROOT="${GOPMGR_REPO_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT"
 variant="${1:?usage: coverage-go.sh default [profile-out-path]}"
 
-# Plain string, not an array: bash 3.2 (macOS's shipped /bin/bash) treats an
-# empty array expansion as an unbound-variable error under `set -u`.
-tags_arg=""
 case "$variant" in
 default) ;;
 *)
@@ -85,7 +82,7 @@ pkg_count="$(echo "$pkgs" | wc -l | tr -d ' ')"
 echo "coverage-go ($variant): $pkg_count packages" >&2
 echo "$pkgs" >"$run_dir/packages.txt"
 # shellcheck disable=SC2086
-if go test $tags_arg -coverprofile="$profile" $pkgs >"$run_dir/go-test.log" 2>&1; then
+if go test -coverprofile="$profile" $pkgs >"$run_dir/go-test.log" 2>&1; then
 	:
 else
 	status=$?

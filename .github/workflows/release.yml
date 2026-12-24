@@ -116,7 +116,7 @@ jobs:
           - os: xcode-27
             label: darwin/arm64 (.dmg)
             platform: darwin/arm64
-          - os: windows-latest
+          - os: windows-2025
             label: windows/amd64 (.exe)
             platform: windows/amd64
     steps:
@@ -321,7 +321,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     permissions:
       contents: write

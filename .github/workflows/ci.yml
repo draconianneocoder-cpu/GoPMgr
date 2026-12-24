@@ -233,7 +233,7 @@ jobs:
 
   windows-preview:
     name: Windows preview (CGO build and tests)
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
     defaults:
       run:
@@ -310,7 +310,7 @@ jobs:
     name: Windows test suite (Go and frontend)
     # Separate from the preview job, so that a failure here does not hide the
     # driver and worker results. Windows Server, not a desktop edition.
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
     defaults:
       run:

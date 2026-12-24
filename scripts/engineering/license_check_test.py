@@ -144,7 +144,11 @@ class ReleaseLicenseTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text('const Version = "1.2.3"\n')
         (self.root / 'scripts/wails-build-config.py').write_text('print("1.2.3")\n')
-        (self.root / 'scripts/check-wails-version.sh').write_text('#!/bin/bash\nexit 0\n')
+        # The other gates before the race gate, which these tests do not cover.
+        for name in ('check-wails-version', 'frontend-build-budget', 'release-gate-scope-check',
+                     'check-linux-runtime-target', 'frontend-stability-check',
+                     'frontend-smoke-check', 'memory-safety-scan'):
+            (self.root / f'scripts/{name}.sh').write_text('#!/bin/bash\nexit 0\n')
         for name in ('.DS_Store', 'nested/.DS_Store', '.git/index'):
             path = self.root / name
             path.parent.mkdir(exist_ok=True)

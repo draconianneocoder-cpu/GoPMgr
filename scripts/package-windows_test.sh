@@ -10,8 +10,20 @@ trap 'rm -rf "$fixture"' EXIT
 repo="$fixture/repo with spaces"
 mkdir -p "$repo/scripts" "$repo/build/windows/installer" "$repo/build/bin" "$repo/.tmp/wails-v3/bin" "$fixture/bin" "$repo/third_party/go-sqlcipher" "$repo/internal/fonts/assets" "$repo/LICENSES"
 if [ -f "$ROOT/scripts/package-windows.sh" ]; then cp "$ROOT/scripts/package-windows.sh" "$repo/scripts/"; fi
-cp "$ROOT/scripts/verify-module-notices.sh" "$repo/scripts/"
-cp "$ROOT/build/config.yml" "$repo/build/"
+cp "$ROOT/scripts/verify-module-notices.sh" "$ROOT/scripts/wails-build-config.py" "$repo/scripts/"
+# The real configuration with a version of its own, so that a release does not
+# change what this test expects.
+set_version() {
+	python3 -B - "$ROOT/build/config.yml" "$repo/build/config.yml" "$1" <<'PY'
+import json, pathlib, sys
+source, target, version = sys.argv[1:]
+text = '\n'.join(line for line in pathlib.Path(source).read_text().splitlines() if not line.startswith('#'))
+config = json.loads(text)
+config['info']['version'] = version
+pathlib.Path(target).write_text(json.dumps(config))
+PY
+}
+set_version 7.8.9
 cp "$ROOT/build/appicon.png" "$repo/build/"
 cp "$ROOT/build/windows/installer/project.nsi" "$repo/build/windows/installer/"
 cp "$ROOT/third_party/GO-MODULE-NOTICES.txt" "$ROOT/third_party/FRONTEND-NOTICES.txt" "$repo/third_party/"
@@ -85,7 +97,7 @@ if ! bash scripts/package-windows.sh >output 2>&1; then
 	fail 'valid package pipeline'
 fi
 [ "$(cat build/bin/gopmgr-amd64-installer.exe)" = fresh ] || fail 'expected installer output'
-for expected in '!define INFO_PROJECTNAME "gopmgr"' '!define INFO_COMPANYNAME "The GoPMgr Contributors"' '!define INFO_PRODUCTNAME "GoPMgr"' '!define INFO_PRODUCTVERSION "1.1.0"' 'File "MicrosoftEdgeWebview2Setup.exe"'; do
+for expected in '!define INFO_PROJECTNAME "gopmgr"' '!define INFO_COMPANYNAME "The GoPMgr Contributors"' '!define INFO_PRODUCTNAME "GoPMgr"' '!define INFO_PRODUCTVERSION "7.8.9"' 'File "MicrosoftEdgeWebview2Setup.exe"'; do
 	grep -F -- "$expected" captured-wails-tools.nsh >/dev/null || fail "generated macro missing $expected"
 done
 if grep -F '{{' captured-wails-tools.nsh; then fail 'unrendered macro'; fi
@@ -98,6 +110,9 @@ run_failure 'failed makensis' NSIS_FAIL=1
 run_failure 'missing installer output' NSIS_MISSING_OUTPUT=1
 run_failure 'invalid scope' WAILS_INSTALL_SCOPE=unexpected
 run_failure 'wrong architecture request' GOARCH=arm64
+set_version 7.8.9-rc.1
+run_failure 'prerelease version'
+set_version 7.8.9
 cp build/bin/gopmgr.exe binary.saved
 printf 'not PE\n' >build/bin/gopmgr.exe
 run_failure 'non-PE binary'
@@ -115,7 +130,9 @@ WAILS_INSTALL_SCOPE=user bash scripts/package-windows.sh >output 2>&1 || {
 grep -F -- '-DWAILS_INSTALL_SCOPE=user' captured-nsis-args >/dev/null || fail 'per-user scope'
 # Real preprocessor/compiler consumes the exact generated macros, owned nsi,
 # icon, bootstrapper and notices. No fixture executable is ever launched.
-if [ -n "$REAL_NSIS" ]; then
+if [ -n "${GOPMGR_SKIP_NSIS_COMPILE:-}" ]; then
+	echo 'SKIPPED actual NSIS compilation (GOPMGR_SKIP_NSIS_COMPILE set); this is NOT a pass' >&2
+elif [ -n "$REAL_NSIS" ]; then
 	for arch in amd64 arm64; do
 		cp "$fixture/$arch.exe" build/bin/gopmgr.exe
 		RUN_REAL_NSIS=1 bash scripts/package-windows.sh >output 2>&1 || {

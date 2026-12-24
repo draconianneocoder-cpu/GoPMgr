@@ -18,6 +18,7 @@ cd "$ROOT"
 SAMPLE_DIR="$ROOT/.tmp/gopmgr-pades-test"
 PADES_LOCK="$ROOT/.tmp/gopmgr-pades-test.lock"
 LOCK_OWNED=false
+PDFSIG_DIR=""
 source "$ROOT/scripts/pades-lock.sh"
 if [ "$#" -gt 1 ]; then
 	echo "usage: $0 [signed-pdf]" >&2
@@ -52,6 +53,7 @@ REPORT="$SAMPLE_DIR/external-validation-report.txt"
 echo "=== PAdES External Validation Harness ==="
 
 cleanup() {
+	[ -z "$PDFSIG_DIR" ] || rm -rf "$PDFSIG_DIR"
 	if [ "$LOCK_OWNED" = true ]; then
 		rm -rf "$PADES_LOCK"
 	fi
@@ -215,6 +217,10 @@ if ! git diff --quiet --ignore-submodules -- 2>/dev/null ||
 	VALIDATOR_WORKTREE_DIRTY="true"
 fi
 
+# Created here because the checks below run in a subshell, whose variables the
+# cleanup cannot see.
+PDFSIG_DIR="$(mktemp -d "$SAMPLE_DIR/pdfsig.XXXXXX")"
+
 {
 	echo "PDF: $PDF_PATH"
 	echo "evidence_source=$EVIDENCE_SOURCE"
@@ -259,12 +265,12 @@ fi
 
 	if command -v pdfsig >/dev/null 2>&1; then
 		echo "pdfsig output:"
-		PDFSIG_OUTPUT="$(mktemp "$SAMPLE_DIR/pdfsig-output.XXXXXX")"
+		PDFSIG_OUTPUT="$PDFSIG_DIR/output"
 		PDFSIG_NSS_DIR=""
 		if command -v certutil >/dev/null 2>&1; then
-			PDFSIG_NSS_DIR="$(mktemp -d "$SAMPLE_DIR/pdfsig-nss.XXXXXX")"
+			PDFSIG_NSS_DIR="$PDFSIG_DIR/nss"
+			mkdir "$PDFSIG_NSS_DIR"
 			if ! certutil -N -d "sql:$PDFSIG_NSS_DIR" --empty-password >/dev/null 2>&1; then
-				rm -rf "$PDFSIG_NSS_DIR"
 				PDFSIG_NSS_DIR=""
 			fi
 		fi
@@ -278,15 +284,7 @@ fi
 			echo "pdfsig signature validation: PASS"
 		else
 			echo "pdfsig signature validation: FAIL"
-			rm -f "$PDFSIG_OUTPUT"
-			if [ -n "$PDFSIG_NSS_DIR" ]; then
-				rm -rf "$PDFSIG_NSS_DIR"
-			fi
 			exit 1
-		fi
-		rm -f "$PDFSIG_OUTPUT"
-		if [ -n "$PDFSIG_NSS_DIR" ]; then
-			rm -rf "$PDFSIG_NSS_DIR"
 		fi
 	else
 		echo "pdfsig signature validation: SKIP (pdfsig not installed)"

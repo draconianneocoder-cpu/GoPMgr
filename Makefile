@@ -31,7 +31,7 @@ export CC
         installer-tool-pins windows-installer-scaffold required-font-assets reset-clean-test clean-test-reset-tests native-isolation-launch-tests macos-installer-tests \
         code-map code-map-current docs-ledger docs-ledger-check docs-ledger-history brand-assets coverage-ledger-current coverage-ledger-drift coverage-ratchet \
         coverage-ratchet-update coverage-go-cleanup-tests workspace-hygiene workspace-hygiene-tests cache-maintenance \
-        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check agents-skills-sync \
+        pades-publish-test no-text-timestamp-ordering no-raw-import-in-tests pr-text-tests agents-skills-check agents-skills-sync linked-modules-check \
         module-notices module-notices-check sbom-check engine-advisories engine-advisories-check module-notices-tests package-tarball-tests \
         frontend-notices frontend-notices-check frontend-notices-tests wails-build-tests native-go-env-tests release-native-env-tests \
         tools-bootstrap tools-install tools-check tools-tests tools-qualify \
@@ -101,6 +101,8 @@ build: ## Build the production app with pinned Wails v3 tasks and native CGO.
 	@bash scripts/wails-build.sh $(WAILS_BUILD_FLAGS)
 
 wails-build-tests: ## Verify build failure, bundle, signing and platform contracts in isolated fixtures.
+	@python3 -B scripts/wails-build-config_test.py
+	@bash scripts/wails-v3-qualification_test.sh
 	@bash scripts/wails-build_test.sh
 
 dev: ## Run pinned Wails v3 development mode (Svelte + Go).
@@ -275,6 +277,7 @@ windows-installer-scaffold: ## Validate GoPMgr-owned NSIS templates and Windows 
 	@bash scripts/check-windows-installer-scaffold.sh
 	@bash scripts/validate-windows-nsis-template_test.sh
 	@bash scripts/validate-windows-nsis-template.sh
+	@bash scripts/package-windows_test.sh
 
 linux-runtime-target: ## Verify GTK4/WebKitGTK6 build and package dependencies without legacy fallback.
 	@bash scripts/check-linux-runtime-target_test.sh
@@ -391,7 +394,7 @@ tag-preflight: ## Validate GOPMGR_RELEASE_TAG and run the full gate before tag-t
 	@$(MAKE) check-release
 
 clean: ## Remove build artifacts while preserving source-owned platform assets.
-	rm -rf build/bin/ build/packages/ build/macos/ bin/ frontend/dist/ frontend/wailsjs/
+	rm -rf build/bin/ build/packages/ bin/ frontend/dist/
 
 # Companion website. Opt-in only; never prerequisites of application/release targets.
 .PHONY: website-build website-tests website-check website-prepare-publication website-ci

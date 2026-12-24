@@ -88,8 +88,19 @@ SAMPLES=(
 # SHA-256 matches, and installs veraPDF into $VERAPDF_DIR without prompts.
 # It installs into a fresh directory first, so a failed run never leaves a
 # half-installed CLI in place.
+tmp_zip=""
+tmp_dir=""
+# shellcheck disable=SC2329 # Run by the EXIT trap.
+cleanup() {
+	[ -z "$tmp_zip" ] || rm -f "$tmp_zip"
+	[ -z "$tmp_dir" ] || rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 install_verapdf_cli() {
-	local tmp_zip tmp_dir installer
+	local installer
 	if [ -e "$VERAPDF_DIR" ] || [ -L "$VERAPDF_DIR" ]; then
 		echo "Managed veraPDF cache exists but is unusable: $VERAPDF_DIR. Repair it explicitly; it will not be replaced."
 		return 1
@@ -109,12 +120,10 @@ install_verapdf_cli() {
 			wget -q "$VERAPDF_INSTALLER_URL" -O "$tmp_zip" || rm -f "$tmp_zip"
 		fi
 		if [ ! -s "$tmp_zip" ]; then
-			rm -f "$tmp_zip"
 			echo "Could not download $VERAPDF_INSTALLER_URL"
 			return 1
 		fi
 		if ! file_has_sha256 "$tmp_zip" "$VERAPDF_INSTALLER_SHA256"; then
-			rm -f "$tmp_zip"
 			echo "The downloaded veraPDF installer does not match its pinned SHA-256; refusing to run it."
 			return 1
 		fi
@@ -123,25 +132,20 @@ install_verapdf_cli() {
 	tmp_dir="$(mktemp -d "${VERAPDF_CACHE}/install.XXXXXX")"
 	installer="$tmp_dir/installer/verapdf-greenfield-${VERAPDF_VERSION}/verapdf-izpack-installer-${VERAPDF_VERSION}.jar"
 	if ! unzip -q "$VERAPDF_INSTALLER_ZIP" -d "$tmp_dir/installer" || [ ! -f "$installer" ]; then
-		rm -rf "$tmp_dir"
 		echo "The veraPDF installer archive does not contain $(basename "$installer")."
 		return 1
 	fi
 	verapdf_auto_install_xml "$tmp_dir/verapdf" >"$tmp_dir/auto-install.xml"
 	if ! java -jar "$installer" "$tmp_dir/auto-install.xml" >/dev/null 2>&1 || [ ! -x "$tmp_dir/verapdf/verapdf" ]; then
-		rm -rf "$tmp_dir"
 		echo "The veraPDF installer did not produce a verapdf command."
 		return 1
 	fi
 	if ! verapdf_require_version "$VERAPDF_VERSION" "$tmp_dir/verapdf/verapdf"; then
-		rm -rf "$tmp_dir"
 		return 1
 	fi
 	if ! mv "$tmp_dir/verapdf" "$VERAPDF_DIR"; then
-		rm -rf "$tmp_dir"
 		return 1
 	fi
-	rm -rf "$tmp_dir"
 }
 
 echo "=== PDF/A-2u Validation Gate ==="
@@ -536,21 +540,21 @@ func fail(step string, err error) {
 EOF
 
 # Compile and run the generators.
-if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_schedule.go" 2>/dev/null; then
+if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_schedule.go"; then
 	echo "Sample schedule report generated."
 else
 	echo "Could not generate sample PDF (missing dependencies or build issue)."
 	echo "PDF/A validation cannot run without representative samples."
 	exit 1
 fi
-if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_documents.go" 2>/dev/null; then
+if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_documents.go"; then
 	echo "Sample document and combined report generated."
 else
 	echo "Could not generate document PDF samples (missing dependencies or build issue)."
 	echo "PDF/A validation cannot run without representative document samples."
 	exit 1
 fi
-if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_montecarlo.go" 2>/dev/null; then
+if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_montecarlo.go"; then
 	echo "Sample Monte Carlo risk report generated."
 else
 	echo "Could not generate Monte Carlo risk report PDF sample (missing dependencies or build issue)."
@@ -558,7 +562,7 @@ else
 	exit 1
 fi
 
-if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_signed.go" 2>/dev/null; then
+if python3 "$ROOT/scripts/native-go-env.py" go -- go run "$SAMPLE_DIR/gen_signed.go"; then
 	echo "Sample signed document generated."
 else
 	echo "Could not generate the signed document PDF sample (missing dependencies or build issue)."

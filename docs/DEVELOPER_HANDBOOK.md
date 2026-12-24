@@ -2261,7 +2261,7 @@ These are high-value rules that should remain easy to find.
 | Frontend types disagree with backend behavior | Regenerate actual `frontend/bindings/`, compare the Go method and editor normalization (4.3), and resolve the explicit DTO mismatch |
 | `make verify` fails on generated map/ledger | Regenerate only through the repository-owned target; inspect the diff before committing |
 | Release documentation claims fail the scope gate | Reduce/correct the claim or supply the required gate-backed evidence |
-| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux and runs two jobs on `windows-latest`: `windows-preview` (build, engine and worker tests) and `windows-suite` (all Go and frontend tests); its only macOS job (`assurance`) runs the coverage-ledger check on `main` after each merge. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
+| Cross-platform installer bug not caught by CI | Regular CI (`ci.yml`) builds and tests on Linux and runs two jobs on `windows-2025`: `windows-preview` (build, engine and worker tests) and `windows-suite` (all Go and frontend tests); its only macOS job (`assurance`) runs the coverage-ledger check on `main` after each merge. macOS/Windows packaging only builds in `release.yml` at tag push (23.4) |
 | Shell gate fails only on Linux CI, intermittently | Ubuntu 26.04's uutils coreutils differ from macOS; `mkdir` is not a lock (15.8) |
 
 ------------------------------------------------------------------------

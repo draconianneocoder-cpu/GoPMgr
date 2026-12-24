@@ -35,10 +35,6 @@ def main():
             [str(binary), 'git', '--no-banner', '--no-color', '--redact=100',
              '--config', str(config), str(root)],
             cwd=root, env=ENV, text=True, timeout=600)
-        if result.stdout:
-            sys.stdout.write(result.stdout)
-        if result.stderr:
-            sys.stderr.write(result.stderr)
         if result.returncode != 0:
             sys.exit(result.returncode)
     except subprocess.TimeoutExpired:
