@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 
 import RecoveryReset from './RecoveryReset.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -38,16 +39,6 @@ async function submitReset() {
   await fireEvent.input(utils.getByLabelText(/confirm/i), { target: { value: 'new-password' } });
   await fireEvent.submit(utils.getByRole('button', { name: /reset password/i }).closest('form')!);
   return utils;
-}
-
-// macOS corrects and capitalizes plain text when the cursor leaves a field.
-// jsdom cannot show that; these attributes are what turns it off in WebKit.
-function expectExactText(...inputs: HTMLElement[]) {
-  for (const input of inputs) {
-    expect(input).toHaveAttribute('autocapitalize', 'none');
-    expect(input).toHaveAttribute('autocorrect', 'off');
-    expect(input).toHaveAttribute('spellcheck', 'false');
-  }
 }
 
 describe('RecoveryReset', () => {

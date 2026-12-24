@@ -226,6 +226,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             id="gpg-key-id"
             type="text"
             bind:value={selectedGPGKeyID}
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             onkeydown={handleKey}
             class="w-full mt-1 bg-slate-800 border border-slate-700 p-2 rounded text-sm focus:border-cyan-500 outline-none"
             placeholder="Optional; blank uses your default GnuPG key"

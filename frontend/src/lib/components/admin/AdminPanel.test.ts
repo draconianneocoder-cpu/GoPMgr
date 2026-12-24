@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
 
 import AdminPanel from './AdminPanel.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -50,16 +51,6 @@ afterEach(() => {
 // read "bob", so find it from the cell with the font-mono username.
 function bobRow(utils: ReturnType<typeof render>) {
   return utils.getAllByText('bob', { selector: 'td.font-mono' })[0].closest('tr') as HTMLElement;
-}
-
-// macOS corrects and capitalizes plain text when the cursor leaves a field.
-// jsdom cannot show that; these attributes are what turns it off in WebKit.
-function expectExactText(...inputs: HTMLElement[]) {
-  for (const input of inputs) {
-    expect(input).toHaveAttribute('autocapitalize', 'none');
-    expect(input).toHaveAttribute('autocorrect', 'off');
-    expect(input).toHaveAttribute('spellcheck', 'false');
-  }
 }
 
 describe('AdminPanel account removal', () => {
