@@ -408,8 +408,10 @@ describe('StakeholderManager close guard', () => {
     const saved = { ...stakeholder, name: 'Manual save in flight' };
     try {
       const utils = render(StakeholderManager);
-      await openEditor(utils);
+      await waitFor(() => expect(utils.getByText('Ada Lovelace')).toBeTruthy());
+      await fireEvent.change(utils.getByLabelText('Show:'), { target: { value: 'team' } });
       await waitFor(() => expect(app.ListStakeholders).toHaveBeenCalledTimes(2));
+      await openEditor(utils);
       const name = document.querySelector('[role="dialog"] input') as HTMLInputElement;
       await fireEvent.input(name, { target: { value: saved.name } });
       await fireEvent.click(editorButtons().find((button) => button.textContent?.trim() === 'Save')!);
@@ -840,5 +842,56 @@ describe('StakeholderManager editor dialog focus', () => {
     await fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(utils.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('StakeholderManager category filter', () => {
+  it('loads once when it opens', async () => {
+    const utils = render(StakeholderManager);
+    await waitFor(() => expect(utils.getByText('Ada Lovelace')).toBeTruthy());
+    expect(app.ListStakeholders).toHaveBeenCalledExactlyOnceWith('');
+  });
+
+  it('keeps the list for the chosen category when older replies arrive late', async () => {
+    const replies = new Map<string, { resolve: (value: Stakeholder[]) => void; reject: (reason: Error) => void }>();
+    app.ListStakeholders.mockImplementation((category: string) =>
+      new Promise((resolve, reject) => { replies.set(category, { resolve, reject }); }));
+    const utils = render(StakeholderManager);
+    const choose = (category: string) => fireEvent.change(utils.getByLabelText('Show:'), { target: { value: category } });
+    await waitFor(() => expect(replies.has('')).toBe(true));
+    await choose('sponsor');
+    await waitFor(() => expect(replies.has('sponsor')).toBe(true));
+    await choose('external');
+    await waitFor(() => expect(replies.has('external')).toBe(true));
+    await choose('vendor');
+    await waitFor(() => expect(replies.has('vendor')).toBe(true));
+
+    replies.get('sponsor')!.resolve([{ ...stakeholder, id: 'sh-2', name: 'Late Sponsor', category: 'sponsor' }]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(utils.getByText('Loading stakeholders…')).toBeTruthy();
+    replies.get('vendor')!.resolve([{ ...stakeholder, id: 'sh-3', name: 'Bolt Co', category: 'vendor' }]);
+    await waitFor(() => expect(utils.getByText('Bolt Co')).toBeTruthy());
+    replies.get('')!.resolve([stakeholder]);
+    replies.get('external')!.reject(new Error('late failure'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(utils.getByText('Bolt Co')).toBeTruthy();
+    expect(utils.queryByText('Ada Lovelace')).toBeNull();
+    expect(utils.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows no earlier rows for a category that failed to load, and no error once one loads', async () => {
+    app.ListStakeholders.mockImplementation(async (category: string) => {
+      if (category === 'vendor') throw new Error('locked');
+      return [stakeholder];
+    });
+    const utils = render(StakeholderManager);
+    await waitFor(() => expect(utils.getByText('Ada Lovelace')).toBeTruthy());
+    await fireEvent.change(utils.getByLabelText('Show:'), { target: { value: 'vendor' } });
+    await waitFor(() => expect(utils.getByRole('alert').textContent).toBe('Could not load stakeholders: Error: locked'));
+    expect(utils.queryByText('Ada Lovelace')).toBeNull();
+    expect(utils.queryByText(/No stakeholders/)).toBeNull();
+    await fireEvent.change(utils.getByLabelText('Show:'), { target: { value: 'team' } });
+    await waitFor(() => expect(utils.getByText('Ada Lovelace')).toBeTruthy());
+    expect(utils.queryByRole('alert')).toBeNull();
   });
 });

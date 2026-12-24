@@ -106,3 +106,126 @@ describe('SigmaProjectView spreadsheet import', () => {
     await waitFor(() => expect(toasts).toContain(want));
   });
 });
+
+// The statistics must use exactly the numbers entered. A dropped, invented or
+// half-read value changes Cp and Cpk without any sign on the screen.
+describe('SigmaProjectView number entry', () => {
+  async function open(phase: 'measure' | 'analyze') {
+    app.SigmaGetProject.mockResolvedValue({ id: 'sig-1', gopmgr_project_id: 'p1', title: 'T', belt_level: 'green', phase });
+    app.SigmaCalculateDescriptive = vi.fn(async () => ({ mean: 0, std_dev: 0, count: 0 }));
+    app.SigmaCalculatePareto = vi.fn(async () => []);
+    const ui = render(SigmaProjectView);
+    await ui.findByRole('button', { name: phase === 'measure' ? 'Calculate' : 'Generate Pareto' });
+    return ui;
+  }
+
+  it.each([
+    { typed: '10, 11, 9, 10,', sent: [10, 11, 9, 10] },
+    { typed: ' 1.5 2.5\n-3 ', sent: [1.5, 2.5, -3] },
+    { typed: '0, 5', sent: [0, 5] },
+  ])('sends only the numbers typed in "$typed"', async ({ typed, sent }) => {
+    const ui = await open('measure');
+    await fireEvent.input(ui.getByLabelText(/^Dataset/), { target: { value: typed } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() => expect(app.SigmaCalculateDescriptive).toHaveBeenCalledExactlyOnceWith(sent));
+  });
+
+  it.each([
+    { typed: '1, 2, Infinity', want: '"Infinity" is not a number' },
+    { typed: '1, 2, 3x', want: '"3x" is not a number' },
+    { typed: '5,', want: 'Enter at least 2 numeric values' },
+  ])('refuses "$typed" and calculates nothing', async ({ typed, want }) => {
+    const ui = await open('measure');
+    await fireEvent.input(ui.getByLabelText(/^Dataset/), { target: { value: typed } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() => expect(toasts).toContain(want));
+    expect(app.SigmaCalculateDescriptive).not.toHaveBeenCalled();
+  });
+
+  it('pairs each Pareto count with its own category', async () => {
+    const ui = await open('analyze');
+    await fireEvent.input(ui.getByLabelText(/^Categories/), { target: { value: 'A, B, C,' } });
+    await fireEvent.input(ui.getByLabelText(/^Counts/), { target: { value: '5, 0, 4,' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Generate Pareto' }));
+    await waitFor(() => expect(app.SigmaCalculatePareto).toHaveBeenCalledExactlyOnceWith(['A', 'B', 'C'], [5, 0, 4]));
+  });
+
+  it.each([
+    { counts: '5, x, 3, 4', want: 'Categories and counts must match and not be empty' },
+    { counts: '5, x, 3', want: 'Count 2 is not a whole number' },
+    { counts: '5, , 3', want: 'Count 2 is not a whole number' },
+    { counts: '5, 2.7, 3', want: 'Count 2 is not a whole number' },
+    { counts: '5, -2, 3', want: 'Count 2 is not a whole number' },
+  ])('refuses the Pareto counts "$counts" for three categories', async ({ counts, want }) => {
+    const ui = await open('analyze');
+    await fireEvent.input(ui.getByLabelText(/^Categories/), { target: { value: 'A, B, C' } });
+    await fireEvent.input(ui.getByLabelText(/^Counts/), { target: { value: counts } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Generate Pareto' }));
+    await waitFor(() => expect(toasts).toContain(want));
+    expect(app.SigmaCalculatePareto).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'dates', text: '2026-12-23,1.5\n2026-12-24,2.5\n', data: '1.5, 2.5', skipped: 2 },
+    { name: 'decimal commas', text: '1,5;10\n2,5;20\n', data: '10, 20', skipped: 2 },
+    { name: 'a header and blanks', text: 'Width,Height\n1,\n2,\n', data: '1, 2', skipped: 2 },
+  ])('imports no part of a text cell from a file with $name', async ({ text, data, skipped }) => {
+    const ui = await open('measure');
+    const input = ui.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await fireEvent.change(input, { target: { files: [new File([text], 'data.csv')] } });
+    await waitFor(() => expect(toasts).toContain(
+      `Imported 2 values from data.csv; skipped ${skipped} cells that are not numbers`));
+    expect(ui.getByLabelText<HTMLTextAreaElement>(/^Dataset/).value).toBe(data);
+  });
+
+  it('never shows the results of an earlier dataset beside or after a new one', async () => {
+    const ui = await open('measure');
+    app.SigmaCalculateDescriptive.mockResolvedValueOnce({ mean: 10.111, std_dev: 0.5, count: 3 })
+      .mockResolvedValueOnce({ mean: 5.222, std_dev: 0, count: 3 });
+    app.SigmaCalculateCapability = vi.fn().mockResolvedValueOnce({ cp: 1.33, cpk: 1.22, sigma_level: 4, dpmo: 100 })
+      .mockRejectedValueOnce(new Error('no variation'));
+    const calculate = async (dataset: string) => {
+      await fireEvent.input(ui.getByLabelText(/^Dataset/), { target: { value: dataset } });
+      await fireEvent.click(ui.getByRole('button', { name: 'Calculate' }));
+    };
+    await fireEvent.input(ui.getByLabelText(/USL/), { target: { value: '12' } });
+    await fireEvent.input(ui.getByLabelText(/LSL/), { target: { value: '8' } });
+    await calculate('9, 10, 11');
+    await ui.findByText('1.22');
+
+    await calculate('5, 5, 5'); // the capability call fails
+    await ui.findByText('5.222');
+    await waitFor(() => expect(toasts).toContain('Calculation failed: Error: no variation'));
+    expect(ui.queryByText('1.22')).toBeNull();
+
+    await calculate('5, x');
+    await waitFor(() => expect(toasts).toContain('"x" is not a number'));
+    expect(ui.queryByText('5.222')).toBeNull();
+  });
+
+  it('removes the earlier Pareto chart when the new entry is refused', async () => {
+    const ui = await open('analyze');
+    app.SigmaCalculatePareto.mockResolvedValueOnce([{ category: 'Scratch', count: 5, percentage: 100, cumulative_percentage: 100 }]);
+    await fireEvent.input(ui.getByLabelText(/^Categories/), { target: { value: 'Scratch' } });
+    await fireEvent.input(ui.getByLabelText(/^Counts/), { target: { value: '5' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Generate Pareto' }));
+    await ui.findByText(/^Top cause:/);
+    await fireEvent.input(ui.getByLabelText(/^Counts/), { target: { value: 'five' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Generate Pareto' }));
+    await waitFor(() => expect(toasts).toContain('Count 1 is not a whole number'));
+    expect(ui.queryByText(/^Top cause:/)).toBeNull();
+  });
+
+  it('draws a Pareto chart when a category name is entered twice', async () => {
+    const ui = await open('analyze');
+    app.SigmaCalculatePareto.mockResolvedValueOnce([
+      { category: 'Dent', count: 5, percentage: 62.5, cumulative_percentage: 62.5 },
+      { category: 'Dent', count: 3, percentage: 37.5, cumulative_percentage: 100 },
+    ]);
+    await fireEvent.input(ui.getByLabelText(/^Categories/), { target: { value: 'Dent, Dent' } });
+    await fireEvent.input(ui.getByLabelText(/^Counts/), { target: { value: '5, 3' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Generate Pareto' }));
+    expect(await ui.findByText(/Dent: 5 \(62\.5%\)/)).toBeInTheDocument();
+    expect(ui.getByText(/Dent: 3 \(37\.5%\)/)).toBeInTheDocument();
+  });
+});

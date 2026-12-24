@@ -92,10 +92,28 @@ import Button from '../Button.svelte';
     }
   }
 
+  // The number that all of text spells, or null. parseFloat would read the
+  // start of a longer text: 2026 from "2026-12-23", 1 from "1,5".
+  function readNumber(text: string): number | null {
+    const value = text.trim() === '' ? NaN : Number(text);
+    return Number.isFinite(value) ? value : null;
+  }
+
   async function calculateStats() {
     if (!datasetInput.trim()) return;
+    // Results of an earlier dataset must not stand beside this one.
+    descResult = null;
+    capResult = null;
     try {
-      const values = datasetInput.split(/[\s,]+/).map(Number).filter(n => !isNaN(n));
+      const values: number[] = [];
+      for (const token of datasetInput.split(/[\s,]+/).filter(Boolean)) {
+        const value = readNumber(token);
+        if (value === null) {
+          showToast(`"${token}" is not a number`, 'error');
+          return;
+        }
+        values.push(value);
+      }
       if (values.length < 2) {
         showToast('Enter at least 2 numeric values', 'error');
         return;
@@ -106,8 +124,6 @@ import Button from '../Button.svelte';
       const lsl = parseFloat(lslInput);
       if (!isNaN(usl) && !isNaN(lsl) && usl > lsl) {
         capResult = await desktopApi.SigmaCalculateCapability(values, usl, lsl);
-      } else {
-        capResult = null;
       }
       showToast('Statistics calculated', 'success');
     } catch (err: any) {
@@ -123,6 +139,13 @@ import Button from '../Button.svelte';
     try {
       let values: number[] = [];
       let skippedDates = 0;
+      let skippedText = 0;
+      const addCell = (text: string) => {
+        if (text.trim() === '') return;
+        const value = readNumber(text);
+        if (value === null) skippedText++;
+        else values.push(value);
+      };
       const ext = file.name.split('.').pop()?.toLowerCase();
 
       if (ext === 'xlsx') {
@@ -142,10 +165,7 @@ import Button from '../Button.svelte';
               skippedDates++;
               continue;
             }
-            const num = typeof cell === 'number' ? cell : parseFloat(String(cell));
-            if (!isNaN(num)) {
-              values.push(num);
-            }
+            addCell(String(cell ?? ''));
           }
         }
       } else if (ext === 'xls') {
@@ -163,37 +183,42 @@ import Button from '../Button.svelte';
         }
 
         for (const line of lines) {
-          const parts = line.split(delimiter).map(s => s.trim());
-          for (const part of parts) {
-            const num = parseFloat(part);
-            if (!isNaN(num)) {
-              values.push(num);
-            }
-          }
+          for (const part of line.split(delimiter)) addCell(part);
         }
       }
 
-      const skipped = skippedDates > 0 ? `; skipped ${skippedDates} date or time cells` : '';
+      const skipped = (skippedDates > 0 ? `; skipped ${skippedDates} date or time cells` : '')
+        + (skippedText > 0 ? `; skipped ${skippedText} cells that are not numbers` : '');
       if (values.length < 2) {
         showToast(`No valid numeric data found in file${skipped}`, 'error');
         return;
       }
 
       datasetInput = values.join(', ');
-      showToast(`Imported ${values.length} values from ${file.name}${skipped}`, skippedDates > 0 ? 'info' : 'success');
-
-      target.value = '';
+      showToast(`Imported ${values.length} values from ${file.name}${skipped}`, skipped ? 'info' : 'success');
     } catch (err: any) {
       showToast(`Failed to import file: ${err}`, 'error');
+    } finally {
+      target.value = ''; // so that choosing the same file again imports it again
     }
   }
 
   async function calculatePareto() {
+    paretoItems = [];
     try {
-      const cats = paretoCategories.split(',').map(s => s.trim()).filter(Boolean);
-      const counts = paretoCounts.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
-      if (cats.length !== counts.length || cats.length === 0) {
+      // A comma may end a list. Any other blank keeps its place, so that a
+      // count is never paired with another category.
+      const entries = (text: string) => text.replace(/,\s*$/, '').split(',').map(s => s.trim());
+      const cats = entries(paretoCategories);
+      const countTexts = entries(paretoCounts);
+      if (cats.length !== countTexts.length || cats.includes('')) {
         showToast('Categories and counts must match and not be empty', 'error');
+        return;
+      }
+      const counts = countTexts.map(text => (/^\d+$/.test(text) ? Number(text) : NaN));
+      const wrong = counts.findIndex(count => !Number.isSafeInteger(count));
+      if (wrong >= 0) {
+        showToast(`Count ${wrong + 1} is not a whole number`, 'error');
         return;
       }
       paretoItems = (await desktopApi.SigmaCalculatePareto(cats, counts) ?? []);

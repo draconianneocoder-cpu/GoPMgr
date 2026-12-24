@@ -15,7 +15,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <div class="w-full bg-slate-900 border border-slate-800 rounded-lg p-4">
   <div class="flex items-end gap-2 h-48 mb-2">
-    {#each items as item (item.category)}
+    <!-- Not keyed: a category name may be entered twice. -->
+    {#each items as item}
       <div class="flex-1 flex flex-col items-center gap-1 group relative">
         <!-- Tooltip -->
         <div class="absolute bottom-full mb-2 hidden group-hover:block bg-slate-800 text-xs p-2 rounded shadow z-10 whitespace-nowrap">
