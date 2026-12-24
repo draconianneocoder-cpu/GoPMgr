@@ -6,7 +6,9 @@ package desktop
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -56,9 +58,10 @@ func TestCreateAccount_BlockedForNonAdminOnceSomeoneIsAdmin(t *testing.T) {
 	app.user = nil
 	app.mu.Unlock()
 
+	// CreateAccount.svelte recognises this refusal by its text.
 	_, err := app.CreateAccount("eve", "Eve", "passphrase-long", false)
-	if err == nil {
-		t.Fatal("CreateAccount with no session and admin already present: got nil, want error")
+	if err == nil || err.Error() != "account creation requires administrator privileges" {
+		t.Fatalf("CreateAccount with no session and admin already present: %v, want the administrator refusal", err)
 	}
 }
 
@@ -286,6 +289,41 @@ func TestAdminPurgeUser_RequiresTheExactUsername(t *testing.T) {
 	events, err = app.AdminListAccountEvents()
 	if err != nil || events[0].Action != users.AccountPurged || events[0].Actor != "alice" || events[0].Username != "bob" {
 		t.Fatalf("events after purge = %+v, %v; want a purge of bob by alice, newest", events, err)
+	}
+}
+
+// AdminPanel.svelte recognises a deletion that left files behind by the start
+// of this message, and must not report it as a failed deletion.
+func TestAdminPurgeUser_SaysTheAccountIsGoneWhenItsFolderIsNot(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permission bits do not block removal on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	app := newAdminTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "passphrase-long", false); err != nil {
+		t.Fatal(err)
+	}
+	bob, err := app.CreateAccount("bob", "Bob", "passphrase-long", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(bob.DataDir, "locked")
+	if err := os.Mkdir(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "plan.gopmgr"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+
+	if err := app.AdminPurgeUser("bob", "bob"); err == nil || !strings.HasPrefix(err.Error(), "the account was deleted, but ") {
+		t.Fatalf("AdminPurgeUser with an unremovable file = %v, want a message that starts with the deletion", err)
 	}
 }
 

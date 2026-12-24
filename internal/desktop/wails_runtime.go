@@ -50,6 +50,17 @@ func (r *wailsRuntime) beginQuit() {
 	}
 }
 
+// dialogChoice reports a cancelled dialog as no path, as macOS and Linux do.
+// On Windows, Wails returns an error whose type is internal to it, so only
+// its text can be recognised: ErrorCancelled in Wails'
+// internal/go-common-file-dialog/cfd/errors.go. Check it when updating Wails.
+func dialogChoice(path string, err error) (string, error) {
+	if err != nil && err.Error() == "cancelled by user" {
+		return "", nil
+	}
+	return path, err
+}
+
 func (r *wailsRuntime) openFileDialog(_ context.Context, options application.OpenFileDialogOptions) (string, error) {
 	if !r.ready() {
 		return "", errors.New("native file dialog is not ready")
@@ -61,7 +72,7 @@ func (r *wailsRuntime) openFileDialog(_ context.Context, options application.Ope
 	defer release()
 	options.Window = r.window
 	options.CanChooseFiles = true
-	return r.app.Dialog.OpenFileWithOptions(&options).PromptForSingleSelection()
+	return dialogChoice(r.app.Dialog.OpenFileWithOptions(&options).PromptForSingleSelection())
 }
 
 func (r *wailsRuntime) saveFileDialog(_ context.Context, options application.SaveFileDialogOptions) (string, error) {
@@ -74,7 +85,7 @@ func (r *wailsRuntime) saveFileDialog(_ context.Context, options application.Sav
 	}
 	defer release()
 	options.Window = r.window
-	return r.app.Dialog.SaveFileWithOptions(&options).PromptForSingleSelection()
+	return dialogChoice(r.app.Dialog.SaveFileWithOptions(&options).PromptForSingleSelection())
 }
 
 func (r *wailsRuntime) withUI(action func()) {

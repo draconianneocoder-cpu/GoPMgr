@@ -26,6 +26,10 @@ func TestSelectExportDestinationCancellationIsNeutral(t *testing.T) {
 	if !errors.Is(err, ErrExportCancelled) {
 		t.Fatalf("error = %v, want export cancellation", err)
 	}
+	// The screens that export recognise a cancel by this text.
+	if err.Error() != "export cancelled" {
+		t.Fatalf("cancel text = %q, want \"export cancelled\"", err)
+	}
 }
 
 func TestSelectExportDestinationRejectsMisleadingExtension(t *testing.T) {

@@ -292,7 +292,8 @@ import Button from '../Button.svelte';
         template_id: '',
         created_at: '',
         updated_at: '',
-      } as any);
+        version: 0,
+      });
       goto(chartRoutes[kind] ?? 'charts', c.id);
     } catch (err: any) {
       showToast(`Could not create chart: ${err}`, 'error');
@@ -321,7 +322,7 @@ import Button from '../Button.svelte';
       goto(chartRoutes['cpm'] ?? 'charts', c.id);
     } catch (err: any) {
       const msg = String(err?.message ?? err);
-      if (!msg.includes('cancelled')) importMsg = msg;
+      if (msg !== 'import cancelled') importMsg = msg;
     }
   }
 
