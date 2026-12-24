@@ -348,6 +348,19 @@ jobs:
           GOARCH: amd64
         run: bash scripts/wails-build.sh
 
+      - name: Folder access (temporary probe)
+        shell: pwsh
+        run: |
+          $probe = 'C:\gopmgr-probe'
+          New-Item -ItemType Directory $probe | Out-Null
+          New-Item -ItemType Directory "$env:USERPROFILE\Documents\GoPMgr" -Force | Out-Null
+          foreach ($d in @("$env:USERPROFILE\Documents\GoPMgr", $env:TEMP, $probe, 'C:\Users\Public\Documents', 'D:\')) {
+            $f = Join-Path $d 'gopmgr-probe.txt'
+            Set-Content $f 'x'
+            icacls $f
+            Remove-Item $f
+          }
+
       # The packages of `make test`. make's environment wrapper is not used: on
       # Windows it ends before the tests do, and the step would pass regardless.
       - name: Go tests
