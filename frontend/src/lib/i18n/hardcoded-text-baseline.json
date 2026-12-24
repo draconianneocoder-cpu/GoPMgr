@@ -65,7 +65,7 @@
   "lib/components/project/StakeholderManager.svelte": 32,
   "lib/components/project/TimelineView.svelte": 9,
   "lib/components/sigma/SigmaControlPlan.svelte": 19,
-  "lib/components/sigma/SigmaFishbone.svelte": 8,
+  "lib/components/sigma/SigmaFishbone.svelte": 7,
   "lib/components/sigma/SigmaParetoChart.svelte": 3,
   "lib/components/sigma/SigmaProjectView.svelte": 36,
   "lib/components/sigma/SigmaSIPOC.svelte": 15,

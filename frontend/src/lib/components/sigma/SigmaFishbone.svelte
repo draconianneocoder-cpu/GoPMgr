@@ -62,13 +62,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function openFiveWhys(branchIdx: number, causeIdx: number) {
     selectedCause = { branchIdx, causeIdx };
-    whysInput = data.branches[branchIdx].causes[causeIdx].five_whys.join(' → ') || '';
+    whysInput = data.branches[branchIdx].causes[causeIdx].five_whys.join('\n');
   }
 
   function saveFiveWhys() {
     if (selectedCause) {
       const { branchIdx, causeIdx } = selectedCause;
-      data.branches[branchIdx].causes[causeIdx].five_whys = whysInput.split('→').map(s => s.trim()).filter(Boolean);
+      data.branches[branchIdx].causes[causeIdx].five_whys = whysInput.split(/[→\n]/).map(s => s.trim()).filter(Boolean);
       selectedCause = null;
     }
   }
@@ -216,7 +216,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           aria-label={t('sigma.fishbone.whys')}
           rows="4"
           class="w-full bg-slate-950 border border-slate-800 p-3 rounded text-sm focus:border-amber-500 outline-none"
-          placeholder="Why 1 → Why 2 → Why 3..."
+          placeholder={t('sigma.fishbone.whys.placeholder')}
         ></textarea>
 
         <div class="flex justify-end gap-3 mt-4">

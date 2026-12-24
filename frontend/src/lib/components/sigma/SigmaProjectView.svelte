@@ -22,6 +22,9 @@ import Button from '../Button.svelte';
 
   let project = $state<SigmaProject | null>(null);
   let charter = $state<SigmaCharter | null>(null);
+  // The scope lists as typed, one item per line.
+  let scopeIn = $state('');
+  let scopeOut = $state('');
   let loading = $state(true);
   let saving = $state(false);
   let status = $state('');
@@ -71,12 +74,18 @@ import Button from '../Button.svelte';
     }
   }
 
+  function lines(text: string): string[] {
+    return text.split('\n').map((line) => line.trim()).filter(Boolean);
+  }
+
   async function saveCharter() {
     if (!charter || !project) return;
     saving = true;
     status = '';
     try {
       charter.project_id = project.id;
+      charter.scope_in = lines(scopeIn);
+      charter.scope_out = lines(scopeOut);
       await desktopApi.SigmaSaveCharter(charter);
       status = 'Charter saved.';
       showToast('Charter saved successfully', 'success');
@@ -93,7 +102,10 @@ import Button from '../Button.svelte';
     charterError = '';
     charter = null;
     try {
-      charter = normaliseCharter(await desktopApi.SigmaGetCharter(project.id));
+      const loaded = normaliseCharter(await desktopApi.SigmaGetCharter(project.id));
+      scopeIn = loaded.scope_in.join('\n');
+      scopeOut = loaded.scope_out.join('\n');
+      charter = loaded;
     } catch (err: any) {
       charterError = String(err?.message ?? err);
     }
@@ -393,6 +405,34 @@ import Button from '../Button.svelte';
               placeholder="Reduce X from Y to Z by [date]"
             />
           </label>
+
+          <label class="block mb-4">
+            <span class="text-xs text-slate-500 uppercase">{t('sigma.charter.sponsor')}</span>
+            <input
+              bind:value={charter.sponsor}
+              class="w-full mt-1 bg-slate-950 border border-slate-800 p-3 rounded text-sm focus:border-cyan-500 outline-none"
+              placeholder={t('sigma.charter.sponsor.placeholder')}
+            />
+          </label>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <label class="block">
+              <span class="text-xs text-slate-500 uppercase">{t('sigma.charter.scopeIn')}</span>
+              <textarea
+                bind:value={scopeIn}
+                rows="3"
+                class="w-full mt-1 bg-slate-950 border border-slate-800 p-3 rounded text-sm focus:border-cyan-500 outline-none"
+              ></textarea>
+            </label>
+            <label class="block">
+              <span class="text-xs text-slate-500 uppercase">{t('sigma.charter.scopeOut')}</span>
+              <textarea
+                bind:value={scopeOut}
+                rows="3"
+                class="w-full mt-1 bg-slate-950 border border-slate-800 p-3 rounded text-sm focus:border-cyan-500 outline-none"
+              ></textarea>
+            </label>
+          </div>
 
           <div class="flex justify-end gap-3 mt-6">
             <button

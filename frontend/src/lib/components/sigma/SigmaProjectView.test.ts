@@ -330,3 +330,34 @@ describe('SigmaProjectView parts that could not be loaded', () => {
     expect(ui.getByLabelText('Goal Statement')).toHaveValue('Halve late orders');
   });
 });
+
+// Define passes with 6 of its 7 checks, and two of them need a sponsor and
+// an "In Scope" item. The form had neither field, so no project could leave
+// Define.
+describe('SigmaProjectView charter sponsor and scope', () => {
+  it('shows the stored values and saves what is typed, one scope item per line', async () => {
+    const stored = await app.SigmaGetCharter();
+    app.SigmaGetCharter = vi.fn(async () => ({ ...stored, sponsor: 'Ann', scope_in: ['Orders', 'Returns'], scope_out: ['Billing'] }));
+    app.SigmaGetSIPOC = vi.fn(async () => ({ project_id: 'sig-1', process_name: '', process_scope: '', start_trigger: '', end_trigger: '', elements: [] }));
+    app.SigmaGetVoC = vi.fn(async () => ({ project_id: 'sig-1', entries: [] }));
+    app.SigmaSaveCharter = vi.fn(async () => undefined);
+    const ui = render(SigmaProjectView);
+
+    const sponsor = await ui.findByLabelText('Sponsor');
+    const inScope = ui.getByLabelText('In Scope (one item per line)');
+    const outOfScope = ui.getByLabelText('Out of Scope (one item per line)');
+    expect(sponsor).toHaveValue('Ann');
+    expect(inScope).toHaveValue('Orders\nReturns');
+    expect(outOfScope).toHaveValue('Billing');
+
+    await fireEvent.input(sponsor, { target: { value: 'Bea Jones' } });
+    await fireEvent.input(inScope, { target: { value: ' Orders \n\nDelivery\n' } });
+    await fireEvent.input(outOfScope, { target: { value: '' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Save Charter' }));
+
+    await waitFor(() => expect(app.SigmaSaveCharter).toHaveBeenCalledTimes(1));
+    expect(app.SigmaSaveCharter.mock.calls[0][0]).toMatchObject({
+      sponsor: 'Bea Jones', scope_in: ['Orders', 'Delivery'], scope_out: [],
+    });
+  });
+});
