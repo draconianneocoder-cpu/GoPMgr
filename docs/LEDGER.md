@@ -301,6 +301,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](review/security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
 | DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
+| DOC-0280 | [`windows-private-files-owner-decision-2026-12-23.md`](review/windows-private-files-owner-decision-2026-12-23.md) | decision | accepted | Owner decision, 2026-12-23: files that GoPMgr saves on Windows are private to the user |
 
 ## `docs/testing/`
 

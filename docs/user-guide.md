@@ -600,6 +600,10 @@ For document, combined-report, and schedule exports, GoPMgr opens a save
 dialog so you choose a new output location. It refuses to replace an existing
 selected file. Combined-report manifests and GnuPG `.asc` sidecars also must
 not already exist, avoiding an unconfirmed overwrite of a paired artifact.
+Only your account on the computer can open a file that GoPMgr saves (and, on
+Windows, administrators). To share it with another account, change the file's
+permissions in your file manager. Network folders and FAT or exFAT drives
+follow their own rules.
 Chart, calendar, audit, and Sigma export locations retain their existing
 separate workflows in this release.
 

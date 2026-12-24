@@ -364,18 +364,6 @@ jobs:
           ' .tmp/go-test.json
           exit "$rc"
 
-      - name: Memory test under load (temporary)
-        if: ${{ !cancelled() }}
-        run: |
-          go test -c -o .tmp/sup.exe ./internal/interop/supervisor
-          (while :; do :; done) & a=$!; (while :; do :; done) & b=$!; (while :; do :; done) & c=$!; (while :; do :; done) & d=$!
-          (cd internal/interop/supervisor && ../../../.tmp/sup.exe -test.count=20 -test.v -test.run 'TestWorkerRefusedMemoryReportsTheLimit$' | grep -E '^(---|PASS|FAIL|ok)|_test.go' | sort | uniq -c)
-          kill $a $b $c $d
-          sed -i 's|limitWorkerJob(job, memory+memory/4)|limitWorkerJob(job, memory*100)|' internal/interop/supervisor/process_windows.go
-          git diff --stat
-          go test -count=1 -run 'TestWorkerRefusedMemoryReportsTheLimit$' ./internal/interop/supervisor | grep -E '^(---|ok|FAIL)|_test.go' || true
-          git checkout -- internal/interop/supervisor/process_windows.go
-
       - name: Frontend type checks
         if: ${{ !cancelled() }}
         working-directory: frontend
@@ -398,6 +386,53 @@ jobs:
           path: .tmp/go-test.json
           retention-days: 7
           include-hidden-files: true
+
+  windows-files-probe:
+    name: Private files on Windows (temporary)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        env:
+          # Tests hash and compare checked-out bytes.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: New tests, with and without the protection
+        run: |
+          T='InAnOpenFolder|SecureDir|OpensToOthers|NetworkFolder|InAnOpenPlace'
+          P='./internal/privatefs ./internal/exportfs ./internal/db ./internal/users'
+          rc=0; go test -count=1 -v -run "$T" $P | grep -E '^ *(---|ok|FAIL|PASS)|_test.go|acltest|panic' || true
+          go test -count=1 -run "$T" $P > /dev/null || rc=$?
+          echo "=== protection off"
+          sed -i 's|if onNetwork(dir) {|if true \|\| onNetwork(dir) {|; s|if onNetwork(path) {|if true \|\| onNetwork(path) {|' internal/privatefs/privatefs_windows.go
+          git diff --stat
+          go test -count=1 -run "$T" $P | grep -E '^ *(---|ok|FAIL)|_test.go' || true
+          git checkout -- internal/privatefs
+          exit "$rc"
+
+      - name: On an exFAT drive
+        if: ${{ !cancelled() }}
+        run: |
+          printf 'create vdisk file=C:\\exfat.vhd maximum=512 type=expandable\r\nattach vdisk\r\ncreate partition primary\r\nformat fs=exfat quick\r\nassign letter=X\r\n' > dp.txt
+          cat dp.txt; diskpart //s dp.txt | tail -8
+          go test -c -o .tmp/e.exe ./internal/exportfs; go test -c -o .tmp/u.exe ./internal/users; go test -c -o .tmp/d.exe ./internal/db
+          export TMP='X:\' TEMP='X:\'
+          (cd internal/exportfs && ../../.tmp/e.exe -test.v 2>&1 | grep -E '^ *(---|PASS|FAIL)|_test.go|acltest' || true)
+          (cd internal/users && ../../.tmp/u.exe -test.run 'TestOpen|TestCreateAccount|InAnOpenPlace' 2>&1 | tail -20 || true)
+          (cd internal/db && ../../.tmp/d.exe -test.run 'ArchivalBundle' 2>&1 | tail -20 || true)
 
   license:
     name: License check (REUSE)

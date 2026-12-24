@@ -1,5 +1,5 @@
 {
-  "next_id": 280,
+  "next_id": 281,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2655,6 +2655,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/sqlcipher-4-22-upgrade.md",
       "summary": "SQLCipher 4.22.0 upgrade evidence (2026-12-23)"
+    },
+    {
+      "id": "DOC-0280",
+      "path": "docs/review/windows-private-files-owner-decision-2026-12-23.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/windows-private-files-owner-decision-2026-12-23.md",
+      "summary": "Owner decision, 2026-12-23: files that GoPMgr saves on Windows are private to the user"
     }
   ],
   "planned": [

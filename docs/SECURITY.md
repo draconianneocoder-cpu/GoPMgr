@@ -76,6 +76,12 @@ for a legitimate local user.
   working and can still be disabled or deleted.
 - `system.db` file permissions are tightened to owner-only access where
   supported.
+- On macOS and Linux, files that GoPMgr saves can be opened only by their owner.
+  On Windows the same holds for the data folder and for every file saved
+  elsewhere: only the user, SYSTEM and Administrators have access
+  (`internal/privatefs`). Network folders keep their server's access, and FAT
+  and exFAT drives store none
+  ([decision](review/windows-private-files-owner-decision-2026-12-23.md)).
 - The first account on a machine is always an administrator. After that,
   only a signed-in administrator can create accounts. `Store.CreateAccountAs`
   checks this in the same write transaction as the insert, reading the
