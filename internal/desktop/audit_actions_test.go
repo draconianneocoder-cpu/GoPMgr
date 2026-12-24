@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -221,6 +222,42 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("chart %q (id %s) not found in clone; charts = %v", chart.Title, chart.ID, charts)
+	}
+}
+
+// The -wal file can hold saved data that the project file does not have yet, so
+// a clone that cannot copy it must fail, not succeed without that data.
+func TestCloneFailsWhenAProjectFileCannotBeCopied(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	path := mustOpenProject(t, app, "Source")
+	if err := app.CloseProject(); err != nil {
+		t.Fatalf("CloseProject: %v", err)
+	}
+	projectsDir := filepath.Dir(filepath.Dir(path))
+	// A folder in its place cannot be read as a file on any platform.
+	if err := os.Mkdir(path+"-wal", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if clone, err := app.CloneProject(path); err == nil {
+		t.Errorf("CloneProject reported success without the -wal file: %+v", clone)
+	}
+	entries, err := os.ReadDir(projectsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("the projects folder holds %d entries, want only the source: %v", len(entries), entries)
+	}
+
+	if err := os.Remove(path + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.CloneProject(path); err != nil {
+		t.Errorf("CloneProject of a project without a -wal file: %v", err)
 	}
 }
 

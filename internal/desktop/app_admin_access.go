@@ -204,12 +204,12 @@ func (a *App) openAccess() (dataDir string, dek []byte, err error) {
 	return a.access.dataDir, append([]byte(nil), a.access.dek...), nil
 }
 
-// openProjectCopy copies the project at src (with any -wal and -shm files)
-// to dst and opens the copy read-only with dek. The owner's file is only
-// read.
-func openProjectCopy(src, dst string, dek []byte) (*db.Database, db.Project, error) {
+// copyProjectFiles copies the project at src to dst with any -wal and -shm
+// files. The -wal file can hold saved data that src does not have yet, so a
+// file that cannot be copied is an error. The caller removes a partial copy.
+func copyProjectFiles(src, dst string) error {
 	if err := copyFile(src, dst); err != nil {
-		return nil, db.Project{}, fmt.Errorf("copy the project: %w", err)
+		return fmt.Errorf("copy the project: %w", err)
 	}
 	for _, suffix := range []string{"-wal", "-shm"} {
 		info, err := os.Lstat(src + suffix)
@@ -217,11 +217,21 @@ func openProjectCopy(src, dst string, dek []byte) (*db.Database, db.Project, err
 			continue
 		}
 		if err != nil || !info.Mode().IsRegular() {
-			return nil, db.Project{}, errors.New("the project's files could not be copied")
+			return errors.New("the project's files could not be copied")
 		}
 		if err := copyFile(src+suffix, dst+suffix); err != nil {
-			return nil, db.Project{}, fmt.Errorf("copy the project: %w", err)
+			return fmt.Errorf("copy the project: %w", err)
 		}
+	}
+	return nil
+}
+
+// openProjectCopy copies the project at src (with any -wal and -shm files)
+// to dst and opens the copy read-only with dek. The owner's file is only
+// read.
+func openProjectCopy(src, dst string, dek []byte) (*db.Database, db.Project, error) {
+	if err := copyProjectFiles(src, dst); err != nil {
+		return nil, db.Project{}, err
 	}
 	view, err := db.OpenEncryptedCopyReadOnly(dst, dek)
 	if errors.Is(err, db.ErrCopyDamaged) {

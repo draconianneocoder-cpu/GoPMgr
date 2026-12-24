@@ -367,7 +367,7 @@
     {
       "method": "CloneProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 727,
+      "line": 729,
       "params": "path string",
       "returns": "ProjectFile, error",
       "uses_internal_packages": []
@@ -375,7 +375,7 @@
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1446,
+      "line": 1448,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -580,7 +580,7 @@
     {
       "method": "DeleteProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 502,
+      "line": 504,
       "params": "path string",
       "returns": "error",
       "uses_internal_packages": []
@@ -680,7 +680,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1413,
+      "line": 1414,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -909,7 +909,7 @@
     {
       "method": "GenerateBugReport",
       "file": "internal/desktop/app_projects.go",
-      "line": 1226,
+      "line": 1227,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -934,7 +934,7 @@
     {
       "method": "GetAppInfo",
       "file": "internal/desktop/app_projects.go",
-      "line": 1164,
+      "line": 1165,
       "params": "",
       "returns": "AppInfo, error",
       "uses_internal_packages": [
@@ -982,7 +982,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1483,
+      "line": 1485,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -1066,7 +1066,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1401,
+      "line": 1402,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1248,7 +1248,7 @@
     {
       "method": "ListProjectDeletions",
       "file": "internal/desktop/app_projects.go",
-      "line": 701,
+      "line": 703,
       "params": "",
       "returns": "[]ProjectDeletionWire, error",
       "uses_internal_packages": []
@@ -1409,7 +1409,7 @@
     {
       "method": "OpenLogsFolder",
       "file": "internal/desktop/app_projects.go",
-      "line": 1212,
+      "line": 1213,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -1419,7 +1419,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1321,
+      "line": 1322,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -1474,7 +1474,7 @@
     {
       "method": "ProjectsOverview",
       "file": "internal/desktop/app_projects.go",
-      "line": 1041,
+      "line": 1042,
       "params": "",
       "returns": "[]ProjectSummary, error",
       "uses_internal_packages": [
@@ -1525,7 +1525,7 @@
     {
       "method": "ResetAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1199,
+      "line": 1200,
       "params": "",
       "returns": "AppSettings, error",
       "uses_internal_packages": []
@@ -1565,7 +1565,7 @@
     {
       "method": "RestoreProjectArchive",
       "file": "internal/desktop/app_projects.go",
-      "line": 175,
+      "line": 176,
       "params": "",
       "returns": "ProjectFile, error",
       "uses_internal_packages": []
@@ -1597,7 +1597,7 @@
     {
       "method": "SaveAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1182,
+      "line": 1183,
       "params": "s AppSettings",
       "returns": "error",
       "uses_internal_packages": []
@@ -2051,7 +2051,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1496,
+      "line": 1498,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [

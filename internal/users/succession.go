@@ -393,10 +393,14 @@ func clearStandbyTx(ctx context.Context, q accountWriter, actor, username, detai
 	if err != nil {
 		return fmt.Errorf("users: clear standby: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		return recordAccountEvent(ctx, q, actor, username, AccountStandbyRemoved, detail)
+	cleared, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("users: clear standby: %w", err)
 	}
-	return nil
+	if cleared == 0 {
+		return nil
+	}
+	return recordAccountEvent(ctx, q, actor, username, AccountStandbyRemoved, detail)
 }
 
 // holdsActiveGrantTx reports whether username holds a grant of the active

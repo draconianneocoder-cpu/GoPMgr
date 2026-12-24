@@ -369,8 +369,12 @@ func replacePersonalKeyTx(ctx context.Context, q accountWriter, username string,
 	if err != nil {
 		return fmt.Errorf("users: remove grant: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		return markRotationPendingTx(ctx, q, username+"'s personal key was replaced at their first sign-in")
+	removed, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("users: remove grant: %w", err)
 	}
-	return nil
+	if removed == 0 {
+		return nil
+	}
+	return markRotationPendingTx(ctx, q, username+"'s personal key was replaced at their first sign-in")
 }
