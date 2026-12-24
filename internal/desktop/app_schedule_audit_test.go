@@ -144,6 +144,14 @@ func TestAuditScheduleAuditsTheNamedChart(t *testing.T) {
 	older := auditChart(t, d, p.ID, "Older", `{"nodes":[
 		{"id":"O1","label":"Old one","duration":2},{"id":"O2","label":"Old two","duration":2}],"edges":[]}`)
 	newer := auditChart(t, d, p.ID, "Newer", `{"nodes":[{"id":"N1","label":"New","duration":1}],"edges":[]}`)
+	// Two saves in a row can read the same clock value.
+	if _, err := d.Conn.Exec(`UPDATE charts SET updated_at = '2026-01-01T10:00:00.000000000Z', updated_at_unixnano = 1767261600000000000 WHERE id = ?`, older.ID); err != nil {
+		t.Fatal(err)
+	}
+	older, err := d.GetChart(older.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if older.UpdatedAt == newer.UpdatedAt {
 		t.Fatalf("both charts have revision %q; the revision check below would prove nothing", older.UpdatedAt)
 	}

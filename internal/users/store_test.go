@@ -825,11 +825,11 @@ func TestCopyFile_MkdirAllFails(t *testing.T) {
 }
 
 // TestCopyFile_SourceOpenFails forces os.Open(src) to fail (nonexistent
-// src). Asserts "no such file or directory" rather than a bare non-nil
+// src). Asserts os.ErrNotExist rather than a bare non-nil
 // check: deleting this guard leaves `in` nil, and io.Copy(out, in) routes
 // through out.ReadFrom(in), whose read from a nil *os.File fails with the
-// unrelated "invalid argument" (os.ErrInvalid) instead — a value this
-// text can never match, discriminating the guard from its own deletion.
+// unrelated "invalid argument" (os.ErrInvalid) instead, which
+// discriminates the guard from its own deletion.
 func TestCopyFile_SourceOpenFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -837,8 +837,8 @@ func TestCopyFile_SourceOpenFails(t *testing.T) {
 	dst := filepath.Join(dir, "dst.txt")
 
 	err := copyFile(src, dst, 0o600)
-	if err == nil || !strings.Contains(err.Error(), "no such file or directory") {
-		t.Fatalf("copyFile with a missing src = %v, want \"no such file or directory\"", err)
+	if err == nil || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("copyFile with a missing src = %v, want os.ErrNotExist", err)
 	}
 }
 

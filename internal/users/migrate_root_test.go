@@ -130,7 +130,7 @@ func TestMigrateLegacyRootSkips(t *testing.T) {
 // PMForge elsewhere — legacyRootCandidates()[0] on every platform).
 func TestMigrateLegacyRoot_FindsCurrentPMForgeInstall(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_DATA_HOME", "")
 
 	var legacy string
@@ -166,7 +166,7 @@ func TestMigrateLegacyRoot_FallsBackToPreRelocationInstall(t *testing.T) {
 		t.Skip("only macOS has a second, older legacy candidate to fall back to")
 	}
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	t.Setenv("XDG_DATA_HOME", "")
 
 	legacy := filepath.Join(home, "Documents", "PMForge")
