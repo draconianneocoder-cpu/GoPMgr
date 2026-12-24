@@ -93,6 +93,22 @@ func TestSupportedPoliciesValidateRequestedRegions(t *testing.T) {
 	}
 }
 
+// The default must always be accepted: a project without a chosen time zone
+// is stored with it. "UK" is the other name For takes for "GB".
+func TestDefaultTimeZoneIsValidForEveryCountry(t *testing.T) {
+	for country, want := range map[string]string{
+		"US": "America/New_York", "GB": "Europe/London", "UK": "Europe/London", " uk ": "Europe/London", "ES": "UTC", "": "UTC",
+	} {
+		got := DefaultTimeZone(country)
+		if got != want || !ValidTimeZone(country, got) {
+			t.Errorf("DefaultTimeZone(%q) = %q, accepted = %t; want %q, accepted", country, got, ValidTimeZone(country, got), want)
+		}
+	}
+	if ValidTimeZone("ES", "America/New_York") || ValidTimeZone("US", "UTC") {
+		t.Error("a time zone outside the country's policy was accepted")
+	}
+}
+
 func TestSupportedPoliciesReturnsIndependentTimeZoneSlices(t *testing.T) {
 	policies := SupportedPolicies()
 	if len(policies) == 0 || len(policies[0].TimeZones) == 0 {
@@ -111,14 +127,28 @@ func TestHolidaysInWindow(t *testing.T) {
 	c := For("US")
 	from := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 7, 7, 0, 0, 0, 0, time.UTC)
-	got := c.HolidaysIn(from, to)
-	if len(got) == 0 {
+	got, err := c.HolidaysIn(from, to)
+	if err != nil || len(got) == 0 {
 		t.Error("US July 1–7 should include Independence Day")
 	}
 	// Reversing the bounds should still work — calendar.HolidaysIn
 	// is documented to handle swapped from/to.
-	gotRev := c.HolidaysIn(to, from)
-	if len(gotRev) != len(got) {
+	gotRev, err := c.HolidaysIn(to, from)
+	if err != nil || len(gotRev) != len(got) {
 		t.Errorf("reversed bounds: want %d holidays, got %d", len(got), len(gotRev))
+	}
+}
+
+// One mistyped year must not list holidays for thousands of years.
+func TestHolidaysInRefusesAnUnreasonableSpan(t *testing.T) {
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c := For("US")
+	if got, err := c.HolidaysIn(from, from.AddDate(200, 0, 0)); err != nil || len(got) == 0 {
+		t.Errorf("200 years: %d holidays, %v; want them listed", len(got), err)
+	}
+	for _, to := range []time.Time{from.AddDate(200, 0, 1), from.AddDate(-1999, 0, 0)} {
+		if got, err := c.HolidaysIn(from, to); err == nil || got != nil {
+			t.Errorf("to %s: %d holidays, %v; want a refusal", to.Format(time.DateOnly), len(got), err)
+		}
 	}
 }

@@ -323,3 +323,32 @@ describe('TimelineView migrated header "&larr; Dashboard" button', () => {
     );
   });
 });
+
+describe('holidays that cannot be listed', () => {
+  it('names the holidays as what failed and still shows the timeline', async () => {
+    app.BuildTimeline = vi.fn(async () => [milestoneEntry]);
+    app.ListHolidays = vi.fn(async () => {
+      throw new Error("holidays from 0202-01-10 to 2026-01-10: more than 200 years; check the project's dates");
+    });
+    const { findByRole, getAllByText } = render(TimelineView);
+
+    expect((await findByRole('alert')).textContent).toMatch(/^Could not load holidays: .*check the project's dates$/);
+    expect(getAllByText('Kickoff').length).toBe(2);
+  });
+
+  it('says that a move was saved when only the holidays fail after it', async () => {
+    app.BuildTimeline = vi.fn(async () => [editableEntry]);
+    app.MoveTimelineEntry = vi.fn(async () => [{ ...editableEntry, date: '0202-01-16T00:00:00Z' }]);
+    const { findByRole, findByText, container } = render(TimelineView);
+    await waitFor(() => expect(app.ListHolidays).toHaveBeenCalledTimes(1));
+    app.ListHolidays = vi.fn(async () => {
+      throw new Error('more than 200 years');
+    });
+
+    const date = container.querySelector('input[type="date"]') as HTMLInputElement;
+    await fireEvent.change(date, { target: { value: '0202-01-16' } });
+
+    expect(await findByText('Saved 0202-01-16.')).toBeInTheDocument();
+    expect(await findByRole('alert')).toHaveTextContent('Could not load holidays: more than 200 years');
+  });
+});

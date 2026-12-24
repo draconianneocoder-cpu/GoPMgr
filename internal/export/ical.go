@@ -83,8 +83,12 @@ func ICalRender(spec ICalSpec) []byte {
 // AppendHolidayEvents augments a spec with one all-day VEVENT per
 // holiday returned by the calendar wrapper. Call this when the user
 // asks the GUI to "Include holidays in iCal export".
-func AppendHolidayEvents(spec ICalSpec, cal *calendar.Calendar, from, to time.Time) ICalSpec {
-	for _, h := range cal.HolidaysIn(from, to) {
+func AppendHolidayEvents(spec ICalSpec, cal *calendar.Calendar, from, to time.Time) (ICalSpec, error) {
+	holidays, err := cal.HolidaysIn(from, to)
+	if err != nil {
+		return spec, err
+	}
+	for _, h := range holidays {
 		spec.Events = append(spec.Events, ICalEvent{
 			UID:      fmt.Sprintf("holiday-%s-%s", cal.CountryCode, h.Date.Format("20060102")),
 			Summary:  h.Name,
@@ -92,7 +96,7 @@ func AppendHolidayEvents(spec ICalSpec, cal *calendar.Calendar, from, to time.Ti
 			Category: "holiday",
 		})
 	}
-	return spec
+	return spec, nil
 }
 
 // ----- RFC 5545 encoding helpers -----

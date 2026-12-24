@@ -14,13 +14,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // overlap).
 
   import { onMount } from 'svelte';
-  import { session, goto } from '../../session.svelte';
+  import { goto } from '../../session.svelte';
   import Button from '../Button.svelte';
 
   let entries = $state<TimelineEntry[]>([]);
   let holidays = $state<HolidayEvent[]>([]);
   let loading = $state(true);
   let error = $state('');
+  let holidayError = $state('');
   let exporting = $state(false);
   let exportStatus = $state('');
   let moveStatus = $state('');
@@ -62,7 +63,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // Reports its own failure: the timeline is shown, and a move is saved,
+  // whether or not the holidays can be listed.
   async function refreshHolidays(nextEntries: TimelineEntry[]) {
+    holidayError = '';
     if (nextEntries.length === 0) {
       holidays = [];
       return;
@@ -78,7 +82,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const maxDateMS = timelineMax(nextEntries);
     const from = new Date(minDateMS - 30 * 86400 * 1000).toISOString().slice(0, 10);
     const to = new Date(maxDateMS + 30 * 86400 * 1000).toISOString().slice(0, 10);
-    holidays = (await desktopApi.ListHolidays(from, to)) ?? [];
+    try {
+      holidays = (await desktopApi.ListHolidays(from, to)) ?? [];
+    } catch (err: any) {
+      holidays = [];
+      holidayError = `Could not load holidays: ${err?.message ?? err}`;
+    }
   }
 
   // Domain bounds. Pad 5% each side so events don't kiss the edge.
@@ -306,6 +315,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <main class="p-6">
     {#if error}
       <p class="text-xs text-red-400 mb-3" role="alert">{error}</p>
+    {/if}
+    {#if holidayError}
+      <p class="text-xs text-red-400 mb-3" role="alert">{holidayError}</p>
     {/if}
     {#if exportStatus}
       <p class="text-xs text-cyan-400 mb-3">{exportStatus}</p>
