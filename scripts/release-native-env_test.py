@@ -15,6 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseNativeEnvironmentTests(unittest.TestCase):
+    # Release checks that these tests replace with a script that passes.
+    STAND_INS = ['frontend-build-budget.sh','release-gate-scope-check.sh','check-linux-runtime-target.sh',
+                 'frontend-stability-check.sh','frontend-smoke-check.sh','memory-safety-scan.sh',
+                 'validate-pdfa-lib_test.sh']
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='release-native-env-')
         self.addCleanup(self.temp.cleanup)
@@ -70,6 +75,8 @@ if sys.argv[1:]==['engine-advisories']:
         parser.write_text('const Version = "1.2.3"\n')
         (self.root/'scripts/wails-build-config.py').write_text('print("1.2.3")\n')
         (self.root/'scripts/check-wails-version.sh').write_text('#!/bin/sh\nexit 0\n')
+        for name in self.STAND_INS:
+            (self.root/'scripts'/name).write_text('#!/bin/sh\nexit 0\n')
         self.sample = self.root/'.tmp/gopmgr-pades-test'
         self.sample.mkdir(parents=True)
         (self.sample/'sentinel').write_text('prior sample')
@@ -206,6 +213,40 @@ Path(sys.argv[2]).write_text('fixture jar')
         self.assertNotIn('gate PASSED',result.stdout)
         self.assertEqual(self.calls(),['go-env'])
         self.assertTrue((self.pdfa/'sentinel').exists())
+
+    def test_release_needs_every_check_script(self):
+        # A renamed or deleted check used to be skipped without a word.
+        passed=self.run_script('check-release.sh',{'CHILD_STATUS':'0'})
+        self.assertEqual(passed.returncode,0,passed.stdout+passed.stderr)
+        for name in [*self.STAND_INS,'validate-encrypted-db.sh','validate-pdfa.sh']:
+            with self.subTest(missing=name):
+                script=self.root/'scripts'/name
+                content=script.read_bytes()
+                script.unlink()
+                result=self.run_script('check-release.sh',{'CHILD_STATUS':'0'})
+                script.write_bytes(content)
+                self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertIn(name,result.stderr)
+                self.assertNotIn('release gates passed',result.stdout)
+
+    def test_release_without_go_says_so_first(self):
+        tools=self.root/'tools'
+        tools.mkdir()
+        for name in ['bash','cat','dirname','grep','head','python3','sed']:
+            (tools/name).symlink_to(shutil.which(name))
+        (self.bin/'go').unlink()
+        result=self.run_script('check-release.sh',{'PATH':str(self.bin)+os.pathsep+str(tools)})
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('go is required',result.stderr)
+        self.assertEqual(self.calls(),[])
+
+    def test_release_shows_why_the_database_check_failed(self):
+        (self.root/'scripts/validate-encrypted-db.sh').write_text(
+            '#!/bin/sh\necho "--- FAIL: TestExample"\necho "exit status 1" >&2\nexit 1\n')
+        result=self.run_script('check-release.sh',{'CHILD_STATUS':'0'})
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('--- FAIL: TestExample',result.stdout)
+        self.assertIn('exit status 1',result.stderr)
 
     def test_release_failed_reuse_stops_before_any_go(self):
         result=self.run_script('check-release.sh',{'REUSE_EXIT':'1'})

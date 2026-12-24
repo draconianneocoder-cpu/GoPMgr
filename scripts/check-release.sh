@@ -12,6 +12,12 @@ GO_PACKAGES=(. ./internal/... ./tools/update-manifest)
 
 echo "Running Final Release Gates for GoPMgr..."
 
+# No check below is skipped because a tool or script is missing.
+if ! command -v go >/dev/null 2>&1; then
+	echo "go is required for release validation." >&2
+	exit 1
+fi
+
 # --- 1. Version consistency ------------------------------------------
 APP_VERSION=$(grep -oE 'Version *= *"[^"]+"' internal/cli/parser.go | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
 WAILS_VERSION="$(python3 -B scripts/wails-build-config.py version)"
@@ -104,80 +110,64 @@ fi
 echo "Vendored engine advisories checked."
 
 # --- 2f. Frontend build budget ----------------------------------------
-if [ -f scripts/frontend-build-budget.sh ]; then
-	if ! bash scripts/frontend-build-budget.sh >/dev/null; then
-		echo "Frontend build budget failed. Run 'make frontend-build-budget' for details."
-		exit 1
-	fi
-	echo "Frontend build budget passed."
+if ! bash scripts/frontend-build-budget.sh >/dev/null; then
+	echo "Frontend build budget failed. Run 'make frontend-build-budget' for details."
+	exit 1
 fi
+echo "Frontend build budget passed."
 
 # The frontend-build-budget gate above produces the repo-root frontend/dist
 # that the root main package embeds, so the Go gates below compile cleanly.
 
 # --- 3. Release gate scope -------------------------------------------
-if [ -f scripts/release-gate-scope-check.sh ]; then
-	if ! bash scripts/release-gate-scope-check.sh >/dev/null; then
-		echo "Release gate scope check failed. Run 'make release-scope' for details."
-		exit 1
-	fi
-	echo "Release gate scope verified."
+if ! bash scripts/release-gate-scope-check.sh >/dev/null; then
+	echo "Release gate scope check failed. Run 'make release-scope' for details."
+	exit 1
 fi
+echo "Release gate scope verified."
 
 # --- 3b. Linux runtime target ----------------------------------------
-if [ -f scripts/check-linux-runtime-target.sh ]; then
-	if ! bash scripts/check-linux-runtime-target.sh >/dev/null; then
-		echo "Linux runtime target check failed. Run 'make linux-runtime-target' for details."
-		exit 1
-	fi
-	echo "Linux runtime target verified."
+if ! bash scripts/check-linux-runtime-target.sh >/dev/null; then
+	echo "Linux runtime target check failed. Run 'make linux-runtime-target' for details."
+	exit 1
 fi
+echo "Linux runtime target verified."
 
 # --- 4. Frontend stability gate --------------------------------------
-if [ -f scripts/frontend-stability-check.sh ]; then
-	if ! bash scripts/frontend-stability-check.sh >/dev/null; then
-		echo "Frontend stability gate failed. Run 'make frontend-stability' for details."
-		exit 1
-	fi
-	echo "Frontend stability gate passed."
+if ! bash scripts/frontend-stability-check.sh >/dev/null; then
+	echo "Frontend stability gate failed. Run 'make frontend-stability' for details."
+	exit 1
 fi
+echo "Frontend stability gate passed."
 
 # --- 4b. Frontend runtime smoke check --------------------------------
 # Loads and renders App.svelte through the real Vite + Svelte compiler.
 # Catches load-time crashes (e.g. a $state rune in a plain .ts) that
 # svelte-check and the build pass but that leave #app empty in the app.
-if [ -f scripts/frontend-smoke-check.sh ]; then
-	if ! bash scripts/frontend-smoke-check.sh >/dev/null; then
-		echo "Frontend runtime smoke check failed. Run 'make frontend-smoke' for details."
-		exit 1
-	fi
-	echo "Frontend runtime smoke check passed."
+if ! bash scripts/frontend-smoke-check.sh >/dev/null; then
+	echo "Frontend runtime smoke check failed. Run 'make frontend-smoke' for details."
+	exit 1
 fi
+echo "Frontend runtime smoke check passed."
 
 # --- 5. Memory-safety gate -------------------------------------------
-if [ -f scripts/memory-safety-scan.sh ]; then
-	if ! bash scripts/memory-safety-scan.sh >/dev/null; then
-		echo "Memory-safety gate failed. Run 'make memory-scan' for details."
-		exit 1
-	fi
-	echo "Memory-safety gate passed."
-else
-	echo "memory-safety-scan.sh missing; skipping."
+if ! bash scripts/memory-safety-scan.sh >/dev/null; then
+	echo "Memory-safety gate failed. Run 'make memory-scan' for details."
+	exit 1
 fi
+echo "Memory-safety gate passed."
 
 # --- 6. Race detector ------------------------------------------------
-if command -v go >/dev/null 2>&1; then
-	# Keep race output visible in hosted logs. Suppressing it reduced a
-	# Linux-only failure to an unactionable exit code and forced another tag
-	# run merely to identify the failing package.
-	# Account/root fixtures do real memory-hard KDF work. Bound package
-	# overlap, not within-package concurrency; never reuse cached race results.
-	if ! python3 scripts/native-go-env.py go -- go test -race -p=1 -count=1 "${GO_PACKAGES[@]}"; then
-		echo "Race detector flagged tests. Run 'make race' for details."
-		exit 1
-	fi
-	echo "Race detector clean."
+# Keep race output visible in hosted logs. Suppressing it reduced a
+# Linux-only failure to an unactionable exit code and forced another tag
+# run merely to identify the failing package.
+# Account/root fixtures do real memory-hard KDF work. Bound package
+# overlap, not within-package concurrency; never reuse cached race results.
+if ! python3 scripts/native-go-env.py go -- go test -race -p=1 -count=1 "${GO_PACKAGES[@]}"; then
+	echo "Race detector flagged tests. Run 'make race' for details."
+	exit 1
 fi
+echo "Race detector clean."
 
 # --- 7. Production build (reviewed Wails v3 tasks) --------------------
 # make build calls scripts/wails-build.sh, generates bindings before frontend
@@ -192,31 +182,27 @@ fi
 echo "Build verified."
 
 # --- 8. Encrypted database validation gate ----------------------------
-if [ -f scripts/validate-encrypted-db.sh ]; then
-	if ! bash scripts/validate-encrypted-db.sh >/dev/null 2>&1; then
-		echo "Encrypted database validation gate failed. Run 'make check-encrypted-db' for details."
-		exit 1
-	fi
-	echo "Encrypted database validation gate passed."
+if ! bash scripts/validate-encrypted-db.sh; then
+	echo "Encrypted database validation gate failed. Run 'make check-encrypted-db' for details."
+	exit 1
 fi
+echo "Encrypted database validation gate passed."
 
 # --- 9. PDF/A-2u validation gate (hard) ---------------------------------
 # Strict: a missing validator/ICC/sample set fails the release rather than
 # certifying PDF/A-2u conformance we could not actually verify.
-if [ -f scripts/validate-pdfa.sh ]; then
-	# Run the hermetic helper/container-contract regression before invoking the
-	# installed validator. This catches mutable image tags and output-parser
-	# regressions even when the current machine takes only the CLI branch.
-	if ! bash scripts/validate-pdfa-lib_test.sh; then
-		echo "PDF/A harness regression failed. Run 'bash scripts/validate-pdfa-lib_test.sh' for details."
-		exit 1
-	fi
-	if ! GOPMGR_PDFA_STRICT=1 bash scripts/validate-pdfa.sh; then
-		echo "PDF/A-2u validation gate failed. Run 'make check-pdfa' for details."
-		exit 1
-	fi
-	echo "PDF/A harness and PDF/A-2u validation gates passed."
+# Run the hermetic helper/container-contract regression before invoking the
+# installed validator. This catches mutable image tags and output-parser
+# regressions even when the current machine takes only the CLI branch.
+if ! bash scripts/validate-pdfa-lib_test.sh; then
+	echo "PDF/A harness regression failed. Run 'bash scripts/validate-pdfa-lib_test.sh' for details."
+	exit 1
 fi
+if ! GOPMGR_PDFA_STRICT=1 bash scripts/validate-pdfa.sh; then
+	echo "PDF/A-2u validation gate failed. Run 'make check-pdfa' for details."
+	exit 1
+fi
+echo "PDF/A harness and PDF/A-2u validation gates passed."
 
 # --- 10. PAdES harness regression gate -------------------------------
 # This includes the real local generator plus hermetic external, locking, and

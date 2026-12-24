@@ -59,13 +59,11 @@ release_race="$(awk '
 ' scripts/check-release.sh)"
 expected_release_race="$(
 	cat <<'RACE'
-if command -v go >/dev/null 2>&1; then
-	if ! python3 scripts/native-go-env.py go -- go test -race -p=1 -count=1 "${GO_PACKAGES[@]}"; then
-		echo "Race detector flagged tests. Run 'make race' for details."
-		exit 1
-	fi
-	echo "Race detector clean."
+if ! python3 scripts/native-go-env.py go -- go test -race -p=1 -count=1 "${GO_PACKAGES[@]}"; then
+	echo "Race detector flagged tests. Run 'make race' for details."
+	exit 1
 fi
+echo "Race detector clean."
 RACE
 )"
 if [ "$race_recipe" != $'\t$(NATIVE_ENV) "$(GO)" -- $(GO) test -race -p=1 -count=1 -tags "$(GO_TEST_TAGS)" $(GO_PACKAGES)' ] ||
