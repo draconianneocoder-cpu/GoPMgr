@@ -36,6 +36,7 @@ export class NativeCloseController {
       this.options.setInteractionLocked(true);
       try {
         await this.options.app.CompleteNativeClose();
+        return true;
       } catch (err: unknown) {
         try {
           await this.options.app.EnableNativeCloseGuard();

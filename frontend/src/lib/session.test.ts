@@ -51,6 +51,30 @@ describe('guarded navigation', () => {
     expect(session.view).toBe('dashboard');
     unregister();
   });
+
+  it('asks again about discarded text when the user could not leave', async () => {
+    vi.useFakeTimers();
+    let value = 'saved';
+    const save = vi.fn(() => true);
+    const unregister = autosave.register(() => value, save);
+    autosave.setInterval(1);
+    try {
+      value = 'edited';
+      session.view = 'cpm';
+      requestNavigation('portfolio', null, async () => false);
+      await discardAndContinueNavigation();
+      expect(session.view).toBe('cpm');
+
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(save).not.toHaveBeenCalled(); // the user chose not to keep it
+      requestNavigation('dashboard');
+      expect(navigation.pending?.view).toBe('dashboard');
+    } finally {
+      unregister();
+      autosave.setInterval(0);
+      vi.useRealTimers();
+    }
+  });
 });
 
 // Closing a project or signing out takes a moment. Text typed, or a view

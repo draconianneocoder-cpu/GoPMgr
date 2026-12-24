@@ -227,16 +227,15 @@ describe('GanttEditor after levelling', () => {
     const { getByText, findByDisplayValue, queryByText } = await mountLoaded(app);
     await fireEvent.click(getByText('Level (split)'));
     await waitFor(() => expect(app.GetChart).toHaveBeenCalledTimes(2));
-    // Levelling first stored the editor's document (the grid fills in
-    // milestone: false), then stored its own result.
-    expect(stored.version).toBe(3);
+    // Only levelling stored something: opening the chart changed nothing.
+    expect(stored.version).toBe(2);
 
     const name = await findByDisplayValue('Pour');
     await fireEvent.input(name, { target: { value: 'Pour slab' } });
     await fireEvent.change(name);
 
-    await waitFor(() => expect(stored.version).toBe(4));
-    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(3);
+    await waitFor(() => expect(stored.version).toBe(3));
+    expect(app.SaveChart.mock.calls.at(-1)![0].version).toBe(2);
     expect(queryByText(/changed in another window/)).not.toBeInTheDocument();
   });
 });

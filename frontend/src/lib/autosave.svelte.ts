@@ -14,9 +14,10 @@
 
 import { untrack } from 'svelte';
 
-// Shown when the leave prompt asks an editor to save while a save is already
-// running. That save may well succeed, so the prompt must not say it failed.
-export const STILL_SAVING = 'Changes are still being saved. Try again when that is done.';
+// Shown when the leave prompt asks an editor to save while it is still storing
+// a change: a save, a deleted column or an approved baseline. That may well
+// succeed, so the prompt must not say that saving failed.
+export const STILL_SAVING = 'A change is still being saved. Try again when that is done.';
 
 interface Entry {
   snapshot: () => string;
@@ -26,8 +27,11 @@ interface Entry {
   // What the editor knows is stored, when it also saves without going
   // through this registry; it replaces `last`.
   stored?: () => string;
-  // The snapshot the user chose to discard.
+  // The snapshot the user chose to discard. The timer never stores it.
   discarded?: string;
+  // Set when the user is still on the page after that choice: the discarded
+  // text is then unsaved again.
+  stayed?: boolean;
   // True while a save is in flight, so a slow save can never overlap the
   // next interval's save for the same editor (overlapping whole-doc writes
   // could land out of order and persist the older snapshot last).
@@ -52,7 +56,8 @@ function safeSnapshot(fn: () => string): string {
 
 function isDirty(e: Entry): boolean {
   const now = safeSnapshot(e.snapshot);
-  return now !== e.discarded && now !== (e.stored ? safeSnapshot(e.stored) : e.last);
+  if (now === e.discarded && !e.stayed) return false;
+  return now !== (e.stored ? safeSnapshot(e.stored) : e.last);
 }
 
 function saveEntry(e: Entry): Promise<boolean> {
@@ -106,7 +111,7 @@ function tick(): void {
   for (const e of entries) {
     if (!e.automatic) continue;
     if (e.saving) continue; // previous save still in flight
-    if (!isDirty(e)) continue; // no changes since last save
+    if (!isDirty(e) || safeSnapshot(e.snapshot) === e.discarded) continue; // nothing to store
     void saveEntry(e);
   }
 }
@@ -180,8 +185,15 @@ export const autosave = {
     return true;
   },
   discardAll(): void {
-    for (const e of entries) e.discarded = safeSnapshot(e.snapshot);
+    for (const e of entries) {
+      e.discarded = safeSnapshot(e.snapshot);
+      e.stayed = false;
+    }
     lastError = '';
+  },
+  /** Call when a discard did not end in leaving, so leaving asks again. */
+  stay(): void {
+    for (const e of entries) e.stayed = true;
   },
   /** Set the interval (seconds); 0 disables auto-save. */
   setInterval(seconds: number): void {

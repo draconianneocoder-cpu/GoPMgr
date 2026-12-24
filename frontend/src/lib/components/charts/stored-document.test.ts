@@ -62,6 +62,7 @@ it.each([
   const register = vi.spyOn(autosave, 'register');
   const ui = render(Editor);
   await waitFor(() => expect(register).toHaveBeenCalled()); // an edit before this is part of the baseline
+  expect(autosave.hasDirty()).toBe(false); // or the timer would store an untouched chart
   if (select) await fireEvent.click((await ui.findAllByText(select))[0]);
   const field = await ui.findByDisplayValue('Before');
 

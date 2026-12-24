@@ -134,7 +134,10 @@ function commit(target: PendingNavigation): void {
 }
 
 async function finish(target: PendingNavigation): Promise<void> {
-  if (target.beforeCommit && !(await target.beforeCommit())) return;
+  if (target.beforeCommit && !(await target.beforeCommit())) {
+    autosave.stay();
+    return;
+  }
   commit(target);
 }
 
