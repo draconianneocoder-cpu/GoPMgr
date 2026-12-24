@@ -80,11 +80,7 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 	if err != nil {
 		return Scenario{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	before, err := getScenarioTx(tx, s.ID)
 	isCreate := false
@@ -231,15 +227,10 @@ func (db *Database) DeleteScenario(id string) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	before, err := getScenarioTx(tx, id)
 	if errors.Is(err, ErrNoScenario) {
-		err = nil
 		return tx.Commit()
 	}
 	if err != nil {
@@ -305,11 +296,7 @@ func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) 
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	_, err = tx.Exec(`
 		INSERT INTO scenario_charts (
@@ -392,11 +379,7 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	existing, err := getScenarioChartTx(tx, c.ID)
 	if err != nil {
@@ -462,11 +445,7 @@ func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string)
 	if err != nil {
 		return Baseline{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	scenarioChart, err := getScenarioChartTx(tx, scenarioChartID)
 	if err != nil {

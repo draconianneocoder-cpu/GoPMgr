@@ -66,11 +66,7 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 	if err != nil {
 		return Document{}, err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	before, err := getDocumentTx(tx, d.ID)
 	isCreate := false
@@ -199,15 +195,10 @@ func (db *Database) DeleteDocument(id string) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 
 	before, err := getDocumentTx(tx, id)
 	if errors.Is(err, ErrNoDocument) {
-		err = nil
 		return tx.Commit()
 	}
 	if err != nil {
