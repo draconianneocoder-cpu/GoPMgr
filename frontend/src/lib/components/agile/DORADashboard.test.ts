@@ -214,7 +214,81 @@ describe('DORADashboard record deployment while a save is in flight', () => {
     await fireEvent.click(save);
     await fireEvent.click(save);
     finish(undefined);
-    await waitFor(() => expect(app.ComputeDORA).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(app.ComputeDORA).toHaveBeenCalledTimes(2));
     expect(app.SaveDeployment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DORADashboard window changes', () => {
+  type Reply = { resolve: (value: DORAResult) => void; reject: (reason: Error) => void };
+
+  // Each request waits, so a test can answer them in any order.
+  function holdReplies(app: AppMock): Map<number, Reply> {
+    const replies = new Map<number, Reply>();
+    app.ComputeDORA.mockImplementation((days: number) =>
+      new Promise((resolve, reject) => { replies.set(days, { resolve, reject }); }));
+    return replies;
+  }
+  const result = (days: number): DORAResult =>
+    ({ ...makeDoraResult(), window_days: days, deploy_frequency: metric(days) });
+
+  it('loads once when it opens', async () => {
+    const app = installApp([]);
+    const ui = await mountLoaded(app);
+    await waitFor(() => expect(ui.queryByText('Loading metrics...')).toBeNull());
+    expect(app.ComputeDORA).toHaveBeenCalledExactlyOnceWith(30);
+  });
+
+  it('keeps the newest window when an older answer or failure arrives late', async () => {
+    const app = installApp([]);
+    const replies = holdReplies(app);
+    const ui = render(DORADashboard);
+    const choose = (days: string) => fireEvent.change(ui.getByLabelText('Window:'), { target: { value: days } });
+    await waitFor(() => expect(replies.has(30)).toBe(true));
+    await choose('7');
+    await waitFor(() => expect(replies.has(7)).toBe(true));
+    await choose('180');
+    await waitFor(() => expect(replies.has(180)).toBe(true));
+
+    replies.get(180)!.resolve(result(180));
+    await ui.findByText('180');
+    replies.get(30)!.resolve(result(30));
+    replies.get(7)!.reject(new Error('late failure'));
+    await new Promise((resolve) => setTimeout(resolve)); // both late replies have been handled
+
+    expect(ui.getByText('180')).toBeTruthy();
+    expect(ui.queryByText('30')).toBeNull();
+    expect(ui.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps showing that it is loading until the newest answer arrives', async () => {
+    const app = installApp([]);
+    const replies = holdReplies(app);
+    const ui = render(DORADashboard);
+    await waitFor(() => expect(replies.has(30)).toBe(true));
+    await fireEvent.change(ui.getByLabelText('Window:'), { target: { value: '7' } });
+    await waitFor(() => expect(replies.has(7)).toBe(true));
+    replies.get(30)!.resolve(result(30));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ui.getByText('Loading metrics...')).toBeTruthy();
+    replies.get(7)!.reject(new Error('locked'));
+    expect((await ui.findByRole('alert')).textContent).toBe('Could not load DORA: Error: locked');
+    expect(ui.queryByText('Loading metrics...')).toBeNull();
+  });
+
+  it('shows no figures for a window that failed to load, and no error once one loads', async () => {
+    const app = installApp([]);
+    app.ComputeDORA.mockImplementation(async (days: number) => {
+      if (days === 7) throw new Error('locked');
+      return result(days);
+    });
+    const ui = render(DORADashboard);
+    await ui.findByText('30');
+    await fireEvent.change(ui.getByLabelText('Window:'), { target: { value: '7' } });
+    expect((await ui.findByRole('alert')).textContent).toBe('Could not load DORA: Error: locked');
+    expect(ui.queryByText('30')).toBeNull();
+    await fireEvent.change(ui.getByLabelText('Window:'), { target: { value: '90' } });
+    await ui.findByText('90');
+    expect(ui.queryByRole('alert')).toBeNull();
   });
 });

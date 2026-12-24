@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { latestRequest } from '../../latest-request';
   // DORADashboard renders the four DORA KPI cards (Deployment
   // Frequency, Lead Time, Change Failure Rate, MTTR), classification
   // badges, a daily-deploy trend line (powered by StatsChart), and a
@@ -22,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let deploys = $state<AgileDeployment[]>([]);
   let loading = $state(true);
   let error = $state('');
+  let loadError = $state('');
 
   // Inline form for "+ Record deployment".
   let showForm = $state(false);
@@ -46,29 +48,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
   );
   onDestroy(() => draftGuard.disarm());
 
-  onMount(async () => {
-    draftGuard.arm();
-    await refresh();
-    loading = false;
-  });
+  onMount(() => draftGuard.arm());
 
-  // When windowDays changes, re-compute.
+  // Load on opening, and again when windowDays changes.
   $effect(() => {
     if (windowDays > 0) {
       void refresh();
     }
   });
 
+  const startRequest = latestRequest();
+
   async function refresh() {
+    const isLatest = startRequest();
     try {
       const [d, list] = await Promise.all([
         desktopApi.ComputeDORA(windowDays),
         desktopApi.ListDeployments(''),
       ]);
+      if (!isLatest()) return;
       dora = { ...d, daily_deploy_trend: d.daily_deploy_trend ?? [] };
       deploys = (list ?? []).slice(0, 50); // show most recent 50
+      loadError = '';
     } catch (err: any) {
-      error = `Could not load DORA: ${err}`;
+      if (!isLatest()) return;
+      dora = null; // the figures shown may belong to another window
+      loadError = `Could not load DORA: ${err}`;
+    } finally {
+      if (isLatest()) loading = false;
     }
   }
 
@@ -170,8 +177,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ],
     };
   }
-
-  onDestroy(() => {});
 </script>
 
 <div class="min-h-screen bg-slate-950 text-slate-200">
@@ -208,10 +213,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if error}
       <p class="text-xs text-red-400" role="alert">{error}</p>
     {/if}
+    {#if loadError}
+      <p class="text-xs text-red-400" role="alert">{loadError}</p>
+    {/if}
 
-    {#if loading || !dora}
+    {#if loading}
       <p class="text-sm text-slate-500">Loading metrics...</p>
-    {:else}
+    {:else if dora}
       {@const df = classTone(dora.deploy_frequency.class)}
       {@const lt = classTone(dora.lead_time.class)}
       {@const cfr = classTone(dora.change_failure_rate.class)}

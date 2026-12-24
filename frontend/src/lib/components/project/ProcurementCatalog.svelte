@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { modalFocus } from '../../modal-focus';
   import { desktopApi } from '../../desktop-api';
+  import { latestRequest } from '../../latest-request';
   import { onDestroy, onMount } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
   import { goto } from '../../session.svelte';
@@ -26,15 +27,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const blankVendor = (): CatalogVendor => ({ id: '', version: 0, name: '', address: '', phone: '', fax: '', email: '', primary_contact: '', notes: '', archived: false, created_at: '', updated_at: '' });
   const blankItem = (): CatalogItem => ({ id: '', version: 0, name: '', sku: '', kind: '', default_unit: '', description: '', archived: false, created_at: '', updated_at: '' });
 
+  const startRequest = latestRequest();
+
   async function refresh() {
+    const isLatest = startRequest();
     loading = true; error = '';
     try {
-      [vendors, items] = await Promise.all([
+      const [foundVendors, foundItems] = await Promise.all([
         desktopApi.ListCatalogVendors(query, includeArchived).then((values) => values ?? []),
         desktopApi.ListCatalogItems(query, includeArchived).then((values) => values ?? []),
       ]);
-    } catch (err) { error = String(err); }
-    finally { loading = false; }
+      if (isLatest()) { vendors = foundVendors; items = foundItems; }
+    } catch (err) { if (isLatest()) error = String(err); }
+    finally { if (isLatest()) loading = false; }
   }
   onMount(() => { void refresh(); });
 

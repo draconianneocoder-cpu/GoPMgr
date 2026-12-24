@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { latestRequest } from '../../latest-request';
   // ChartPicker is a self-contained dropdown that lists the charts
   // in the currently-open project and lets the user pick one. Used
   // by DocumentFieldEditor for every FieldChartRef field.
@@ -19,8 +20,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // because the parent editor is doing one focused edit; refresh on
   // next mount.
 
-  import { onMount } from 'svelte';
-
   let {
     value = $bindable<string>(''),
     chartKind = '',
@@ -33,7 +32,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loading = $state(true);
   let error = $state('');
 
+  const startRequest = latestRequest();
+
   async function load() {
+    const isLatest = startRequest();
     loading = true;
     error = '';
     try {
@@ -41,19 +43,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // when kind is non-empty. The Wails binding takes only `kind`
       // because the currently-open project is on the Go side.
       const all = (await desktopApi.ListCharts(chartKind || '')) ?? [];
-      charts = all;
+      if (isLatest()) charts = all;
     } catch (err: any) {
+      if (!isLatest()) return;
       error = String(err?.message ?? err);
       charts = [];
     } finally {
-      loading = false;
+      if (isLatest()) loading = false;
     }
   }
 
-  onMount(load);
-
-  // Re-load if the constraint changes (rare, but supports future
-  // dynamic-kind use cases).
+  // Load on opening, and again if the constraint changes.
   $effect(() => {
     chartKind;
     void load();

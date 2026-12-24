@@ -6,13 +6,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { modalFocus } from '../../modal-focus';
   import { stakeholderPayload } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { latestRequest } from '../../latest-request';
   // StakeholderManager is the project-level address book. Each
   // stakeholder carries (name, role, organisation, contact, category,
   // hourly_rate, contract_value, notes). The budget rollup reads
   // hourly_rate × work-item assignee matches, and contract_value sums
   // for vendor rows.
 
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { autosave } from '../../autosave.svelte';
   import { session, goto, requestNavigation } from '../../session.svelte';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
@@ -28,6 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let editing = $state<Stakeholder | null>(null);
   let busy = $state(false);
   let error = $state('');
+  let loadError = $state('');
   // True only until the first load resolves, so the "no stakeholders"
   // empty state cannot flash while the list is still being fetched.
   let loading = $state(true);
@@ -38,22 +40,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let dirty = $derived(editing !== null && original !== null && JSON.stringify(editing) !== original);
   let stopDirtyGuard: (() => void) | null = null;
 
-  onMount(async () => {
-    await refresh();
-  });
+  const startRequest = latestRequest();
 
   async function refresh() {
+    const isLatest = startRequest();
     try {
-      list = (await desktopApi.ListStakeholders(filter)) ?? [];
+      const loaded = (await desktopApi.ListStakeholders(filter)) ?? [];
+      if (!isLatest()) return;
+      list = loaded;
+      loadError = '';
     } catch (err: any) {
-      error = `Could not load stakeholders: ${err}`;
+      if (!isLatest()) return;
+      list = []; // the rows shown may belong to another category
+      loadError = `Could not load stakeholders: ${err}`;
     } finally {
-      loading = false;
+      if (isLatest()) loading = false;
     }
   }
 
   $effect(() => {
-    // Re-fetch when filter changes.
+    // Load on opening, and again when filter changes.
     filter;
     void refresh();
   });
@@ -299,10 +305,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if error}
       <p class="text-xs text-red-400 mb-3" role="alert">{error}</p>
     {/if}
+    {#if loadError}
+      <p class="text-xs text-red-400 mb-3" role="alert">{loadError}</p>
+    {/if}
 
     {#if loading}
       <Spinner label="Loading stakeholders…" />
-    {:else if list.length === 0}
+    {:else if list.length === 0 && !loadError}
       <p class="text-sm text-slate-500 text-center py-12">
         No stakeholders {filter ? `with category "${filter}"` : 'yet'}.
         Click <strong>+ Stakeholder</strong>.

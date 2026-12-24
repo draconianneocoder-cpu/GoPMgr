@@ -99,3 +99,32 @@ describe('ProcurementCatalog dialog focus', () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe('ProcurementCatalog overlapping searches', () => {
+  const supplier = (name: string) => [{ id: name, version: 1, name, address: '', phone: '', fax: '', email: '', primary_contact: '', notes: '', archived: false, created_at: '', updated_at: '' }];
+
+  it('keeps the results of the newest search when an older one answers last', async () => {
+    const app = installApp();
+    const ui = render(ProcurementCatalog);
+    await ui.findByText('Acme Supply');
+    const replies = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
+    app.ListCatalogVendors.mockImplementation(((query: string) =>
+      new Promise((resolve, reject) => { replies.set(query, { resolve, reject }); })) as never);
+    const box = ui.getByLabelText(/^Search suppliers/);
+    for (const query of ['b', 'bo', 'bol', 'bolt']) {
+      await fireEvent.input(box, { target: { value: query } });
+      await fireEvent.keyDown(box, { key: 'Enter' });
+    }
+
+    replies.get('bo')!.resolve(supplier('Bookends Ltd'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ui.getByText('Loading reusable catalog…')).toBeInTheDocument();
+    replies.get('bolt')!.resolve(supplier('Bolt Co'));
+    await ui.findByText('Bolt Co');
+    replies.get('b')!.resolve(supplier('Bakery Ltd'));
+    replies.get('bol')!.reject(new Error('late failure'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ui.getByText('Bolt Co')).toBeInTheDocument();
+    expect(ui.queryByRole('alert')).toBeNull();
+  });
+});
