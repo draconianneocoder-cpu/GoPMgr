@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestExportWritesPrivatePDFAndProvenanceManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat PDF: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("PDF permissions = %v, want 0600", got)
 	}
 	pdf, err := os.ReadFile(path)
@@ -62,7 +63,7 @@ func TestExportWritesPrivatePDFAndProvenanceManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat provenance manifest: %v", err)
 	}
-	if got := manifestInfo.Mode().Perm(); got != 0o600 {
+	if got := manifestInfo.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("manifest permissions = %v, want 0600", got)
 	}
 	var manifest provenanceManifest

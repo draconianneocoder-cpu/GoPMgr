@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,9 @@ func TestCreateSnapshotAcceptsQuotedTargetPath(t *testing.T) {
 }
 
 func TestInitDBCreatesPrivateDatabaseFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	dbPath := filepath.Join(t.TempDir(), "private.pmforge")
 	d, err := InitDB(dbPath)
 	if err != nil {
@@ -67,6 +71,9 @@ func TestInitDBCreatesPrivateDatabaseFile(t *testing.T) {
 }
 
 func TestInitDBTightensExistingDatabaseFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	dbPath := filepath.Join(t.TempDir(), "existing.pmforge")
 	if err := os.WriteFile(dbPath, nil, 0o644); err != nil {
 		t.Fatalf("write existing db file: %v", err)
@@ -103,7 +110,7 @@ func TestCreateArchivalBundleAcceptsQuotedDestination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat archive: %v", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
+	if mode := info.Mode().Perm(); runtime.GOOS != "windows" && mode != 0o600 {
 		t.Fatalf("archive mode = %o, want 600", mode)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -94,7 +95,7 @@ func TestRestoreRefusesAnArchiveWithAPlantedTrigger(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().IsRegular() && info.Mode().Perm()&0o077 != 0 {
+		if runtime.GOOS != "windows" && info.Mode().IsRegular() && info.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s has mode %v; want no group or other access", f.Name(), info.Mode().Perm())
 		}
 	}

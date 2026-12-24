@@ -136,7 +136,9 @@ asked to repeat on this engine.
 - The published cases for CVE-2026-156328, -156331, -156333 and -156334 were not
   run. The fixes are taken from SQLite's release notes and source.
 - On Windows, the full suite and the release checks have not run, and nor has
-  the app on a desktop edition.
+  the app on a desktop edition. (Later on 2026-12-23 the full Go suite ran on
+  Windows Server; see
+  [G1-9](../design/adr-010-g1-implementation-plan.md#g1-9-workers-disabled).)
 - The Windows installer script was not compiled
   (`GOPMGR_SKIP_NSIS_COMPILE=1`).
 - A real power loss is not tested (SEC-07).

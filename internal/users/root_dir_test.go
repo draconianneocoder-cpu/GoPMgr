@@ -84,18 +84,21 @@ func TestDefaultRootDirForGOOS_BothBranches(t *testing.T) {
 	}
 }
 
+// setHome points os.UserHomeDir at home. Windows reads USERPROFILE.
+func setHome(t *testing.T, home string) {
+	t.Helper()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+}
+
 // TestDefaultRootDirAndLegacyRootCandidates_PropagateHomeDirError covers
 // the os.UserHomeDir() error branch shared by DefaultRootDir and
 // legacyRootCandidates (both fall back to it once $XDG_DATA_HOME is unset).
-// On POSIX, os.UserHomeDir reads $HOME directly, so clearing it is a
-// reliable, hermetic way to force the error without touching the real
-// account's home directory.
+// Clearing the variable that os.UserHomeDir reads forces the error without
+// touching the real account's home directory.
 func TestDefaultRootDirAndLegacyRootCandidates_PropagateHomeDirError(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("os.UserHomeDir reads USERPROFILE (or HOMEDRIVE+HOMEPATH) on Windows, not $HOME")
-	}
 	t.Setenv("XDG_DATA_HOME", "")
-	t.Setenv("HOME", "")
+	setHome(t, "")
 
 	if _, err := DefaultRootDir(); err == nil {
 		t.Fatal("DefaultRootDir with no $HOME should return an error, not silently resolve a path")

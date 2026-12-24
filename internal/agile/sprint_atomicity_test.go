@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -143,7 +142,7 @@ func testSprintFailureIsAtomic(t *testing.T, encrypted, update bool, fault strin
 	}
 
 	// Check the actual file without migrations before retrying the operation.
-	dsn := (&url.URL{Scheme: "file", Path: path}).String() + "?mode=ro&_query_only=1"
+	dsn := fileURI(path) + "?mode=ro&_query_only=1"
 	if encrypted {
 		dsn += fmt.Sprintf("&_pragma_key=x'%x'", key)
 	}

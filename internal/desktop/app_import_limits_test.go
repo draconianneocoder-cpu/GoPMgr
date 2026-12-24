@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -63,7 +64,7 @@ func TestSetImportTaskLimitNeedsTheWarningConfirmedToRaise(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat settings file: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Errorf("settings file mode = %o, want 600", perm)
 	}
 

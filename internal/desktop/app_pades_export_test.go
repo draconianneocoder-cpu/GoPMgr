@@ -443,7 +443,7 @@ func assertAppPAdESTPDF(t *testing.T, outputPath string) {
 	if err != nil {
 		t.Fatalf("stat signed PDF: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("signed PDF permissions = %v, want 0600", got)
 	}
 }

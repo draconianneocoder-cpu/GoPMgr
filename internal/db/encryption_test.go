@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -132,7 +133,7 @@ func TestMigratePlaintextToEncryptedPreservesData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat backup permissions: %v", err)
 	}
-	if backupInfo.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && backupInfo.Mode().Perm() != 0o600 {
 		t.Fatalf("backup mode = %o, want 600", backupInfo.Mode().Perm())
 	}
 	backupEncrypted, err := IsEncryptedFile(backupPath)

@@ -472,7 +472,16 @@ func TestCreateAccountRefusesWindowsDeviceNames(t *testing.T) {
 			if _, err := store.CreateAccountAs("", name, "", rulePassword, false); !errors.Is(err, ErrWindowsDeviceName) {
 				t.Fatalf("CreateAccountAs(%q): err = %v, want ErrWindowsDeviceName", name, err)
 			}
-			assertNoAccountFolder(t, store, name)
+			// List the folder: Windows finds a device name in every folder.
+			entries, err := os.ReadDir(store.RootDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if strings.EqualFold(entry.Name(), name) {
+					t.Fatalf("refused account %q left %q in the data folder", name, entry.Name())
+				}
+			}
 			if got, err := store.HasAnyAccount(); err != nil || got {
 				t.Fatalf("HasAnyAccount after refusal = %v, %v; want false", got, err)
 			}

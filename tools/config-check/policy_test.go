@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -298,6 +299,9 @@ func TestRunFailsWhenItCannotReadTheInventory(t *testing.T) {
 }
 
 func TestRunFailsWhenATrackedConfigurationIsUnreadable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that make a file unreadable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can read a mode-000 file")
 	}
@@ -353,6 +357,9 @@ func TestRunReportsEveryMissingConfigurationInAnEmptyRepository(t *testing.T) {
 }
 
 func TestRunFailsWhenAConfigurationCannotBeInspected(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits that make a folder unreadable")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root can search a mode-000 directory")
 	}

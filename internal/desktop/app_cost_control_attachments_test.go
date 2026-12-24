@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestExportCostEntryAttachmentsZipWritesManifestAndFiles(t *testing.T) {
 		t.Fatalf("ExportCostEntryAttachmentsZip: %v", err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("exported zip stat = %v, %v, want mode 600", info, err)
 	}
 

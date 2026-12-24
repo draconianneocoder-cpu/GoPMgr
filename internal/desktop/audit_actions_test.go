@@ -6,6 +6,7 @@ package desktop
 import (
 	"encoding/json"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -363,7 +364,7 @@ func TestExportAuditVerificationReportWritesPrivateJSONArtifact(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat report: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("report permissions = %v, want 0600", got)
 	}
 	var report struct {
@@ -436,7 +437,7 @@ func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat evidence: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o600 {
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != 0o600 {
 		t.Fatalf("evidence permissions = %v, want 0600", got)
 	}
 	var evidence struct {

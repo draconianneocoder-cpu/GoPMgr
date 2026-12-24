@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -346,6 +347,9 @@ func TestProjectFolderNamedWithReplacementCharacterOpens(t *testing.T) {
 // rather than guess when a second folder encodes to the same name.
 func TestProjectWithInvalidUTF8FolderIsReachableFromWirePath(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows stores U+FFFD for invalid bytes when the folder is made, so no such folder exists")
+	}
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "alice-strong-password", false); err != nil {
 		t.Fatalf("CreateAccount: %v", err)

@@ -11,13 +11,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 
 	"golang.org/x/crypto/argon2"
 )
 
 func TestOpenCreatesPrivateRootDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "GoPMgr")
 	store, err := Open(root)
@@ -40,6 +42,9 @@ func TestOpenCreatesPrivateRootDirectory(t *testing.T) {
 }
 
 func TestOpenTightensExistingRootDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "GoPMgr")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -66,6 +71,9 @@ func TestOpenTightensExistingRootDirectory(t *testing.T) {
 }
 
 func TestOpenCreatesPrivateSystemDatabaseFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "GoPMgr")
 	store, err := Open(root)
@@ -88,6 +96,9 @@ func TestOpenCreatesPrivateSystemDatabaseFile(t *testing.T) {
 }
 
 func TestOpenTightensExistingSystemDatabaseFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "GoPMgr")
 	if err := os.MkdirAll(root, 0o700); err != nil {
@@ -122,6 +133,9 @@ func TestOpenTightensExistingSystemDatabaseFile(t *testing.T) {
 // refused rather than tightened and adopted; see
 // TestCreateAccountRefusesAnythingAtTheFolderPath.
 func TestCreateAccountCreatesPrivateUserFolders(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")
+	}
 	t.Parallel()
 	store := openTestStore(t)
 	if _, err := store.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
@@ -743,13 +757,7 @@ func TestEnsurePrivateSQLiteFiles_MainPathMissing(t *testing.T) {
 // to macOS's ~104-byte sun_path limit, and Mkfifo has no such limit)
 // stands in for "some irregular file type," landing in the same default:
 // arm a real socket or device file would.
-//
-// syscall.Mkfifo is POSIX-only (absent on Windows), which is safe here:
-// this repository's CI never runs `go vet`/`go test` on a Windows runner
-// (release.yml's windows-latest job only runs `wails build`, which does
-// not compile _test.go files) — confirmed before writing this test, not
-// assumed. If a Windows test/vet job is ever added, this test will need a
-// `//go:build !windows` guard.
+// Windows has no named pipes in the file system; there only the link is checked.
 func TestCopyTree_SkipsSymlinksAndIrregularFiles(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
@@ -762,9 +770,7 @@ func TestCopyTree_SkipsSymlinksAndIrregularFiles(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 	fifoPath := filepath.Join(src, "myfifo")
-	if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
-		t.Fatalf("mkfifo: %v", err)
-	}
+	makeFIFO(t, fifoPath)
 
 	if err := copyTree(src, dst); err != nil {
 		t.Fatalf("copyTree: %v", err)
@@ -819,11 +825,11 @@ func TestCopyFile_MkdirAllFails(t *testing.T) {
 }
 
 // TestCopyFile_SourceOpenFails forces os.Open(src) to fail (nonexistent
-// src). Asserts "no such file or directory" rather than a bare non-nil
+// src). Asserts os.ErrNotExist rather than a bare non-nil
 // check: deleting this guard leaves `in` nil, and io.Copy(out, in) routes
 // through out.ReadFrom(in), whose read from a nil *os.File fails with the
-// unrelated "invalid argument" (os.ErrInvalid) instead — a value this
-// text can never match, discriminating the guard from its own deletion.
+// unrelated "invalid argument" (os.ErrInvalid) instead, which
+// discriminates the guard from its own deletion.
 func TestCopyFile_SourceOpenFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -831,8 +837,8 @@ func TestCopyFile_SourceOpenFails(t *testing.T) {
 	dst := filepath.Join(dir, "dst.txt")
 
 	err := copyFile(src, dst, 0o600)
-	if err == nil || !strings.Contains(err.Error(), "no such file or directory") {
-		t.Fatalf("copyFile with a missing src = %v, want \"no such file or directory\"", err)
+	if err == nil || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("copyFile with a missing src = %v, want os.ErrNotExist", err)
 	}
 }
 

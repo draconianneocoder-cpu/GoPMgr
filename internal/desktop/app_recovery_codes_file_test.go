@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestSaveRecoveryCodesFileWritesThePrivateFileTheUserChose(t *testing.T) {
 		t.Fatalf("saved body = %q, want %q", body, want)
 	}
 	info, err := os.Stat(dest)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("saved file mode = %v, %v; want 0600", info.Mode().Perm(), err)
 	}
 
@@ -205,7 +206,7 @@ func TestSaveRecoverySheetPDFWritesAPrivatePrintableSheet(t *testing.T) {
 		t.Fatalf("saved sheet is not a PDF (read err %v)", err)
 	}
 	info, err := os.Stat(dest)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("saved sheet mode = %v, %v; want 0600", info.Mode().Perm(), err)
 	}
 	home, _ := os.UserHomeDir()
