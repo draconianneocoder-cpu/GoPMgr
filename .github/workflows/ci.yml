@@ -9,6 +9,8 @@
 #               `make secret-scan` over full history, `make frontend-audit` for production
 #               npm advisories at high or above, and `make docs-ledger-history` against the merge base.
 #               A failed secret scan or production audit fails this job.
+#   windows-preview, windows-suite -> build, engine and worker tests; all Go and frontend
+#               tests, on Windows Server. A failed test fails its job.
 #   build    -> `GOOS=linux GOARCH=amd64 bash scripts/wails-build.sh` smoke build + artifact (GitLab "build" stage).
 #   lint     -> golangci-lint + `npm run lint`, blocking.
 #   security -> `make memory-scan` (go vet + safety scans). A failed scan fails the job.
@@ -363,18 +365,6 @@ jobs:
               (.[] | select(.Action == "build-output" or (.Action == "output" and (.Test | not) and (.Output | test("^(panic|FAIL)"))) or (.Action == "output" and $failed["\(.Package) \(.Test)"])) | .Output | rtrimstr("\n"))
           ' .tmp/go-test.json
           exit "$rc"
-
-      - name: Memory test under load (temporary)
-        if: ${{ !cancelled() }}
-        run: |
-          go test -c -o .tmp/sup.exe ./internal/interop/supervisor
-          (while :; do :; done) & a=$!; (while :; do :; done) & b=$!; (while :; do :; done) & c=$!; (while :; do :; done) & d=$!
-          (cd internal/interop/supervisor && ../../../.tmp/sup.exe -test.count=20 -test.v -test.run 'TestWorkerRefusedMemoryReportsTheLimit$' | grep -E '^(---|PASS|FAIL|ok)|_test.go' | sort | uniq -c)
-          kill $a $b $c $d
-          sed -i 's|limitWorkerJob(job, memory+memory/4)|limitWorkerJob(job, memory*100)|' internal/interop/supervisor/process_windows.go
-          git diff --stat
-          go test -count=1 -run 'TestWorkerRefusedMemoryReportsTheLimit$' ./internal/interop/supervisor | grep -E '^(---|ok|FAIL)|_test.go' || true
-          git checkout -- internal/interop/supervisor/process_windows.go
 
       - name: Frontend type checks
         if: ${{ !cancelled() }}

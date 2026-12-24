@@ -111,7 +111,7 @@ Before the tag, also require:
   source-provenance, WAL-reset (with its guard-removed control), and
   old-engine fixture tests. The SQLCipher 4.22.0 engine
   must also be built and run on a Windows desktop. So far only the hosted
-  preview job (Windows Server) has built it and passed the driver tests
+  jobs (Windows Server) have built it and passed the Go tests
   ([4.22 evidence](testing/sqlcipher-4-22-upgrade.md),
   [4.21 evidence](testing/sqlcipher-4-21-upgrade.md),
   [4.20 evidence](testing/sqlcipher-4.20-upgrade.md)). A future SQLCipher source refresh must update the pinned
@@ -123,7 +123,7 @@ Before the tag, also require:
 | --- | --- | --- |
 | macOS `.dmg` / `.pkg` | Unsigned local arm64 packaging and selected lifecycle flows have prior evidence. `.github/workflows/release.yml` currently builds and uploads only `.dmg`; `.pkg` is local-only via `make package-macos-installer` until added to `release.yml`. | Rebuild from the candidate; inspect package contents; install, launch, preserve user data across relaunch/upgrade, and remove the app without removing user data. Run Gatekeeper/notarization checks only if credentials are provisioned. |
 | Linux `.deb` / `.rpm` | Package structure and version ordering have evidence; a real root-level install/launch/removal cycle is still unavailable on the SSH-only host. | Obtain an interactive display and installation authority, or label the packages unverified and do not advertise Linux support. |
-| Windows `.exe` | No Windows host evidence is recorded. | Obtain a Windows host and run install, launch, update/upgrade, uninstall, data-preservation, and Narrator/keyboard smoke checks, or label the artifact unverified and do not advertise Windows support. |
+| Windows `.exe` | Hosted Windows Server builds the app and passes the Go and frontend tests (2026-12-23). No installer or desktop evidence is recorded. | Obtain a Windows host and run install, launch, update/upgrade, uninstall, data-preservation, and Narrator/keyboard smoke checks, or label the artifact unverified and do not advertise Windows support. |
 | Signed update channel | Code and manifest verification are tested, but the release keypair is not provisioned. | Provision and protect the Ed25519 keypair, verify the embedded public key and manifest URL, test a real alpha-to-newer-alpha update, or state that updates are disabled. |
 | PDF/A and PAdES | Deterministic and external-validator harnesses exist; trusted-certificate evidence is blocked. | Run the local/external gates. Do not claim trusted-chain validity without a separately supplied trusted sample and `make check-pades-trusted` evidence. |
 | Recovery-code printing (ADR-005 part 3b) | macOS: printer listing and a refused print to a missing queue run against real CUPS; a real print not yet run. Linux: unit tests only (CI has no CUPS). Windows: built and unit-tested, never run (owner decision: ships marked unverified); a field-separator bug in the Windows listing was found by review, not by running it. | Run one real print on macOS and Linux before the tag, or say in the release notes that it was not run; the notes must say Windows printing is unverified. |

@@ -1297,11 +1297,53 @@ A change that connects the app to the supervisor cannot pass unnoticed: it makes
   review.
 - The Windows installer script was not compiled (`GOPMGR_SKIP_NSIS_COMPILE=1`).
 
+**Windows, 2026-12-23, at commit `f510fd2b`** (workers absent; engine SQLCipher
+4.22.0; Windows Server 2025, image `windows-2025-vs2026`;
+[run 51495369304](https://github.com/draconianneocoder-cpu/GoPMgr/actions/runs/51495369304)):
+
+| Check | Result |
+| --- | --- |
+| Production build of the app | passed |
+| Go tests of the 62 packages that `make test` covers (2 have no tests) | 6,843 tests and subtests passed, none failed, 65 skipped |
+| Frontend type checks, tests and smoke test | passed |
+
+The job "Windows test suite" repeats this on every pull request. It runs
+`go test` itself, not `make test`: Make's environment wrapper ends before the
+tests do on Windows.
+
+What those results leave out:
+
+- **Skipped, with the reason in the log:**
+  - 22 need the Java worker, which the Windows preview job runs.
+  - 16 use Unix permission bits: 8 only check that a file or folder is private,
+    and 8 need one that its own account cannot read or change.
+  - 5 use a shell script in place of GnuPG.
+  - 6 are for macOS.
+  - 3 need a native window (the bridge, file dialog and About tests), so nothing
+    has tested the app's own window on Windows.
+  - 13 others need Unix file locks, a named pipe in a folder, `/dev/fd`, deleting
+    an open file, `..` after a link, a folder name with invalid bytes, a POSIX
+    shell, `lp`, a memory reading that GoPMgr does not have on Windows, a GnuPG
+    key or a protocol file supplied by hand, or are helpers that another test
+    starts.
+- **Left out inside tests that pass.** 25 comparisons of a file's Unix mode in
+  tests that check more than the mode, and the named pipe in
+  `TestCopyTree_SkipsSymlinksAndIrregularFiles`.
+- **Not compiled on Windows, so not in the skip count.** 24 tests in files for
+  Unix, macOS or Linux only. 13 cover the Unix worker process and socket, which
+  have Windows counterparts of their own. The other 11 cover macOS file flags,
+  named pipes and device files, reading a folder as a file, and a folder whose
+  changes cannot be made durable.
+
+The first run, at `1a422d54`, had 166 failures and one package that did not
+compile. One failure was a defect on every platform
+([REL-20](../STATUS.md)). The rest were in the tests.
+
 **Not established:**
 
-- **Windows.** The hosted preview job builds the app and runs the SQLCipher and
-  worker tests. The full suite, the frontend smoke test and the release checks
-  have not run there.
+- **Windows release checks.** `make check-release` (race detector for the whole
+  app, PDF/A and PAdES validators, packaging) has not run on Windows, and
+  nothing has run on a desktop edition.
 - **Workers present but switched off.** The first change that connects the app
   to the supervisor has to repeat G1-9 with the stage set to "off".
 
