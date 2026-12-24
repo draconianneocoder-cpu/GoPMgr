@@ -122,13 +122,17 @@ func (s *Store) CreateEscrowRecoveryCode(actor string, dek []byte) (string, erro
 		if err != nil {
 			return fmt.Errorf("users: remove recovery code: %w", err)
 		}
+		replaced, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("users: remove recovery code: %w", err)
+		}
 		if _, err := q.ExecContext(ctx,
 			`INSERT INTO escrow_recovery (escrow_key_id, wrapped, confirmed, created_at, created_by) VALUES (?, ?, 0, ?, ?)`,
 			session.id, wrapped, nowStamp(), actor); err != nil {
 			return fmt.Errorf("users: store recovery code: %w", err)
 		}
 		detail := ""
-		if n, _ := res.RowsAffected(); n > 0 {
+		if replaced > 0 {
 			detail = "replaces the earlier one"
 		}
 		if err := recordAccountEvent(ctx, q, actor, actor, AccountEscrowRecoveryCreated, detail); err != nil {

@@ -700,14 +700,18 @@ func removeSubordinateGrantTx(ctx context.Context, q accountWriter, admin string
 	if err != nil {
 		return fmt.Errorf("users: remove subordinate grant: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		if err := recordAccountEvent(ctx, q, admin, admin, AccountEscrowKeyMismatch,
-			"a subordinate administrator held the administrator key; it was removed"); err != nil {
-			return err
-		}
-		return markRotationPendingTx(ctx, q, "a subordinate administrator, "+admin+", held the administrator key")
+	removed, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("users: remove subordinate grant: %w", err)
 	}
-	return nil
+	if removed == 0 {
+		return nil
+	}
+	if err := recordAccountEvent(ctx, q, admin, admin, AccountEscrowKeyMismatch,
+		"a subordinate administrator held the administrator key; it was removed"); err != nil {
+		return err
+	}
+	return markRotationPendingTx(ctx, q, "a subordinate administrator, "+admin+", held the administrator key")
 }
 
 // PromoteAdmin makes username an administrator on behalf of actor, the

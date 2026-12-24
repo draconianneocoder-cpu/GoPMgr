@@ -137,6 +137,7 @@ func (a *App) CreateProject(name, description string) (ProjectFile, error) {
 	if err != nil {
 		return ProjectFile{}, err
 	}
+	defer zeroBytes(dek)
 
 	// Each project gets its own uniquely-named, time-stamped subfolder.
 	path, err := newProjectPath(dir, safe)
@@ -222,6 +223,7 @@ func (a *App) restoreProjectArchiveFrom(archivePath string, s sessionRef) (resul
 	if dekErr != nil {
 		return result, dekErr
 	}
+	defer zeroBytes(dek)
 	encrypted, err := db.IsEncryptedFile(destPath)
 	if err != nil {
 		return result, err
@@ -750,24 +752,23 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	openDB := a.db
 	a.mu.RUnlock()
 
+	cloned := false
+	defer func() {
+		if !cloned {
+			_ = os.RemoveAll(filepath.Dir(dest)) // the folder newProjectPath made for this clone
+		}
+	}()
 	if isOpen {
 		if err := openDB.CreateSnapshot(dest); err != nil {
 			return ProjectFile{}, fmt.Errorf("clone snapshot: %w", err)
 		}
 		if err := os.Chmod(dest, 0o600); err != nil {
-			_ = os.Remove(dest)
 			return ProjectFile{}, err
 		}
-	} else {
-		if err := copyFile(clean, dest); err != nil {
-			return ProjectFile{}, err
-		}
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if _, statErr := os.Stat(clean + suffix); statErr == nil {
-				_ = copyFile(clean+suffix, dest+suffix)
-			}
-		}
+	} else if err := copyProjectFiles(clean, dest); err != nil {
+		return ProjectFile{}, err
 	}
+	cloned = true
 	modified := time.Now().UTC().Format(time.RFC3339)
 	if info, statErr := os.Stat(dest); statErr == nil {
 		modified = info.ModTime().Format(time.RFC3339)
@@ -1430,6 +1431,7 @@ func (a *App) EncryptProjectAtRest(path string) (string, error) {
 		a.mu.Unlock()
 		return "", err
 	}
+	defer zeroBytes(dek)
 	if a.db != nil && samePath(a.dbPath, clean) {
 		_ = a.db.Close()
 		a.db = nil
