@@ -277,6 +277,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0147 | [`adr-012-v0.2-improvements-and-traceability.md`](review/adr-012-v0.2-improvements-and-traceability.md) | review | accepted | ADR-012 v0.2 — Critical Review, Amendment Traceability and Approval Gates |
 | DOC-0266 | [`alpha3-change-review.md`](review/alpha3-change-review.md) | review | current | Pre-candidate review of the changes since v1.1.0-alpha.2, at d9209395 (partial) |
 | DOC-0148 | [`architecture-directive-2026-10-27.md`](review/architecture-directive-2026-10-27.md) | decision | historical | Maintainer architecture directive, 2026-10-27: addendum and baseline |
+| DOC-0281 | [`audit-owner-decisions-2026-12-24.md`](review/audit-owner-decisions-2026-12-24.md) | decision | accepted | Owner decisions, 2026-12-24: worker cleanup retry, damaged data, SIPOC readiness and unsaved Six Sigma text |
 | DOC-0020 | [`cornucopia-elicitation-2026-09-01.md`](review/cornucopia-elicitation-2026-09-01.md) | review | historical | OWASP Cornucopia security review |
 | DOC-0149 | [`evaluation-2026-11-10-response-plan.md`](review/evaluation-2026-11-10-response-plan.md) | review | historical | Response plan for the 2026-11-10 independent evaluation |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](review/evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |

@@ -274,6 +274,11 @@ The D-06 states, with the transport events that move between them:
 There is one escalation step, with no retries and no open-ended waits. The
 spike's 15 s grace is a test bound, not a proposal.
 
+*Exception approved 2026-12-24: if another program still holds a file in the
+scratch directory, the host keeps trying to delete it. This does not delay the
+job past M, and the plugin stays quarantined until the directory is gone
+([decision](../review/audit-owner-decisions-2026-12-24.md#1-scratch-directory-retry)).*
+
 ### 5.1 Grace period, escalation and shutdown bound (G1-Q5)
 
 The maintainer approved a bounded grace period with a provisional minimum
@@ -287,7 +292,8 @@ approved hardware.
 | M, maximum shutdown | G + K | 2 s | **Provisionally approved** (P04-D4). It bounds how long GoPMgr waits, not when the OS ends the process |
 
 **Escalation policy** (approved for engineering, P04-D4). One timer per worker, started at
-cancellation; no retries:
+cancellation; no retries, except to
+[delete scratch files](../review/audit-owner-decisions-2026-12-24.md#1-scratch-directory-retry):
 
 1. **t = 0.** The host closes the connection, and the worker enters
    DRAINING.

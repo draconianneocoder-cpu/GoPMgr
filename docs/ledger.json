@@ -1,5 +1,5 @@
 {
-  "next_id": 281,
+  "next_id": 282,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2663,6 +2663,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/windows-private-files-owner-decision-2026-12-23.md",
       "summary": "Owner decision, 2026-12-23: files that GoPMgr saves on Windows are private to the user"
+    },
+    {
+      "id": "DOC-0281",
+      "path": "docs/review/audit-owner-decisions-2026-12-24.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/audit-owner-decisions-2026-12-24.md",
+      "summary": "Owner decisions, 2026-12-24: worker cleanup retry, damaged data, SIPOC readiness and unsaved Six Sigma text"
     }
   ],
   "planned": [
