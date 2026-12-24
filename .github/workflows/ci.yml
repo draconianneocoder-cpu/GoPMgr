@@ -348,19 +348,6 @@ jobs:
           GOARCH: amd64
         run: bash scripts/wails-build.sh
 
-      - name: Folder access (temporary probe)
-        shell: pwsh
-        run: |
-          $probe = 'C:\gopmgr-probe'
-          New-Item -ItemType Directory $probe | Out-Null
-          New-Item -ItemType Directory "$env:USERPROFILE\Documents\GoPMgr" -Force | Out-Null
-          foreach ($d in @("$env:USERPROFILE\Documents\GoPMgr", $env:TEMP, $probe, 'C:\Users\Public\Documents', 'D:\')) {
-            $f = Join-Path $d 'gopmgr-probe.txt'
-            Set-Content $f 'x'
-            icacls $f
-            Remove-Item $f
-          }
-
       # The packages of `make test`. make's environment wrapper is not used: on
       # Windows it ends before the tests do, and the step would pass regardless.
       - name: Go tests
@@ -376,6 +363,18 @@ jobs:
               (.[] | select(.Action == "build-output" or (.Action == "output" and (.Test | not) and (.Output | test("^(panic|FAIL)"))) or (.Action == "output" and $failed["\(.Package) \(.Test)"])) | .Output | rtrimstr("\n"))
           ' .tmp/go-test.json
           exit "$rc"
+
+      - name: Memory test under load (temporary)
+        if: ${{ !cancelled() }}
+        run: |
+          go test -c -o .tmp/sup.exe ./internal/interop/supervisor
+          (while :; do :; done) & a=$!; (while :; do :; done) & b=$!; (while :; do :; done) & c=$!; (while :; do :; done) & d=$!
+          (cd internal/interop/supervisor && ../../../.tmp/sup.exe -test.count=20 -test.v -test.run 'TestWorkerRefusedMemoryReportsTheLimit$' | grep -E '^(---|PASS|FAIL|ok)|_test.go' | sort | uniq -c)
+          kill $a $b $c $d
+          sed -i 's|limitWorkerJob(job, memory+memory/4)|limitWorkerJob(job, memory*100)|' internal/interop/supervisor/process_windows.go
+          git diff --stat
+          go test -count=1 -run 'TestWorkerRefusedMemoryReportsTheLimit$' ./internal/interop/supervisor | grep -E '^(---|ok|FAIL)|_test.go' || true
+          git checkout -- internal/interop/supervisor/process_windows.go
 
       - name: Frontend type checks
         if: ${{ !cancelled() }}

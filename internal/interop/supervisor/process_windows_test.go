@@ -183,6 +183,11 @@ func TestWorkerInputSurvivesHostClose(t *testing.T) {
 
 func startWindowsWorker(t *testing.T, args ...string) (*ownedProcess, *os.File) {
 	t.Helper()
+	return startWindowsWorkerWithin(t, fixtureLimits.Memory, args...)
+}
+
+func startWindowsWorkerWithin(t *testing.T, memory int64, args ...string) (*ownedProcess, *os.File) {
+	t.Helper()
 	output, writer, err := openWorkerOutput()
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +203,7 @@ func startWindowsWorker(t *testing.T, args ...string) (*ownedProcess, *os.File) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	process, err := startProcess(executable, append([]string{executable}, args...), t.TempDir(), fixtureLimits.Memory, [3]*os.File{null, writer, null})
+	process, err := startProcess(executable, append([]string{executable}, args...), t.TempDir(), memory, [3]*os.File{null, writer, null})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -135,16 +135,21 @@ func startReadyFixture(t *testing.T, role string) *ownedProcess {
 // at once fails by itself before the host looks. The user still has to learn
 // that the job was too large, not that the plugin crashed.
 func TestWorkerRefusedMemoryReportsTheLimit(t *testing.T) {
-	owner := supervisor{maxWorkers: 1}
-	// The host can still look in the moment between the refusal and the exit.
-	// The result is the same then, but it shows nothing about the refusal.
-	for range 5 {
-		run := startWithMemory(t, &owner, "worker-test-grpc-ends-burst", fixtureMemoryBudget)
-		requireFailure(t, serveFixtureJob(t.Context(), run, readUntilEnd),
-			Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1})
-		if run.enforced == nil {
-			return
-		}
+	// No host watches this worker, so it can only leave by itself. What its job
+	// remembers is what the host compares with the limit afterwards; see
+	// TestWorkerThatLeftOverItsMemoryLimitReportsIt.
+	const limit = fixtureMemoryHeld / 2
+	process, output := startWindowsWorkerWithin(t, limit, "worker-test-memory")
+	awaitWorkerExit(t, process)
+	if used, err := process.memoryUse(); err != nil || used <= limit {
+		t.Errorf("a refused worker's job remembers %d bytes, %v; want more than its limit of %d", used, err, limit)
 	}
-	t.Fatal("the host ended the worker each time, before it could leave by itself")
+	requireStreamEnd(t, output)
+
+	// In a session the host may look first or find the worker gone. The user
+	// is told the same.
+	owner := supervisor{maxWorkers: 1}
+	run := startWithMemory(t, &owner, "worker-test-grpc-ends-burst", fixtureMemoryBudget)
+	requireFailure(t, serveFixtureJob(t.Context(), run, readUntilEnd),
+		Failure{Kind: FailureLimit, Resource: ResourceMemory, ExitCode: -1})
 }
