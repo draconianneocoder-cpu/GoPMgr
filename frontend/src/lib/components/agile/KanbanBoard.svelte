@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { latestRequest } from '../../latest-request';
   // KanbanBoard renders the project's default board: N columns laid
   // out left-to-right with work-item cards in each column. Cards drag
   // between columns; the backend's MoveWorkItem persists the new
@@ -13,11 +14,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // WIP indicators: each column header shows `count / limit`. When
   // count > limit > 0 the badge tints red.
 
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import Button from '../Button.svelte';
   import WorkItemEditor from './WorkItemEditor.svelte';
   import ColumnManager from './ColumnManager.svelte';
+  import { isWorkItemGone } from './work-item-errors';
 
   let board = $state<AgileBoard | null>(null);
   let columns = $state<AgileColumn[]>([]);
@@ -26,6 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let wipCounts = $state<Record<string, number>>({});
   let loading = $state(true);
   let error = $state('');
+  let refreshError = $state('');
 
   // Editor modal state.
   let editing = $state<AgileWorkItem | null>(null);
@@ -56,17 +59,37 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
+  const startRequest = latestRequest();
+
+  // An answer or failure that a newer refresh has overtaken is dropped.
   async function refresh() {
     if (!board) return;
-    const [its, sps, wips] = await Promise.all([
-      desktopApi.ListWorkItems('', '', ''),
-      desktopApi.ListSprints(),
-      desktopApi.WIPCounts(),
-    ]);
-    // Items shown on the board: everything that is NOT in the backlog.
-    items = (its ?? []).filter((i) => i.state !== 'backlog');
-    sprints = sps ?? [];
-    wipCounts = definedEntries(wips);
+    const isLatest = startRequest();
+    try {
+      const [its, sps, wips] = await Promise.all([
+        desktopApi.ListWorkItems('', '', ''),
+        desktopApi.ListSprints(),
+        desktopApi.WIPCounts(),
+      ]);
+      if (!isLatest()) return;
+      // Items shown on the board: everything that is NOT in the backlog.
+      items = (its ?? []).filter((i) => i.state !== 'backlog');
+      sprints = sps ?? [];
+      wipCounts = definedEntries(wips);
+      refreshError = '';
+    } catch (err) {
+      if (isLatest()) throw err;
+    }
+  }
+
+  // For use after a change that is already stored: a failure here means that
+  // the board may be out of date, not that the change failed.
+  async function refreshAfterChange() {
+    try {
+      await refresh();
+    } catch (err) {
+      refreshError = `The board may be out of date: ${err}`;
+    }
   }
 
   function itemsInColumn(colID: string): AgileWorkItem[] {
@@ -104,9 +127,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       editing = await desktopApi.GetWorkItem(item.id);
-    } catch {
-      error = 'That work item no longer exists. The list has been refreshed.';
-      await refresh();
+    } catch (err) {
+      if (!isWorkItemGone(err)) {
+        error = `Could not open the work item: ${err}`;
+        return;
+      }
+      try {
+        await refresh();
+        error = 'That work item no longer exists. The list has been refreshed.';
+      } catch (refreshErr) {
+        error = `That work item no longer exists. The list could not be refreshed: ${refreshErr}`;
+      }
     } finally {
       opening = false;
     }
@@ -119,12 +150,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } else if (saved.state !== 'backlog') {
       items = [...items, saved];
     }
-    void refresh(); // re-fetch counts
+    void refreshAfterChange(); // re-fetch counts
   }
 
   function onDeleted(id: string) {
     items = items.filter((i) => i.id !== id);
-    void refresh();
+    void refreshAfterChange();
   }
 
   // ----- Drag-and-drop -----
@@ -146,13 +177,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     // New order_idx: append at the end of the target column.
     const newOrder = itemsInColumn(targetCol).length;
+    error = '';
     try {
       await desktopApi.MoveWorkItem(id, targetCol, newOrder);
-      // Optimistic update.
-      item.state = targetCol;
-      item.order_idx = newOrder;
-      items = [...items];
-      void refresh();
+      // Update the current list: a refresh may have replaced it meanwhile.
+      items = items.map((i) => (i.id === id ? { ...i, state: targetCol, order_idx: newOrder } : i));
+      void refreshAfterChange();
     } catch (err: any) {
       error = `Move failed: ${err}`;
     }
@@ -180,10 +210,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       tone: breached ? 'bg-red-900 text-red-200' : 'bg-slate-800 text-slate-300',
     };
   }
-
-  // No timers in this component, but follow the pattern documented
-  // in DEVELOPER_HANDBOOK.md §10.5 for consistency.
-  onDestroy(() => {});
 </script>
 
 <div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
@@ -228,7 +254,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {itemCounts}
       onchange={(cols) => {
         columns = cols;
-        void refresh();
+        void refreshAfterChange();
       }}
       onclose={() => (managingColumns = false)}
     />
@@ -237,6 +263,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <main class="flex-1 overflow-x-auto p-6">
     {#if error}
       <p class="text-xs text-red-400 mb-3" role="alert">{error}</p>
+    {/if}
+    {#if refreshError}
+      <p class="text-xs text-red-400 mb-3" role="alert">{refreshError}</p>
     {/if}
 
     {#if loading}

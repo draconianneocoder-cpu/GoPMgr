@@ -74,4 +74,22 @@ describe('Backlog opening an item', () => {
     expect(await utils.findByRole('alert')).toHaveTextContent('That work item no longer exists. The list has been refreshed.');
     expect(app.ListWorkItems).toHaveBeenCalledTimes(2);
   });
+
+  it('reports any other failure as it is and leaves the list alone', async () => {
+    app.ListWorkItems = vi.fn(async () => [stored]);
+    app.GetWorkItem = vi.fn(async () => { throw new Error('database is locked'); });
+    const utils = render(Backlog);
+    await fireEvent.click(await utils.findByText('Listed title'));
+    expect(await utils.findByRole('alert')).toHaveTextContent(/^Could not open the work item: Error: database is locked$/);
+    expect(app.ListWorkItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a refresh that failed', async () => {
+    app.ListWorkItems = vi.fn().mockResolvedValueOnce([stored]).mockRejectedValueOnce(new Error('disk I/O error'));
+    app.GetWorkItem = vi.fn(async () => { throw 'agile: work item not found'; });
+    const utils = render(Backlog);
+    await fireEvent.click(await utils.findByText('Listed title'));
+    expect(await utils.findByRole('alert')).toHaveTextContent(
+      /^That work item no longer exists\. The list could not be refreshed: Error: disk I\/O error$/);
+  });
 });
