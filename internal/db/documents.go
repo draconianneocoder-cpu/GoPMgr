@@ -72,13 +72,11 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 	isCreate := false
 	if errors.Is(err, ErrNoDocument) {
 		isCreate = true
-		err = nil
 	} else if err != nil {
 		return Document{}, err
 	}
 	if generated && !isCreate {
-		err = ErrGeneratedIDCollision
-		return Document{}, err
+		return Document{}, ErrGeneratedIDCollision
 	}
 
 	_, err = tx.Exec(`
