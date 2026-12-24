@@ -524,6 +524,23 @@ describe('CostControlPanel unsaved drafts', () => {
     navigation.error = '';
   });
 
+  // The error used to replace the whole panel, so the text that was not
+  // saved could not be seen or corrected.
+  it('keeps the typed entry on screen when saving it fails', async () => {
+    const app = installApp();
+    app.SaveCostEntry.mockRejectedValueOnce(new Error('database is locked'));
+    const ui = render(CostControlPanel);
+    const input = await ui.findByRole('textbox', { name: 'Amount' });
+    await fireEvent.input(input, { target: { value: '125.00' } });
+    await fireEvent.submit(input.closest('form') as HTMLFormElement);
+
+    expect(await ui.findByRole('alert')).toHaveTextContent('database is locked');
+    expect(ui.getByRole('textbox', { name: 'Amount' })).toHaveValue('125.00');
+    await fireEvent.submit(ui.getByRole('textbox', { name: 'Amount' }).closest('form') as HTMLFormElement);
+    await waitFor(() => expect(app.SaveCostEntry).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(ui.queryByRole('alert')).toBeNull());
+  });
+
   it('asks before leaving with a typed cost entry, then saves it', async () => {
     const app = installApp();
     const ui = render(CostControlPanel);

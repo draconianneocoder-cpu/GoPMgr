@@ -321,6 +321,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         return save();
       },
       false,
+      () => JSON.stringify(original && { ...original, updated_at: '' }),
     );
   });
 
