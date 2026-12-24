@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
   import { onMount } from 'svelte';
-  import { session, goto } from '../../session.svelte';
+  import { goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
 

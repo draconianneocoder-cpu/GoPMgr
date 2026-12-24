@@ -186,13 +186,19 @@ func TestICalFoldsInvalidUTF8(t *testing.T) {
 func TestAppendHolidayEventsAddsAllDayHolidays(t *testing.T) {
 	cal := calendar.For("US")
 	from, to := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
-	holidays := cal.HolidaysIn(from, to)
+	holidays, err := cal.HolidaysIn(from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(holidays) == 0 {
 		t.Fatal("fixture: the US calendar has no 2026 holidays")
 	}
 
 	own := ICalEvent{UID: "m1", Summary: "Go-live", Start: from}
-	spec := AppendHolidayEvents(ICalSpec{Events: []ICalEvent{own}}, cal, from, to)
+	spec, err := AppendHolidayEvents(ICalSpec{Events: []ICalEvent{own}}, cal, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(spec.Events) != 1+len(holidays) || spec.Events[0] != own {
 		t.Fatalf("events = %d (first %+v), want the project's event then %d holidays", len(spec.Events), spec.Events[0], len(holidays))
 	}

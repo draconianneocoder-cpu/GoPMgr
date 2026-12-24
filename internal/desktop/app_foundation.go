@@ -826,7 +826,7 @@ func (a *App) ListHolidays(fromISO, toISO string) ([]calendar.HolidayEvent, erro
 		return nil, fmt.Errorf("to date: %w", err)
 	}
 	c := calendar.For(p.CountryCode)
-	return c.HolidaysIn(from, to), nil
+	return c.HolidaysIn(from, to)
 }
 
 // ComputeBudget rolls up the project's cost picture from stakeholder

@@ -126,7 +126,7 @@ JSON.stringified back to db.charts.data.
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as StatsLayout;
-    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
+    if (r.error) layoutError = r.error instanceof Error ? r.error.message : String(r.error);
   }
 
 

@@ -54,3 +54,25 @@ func TestMessageDialogLaunchPanicReleasesLease(t *testing.T) {
 		t.Fatal("failed dialog launch leaked native UI")
 	}
 }
+
+// Windows reports a cancelled file dialog as an error; the other systems
+// return no path. The app treats no path as a cancel.
+func TestDialogChoiceTreatsAWindowsCancelAsNoPath(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("open C:\\plans: cancelled by user policy")
+	for name, tc := range map[string]struct {
+		path    string
+		err     error
+		want    string
+		wantErr error
+	}{
+		"chosen":          {path: "plan.xml", want: "plan.xml"},
+		"cancelled":       {},
+		"Windows cancel":  {err: errors.New("cancelled by user")},
+		"another failure": {err: failed, wantErr: failed},
+	} {
+		if got, err := dialogChoice(tc.path, tc.err); got != tc.want || !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: dialogChoice = %q, %v; want %q, %v", name, got, err, tc.want, tc.wantErr)
+		}
+	}
+}

@@ -43,7 +43,7 @@ type Config struct {
 	PasswordEnv     string
 
 	// Export / interchange (added per V1 Extended scope)
-	ExportFormat  string // pdf | odt | docx | xlsx | mspdi
+	ExportFormat  string // pdf | odt | docx | xlsx | mspdi | csv | html
 	ExportPath    string
 	EncryptExport bool
 

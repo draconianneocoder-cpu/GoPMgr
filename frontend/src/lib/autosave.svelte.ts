@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Timed auto-save coordinator. Editors register a (snapshot, save) pair;
-// a single 1-second heartbeat saves each registered editor whose snapshot
-// has changed since its last save, once per configured interval. The
+// a single 1-second heartbeat, running only while auto-save is on and an
+// editor is registered, saves each registered editor whose snapshot has
+// changed since its last save, once per configured interval. The
 // interval comes from the user's app settings (auto_save_seconds): 0 turns
 // auto-save off. Snapshot-based change detection means an idle editor is
 // never re-saved, so auto-save never churns updated_at without real edits.
 //
 // Manual save (Ctrl/Cmd+S and the toolbar Save button) is unchanged and
 // always available; this only adds the timed safety net.
+
+import { untrack } from 'svelte';
 
 interface Entry {
   snapshot: () => string;
@@ -82,10 +85,6 @@ async function saveAfterInflight(snapshot: () => string, onlyIfDirty: boolean): 
 }
 
 function tick(): void {
-  if (intervalSeconds <= 0 || entries.size === 0) {
-    elapsed = 0;
-    return;
-  }
   elapsed += 1;
   if (elapsed < intervalSeconds) return;
   elapsed = 0;
@@ -98,8 +97,17 @@ function tick(): void {
   }
 }
 
-function ensureHeartbeat(): void {
-  if (heartbeat === null) heartbeat = setInterval(tick, 1000);
+function updateHeartbeat(): void {
+  // Untracked: an effect that registers an editor must not run again, and
+  // take the draft as saved, when the user changes the interval.
+  const needed = entries.size > 0 && untrack(() => intervalSeconds) > 0;
+  if (needed && heartbeat === null) {
+    elapsed = 0;
+    heartbeat = setInterval(tick, 1000);
+  } else if (!needed && heartbeat !== null) {
+    clearInterval(heartbeat);
+    heartbeat = null;
+  }
 }
 
 export const autosave = {
@@ -163,6 +171,7 @@ export const autosave = {
   setInterval(seconds: number): void {
     intervalSeconds = Math.max(0, Math.floor(seconds || 0));
     elapsed = 0;
+    updateHeartbeat();
   },
   /**
    * Register an editor for auto-save. `snapshot` returns a string that
@@ -179,9 +188,10 @@ export const autosave = {
   ): () => void {
     const entry: Entry = { snapshot, save, last: initialSnapshot ?? safeSnapshot(snapshot), automatic };
     entries.add(entry);
-    ensureHeartbeat();
+    updateHeartbeat();
     return () => {
       entries.delete(entry);
+      updateHeartbeat();
     };
   },
 };

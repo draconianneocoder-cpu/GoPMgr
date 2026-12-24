@@ -141,6 +141,22 @@ describe('AdminPanel account removal', () => {
   });
 });
 
+describe('AdminPanel last sign-in', () => {
+  // Go sends a time that was never set as year 1.
+  it('says Never for an account that has not signed in, and shows the date otherwise', async () => {
+    app.AdminListUsers.mockResolvedValue([
+      account('alice', { is_admin: true, last_login: '2026-06-15T12:00:00Z' }),
+      account('bob', { last_login: '0001-01-01T00:00:00Z' }),
+    ]);
+    const utils = render(AdminPanel);
+    await utils.findByRole('button', { name: 'Disable account bob' });
+
+    expect(within(bobRow(utils)).getByText('Never')).toBeInTheDocument();
+    expect(utils.getByText(new Date(2026, 5, 15).toLocaleDateString())).toBeInTheDocument();
+    expect(utils.getAllByText('Never')).toHaveLength(1);
+  });
+});
+
 describe('AdminPanel account history', () => {
   it('describes creations and role changes, and falls back for an unknown action', async () => {
     app.AdminListAccountEvents.mockResolvedValue([

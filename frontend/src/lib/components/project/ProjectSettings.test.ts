@@ -1053,3 +1053,40 @@ describe('deleting the unencrypted copy', () => {
     expect(utils.getByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
   });
 });
+
+describe('what-if scenarios', () => {
+  it('adds a scenario, copies a chart into it, compares the copy and promotes it', async () => {
+    const chart = { id: 'chart-1', project_id: 'project-1', kind: 'cpm', title: 'Plan', data: '{}' };
+    const copy = { ...chart, id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
+    Object.assign(app, {
+      ListCharts: vi.fn(async () => [chart]),
+      ListScheduleBaselines: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
+      SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
+      BranchScenarioChart: vi.fn(async () => copy),
+      CompareScenarioChart: vi.fn(async () => ({ pour: { task_id: 'pour', start_var_days: 2, finish_var_days: 3 } })),
+      PromoteScenarioChartToBaseline: vi.fn(async () => ({ id: 'base-2', chart_id: 'chart-1', name: 'Recovery plan' })),
+    });
+    const { container, findByLabelText, findByText, findByRole, getByLabelText, getByRole } = render(ProjectSettings);
+    await findByRole('tab', { name: /general/i });
+    await switchTab(container, /^scenarios$/i);
+
+    await fireEvent.input(await findByLabelText('Scenario name'), { target: { value: ' Aggressive ' } });
+    await fireEvent.click(getByRole('button', { name: 'Add scenario' }));
+    await waitFor(() => expect(app.SaveScenario).toHaveBeenCalledWith(expect.objectContaining({ id: '', name: 'Aggressive' })));
+
+    await waitFor(() => expect(getByLabelText('Baseline')).toHaveTextContent('Approved'));
+    await fireEvent.change(getByLabelText('Baseline'), { target: { value: 'base-1' } });
+    await fireEvent.click(getByRole('button', { name: 'Copy chart into scenario' }));
+    await findByText('Copied chart into scenario.');
+    expect(app.BranchScenarioChart).toHaveBeenCalledWith('scenario-1', 'chart-1', 'base-1');
+
+    await fireEvent.click(getByRole('button', { name: 'Compare to baseline' }));
+    expect(await findByText('pour')).toBeInTheDocument();
+    expect(app.CompareScenarioChart).toHaveBeenCalledWith('copy-1');
+
+    await fireEvent.input(getByLabelText('Promoted baseline name'), { target: { value: 'Recovery plan' } });
+    await fireEvent.click(getByRole('button', { name: 'Promote to baseline' }));
+    await findByText('Promoted Recovery plan.');
+    expect(app.PromoteScenarioChartToBaseline).toHaveBeenCalledWith('copy-1', 'Recovery plan');
+  });
+});

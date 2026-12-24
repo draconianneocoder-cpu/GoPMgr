@@ -7,7 +7,7 @@ import sveltePlugin from 'eslint-plugin-svelte';
 
 export default [
   {
-    ignores: ['dist/**', 'wailsjs/**']
+    ignores: ['dist/**', 'bindings/**']
   },
   ...sveltePlugin.configs['flat/recommended'],
   {

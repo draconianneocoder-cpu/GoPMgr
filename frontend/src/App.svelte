@@ -8,11 +8,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartConflictRoute from './lib/components/ChartConflictRoute.svelte';
   import { desktopApi } from './lib/desktop-api';
   import { desktopRuntime } from './lib/desktop-runtime';
-  import { onMount } from 'svelte';
+  import { onMount, type Component } from 'svelte';
   import {
     session,
     goto,
-    navigation,
     requestNavigation,
     cancelNavigation,
   } from './lib/session.svelte';
@@ -72,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
-  type RouteComponentModule = { default: any };
+  type RouteComponentModule = { default: Component<any> };
   type RouteLoader = () => Promise<RouteComponentModule>;
 
   const routeLoaders: Record<string, RouteLoader> = {
@@ -125,7 +124,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     scenario_chart: () => import('./lib/components/project/ScenarioChartEditor.svelte'),
   };
 
-  let RouteComponent = $state<any>(null);
+  let RouteComponent = $state<Component<any> | null>(null);
   let routeProps = $state<Record<string, unknown>>({});
   let routeError = $state('');
   let routeToken = 0;

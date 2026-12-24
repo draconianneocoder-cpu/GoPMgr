@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -38,7 +39,9 @@ func TestWriteNewPrivateRefusesExistingArtifactWithoutMutation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteNewPrivate(path, []byte("replace")); !errors.Is(err, ErrDestinationExists) {
+	if err := WriteNewPrivate(path, []byte("replace")); !errors.Is(err, ErrDestinationExists) ||
+		// RecoveryCodeList.svelte recognises this refusal by its text.
+		!strings.Contains(err.Error(), "export destination already exists") {
 		t.Fatalf("error = %v, want destination exists", err)
 	}
 	got, err := os.ReadFile(path)

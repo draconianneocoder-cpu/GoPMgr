@@ -192,6 +192,17 @@ func TestMSPDIPickerKeepsTheOriginalDestination(t *testing.T) {
 	}
 }
 
+// Dashboard.svelte stays silent for exactly this text.
+func TestMSPDIImportReportsACancelledPicker(t *testing.T) {
+	project := newMSPDIProject(t, "original")
+	app := &App{db: project, user: &users.Account{DataDir: t.TempDir()}}
+	_, err := app.importMSPDIChartWithPicker(allMSPDIFields, func(string) (string, error) { return "", nil })
+	if err == nil || err.Error() != "import cancelled" {
+		t.Fatalf("cancelled picker = %v, want \"import cancelled\"", err)
+	}
+	assertNoMSPDIWrites(t, project)
+}
+
 func TestMSPDIImportRefusesChangedLevellingInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name, start, nextStart, nextCountry string

@@ -102,7 +102,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       notice = t('projectPicker.restore.done');
     } catch (err: any) {
       const message = String(err?.message ?? err);
-      if (!message.toLowerCase().includes('cancelled')) error = `Restore failed: ${message}`;
+      if (message !== 'restore cancelled') error = `Restore failed: ${message}`;
     } finally {
       restoring = false;
     }

@@ -557,7 +557,7 @@ describe('Dashboard MSPDI import', () => {
   it('silently ignores a user-cancelled import (no error message shown)', async () => {
     const { getByRole, queryByText } = await renderLoaded({
       ImportMSPDIChartWithOptions: vi.fn(async () => {
-        throw new Error('cancelled by user');
+        throw new Error('import cancelled');
       }),
     });
     await switchTab(getByRole, /^charts$/i);
@@ -565,20 +565,20 @@ describe('Dashboard MSPDI import', () => {
     await fireEvent.click(getByRole('button', { name: /import schedule/i }));
 
     await waitFor(() => expect(app.ImportMSPDIChartWithOptions).toHaveBeenCalledOnce());
-    expect(queryByText(/cancelled by user/i)).not.toBeInTheDocument();
+    expect(queryByText(/import cancelled/i)).not.toBeInTheDocument();
   });
 
   it('surfaces a non-cancellation import failure as a visible message', async () => {
     const { getByRole, getByText } = await renderLoaded({
       ImportMSPDIChartWithOptions: vi.fn(async () => {
-        throw new Error('malformed MSPDI XML');
+        throw new Error('open /plans/cancelled phases.xml: permission denied'); // the file's name is not a cancel
       }),
     });
     await switchTab(getByRole, /^charts$/i);
 
     await fireEvent.click(getByRole('button', { name: /import schedule/i }));
 
-    await waitFor(() => expect(getByText(/malformed MSPDI XML/i)).toBeInTheDocument());
+    await waitFor(() => expect(getByText(/permission denied/i)).toBeInTheDocument());
   });
 });
 

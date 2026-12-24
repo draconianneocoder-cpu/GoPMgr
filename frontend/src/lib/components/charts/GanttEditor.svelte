@@ -109,13 +109,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.error) {
-      status = String((r.error as any)?.message ?? r.error);
+      status = r.error instanceof Error ? r.error.message : String(r.error);
       return false;
     }
     if (r.layout) {
-      const body = r.layout.body as { layout?: GanttLayout; doc?: { levelling_stale?: boolean } } | GanttLayout;
-      layout = (body as any).layout ?? (body as GanttLayout);
-      levellingStale = !!(body as any).doc?.levelling_stale;
+      const body = r.layout.body as { layout: GanttLayout; doc?: { levelling_stale?: boolean } };
+      layout = body.layout;
+      levellingStale = !!body.doc?.levelling_stale;
       if (!levellingStale) staleDismissed = false;
     }
     return !!r.stored;

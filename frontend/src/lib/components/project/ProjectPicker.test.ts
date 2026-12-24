@@ -138,7 +138,7 @@ describe('ProjectPicker restore', () => {
 
   it('shows no notice when the restore fails or is cancelled', async () => {
     const app = installApp({});
-    const restore = vi.fn(async () => { throw new Error('backup is damaged'); });
+    const restore = vi.fn(async () => { throw new Error('open /backups/Cancelled.pmba: backup is damaged'); }); // the file's name is not a cancel
     Object.assign(app, { RestoreProjectArchive: restore });
     const { getByRole, findByRole, queryByRole } = render(ProjectPicker);
 

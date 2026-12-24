@@ -196,7 +196,9 @@ func (a *App) ExportProjectICS(includeHolidays bool) (string, error) {
 		if t, ok := parseISODate(p.EndDate); ok {
 			to = t
 		}
-		spec = export.AppendHolidayEvents(spec, cal, from, to)
+		if spec, err = export.AppendHolidayEvents(spec, cal, from, to); err != nil {
+			return "", err
+		}
 	}
 
 	bytes := export.ICalRender(spec)

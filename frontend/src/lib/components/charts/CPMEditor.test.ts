@@ -210,6 +210,7 @@ describe('CPMEditor scheduling constraints', () => {
       GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
       LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 } } })),
     });
+    vi.useFakeTimers();
     const { getByRole, getByLabelText, queryByLabelText } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     await fireEvent.click(getByRole('button', { name: 'Pour' }));
@@ -221,7 +222,7 @@ describe('CPMEditor scheduling constraints', () => {
       'Finish no earlier than', 'Finish no later than', 'Must start on', 'Must finish on',
     ]);
     expect(queryByLabelText('Constraint date')).not.toBeNull();
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.advanceTimersByTimeAsync(400);
     expect(app.SaveChart).not.toHaveBeenCalled();
 
     await fireEvent.change(select, { target: { value: 'FNET' } });
@@ -262,12 +263,13 @@ describe('CPMEditor scheduling constraints', () => {
       GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes: [node], edges: [] }) })),
       LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [{ id: 'n1', title: 'Pour', depth: 0, x: 0, y: 0, width: 120, height: 40 }], edges: [], width: 200, height: 80 } } })),
     });
+    vi.useFakeTimers();
     const { getByRole, getByLabelText } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     await fireEvent.click(getByRole('button', { name: 'Pour' }));
     const select = (await waitFor(() => getByLabelText('Constraint'))) as HTMLSelectElement;
     expect(select.selectedOptions[0].textContent).toBe('ASAP (default)');
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.advanceTimersByTimeAsync(400);
     expect(app.SaveChart).not.toHaveBeenCalled();
 
     await fireEvent.change(select, { target: { value: 'MSO' } });

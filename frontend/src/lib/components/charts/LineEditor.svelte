@@ -77,7 +77,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <th class="p-2 text-left text-[10px] text-slate-500 uppercase border-b border-slate-800">
               x \ series
             </th>
-            {#each doc.series as s, i (i)}
+            {#each doc.series as _, i (i)}
               <th class="p-2 border-b border-l border-slate-800 min-w-[140px]">
                 <div class="flex items-center gap-1">
                   <input bind:value={doc.series[i].name} aria-label={t('a11y.seriesName', { n: i + 1 })} class="flex-1 bg-transparent text-xs px-1 py-1 focus:bg-slate-800 rounded" />

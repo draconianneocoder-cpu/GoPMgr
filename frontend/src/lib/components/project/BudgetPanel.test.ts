@@ -35,7 +35,11 @@ describe('BudgetPanel', () => {
     });
     const { findAllByText, findByText } = render(BudgetPanel);
 
-    expect((await findAllByText('92233720368547758.07')).length).toBeGreaterThanOrEqual(4);
+    const amounts = await findAllByText('92233720368547758.07');
+    // Budget (tile and end of the bar), committed, contracts and the vendor category.
+    expect(amounts).toHaveLength(5);
+    // A narrow tile cuts the amount short, so the tooltip holds it in full.
+    for (const amount of amounts) expect(amount).toHaveAttribute('title', '92233720368547758.07');
     expect(await findByText('Remaining: -0.01')).toBeInTheDocument();
   });
 

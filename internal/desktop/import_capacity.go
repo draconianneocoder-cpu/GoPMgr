@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	randv2 "math/rand/v2"
 	"os"
@@ -355,7 +356,7 @@ func runCapacitySample(n int) (CapacitySampleWire, error) {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	key := make([]byte, crypto.DEKSize)
-	if _, err := rand.Read(key); err != nil {
+	if _, err := io.ReadFull(rand.Reader, key); err != nil {
 		return CapacitySampleWire{}, err
 	}
 	d, err := db.InitEncryptedDB(filepath.Join(dir, "measure.gopmgr"), key)

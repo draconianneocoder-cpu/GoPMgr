@@ -17,6 +17,8 @@
 package calendar
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,11 +76,26 @@ func SupportedPolicies() []Policy {
 	return out
 }
 
-func DefaultTimeZone(countryCode string) string {
+// policyFor finds the policy for a country code. For accepts "UK" for "GB",
+// so the time zones do too.
+func policyFor(countryCode string) (Policy, bool) {
+	code := strings.ToUpper(strings.TrimSpace(countryCode))
+	if code == "UK" {
+		code = "GB"
+	}
 	for _, policy := range supportedPolicies {
-		if policy.CountryCode == strings.ToUpper(strings.TrimSpace(countryCode)) {
-			return policy.TimeZones[0]
+		if policy.CountryCode == code {
+			return policy, true
 		}
+	}
+	return Policy{}, false
+}
+
+// DefaultTimeZone returns the first time zone of the country's policy, or
+// UTC for a country without one.
+func DefaultTimeZone(countryCode string) string {
+	if policy, ok := policyFor(countryCode); ok {
+		return policy.TimeZones[0]
 	}
 	return "UTC"
 }
@@ -87,20 +104,11 @@ func ValidTimeZone(countryCode, timeZone string) bool {
 	if timeZone == "" {
 		return true
 	}
-	if strings.TrimSpace(countryCode) == "" {
+	policy, ok := policyFor(countryCode)
+	if !ok {
 		return timeZone == "UTC"
 	}
-	for _, policy := range supportedPolicies {
-		if policy.CountryCode != strings.ToUpper(strings.TrimSpace(countryCode)) {
-			continue
-		}
-		for _, candidate := range policy.TimeZones {
-			if candidate == timeZone {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.Contains(policy.TimeZones, timeZone)
 }
 
 // For returns a Calendar populated with the holiday list for the
@@ -152,22 +160,31 @@ func (c *Calendar) IsWorkday(t time.Time) bool {
 	return c.bc.IsWorkday(t)
 }
 
-// HolidaysIn returns every (actual or observed) holiday between from
-// and to inclusive, ordered ascending. Used by the Timeline view to
-// overlay holiday markers and by the iCal exporter when a project
-// option asks for holidays to be included.
+const maxHolidayYears = 200
+
+// HolidayEvent is one public holiday.
 type HolidayEvent struct {
 	Date time.Time `json:"date"`
 	Name string    `json:"name"`
 }
 
-// HolidaysIn walks the range one day at a time and asks
+// HolidaysIn returns every (actual or observed) holiday between from
+// and to inclusive, ordered ascending. Used by the Timeline view to
+// overlay holiday markers and by the iCal exporter when a project
+// option asks for holidays to be included.
+//
+// It walks the range one day at a time and asks
 // BusinessCalendar.IsHoliday for the underlying Holiday struct so we
 // can surface its name. The implementation is O(days) which is fine
-// for the project-scale ranges (typically < 730 days).
-func (c *Calendar) HolidaysIn(from, to time.Time) []HolidayEvent {
+// for the project-scale ranges (typically < 730 days). It refuses a range
+// over maxHolidayYears, which only a mistyped date produces.
+func (c *Calendar) HolidaysIn(from, to time.Time) ([]HolidayEvent, error) {
 	if to.Before(from) {
 		from, to = to, from
+	}
+	if to.After(from.AddDate(maxHolidayYears, 0, 0)) {
+		return nil, fmt.Errorf("holidays from %s to %s: more than %d years; check the project's dates",
+			from.Format(time.DateOnly), to.Format(time.DateOnly), maxHolidayYears)
 	}
 	out := []HolidayEvent{}
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
@@ -176,5 +193,5 @@ func (c *Calendar) HolidaysIn(from, to time.Time) []HolidayEvent {
 			out = append(out, HolidayEvent{Date: d, Name: h.Name})
 		}
 	}
-	return out
+	return out, nil
 }
