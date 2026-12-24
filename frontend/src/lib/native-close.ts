@@ -27,7 +27,9 @@ export class NativeCloseController {
   constructor(private readonly options: NativeCloseOptions) {}
 
   request(): void {
-    if (this.resolving || navigation.pending) return;
+    // requestNavigation ignores a request while the project is being left, and
+    // `resolving` would then never be cleared.
+    if (this.resolving || navigation.pending || navigation.leaving) return;
     this.resolving = true;
     requestNavigation(session.view, session.editingId, async () => {
       this.awaitingChoice = false;

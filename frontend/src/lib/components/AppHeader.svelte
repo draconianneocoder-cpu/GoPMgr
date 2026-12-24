@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // (Portfolio, Projects list, Application settings). Centralises
   // primary navigation and the sign-out control so the screens stay
   // consistent.
-  import { session, goto, requestNavigation } from '../session.svelte';
+  import { session, goto, leaveProject } from '../session.svelte';
   import Logo from './Logo.svelte';
   import Button from './Button.svelte';
 
@@ -28,7 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   );
 
   async function logout() {
-    requestNavigation('login', null, async () => {
+    leaveProject('login', async () => {
       try {
         await desktopApi.Logout();
       } catch {

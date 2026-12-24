@@ -16,7 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // unsaved edits don't disappear if the user toggles columns.
 
   import { onDestroy, untrack } from 'svelte';
-  import { autosave } from '../../autosave.svelte';
+  import { autosave, STILL_SAVING } from '../../autosave.svelte';
   import { session, requestNavigation } from '../../session.svelte';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import ConfirmDialog from '../ConfirmDialog.svelte';
@@ -83,6 +83,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       stopDirtyGuard = untrack(() => autosave.register(
         () => JSON.stringify(draft),
         async () => {
+          if (status === 'saving') throw new Error(STILL_SAVING);
           if (!draft || status !== 'idle') return false;
           const result = await save();
           if (result === false && error) throw new Error(error);

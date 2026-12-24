@@ -396,7 +396,7 @@ describe('StakeholderManager close guard', () => {
     expect(app.SaveStakeholder).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps a busy refusal generic even when a late refresh supplies an unrelated error', async () => {
+  it('does not blame an unrelated error for a busy refusal when a late refresh supplies an unrelated error', async () => {
     let finishSave!: (saved: Stakeholder) => void;
     let rejectRefresh!: (reason: Error) => void;
     const pendingSave = new Promise<Stakeholder>((resolve) => { finishSave = resolve; });
@@ -423,7 +423,7 @@ describe('StakeholderManager close guard', () => {
       const { app: nativeApp, controller } = nativeCloseController();
       controller.request();
       await saveAndContinueNavigation();
-      expect(navigation.error).toBe('The editor reported that the save failed.');
+      expect(navigation.error).toMatch(/still being saved/i);
       expect(app.SaveStakeholder).toHaveBeenCalledOnce();
       expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
       expect(navigation.pending).not.toBeNull();

@@ -678,7 +678,7 @@ describe('General Save recovery', () => {
       await continuing;
       expect(session.view).toBe('project_settings');
       expect(navigation.pending?.view).toBe('dashboard');
-      expect(navigation.error).not.toBe('');
+      expect(navigation.error).toMatch(/still being saved/i);
       expect(view.getByRole('button', { name: /saving details/i })).toBeDisabled();
       pending.resolve(projectMeta({ description: 'Single in-flight write' }));
       await view.findByText('Saved.');

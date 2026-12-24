@@ -67,7 +67,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       chart = loaded;
       cleanDocument = JSON.stringify(doc);
       await refreshLayout();
-      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save());
+      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, () => cleanDocument);
     } catch (err: any) {
       loadError = `Could not load this risk matrix: ${err?.message ?? err}`;
     }

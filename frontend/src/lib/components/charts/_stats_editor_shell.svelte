@@ -108,6 +108,8 @@ JSON.stringified back to db.charts.data.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
+      true,
+      () => cleanDocument,
     );
   });
 

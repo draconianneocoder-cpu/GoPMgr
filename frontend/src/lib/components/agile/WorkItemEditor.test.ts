@@ -717,7 +717,7 @@ describe('WorkItemEditor close guard', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('keeps the generic guard fallback during a pending manual save without another write', async () => {
+  it('says that a manual save is still running, without another write', async () => {
     let rejectSave!: (reason: Error) => void;
     app.SaveWorkItem.mockImplementationOnce(() => new Promise<AgileWorkItem>((_, reject) => { rejectSave = reject; }));
     const onClose = vi.fn();
@@ -729,7 +729,7 @@ describe('WorkItemEditor close guard', () => {
     try {
       requestNavigation('portfolio');
       await saveAndContinueNavigation();
-      expect(navigation.error).toBe('The editor reported that the save failed.');
+      expect(navigation.error).toMatch(/still being saved/i);
       expect(navigation.pending?.view).toBe('portfolio');
       expect(app.SaveWorkItem).toHaveBeenCalledOnce();
       expect(onSaved).not.toHaveBeenCalled();

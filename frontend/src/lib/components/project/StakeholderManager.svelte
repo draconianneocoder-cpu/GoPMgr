@@ -14,7 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // for vendor rows.
 
   import { onDestroy } from 'svelte';
-  import { autosave } from '../../autosave.svelte';
+  import { autosave, STILL_SAVING } from '../../autosave.svelte';
   import { session, goto, requestNavigation } from '../../session.svelte';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Spinner from '../Spinner.svelte';
@@ -115,6 +115,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopDirtyGuard = autosave.register(
       () => JSON.stringify(editing),
       async () => {
+        if (busy) throw new Error(STILL_SAVING);
         if (!editing || busy) return false;
         const result = await save();
         if (result === false && error) throw new Error(error);

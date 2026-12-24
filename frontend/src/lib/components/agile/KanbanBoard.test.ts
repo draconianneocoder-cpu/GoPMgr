@@ -5,7 +5,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 import KanbanBoard from './KanbanBoard.svelte';
-import { session } from '../../session.svelte';
+import { autosave } from '../../autosave.svelte';
+import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -134,6 +135,35 @@ describe('KanbanBoard columns', () => {
     app.EnsureDefaultBoard.mockResolvedValueOnce({ board, columns: [{ ...columns[0], name: 'Ready' }, columns[1]] });
     await fireEvent.click(utils.getByRole('button', { name: 'Save columns' }));
     await waitFor(() => expect(utils.getByRole('region', { name: 'Ready work items' })).toBeInTheDocument());
+  });
+});
+
+describe('KanbanBoard closing the column manager', () => {
+  afterEach(() => { cancelNavigation(); autosave.discardAll(); });
+
+  it.each(['Columns', 'Close'])('asks about unsaved column edits when %s closes it', async (button) => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    await fireEvent.click(utils.getByRole('button', { name: 'Columns' }));
+    await fireEvent.input(utils.getByLabelText('Column 1 name'), { target: { value: 'Ready' } });
+
+    await fireEvent.click(utils.getByRole('button', { name: button }));
+    expect(navigation.pending).not.toBeNull();
+    cancelNavigation();
+    expect(utils.getByLabelText('Column 1 name')).toHaveValue('Ready');
+
+    await fireEvent.click(utils.getByRole('button', { name: button }));
+    await discardAndContinueNavigation();
+    await waitFor(() => expect(utils.queryByLabelText('Column 1 name')).toBeNull());
+  });
+
+  it('closes at once when nothing was edited', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    await fireEvent.click(utils.getByRole('button', { name: 'Columns' }));
+    await fireEvent.click(utils.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(utils.queryByLabelText('Column 1 name')).toBeNull());
+    expect(navigation.pending).toBeNull();
   });
 });
 

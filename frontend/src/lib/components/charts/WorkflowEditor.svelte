@@ -103,6 +103,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
+      true,
+      () => cleanDocument,
     );
   });
 

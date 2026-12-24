@@ -567,6 +567,11 @@ describe('CostControlPanel unsaved drafts', () => {
     expect(form.inert).toBeFalsy();
     await fireEvent.submit(form);
     expect(form.inert).toBe(true);
+    requestNavigation('portfolio');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/still being saved/i);
+    cancelNavigation();
+    expect(app[save]).toHaveBeenCalledOnce();
     finish();
     await waitFor(() => expect((ui.getByRole('textbox', { name: field }).closest('form') as HTMLFormElement).inert).toBeFalsy());
     expect(ui.getByRole('textbox', { name: field })).toHaveValue('');

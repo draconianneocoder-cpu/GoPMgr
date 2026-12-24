@@ -288,7 +288,7 @@ describe('SprintList save feedback', () => {
       await waitFor(() => expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...existing, name: 'Pending sprint' }));
       controller.request();
       await saveAndContinueNavigation();
-      expect(navigation.error).toBe('The editor reported that the save failed.');
+      expect(navigation.error).toMatch(/still being saved/i);
       expect(navigation.pending).not.toBeNull();
       expect(autosave.hasDirty()).toBe(true);
       expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();

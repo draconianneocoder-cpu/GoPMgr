@@ -102,6 +102,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => JSON.stringify([font, theme, appTheme, autoSaveOn ? autoSaveSeconds : 0, autoCheckUpdates]),
     () => save(),
     () => writingSettings ? 'A settings change is already in progress.' : error,
+    () => false, // the reason above names the change
   );
 
   onDestroy(() => {

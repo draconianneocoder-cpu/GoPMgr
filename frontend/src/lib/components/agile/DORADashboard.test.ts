@@ -232,6 +232,11 @@ describe('DORADashboard record deployment while a save is in flight', () => {
     expect(form.inert).toBeFalsy();
     await fireEvent.click(ui.getByRole('button', { name: 'Save deployment' }));
     expect(form.inert).toBe(true);
+    requestNavigation('portfolio');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/still being saved/i);
+    cancelNavigation();
+    expect(app.SaveDeployment).toHaveBeenCalledOnce();
     fail();
     await waitFor(() => expect(form.inert).toBe(false));
     expect(version).toHaveValue('v3.0');

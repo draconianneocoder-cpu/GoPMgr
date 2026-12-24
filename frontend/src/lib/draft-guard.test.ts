@@ -24,6 +24,7 @@ describe('createDraftGuard', () => {
         return true;
       },
       () => '',
+      () => false,
     );
     guard.arm();
     expect(autosave.hasDirty()).toBe(false);
@@ -37,7 +38,7 @@ describe('createDraftGuard', () => {
 
   it('keeps the draft and gives the reason when the save fails', async () => {
     let amount = '';
-    guard = createDraftGuard(() => amount, async () => false, () => 'Amount is required.');
+    guard = createDraftGuard(() => amount, async () => false, () => 'Amount is required.', () => false);
     guard.arm();
     amount = 'abc';
 
@@ -48,7 +49,7 @@ describe('createDraftGuard', () => {
 
   it('protects nothing once disarmed', () => {
     let note = '';
-    guard = createDraftGuard(() => note, async () => true, () => '');
+    guard = createDraftGuard(() => note, async () => true, () => '', () => false);
     guard.arm();
     note = 'typed';
     guard.disarm();

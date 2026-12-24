@@ -153,11 +153,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => JSON.stringify([amount, description, quantity, unit, itemName, sku, supplierName, invoiceReference]),
     () => oneAtATime(save),
     () => notSaved() || (typeID ? '' : 'Choose a cost type for the entry.'),
+    () => saving,
   );
   const reserveGuard = createDraftGuard(
     () => JSON.stringify([reserveAmount, reserveDescription]),
     () => oneAtATime(saveReserve),
     notSaved,
+    () => saving,
   );
   // Saving the note approves the baseline, which needs its own
   // confirmation, so the leave prompt never does it.
@@ -165,6 +167,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => approvalNote,
     async () => false,
     () => 'Approve the cost baseline in Cost Control, or discard the note.',
+    () => saving,
   );
   const guards = [entryGuard, reserveGuard, approvalGuard];
   onMount(() => {
