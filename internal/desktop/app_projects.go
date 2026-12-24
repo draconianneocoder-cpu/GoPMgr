@@ -273,7 +273,7 @@ func (a *App) restoreProjectArchiveFrom(archivePath string, s sessionRef) (resul
 		return result, errors.New("backup manifest database ID does not match the restored project")
 	}
 	if rebuilt {
-		if err := restored.LogAction("System", "RESTORE_INDEX_REBUILT", project.ID, "an index in the backup listed entries it should not and was rebuilt; no records were changed"); err != nil {
+		if err := restored.LogAction("System", "RESTORE_INDEX_REBUILT", project.ID, "an index in the backup disagreed with its table and was rebuilt from the table; no records were changed"); err != nil {
 			return result, fmt.Errorf("record rebuilt index: %w", err)
 		}
 	}

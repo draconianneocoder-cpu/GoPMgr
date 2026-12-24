@@ -86,8 +86,8 @@ its 32 tables were unchanged, and a backup succeeded.
 old engine. No project with this fault is known.
 
 **Three paths would have locked such a project.** Check and repair needs an open
-project, so it cannot help with these. Each was refused by the new engine and
-accepted by the old one:
+project, so it cannot help with these. The old engine accepted the file in each
+case, and the new one refused it:
 
 - **Restoring a backup.** The old engine made a backup of the faulty project
   without complaint, and the new one refused to restore it.
@@ -98,7 +98,12 @@ accepted by the old one:
 All three now rebuild the partial indexes in one transaction, and keep that only
 if the whole file then passes the check. No other index is rebuilt, because a
 disagreement there can be the sign of a lost record: those files are refused, as
-before. A restore records the rebuild in the project's audit log.
+before. If the lost write was the one that recorded which scenario is active, the
+restored project can show the older choice; no record is missing.
+
+A restore records the rebuild in the project's audit log. The other two do not.
+Encrypting changes the unencrypted file before it is replaced, so the copy kept
+as `.pre-encryption.bak` has the rebuilt index.
 `TestRestoreAcceptsABackupWithAnExtraPartialIndexEntry` uses a real backup made
 with SQLCipher 4.21.0, and
 `TestAnExtraPartialIndexEntryDoesNotLockAProject` covers the other two.
@@ -119,7 +124,12 @@ At commit `@@C@@`; later commits change documentation only.
 
 On Windows, the hosted preview job (Windows Server) builds the app with this
 engine and passes `go test ./internal/sqlitedriver`, which includes the source
-hashes, encryption and the files written by SQLCipher 4.4.2.
+hashes, encryption and the files written by SQLCipher 4.4.2. The WAL-reset test
+is skipped there, because it needs Unix file locks.
+
+The full suite includes the migration tests and the restore tests that the
+[2026-12-07 analysis](../DEPENDENCIES.md#sqlite-3550-and-xcrypto-v0600-analysis-2026-12-07)
+asked to repeat on this engine.
 
 **Not verified:**
 

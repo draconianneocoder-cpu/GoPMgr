@@ -555,7 +555,8 @@ func extraPartialIndexEntry(t *testing.T, kind projectKind) (path string) {
 
 // SQLite reports a partial index with an entry its condition excludes since
 // 3.55.0; before that, such a project passed the check. The entry is of a
-// record that exists, so the repair has nothing to warn about.
+// record that exists, so no record is missing. The table decides whether the
+// scenario is active, though the index may have been the newer of the two.
 func TestRepairRemovesAnEntryAPartialIndexShouldNotHave(t *testing.T) {
 	kind := projectKinds(t)[0]
 	path := extraPartialIndexEntry(t, kind)
@@ -600,34 +601,38 @@ func TestAnExtraPartialIndexEntryDoesNotLockAProject(t *testing.T) {
 	})
 }
 
-// Any other disagreement can be the sign of a lost record, so it is refused
-// and the file stays as it was.
-func TestOnlyPartialIndexesAreRebuiltWithoutARepair(t *testing.T) {
-	kind := projectKinds(t)[0]
-	var project Project
-	save := func(d *Database, name string) {
-		if _, err := d.SaveStakeholder(Stakeholder{ProjectID: project.ID, Name: name, Category: StakeholderTeam}); err != nil {
-			t.Fatalf("stakeholder: %v", err)
-		}
-	}
-	path := loseWrite(t, kind, "stakeholders", func(d *Database) {
-		var err error
-		if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
-			t.Fatalf("project: %v", err)
-		}
-		save(d, "Ann")
-	}, func(d *Database) { save(d, "Bo") })
+// The page of the scenarios table is lost, so the partial index lists a
+// record the table lacks. Another index lists it too, and must keep the file
+// refused: rebuilding here would remove the last sign of the lost record.
+// The repair must notice the loss as well, although it was the table's only
+// record and VACUUM INTO does not copy the indexes of an empty table.
+func TestALostRecordIsNotHiddenByRebuildingThePartialIndex(t *testing.T) {
+	for _, kind := range projectKinds(t) {
+		t.Run(kind.name, func(t *testing.T) {
+			var project Project
+			path := loseWrite(t, kind, "scenarios", func(d *Database) {
+				var err error
+				if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
+					t.Fatalf("project: %v", err)
+				}
+			}, func(d *Database) {
+				if _, err := d.SaveScenario(Scenario{ProjectID: project.ID, Name: "Plan B", IsActive: true}); err != nil {
+					t.Fatalf("scenario: %v", err)
+				}
+			})
 
-	d, err := kind.open(path)
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if ok, rebuilt, err := d.EnsureIntegrity(); err != nil || ok || rebuilt {
-		t.Fatalf("EnsureIntegrity = %v, %v, %v; want the damage reported and nothing rebuilt", ok, rebuilt, err)
-	}
-	result, err := d.InformativeSelfHeal(path)
-	if err != nil || !slices.Equal(result.RecordsMissing, []string{"stakeholders"}) {
-		t.Fatalf("InformativeSelfHeal = %+v, %v; want the lost record still noticed", result, err)
+			d, err := kind.open(path)
+			if err != nil {
+				t.Fatalf("reopen: %v", err)
+			}
+			t.Cleanup(func() { _ = d.Close() })
+			if ok, rebuilt, err := d.EnsureIntegrity(); err != nil || ok || rebuilt {
+				t.Fatalf("EnsureIntegrity = %v, %v, %v; want the damage reported and nothing rebuilt", ok, rebuilt, err)
+			}
+			result, err := d.InformativeSelfHeal(path)
+			if err != nil || !slices.Equal(result.RecordsMissing, []string{"scenarios"}) {
+				t.Fatalf("InformativeSelfHeal = %+v, %v; want the lost record still noticed", result, err)
+			}
+		})
 	}
 }
