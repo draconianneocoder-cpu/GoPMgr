@@ -29,6 +29,10 @@ func (db *Database) LogAction(actor, action, targetID, details string) error {
 // AuditAction is one row of the plain audit log.
 type AuditAction struct{ Actor, Action, TargetID, Details string }
 
+// LogActionTx adds a row to the plain audit log inside the caller's
+// transaction, so that a change and its row are stored together or not at all.
+func LogActionTx(tx *sql.Tx, a AuditAction) error { return logAction(tx, a) }
+
 func logAction(conn interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }, a AuditAction) error {

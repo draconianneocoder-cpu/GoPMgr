@@ -192,8 +192,7 @@ func (a *App) DeleteChart(id string) error {
 	if u := a.requireUser(); u != nil {
 		actor = u.Username
 	}
-	_ = d.LogAction(actor, "delete_chart", id, "")
-	return d.DeleteChart(id)
+	return d.DeleteChart(id, db.AuditAction{Actor: actor, Action: "delete_chart", TargetID: id})
 }
 
 // LayoutChart asks the chart engine to produce a frontend-ready

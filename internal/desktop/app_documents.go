@@ -290,8 +290,7 @@ func (a *App) DeleteDocument(id string) error {
 	if u := a.requireUser(); u != nil {
 		actor = u.Username
 	}
-	_ = d.LogAction(actor, "delete_document", id, "")
-	return d.DeleteDocument(id)
+	return d.DeleteDocument(id, db.AuditAction{Actor: actor, Action: "delete_document", TargetID: id})
 }
 
 // reportService is the combined-report service for the open project: linked

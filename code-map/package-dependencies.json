@@ -28,7 +28,9 @@
         "gopmgr/internal/templates",
         "gopmgr/internal/timeline"
       ],
-      "imports_internal": [],
+      "imports_internal": [
+        "gopmgr/internal/db"
+      ],
       "notable_external_deps": []
     },
     "gopmgr/internal/analytics": {
@@ -211,6 +213,7 @@
       "dir": "internal/db",
       "imported_by_internal": [
         "gopmgr/internal/admin",
+        "gopmgr/internal/agile",
         "gopmgr/internal/budget",
         "gopmgr/internal/desktop",
         "gopmgr/internal/reporting",

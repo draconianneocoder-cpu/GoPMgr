@@ -6,8 +6,10 @@ package desktop
 import (
 	"errors"
 	"fmt"
-	"gopmgr/internal/agile"
 	"time"
+
+	"gopmgr/internal/agile"
+	"gopmgr/internal/db"
 )
 
 // =========================================================
@@ -143,20 +145,18 @@ func (a *App) ListWorkItems(sprintID, state, assignee string) ([]agile.WorkItem,
 
 // DeleteWorkItem removes a work item.
 func (a *App) DeleteWorkItem(id string) error {
-	d := a.requireDB()
-	if d == nil {
+	if a.requireDB() == nil {
 		return errors.New("no project open")
+	}
+	s, err := a.agileStore()
+	if err != nil {
+		return err
 	}
 	actor := "unknown"
 	if u := a.requireUser(); u != nil {
 		actor = u.Username
 	}
-	_ = d.LogAction(actor, "delete_work_item", id, "")
-	s, err := a.agileStore()
-	if err != nil {
-		return err
-	}
-	return s.DeleteWorkItem(id)
+	return s.DeleteWorkItem(id, db.AuditAction{Actor: actor, Action: "delete_work_item", TargetID: id})
 }
 
 // MoveWorkItem is the Kanban drag-and-drop hook: change a work
