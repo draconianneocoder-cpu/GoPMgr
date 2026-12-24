@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
+  import SigmaLoadError from './SigmaLoadError.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -19,7 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } = $props();
 
   let items = $state<SigmaControlPlanItem[]>([]);
-  let loading = $state(false);
+  let loading = $state(true);
+  let loadError = $state('');
 
   onMount(async () => {
     await loadControlPlan();
@@ -27,10 +29,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function loadControlPlan() {
     loading = true;
+    loadError = '';
     try {
       items = (await desktopApi.SigmaGetControlPlan(projectID) ?? []);
-    } catch (e) {
-      showToast('Failed to load control plan', 'error');
+    } catch (err: any) {
+      loadError = String(err?.message ?? err);
     } finally {
       loading = false;
     }
@@ -74,14 +77,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="control-plan">
   <div class="header">
     <h3>Control Plan</h3>
-    <div class="actions">
-      <Button variant="secondary" size="lg" onclick={addItem}>+ Add Item</Button>
-      <Button variant="primary" size="lg" onclick={saveControlPlan}>Save</Button>
-    </div>
+    {#if !loading && !loadError}
+      <div class="actions">
+        <Button variant="secondary" size="lg" onclick={addItem}>+ Add Item</Button>
+        <Button variant="primary" size="lg" onclick={saveControlPlan}>Save</Button>
+      </div>
+    {/if}
   </div>
 
   {#if loading}
     <p>Loading...</p>
+  {:else if loadError}
+    <SigmaLoadError what={t('sigma.load.controlPlan')} error={loadError} onretry={loadControlPlan} />
   {:else if items.length === 0}
     <div class="empty-state">
       <p>No control plan items yet. Click "Add Item" to begin.</p>

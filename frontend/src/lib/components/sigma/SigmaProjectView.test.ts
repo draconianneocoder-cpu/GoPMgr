@@ -242,3 +242,91 @@ describe('SigmaProjectView number entry', () => {
     expect(app.SigmaCalculateCapability).not.toHaveBeenCalled();
   });
 });
+
+// The charter and the Fishbone are saved whole. A blank form after a failed
+// load would replace what is stored.
+describe('SigmaProjectView parts that could not be loaded', () => {
+  const inPhase = (phase: string) => {
+    const project = app.SigmaGetProject;
+    app.SigmaGetProject = vi.fn(async () => ({ ...(await project()), phase }));
+  };
+
+  it('offers no Fishbone to save until a retry loads it', async () => {
+    inPhase('analyze');
+    app.SigmaGetFishbone = vi.fn()
+      .mockRejectedValueOnce(new Error('fishbone is damaged'))
+      .mockResolvedValueOnce({ problem_statement: 'Late orders', branches: [] });
+    const ui = render(SigmaProjectView);
+
+    expect(await ui.findByRole('alert')).toHaveTextContent('fishbone is damaged');
+    expect(ui.queryByRole('button', { name: /save/i })).toBeNull();
+
+    await fireEvent.click(ui.getByRole('button', { name: 'Retry' }));
+    expect(await ui.findByDisplayValue('Late orders')).toBeInTheDocument();
+    expect(ui.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers no Fishbone to save while the retry is still reading it', async () => {
+    inPhase('analyze');
+    let finish!: (value: unknown) => void;
+    app.SigmaGetFishbone = vi.fn()
+      .mockRejectedValueOnce(new Error('disk is busy'))
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const ui = render(SigmaProjectView);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(ui.queryByRole('alert')).toBeNull());
+    expect(ui.queryByRole('button', { name: /save/i })).toBeNull();
+
+    finish({ problem_statement: '', branches: [] });
+    // An empty diagram starts with the usual categories.
+    expect((await ui.findAllByText('Machine')).length).toBeGreaterThan(0);
+  });
+
+  it('still loads the Fishbone when the charter cannot be loaded', async () => {
+    inPhase('analyze');
+    app.SigmaGetCharter = vi.fn(async () => { throw new Error('charter is damaged'); });
+    app.SigmaGetFishbone = vi.fn(async () => ({ problem_statement: 'Late orders', branches: [] }));
+    const ui = render(SigmaProjectView);
+
+    expect(await ui.findByDisplayValue('Late orders')).toBeInTheDocument();
+  });
+
+  it('says why there is no charter and keeps the other Define tools', async () => {
+    app.SigmaGetCharter.mockRejectedValueOnce(new Error('charter is damaged'));
+    app.SigmaGetSIPOC = vi.fn(async () => ({ project_id: 'sig-1', process_name: 'Order fulfilment', process_scope: '', start_trigger: '', end_trigger: '', elements: [] }));
+    app.SigmaGetVoC = vi.fn(async () => ({ project_id: 'sig-1', entries: [] }));
+    const ui = render(SigmaProjectView);
+
+    expect(await ui.findByRole('alert')).toHaveTextContent('charter is damaged');
+    expect(await ui.findByDisplayValue('Order fulfilment')).toBeInTheDocument();
+    await fireEvent.click(ui.getByRole('button', { name: 'Retry' }));
+    expect(await ui.findByRole('button', { name: 'Save Charter' })).toBeInTheDocument();
+  });
+
+  it('says why no project is shown and loads it on retry', async () => {
+    app.SigmaGetProject.mockRejectedValueOnce(new Error('no project open'));
+    const ui = render(SigmaProjectView);
+
+    expect(await ui.findByRole('alert')).toHaveTextContent('no project open');
+    await fireEvent.click(ui.getByRole('button', { name: 'Retry' }));
+    expect(await ui.findByRole('heading', { name: 'Reduce Defect Rate' })).toBeInTheDocument();
+  });
+
+  it('keeps unsaved charter text when the customer needs are saved', async () => {
+    app.SigmaGetSIPOC = vi.fn(async () => ({ project_id: 'sig-1', process_name: '', process_scope: '', start_trigger: '', end_trigger: '', elements: [] }));
+    app.SigmaGetVoC = vi.fn(async () => ({ project_id: 'sig-1', entries: [] }));
+    app.SigmaSaveVoC = vi.fn(async () => undefined);
+    const ui = render(SigmaProjectView);
+    const goal = await ui.findByLabelText('Goal Statement');
+    await fireEvent.input(goal, { target: { value: 'Halve late orders' } });
+
+    await waitFor(() => expect(ui.getAllByRole('button', { name: 'Save' })).toHaveLength(2));
+    const statusReads = app.SigmaGetToolStatus.mock.calls.length;
+    await fireEvent.click(ui.getAllByRole('button', { name: 'Save' })[1]);
+
+    await waitFor(() => expect(app.SigmaGetToolStatus.mock.calls.length).toBe(statusReads + 1));
+    expect(app.SigmaSaveVoC).toHaveBeenCalledTimes(1);
+    expect(ui.getByLabelText('Goal Statement')).toHaveValue('Halve late orders');
+  });
+});

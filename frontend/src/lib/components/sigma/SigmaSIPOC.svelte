@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
+  import SigmaLoadError from './SigmaLoadError.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -30,7 +31,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   let sipocData = $state<SIPOCData>(blankSIPOC());
-  let loading = $state(false);
+  let loading = $state(true);
+  let loadError = $state('');
 
   const categories = [
     { key: 'supplier', label: 'Suppliers', color: 'border-blue-500' },
@@ -46,11 +48,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function loadSIPOC() {
     loading = true;
+    loadError = '';
     try {
       const data = await desktopApi.SigmaGetSIPOC(projectID);
       sipocData = { ...data, elements: data.elements ?? [] };
-    } catch (e) {
-      showToast('Failed to load SIPOC', 'error');
+    } catch (err: any) {
+      loadError = String(err?.message ?? err);
     } finally {
       loading = false;
     }
@@ -98,13 +101,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="sipoc-builder">
   <div class="header">
     <h3>SIPOC Diagram</h3>
-    <div class="actions">
-      <Button variant="primary" size="lg" onclick={saveSIPOC}>Save</Button>
-    </div>
+    {#if !loading && !loadError}
+      <div class="actions">
+        <Button variant="primary" size="lg" onclick={saveSIPOC}>Save</Button>
+      </div>
+    {/if}
   </div>
 
   {#if loading}
     <p>Loading...</p>
+  {:else if loadError}
+    <SigmaLoadError what={t('sigma.load.sipoc')} error={loadError} onretry={loadSIPOC} />
   {:else}
     <div class="process-info">
       <label class="block">
