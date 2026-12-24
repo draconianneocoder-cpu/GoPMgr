@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
@@ -79,21 +80,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
       if (!active) return;
+      doc = storedObject<WBSDoc>(loaded.data, { root: { id: 'r', title: loaded.title, children: [] } });
       chart = loaded;
     } catch (err: any) {
       if (active) loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    let initialSnapshot: string | undefined;
-    try {
-      doc = JSON.parse(chart.data) as WBSDoc;
-      cleanDocument = snapshot();
-    } catch {
-      initialSnapshot = chart.data;
-      doc = { root: { id: 'r', title: chart.title, children: [] } };
-      cleanDocument = chart.data;
-    }
-    stopAutosave = autosave.register(snapshot, persist, true, initialSnapshot);
+    cleanDocument = snapshot();
+    stopAutosave = autosave.register(snapshot, persist);
     await refreshLayout();
   });
 

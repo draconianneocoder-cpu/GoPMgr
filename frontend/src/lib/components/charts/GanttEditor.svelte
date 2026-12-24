@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
@@ -73,26 +74,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function loadChart() {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      showChart(await desktopApi.GetChart(session.editingId));
     } catch (err: any) {
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
-    showChart(chart);
     await refreshLayout();
     void refreshBaseline();
   }
 
   // showChart makes `loaded` the chart this editor holds, shows and has saved.
+  // It throws, and changes nothing, if the stored data is damaged.
   function showChart(loaded: ChartRecord) {
+    doc = storedObject<GDoc>(loaded.data, { nodes: [], edges: [] });
     chart = loaded;
-    try {
-      doc = JSON.parse(loaded.data) as GDoc;
-      doc.nodes ??= [];
-      doc.edges ??= [];
-    } catch {
-      doc = { nodes: [], edges: [] };
-    }
     cleanDocument = JSON.stringify(doc);
   }
 
@@ -213,18 +208,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // writer: it would wait for the job itself.
       const out = await writer.write(async () => {
         const res = await desktopApi.LevelChartResources(id, 'ltf', false, true /* allow splitting */);
-        let levelled: ChartRecord;
+        let discarded = false;
         try {
-          levelled = await desktopApi.GetChart(id);
+          const levelled = await desktopApi.GetChart(id);
+          // A replaced editor shows nothing more.
+          if (destroyed) return { res, discarded, shown: false };
+          discarded = JSON.stringify(doc) !== before;
+          showChart(levelled);
+          writer.recordStored(levelled);
         } catch (err) {
           unreadable = true;
           throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
-        // A replaced editor shows nothing more.
-        if (destroyed) return { res, discarded: false, shown: false };
-        const discarded = JSON.stringify(doc) !== before;
-        writer.recordStored(levelled);
-        showChart(levelled);
         return { res, discarded, shown: true };
       });
       if (!out.shown) return;

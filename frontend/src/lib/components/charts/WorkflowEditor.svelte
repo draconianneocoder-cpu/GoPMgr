@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // WorkflowEditor renders a classic process flowchart with six node
   // shapes:
@@ -89,17 +90,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<WfDoc>(loaded.data, { nodes: [], edges: [] });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      doc = JSON.parse(chart.data) as WfDoc;
-      doc.nodes ??= [];
-      doc.edges ??= [];
-    } catch {
-      doc = { nodes: [], edges: [] };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();

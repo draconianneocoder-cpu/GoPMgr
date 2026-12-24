@@ -261,6 +261,9 @@ export const en = {
   // Shared by the chart editors (Gantt, CPM, RACI). Schedule rows are
   // "tasks" for every methodology (ADR-008, 2026-11-09 decision).
   'chart.loadFailed': 'Could not load this chart: {error}',
+  'document.loadFailed': 'Could not load this document: {error}',
+  'stored.damaged':
+    'its stored data is damaged; restore a backup of the project to get it back',
   'chart.backToDashboard': 'Back to dashboard',
   'chart.dashboard': '← Dashboard',
   'chart.savedAt': 'Saved {time}',

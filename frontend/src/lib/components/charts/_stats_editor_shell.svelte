@@ -20,8 +20,9 @@ The shell is generic over the doc shape because each kind's storage
 JSON differs; the doc is treated as an opaque object that gets
 JSON.stringified back to db.charts.data.
 -->
-<script lang="ts" generics="TDoc">
+<script lang="ts" generics="TDoc extends object">
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -94,16 +95,12 @@ JSON.stringified back to db.charts.data.
     window.addEventListener('keydown', handleKeyDown);
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject(loaded.data, initialDocValue());
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as TDoc;
-      doc = { ...initialDocValue(), ...parsed };
-    } catch {
-      doc = initialDocValue();
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();

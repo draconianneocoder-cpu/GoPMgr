@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // SWOTEditor renders the canonical 2×2 SWOT grid as four cards:
   //
@@ -66,22 +67,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<SWOTDoc>(loaded.data, { title: '', strengths: [], weaknesses: [], opportunities: [], threats: [] });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as SWOTDoc;
-      doc = {
-        title: parsed.title ?? '',
-        strengths: parsed.strengths ?? [],
-        weaknesses: parsed.weaknesses ?? [],
-        opportunities: parsed.opportunities ?? [],
-        threats: parsed.threats ?? [],
-      };
-    } catch {
-      doc = { strengths: [], weaknesses: [], opportunities: [], threats: [] };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();
