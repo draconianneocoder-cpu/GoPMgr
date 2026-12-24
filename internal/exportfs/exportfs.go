@@ -14,6 +14,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+
+	"gopmgr/internal/privatefs"
 )
 
 var ErrDestinationExists = errors.New("export destination already exists")
@@ -36,8 +38,8 @@ func EnsureAvailable(paths ...string) error {
 	return nil
 }
 
-// WriteNewPrivate writes complete bytes to a 0600 temporary file and then
-// publishes it as a new hard link. The no-replacement policy is deliberate:
+// WriteNewPrivate writes complete bytes to a temporary file that only the
+// user can open and then publishes it as a new hard link. The no-replacement policy is deliberate:
 // a save dialog can confirm only a primary artifact, not its sidecars.
 func WriteNewPrivate(path string, data []byte) error {
 	return WriteNewPrivateStream(path, func(f *os.File) error {
@@ -47,7 +49,7 @@ func WriteNewPrivate(path string, data []byte) error {
 }
 
 // WriteNewPrivateStream is WriteNewPrivate's streaming form: write receives
-// an open, 0600 temporary file in the destination's directory and fills it
+// an open, private temporary file in the destination's directory and fills it
 // however it needs to (e.g. a zip.Writer written incrementally), without
 // requiring the caller to hold the complete payload in memory at once. The
 // temporary file is synced, closed, and published as a new file only
@@ -63,7 +65,7 @@ func WriteNewPrivateStream(path string, write func(*os.File) error) (err error) 
 		// A bare Windows volume prefix is drive-relative (for example C:.).
 		dir = filepath.Dir(path)
 	}
-	temporary, err := os.CreateTemp(dir, ".gopmgr-export-*")
+	temporary, err := privatefs.CreateTemp(dir, ".gopmgr-export-*")
 	if err != nil {
 		return fmt.Errorf("create export temporary file: %w", err)
 	}
@@ -124,7 +126,7 @@ func copyToNewFile(source, path string) (err error) {
 		return err
 	}
 	defer func() { _ = src.Close() }()
-	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- path is the user-chosen export destination.
+	dst, err := privatefs.CreateNew(path)
 	if err != nil {
 		return err
 	}

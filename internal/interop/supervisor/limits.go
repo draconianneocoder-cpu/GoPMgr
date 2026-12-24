@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gopmgr/internal/interop/registry"
+	"gopmgr/internal/privatefs"
 )
 
 const (
@@ -56,7 +57,7 @@ const (
 // openScratch creates the only directory that the host gives a worker to write
 // to. It is the working directory, and the worker's owner deletes it.
 func (w *worker) openScratch() error {
-	dir, err := os.MkdirTemp("", "gopmgr-worker-")
+	dir, err := privatefs.MkdirTemp("", "gopmgr-worker-")
 	if err != nil {
 		return fmt.Errorf("%w: %w", workerScratchFailed, err)
 	}

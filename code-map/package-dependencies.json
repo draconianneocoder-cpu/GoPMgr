@@ -225,6 +225,7 @@
         "gopmgr/internal/exportfs",
         "gopmgr/internal/exportsafe",
         "gopmgr/internal/money",
+        "gopmgr/internal/privatefs",
         "gopmgr/internal/sigma/domain",
         "gopmgr/internal/sqlitedriver",
         "gopmgr/internal/wbs"
@@ -286,6 +287,7 @@
         "gopmgr/internal/kernel",
         "gopmgr/internal/money",
         "gopmgr/internal/printing",
+        "gopmgr/internal/privatefs",
         "gopmgr/internal/reporting",
         "gopmgr/internal/rfc3161",
         "gopmgr/internal/schedaudit",
@@ -348,6 +350,7 @@
         "gopmgr/internal/kernel",
         "gopmgr/internal/pdfdoc",
         "gopmgr/internal/pdfmeta",
+        "gopmgr/internal/privatefs",
         "gopmgr/internal/sigma/domain"
       ],
       "notable_external_deps": [
@@ -363,7 +366,9 @@
         "gopmgr/internal/desktop",
         "gopmgr/internal/reporting"
       ],
-      "imports_internal": [],
+      "imports_internal": [
+        "gopmgr/internal/privatefs"
+      ],
       "notable_external_deps": []
     },
     "gopmgr/internal/exportsafe": {
@@ -458,7 +463,8 @@
         "gopmgr/internal/interop/contract",
         "gopmgr/internal/interop/contract/interopv1",
         "gopmgr/internal/interop/ipc",
-        "gopmgr/internal/interop/registry"
+        "gopmgr/internal/interop/registry",
+        "gopmgr/internal/privatefs"
       ],
       "notable_external_deps": [
         "golang.org/x/sys/unix",
@@ -527,6 +533,19 @@
       "dir": "internal/printing",
       "imported_by_internal": [
         "gopmgr/internal/desktop"
+      ],
+      "imports_internal": [],
+      "notable_external_deps": []
+    },
+    "gopmgr/internal/privatefs": {
+      "dir": "internal/privatefs",
+      "imported_by_internal": [
+        "gopmgr/internal/db",
+        "gopmgr/internal/desktop",
+        "gopmgr/internal/export",
+        "gopmgr/internal/exportfs",
+        "gopmgr/internal/interop/supervisor",
+        "gopmgr/internal/users"
       ],
       "imports_internal": [],
       "notable_external_deps": []
@@ -700,6 +719,7 @@
       "imports_internal": [
         "gopmgr/internal/auth",
         "gopmgr/internal/crypto",
+        "gopmgr/internal/privatefs",
         "gopmgr/internal/sqlitedriver"
       ],
       "notable_external_deps": []

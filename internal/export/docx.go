@@ -14,6 +14,7 @@ import (
 	"github.com/gomutex/godocx/docx"
 
 	"gopmgr/internal/documents"
+	"gopmgr/internal/privatefs"
 )
 
 // RenderDocumentDOCX produces a Microsoft Word file for the given
@@ -152,7 +153,7 @@ func addHeadingDOCX(doc *docx.RootDoc, text string, level uint) error {
 func renderDOCXToBytes(doc *docx.RootDoc, tempPrefix string) (out []byte, err error) {
 	// gomutex/godocx writes via a path; serialise to a temp file and read it
 	// back so GoPMgr's export pipeline can continue returning []byte.
-	tmp, err := os.CreateTemp("", tempPrefix+"-*.docx")
+	tmp, err := privatefs.CreateTemp("", tempPrefix+"-*.docx")
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func renderDOCXToBytes(doc *docx.RootDoc, tempPrefix string) (out []byte, err er
 	if err := doc.SaveTo(tmpPath); err != nil {
 		return nil, fmt.Errorf("export: docx save: %w", err)
 	}
-	out, err = os.ReadFile(tmpPath) // #nosec G304 -- tmpPath was created by os.CreateTemp in this function.
+	out, err = os.ReadFile(tmpPath) // #nosec G304 -- tmpPath was created by privatefs.CreateTemp in this function.
 	if err != nil {
 		return nil, fmt.Errorf("export: read temp docx: %w", err)
 	}

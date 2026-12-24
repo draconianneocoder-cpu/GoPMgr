@@ -19,6 +19,7 @@ import (
 
 	"gopmgr/internal/cli"
 	"gopmgr/internal/debug"
+	"gopmgr/internal/privatefs"
 )
 
 // BackupManifest is the JSON document placed inside every .pmba archive
@@ -84,7 +85,7 @@ func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) er
 		).ToError()
 	}
 
-	staging, err := os.MkdirTemp(parent, ".gopmgr-backup-*")
+	staging, err := privatefs.MkdirTemp(parent, ".gopmgr-backup-*")
 	if err != nil {
 		return fmt.Errorf("create private backup staging directory: %w", err)
 	}
@@ -113,7 +114,8 @@ func (db *Database) CreateArchivalBundle(destPath string, certPaths []string) er
 }
 
 func (db *Database) writeArchivalBundle(archive, snapshot string, certPaths []string) (err error) {
-	file, err := os.OpenFile(archive, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- file inside this attempt's private staging directory.
+	// The archive leaves the staging folder, so it needs its own protection.
+	file, err := privatefs.CreateNew(archive)
 	if err != nil {
 		return debug.Wrap(err, "BACKUP_FILE_CREATION_FAILED").ToError()
 	}

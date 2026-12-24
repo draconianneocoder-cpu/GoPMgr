@@ -446,6 +446,20 @@ which errors mean a drive has no hard links, run only on such a drive,
 such as ExFAT or FAT, which the test temporary folder is not; it was
 verified on such volumes on macOS with a throwaway test.
 
+### `internal/privatefs`, tested on Windows only
+
+On macOS and Linux the package only calls `os` with the modes `0600` and `0700`,
+which the tests of its callers check.
+
+| File | Covers | Why |
+| --- | --- | --- |
+| `privatefs_windows_test.go` | `CreateTemp`, `CreateNew`, `MkdirTemp`, `SecureDir`, `opensToOthers` | In a folder that every user can change, a new file, a new folder and what is made inside it let in only the user, SYSTEM and Administrators. Closing an open folder closes what is already in it; a folder that is private already is not rewritten; a folder reached as a network share keeps its access. An access list of an unknown form counts as open. |
+| `internal/exportfs/exportfs_windows_test.go`, `internal/db/backup_windows_test.go`, `internal/users/data_folder_windows_test.go` | One test for each way a file reaches such a folder | A report published by link and by copy, a backup moved out of its private folder, and a data folder with an earlier project, `system.db`, its `-wal` file and a later project. |
+
+`internal/privatefs/acltest` is the shared helper. It first shows that an
+ordinary file in its folder is open to all users, because the usual test folder
+is private and would pass with no protection at all.
+
 ## `internal/db` — 79.9%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for

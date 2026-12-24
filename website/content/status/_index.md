@@ -5,12 +5,12 @@ weight = 55
 layout = "wide"
 [params]
 status = "development"
-applies_to = "Application snapshot 6090c342c049; status as of c6de9809ba6d (23 December 2026)"
+applies_to = "Application snapshot 6090c342c049; status as of b98a61602612 (23 December 2026)"
 last_reviewed = "2026-12-23"
 claim_ids = ["page.status"]
 [[params.sources]]
 label = "docs/STATUS.md as of 23 December 2026"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c6de9809ba6d737900e2e1b085ab8cf8927fbf03/docs/STATUS.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/b98a6160261287887753e2f640e5a0a854f9871b/docs/STATUS.md"
 [[params.sources]]
 label = "docs/published-release-tags.txt"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/docs/published-release-tags.txt"
@@ -41,7 +41,7 @@ has been qualified on your platform.
 
 - **Desktop foundation.** Go 1.27.5, Wails 3.1.0 and Svelte 5; GTK 4 and
   WebKitGTK 6.0 on Linux.
-- **Encrypted project storage.** SQLCipher 4.21.0 on SQLite 3.54.1. The engine
+- **Encrypted project storage.** SQLCipher 4.22.0 on SQLite 3.55.0. The engine
   distrusts schemas stored in a file, and a restored backup must match the
   schema this build creates.
 - **Schedule-quality audit.** Eighteen rules, with a findings panel in the
@@ -65,8 +65,9 @@ has been qualified on your platform.
   accessibility are not yet qualified on macOS 27 or Ubuntu 26.04.
 - **Trusted distribution.** Signing, notarization and the live update channel
   are built but have no keys yet.
-- **Windows.** An unsupported preview: the installer is built, but no Windows
-  host has built or run the current source.
+- **Windows.** An unsupported preview. The Go and frontend tests pass on a hosted
+  Windows Server, but no one has run the current source on a desktop edition,
+  and the release checks have not run on Windows.
 - **Large schedules.** 50,000 editable activities is the target, not a
   qualified capacity. ADR-011 Amendment 2 was ratified on 18 December 2026;
   normalized schema and activation slices await separate approvals.
