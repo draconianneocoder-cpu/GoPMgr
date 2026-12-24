@@ -7,7 +7,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 The app had been built and opened on macOS 27, but nobody had looked at what
 its window shows. This check did. The screens work. It also found three
-defects, which are fixed.
+defects, which are fixed, and two points that are still open.
 
 This is not a release check: no `.dmg`, no installed copy and no signed
 release was tested.
@@ -54,6 +54,13 @@ a new account shown, both could change alike and still match.
 **A Six Sigma badge said "Completed" too early (REL-39)**, already merged in
 pull request 445.
 
+Still open:
+
+- A new project starts with the time zone America/New_York, not the computer's
+  own. Which it should be is a product decision.
+- A page once opened scrolled down, where the page before it had been. Seen
+  once and not reproduced.
+
 ## Second pass
 
 Display name still allows correction, so it was used as the control: the same
@@ -68,21 +75,25 @@ word, typed the same way, at the start and again after the other boxes.
 | Display name (control), after the others | `screencheck` | `Screencheck` |
 | Create account: Password, shown | `a--b "c"` | unchanged |
 | Display name (control) | `a--b "c"` | `a—b "c"` |
-| Reset password: Username, Recovery code | `screencheck` | unchanged |
+| Reset password: Username, Recovery code (left with Tab) | `screencheck` | unchanged |
 | Sign in: Username; Password, shown | `screencheck` | unchanged |
 
+All boxes were left with a click unless the table says otherwise. The last two
+rows come from a second start of the same build, without a control of their
+own. The sign-in boxes are the ones that changed in the first pass.
 The new account was stored as `screencheck`. macOS left the quotation marks
 alone in the control too, so this says nothing about quotation marks.
 
 An older account signed in with its username as typed. The project header read
-"Initiation · Six Sigma". The charter that had said "Completed" with two of its
-parts filled in said "In progress".
+"Initiation · Six Sigma". The charter that had said "Completed" with only a problem
+statement now said "In progress"; its business case had been added since.
 
 ## Not tested
 
-- The other boxes changed for REL-40 (App Settings password form, Admin, the
-  scheduling names and the signing settings) and the new names in the
-  new-project steps. Component tests cover them; they use the same three
-  attributes as the boxes above.
+- The other boxes changed for REL-40: the App Settings password form, Admin, the
+  first sign-in form, the names of stakeholders and resources, and the signing
+  settings. The stakeholder name was changed after this check. Also the new
+  names in the new-project steps. Component tests cover them; the boxes use the
+  same three attributes as the ones above.
 - Saving recovery codes as a PDF, and the messages for damaged data (REL-35).
 - The app on Linux or Windows.
