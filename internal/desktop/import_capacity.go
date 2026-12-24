@@ -20,6 +20,7 @@ import (
 	"gopmgr/internal/crypto"
 	"gopmgr/internal/db"
 	"gopmgr/internal/export"
+	"gopmgr/internal/privatefs"
 	"gopmgr/internal/sysmem"
 )
 
@@ -348,7 +349,7 @@ var capacityImportOptions = export.MSPDIImportOptions{
 // measures it. The file is built before measuring, so only the import
 // counts.
 func runCapacitySample(n int) (CapacitySampleWire, error) {
-	dir, err := os.MkdirTemp("", "gopmgr-capacity-")
+	dir, err := privatefs.MkdirTemp("", "gopmgr-capacity-")
 	if err != nil {
 		return CapacitySampleWire{}, err
 	}

@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"gopmgr/internal/privatefs"
 )
 
 // A project file from outside this account (a restored backup) defines its
@@ -416,7 +418,7 @@ func referenceSchema() (schemaShape, error) {
 }
 
 func buildReferenceSchema() (shape schemaShape, err error) {
-	dir, err := os.MkdirTemp("", "gopmgr-schema-reference-")
+	dir, err := privatefs.MkdirTemp("", "gopmgr-schema-reference-")
 	if err != nil {
 		return shape, fmt.Errorf("reference schema: %w", err)
 	}

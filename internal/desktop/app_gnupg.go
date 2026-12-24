@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"gopmgr/internal/privatefs"
 	"gopmgr/internal/signing"
 )
 
@@ -25,7 +26,7 @@ func (a *App) signFileWithGnuPG(inputPath, keyID string) (signature []byte, err 
 	}
 	ctx, cancel := context.WithTimeout(base, 2*time.Minute)
 	defer cancel()
-	directory, err := os.MkdirTemp("", "gopmgr-signature-*")
+	directory, err := privatefs.MkdirTemp("", "gopmgr-signature-*")
 	if err != nil {
 		return nil, fmt.Errorf("create private GnuPG staging directory: %w", err)
 	}

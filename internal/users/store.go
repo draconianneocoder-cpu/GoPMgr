@@ -37,6 +37,7 @@ import (
 
 	"gopmgr/internal/auth"
 	"gopmgr/internal/crypto"
+	"gopmgr/internal/privatefs"
 	"gopmgr/internal/sqlitedriver"
 )
 
@@ -970,7 +971,7 @@ func ensurePrivateDir(path string) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o700) // #nosec G302 -- this is a private directory mode, not a file mode.
+	return privatefs.SecureDir(path)
 }
 
 func ensurePrivateSQLiteFiles(path string) error {
