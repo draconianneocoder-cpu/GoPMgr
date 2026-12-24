@@ -70,6 +70,40 @@ describe('autosave persistence contract', () => {
       vi.resetModules();
     }
   });
+  it('runs its timer only while it is on and an editor is open', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const { autosave: timed } = await import('./autosave.svelte');
+    let value = 'original';
+    const save = vi.fn(async () => undefined);
+    const register = () => timed.register(() => value, save);
+    try {
+      let unregister = register();
+      expect(vi.getTimerCount()).toBe(0); // off
+      timed.setInterval(5);
+      expect(vi.getTimerCount()).toBe(1);
+      const unregisterSecond = register();
+      expect(vi.getTimerCount()).toBe(1);
+      unregister();
+      expect(vi.getTimerCount()).toBe(1);
+      unregisterSecond();
+      expect(vi.getTimerCount()).toBe(0); // no editor
+
+      unregister = register();
+      timed.setInterval(0);
+      expect(vi.getTimerCount()).toBe(0);
+      timed.setInterval(5);
+      value = 'edited';
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(save).toHaveBeenCalledTimes(1);
+      unregister();
+    } finally {
+      timed.setInterval(0);
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.resetModules();
+    }
+  });
   it('routes a registered save only to that editor and blocks navigation while in flight', async () => {
     let value = 'original';
     const snapshot = () => value;

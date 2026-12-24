@@ -312,7 +312,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         >
           <g transform="translate(20,20)">
             <!-- edges first so nodes overlay them -->
-            {#each layout.edges as e, i}
+            {#each layout.edges as e}
               <line
                 x1={e.x1}
                 y1={e.y1}

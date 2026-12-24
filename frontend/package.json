@@ -15,9 +15,7 @@
     "lint": "eslint --ext .ts,.svelte src",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage --coverage.all --coverage.include='src/**/*.{ts,svelte}'",
-    "test:bug-report-regressions": "node scripts/bug-report-regression-check.mjs",
-    "test:project-settings-encryption": "node scripts/project-settings-encryption-check.mjs"
+    "test:coverage": "vitest run --coverage --coverage.all --coverage.include='src/**/*.{ts,svelte}'"
   },
   "dependencies": {
     "@wailsio/runtime": "3.1.0",

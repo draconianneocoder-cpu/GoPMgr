@@ -35,7 +35,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cols: string[];
     cells: string[][];
   }
-  interface MatrixLayout extends MatrixDoc {}
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<MatrixDoc>({

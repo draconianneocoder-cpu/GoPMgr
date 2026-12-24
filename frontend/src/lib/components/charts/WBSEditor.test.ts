@@ -419,3 +419,14 @@ describe('WBSEditor undo keeps a later edit (REL-09)', () => {
     expect(saved(app)).toBe('Project(Build(Frame))');
   });
 });
+
+describe('WBS effort', () => {
+  it('saves a negative effort as zero', async () => {
+    const { app, getByLabelText, getByRole } = await mountSelected();
+    await fireEvent.input(getByLabelText('Effort (units)'), { target: { value: '-3' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    const saved = app.SaveChart.mock.lastCall![0] as { data: string };
+    expect(JSON.parse(saved.data).root.effort).toBe(0);
+  });
+});

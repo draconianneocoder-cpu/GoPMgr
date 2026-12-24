@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { FONT_MONO, FONT_SANS } from './typography';
+import { FONT_SANS } from './typography';
 
 // Read from disk, as persistence-boundary-strings.test.ts explains, so these
 // files stay out of Vite's module graph.
@@ -110,11 +110,10 @@ describe('IBM Plex typography', () => {
     ]);
   });
 
-  it('keeps the Tailwind font tokens and the canvas font stacks identical', () => {
+  it('keeps the Tailwind Sans token and the canvas font stack identical', () => {
     expect(themeToken('font-sans')).toBe(FONT_SANS);
-    expect(themeToken('font-mono')).toBe(FONT_MONO);
     expect(FONT_SANS.startsWith('"IBM Plex Sans",')).toBe(true);
-    expect(FONT_MONO.startsWith('"IBM Plex Mono",')).toBe(true);
+    expect(themeToken('font-mono').startsWith('"IBM Plex Mono",')).toBe(true);
   });
 
   it('preloads only declared Sans faces, as fonts, with CORS so the preload is reused', () => {

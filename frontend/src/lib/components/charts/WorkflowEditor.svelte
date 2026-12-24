@@ -122,7 +122,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as Layout;
-    if (r.error) layoutError = String((r.error as any)?.message ?? r.error);
+    if (r.error) layoutError = r.error instanceof Error ? r.error.message : String(r.error);
   }
 
 

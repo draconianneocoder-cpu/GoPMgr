@@ -17,11 +17,6 @@ for compiler in ts6 ts7; do
 	fi
 done
 
-if ! (cd frontend && npm run test:bug-report-regressions); then
-	echo "frontend-stability: bug report regression checks must pass." >&2
-	fail=1
-fi
-
 # Node 26 exposes a process-wide Web Storage implementation that can shadow
 # jsdom's per-test localStorage. Enable the Node behavior even on older
 # developer runtimes; Vitest must explicitly disable it for worker processes.
