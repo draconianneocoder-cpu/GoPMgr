@@ -3,12 +3,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { autosave } from '../../autosave.svelte';
 import SigmaFishbone from './SigmaFishbone.svelte';
 
-// These cases do not call the backend. Unexpected calls must fail.
-vi.mock('../../desktop-api', () => ({ desktopApi: {} }));
+// Only saving calls the backend. Other calls must fail.
+const saveFishbone = vi.hoisted(() => vi.fn<(id: string, data: FishboneData) => Promise<void>>(async () => undefined));
+vi.mock('../../desktop-api', () => ({ desktopApi: { SigmaSaveFishbone: saveFishbone } }));
 
 afterEach(() => {
+  saveFishbone.mockClear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -55,8 +58,6 @@ describe('SigmaFishbone 5 Whys dialog', () => {
     expect(document.activeElement).toBe(cause);
   });
 
-  // Analyze needs a drill-down of three whys. They were split only at "→",
-  // which a keyboard does not offer, so typed lines counted as one why.
   // Analyze needs three whys for one cause. They were split only at "→",
   // which keyboards do not offer, so typed lines counted as one why.
   it('keeps one why per line and shows stored whys the same way', async () => {
@@ -111,5 +112,60 @@ describe('SigmaFishbone add cause dialog', () => {
     await fireEvent.keyDown(ui.getByRole('dialog', { name: 'Add cause' }), { key: 'Escape' });
     expect(ui.queryByRole('dialog')).toBeNull();
     expect(data.branches[0].causes).toEqual([]);
+  });
+});
+
+// The whole diagram is unsaved text for the leave prompt, with what is still
+// being typed in a dialog: closing the window dropped it without asking.
+describe('SigmaFishbone unsaved text', () => {
+  const stored = (): FishboneData => ({
+    problem_statement: 'Late orders',
+    branches: [{ category: 'Man', causes: [{ id: 'cause-1', description: 'Late delivery', is_root_cause: false, five_whys: ['No van'], evidence: '' }] }],
+  });
+
+  it('is nothing in a new diagram, though the usual categories were filled in', async () => {
+    const data: FishboneData = { problem_statement: '', branches: [] };
+    const ui = render(SigmaFishbone, { props: { projectId: 's1', data } });
+    await waitFor(() => expect(data.branches).toHaveLength(6));
+    expect(autosave.hasDirty()).toBe(false);
+    ui.unmount();
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  it('is saved from the diagram, and stays unsaved with the reason if that fails', async () => {
+    const ui = render(SigmaFishbone, { props: { projectId: 's1', data: stored() } });
+    await fireEvent.input(ui.getByDisplayValue('Late orders'), { target: { value: 'Late returns' } });
+    expect(autosave.hasDirty()).toBe(true);
+    saveFishbone.mockRejectedValueOnce(new Error('disk is full'));
+    expect(await autosave.saveAll()).toBe(false);
+    expect(autosave.lastError).toBe('disk is full');
+
+    await fireEvent.click(ui.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(autosave.hasDirty()).toBe(false));
+    expect(saveFishbone.mock.calls.at(-1)).toMatchObject(['s1', { problem_statement: 'Late returns' }]);
+  });
+
+  it('includes the whys being typed, unless they are cancelled', async () => {
+    const ui = render(SigmaFishbone, { props: { projectId: 's1', data: stored() } });
+    await fireEvent.keyDown(ui.getByRole('button', { name: 'Late delivery' }), { key: 'Enter' });
+    expect(autosave.hasDirty()).toBe(false);
+    await fireEvent.input(ui.getByRole('textbox', { name: 'Five whys for this cause' }), { target: { value: 'No van\nNo budget' } });
+    expect(autosave.hasDirty()).toBe(true);
+    expect(await autosave.saveAll()).toBe(true);
+    expect(saveFishbone.mock.calls[0][1].branches[0].causes[0].five_whys).toEqual(['No van', 'No budget']);
+
+    // Stored, but no longer wanted: the diagram without them is unsaved.
+    await fireEvent.click(ui.getByRole('button', { name: 'Cancel' }));
+    expect(autosave.hasDirty()).toBe(true);
+  });
+
+  it('includes the cause being typed', async () => {
+    const ui = render(SigmaFishbone, { props: { projectId: 's1', data: stored() } });
+    await fireEvent.click(ui.getByRole('button', { name: '+ Add Cause' }));
+    expect(autosave.hasDirty()).toBe(false);
+    await fireEvent.input(ui.getByLabelText('Cause description'), { target: { value: ' No driver ' } });
+    expect(await autosave.saveAll()).toBe(true);
+    expect(saveFishbone.mock.calls[0][1].branches[0].causes.map((cause) => [cause.id, cause.description]))
+      .toEqual([['cause-1', 'Late delivery'], ['cause-2', 'No driver']]);
   });
 });

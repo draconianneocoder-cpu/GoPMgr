@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
+  import { createSectionDraft } from './section-draft';
 
   let {
     projectId = '',
@@ -27,6 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (data.branches.length === 0) {
       data.branches = defaultCategories.map(c => ({ category: c, causes: [] }));
     }
+    draft.open();
   });
 
   function nextCauseID(): string {
@@ -50,14 +52,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function confirmAddCause() {
     const description = newCause.trim();
     if (addingTo === null || !description) return;
-    data.branches[addingTo].causes.push({
-      id: nextCauseID(),
-      description,
-      is_root_cause: false,
-      five_whys: [],
-      evidence: ''
-    });
+    data.branches[addingTo].causes.push(newCauseNamed(description));
     addingTo = null;
+  }
+
+  function newCauseNamed(description: string): FishboneCause {
+    return { id: nextCauseID(), description, is_root_cause: false, five_whys: [], evidence: '' };
   }
 
   function openFiveWhys(branchIdx: number, causeIdx: number) {
@@ -68,10 +68,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function saveFiveWhys() {
     if (selectedCause) {
       const { branchIdx, causeIdx } = selectedCause;
-      data.branches[branchIdx].causes[causeIdx].five_whys = whysInput.split(/[→\n]/).map(s => s.trim()).filter(Boolean);
+      data.branches[branchIdx].causes[causeIdx].five_whys = typedWhys();
       selectedCause = null;
     }
   }
+
+  function typedWhys(): string[] {
+    return whysInput.split(/[→\n]/).map(s => s.trim()).filter(Boolean);
+  }
+
+  // The diagram to store: as shown, with what is typed in an open dialog.
+  function diagram(): FishboneData {
+    const result = $state.snapshot(data);
+    if (selectedCause) {
+      result.branches[selectedCause.branchIdx].causes[selectedCause.causeIdx].five_whys = typedWhys();
+    }
+    if (addingTo !== null && newCause.trim()) {
+      result.branches[addingTo].causes.push(newCauseNamed(newCause.trim()));
+    }
+    return result;
+  }
+
+  const draft = createSectionDraft(
+    () => JSON.stringify(diagram()),
+    async () => { await desktopApi.SigmaSaveFishbone(projectId, diagram()); },
+  );
 
   function activateSvgAction(event: KeyboardEvent, action: () => void) {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -83,10 +104,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function saveAll() {
     saving = true;
     try {
-      await desktopApi.SigmaSaveFishbone(projectId, data);
+      await draft.save();
       showToast('Fishbone diagram saved', 'success');
     } catch (err: any) {
-      showToast(`Save failed: ${err}`, 'error');
+      showToast(`Save failed: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }

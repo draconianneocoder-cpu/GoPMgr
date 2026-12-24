@@ -5,7 +5,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import SigmaProjectView from './SigmaProjectView.svelte';
-import { session } from '../../session.svelte';
+import { autosave } from '../../autosave.svelte';
+import {
+  cancelNavigation, discardAndContinueNavigation, goto, navigation, saveAndContinueNavigation, session,
+} from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -58,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   session.editingId = null;
+  cancelNavigation();
 });
 
 // Added 2026-08-19 alongside migrating the header "&larr; Sigma Home" nav
@@ -359,5 +363,139 @@ describe('SigmaProjectView charter sponsor and scope', () => {
     expect(app.SigmaSaveCharter.mock.calls[0][0]).toMatchObject({
       sponsor: 'Bea Jones', scope_in: ['Orders', 'Delivery'], scope_out: [],
     });
+  });
+});
+
+// Leaving the project or advancing its phase dropped unsaved text without
+// asking, and advancing checked the stored text, not what was on screen.
+describe('SigmaProjectView unsaved text', () => {
+  let storedCharter: Record<string, unknown>;
+  let phase: string;
+  let ready: boolean;
+  beforeEach(async () => {
+    storedCharter = { ...(await app.SigmaGetCharter()), goal_statement: 'Stored goal' };
+    phase = 'define';
+    ready = true;
+    session.view = 'sigma_project';
+    const project = await app.SigmaGetProject();
+    app.SigmaGetProject = vi.fn(async () => ({ ...project, phase }));
+    app.SigmaGetCharter = vi.fn(async () => structuredClone(storedCharter));
+    app.SigmaSaveCharter = vi.fn(async (next: Record<string, unknown>) => { storedCharter = structuredClone(next); });
+    app.SigmaGetSIPOC = vi.fn(async () => ({ project_id: 'sig-1', process_name: '', process_scope: '', start_trigger: '', end_trigger: '', elements: [] }));
+    app.SigmaSaveSIPOC = vi.fn(async () => undefined);
+    app.SigmaGetVoC = vi.fn(async () => ({ project_id: 'sig-1', entries: [] }));
+    app.SigmaCheckReadiness = vi.fn(async () => ({ score: 0, can_advance: ready, checks: [], missing_list: 'SIPOC Diagram' }));
+    app.SigmaAdvancePhase = vi.fn(async (_id: string, next: string) => { phase = next; });
+  });
+
+  async function typeGoal() {
+    const ui = render(SigmaProjectView);
+    const goal = await ui.findByLabelText('Goal Statement');
+    expect(autosave.hasDirty()).toBe(false);
+    await fireEvent.input(goal, { target: { value: 'Typed goal' } });
+    return ui;
+  }
+
+  it('asks before leaving, and saves the charter with its scope', async () => {
+    const ui = await typeGoal();
+    await fireEvent.input(ui.getByLabelText('In Scope (one item per line)'), { target: { value: ' Orders \n\n' } });
+    goto('sigma_dashboard');
+    expect(session.view).toBe('sigma_project');
+    app.SigmaSaveCharter.mockRejectedValueOnce(new Error('disk is full'));
+    await saveAndContinueNavigation();
+    expect(navigation.error).toBe('disk is full');
+
+    await saveAndContinueNavigation();
+    expect(storedCharter).toMatchObject({ project_id: 'sig-1', goal_statement: 'Typed goal', scope_in: ['Orders'] });
+    expect(session.view).toBe('sigma_dashboard');
+  });
+
+  it('is saved before the phase is checked and advanced', async () => {
+    const ui = await typeGoal();
+    let checked: unknown;
+    app.SigmaCheckReadiness.mockImplementationOnce(async () => {
+      checked = storedCharter.goal_statement;
+      return { score: 100, can_advance: true, checks: [], missing_list: '' };
+    });
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    expect(navigation.pending).not.toBeNull();
+    expect(app.SigmaCheckReadiness).not.toHaveBeenCalled();
+
+    await saveAndContinueNavigation();
+    expect(checked).toBe('Typed goal');
+    expect(app.SigmaAdvancePhase).toHaveBeenCalledWith('sig-1', 'measure');
+    expect(await ui.findByText('Descriptive Statistics & Capability')).toBeInTheDocument();
+    expect(session.view).toBe('sigma_project');
+    expect(session.editingId).toBe('sig-1');
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  it.each([
+    ['is refused', () => { ready = false; }],
+    ['fails', () => { app.SigmaCheckReadiness.mockRejectedValueOnce(new Error('disk is busy')); }],
+  ])('leaves the screen once discarded, also when the advance %s', async (_why, arrange) => {
+    const ui = await typeGoal();
+    arrange();
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    await discardAndContinueNavigation();
+
+    expect(app.SigmaSaveCharter).not.toHaveBeenCalled();
+    expect(await ui.findByLabelText('Goal Statement')).toHaveValue('Stored goal');
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  // The reload could read the charter before the save, and then show text
+  // that is no longer the stored text.
+  it('that is still being saved is stored before the phase is checked', async () => {
+    ready = false;
+    let store!: () => void;
+    app.SigmaSaveCharter.mockImplementationOnce((next: Record<string, unknown>) => new Promise<void>((resolve) => {
+      store = () => { storedCharter = structuredClone(next); resolve(); };
+    }));
+    const ui = await typeGoal();
+    await fireEvent.click(ui.getByRole('button', { name: 'Save Charter' }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    const advanced = discardAndContinueNavigation();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(app.SigmaCheckReadiness).not.toHaveBeenCalled();
+    store();
+    await advanced;
+    expect(app.SigmaCheckReadiness).toHaveBeenCalledTimes(1);
+    expect(await ui.findByLabelText('Goal Statement')).toHaveValue('Typed goal');
+  });
+
+  it('cannot be typed while the phase advances', async () => {
+    let finish!: (value: unknown) => void;
+    app.SigmaCheckReadiness.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const ui = render(SigmaProjectView);
+    const goal = await ui.findByLabelText('Goal Statement');
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    const main = goal.closest('main') as HTMLElement;
+    expect(main.inert).toBe(true);
+    finish({ score: 0, can_advance: false, checks: [], missing_list: 'SIPOC Diagram' });
+    await waitFor(() => expect(main.inert).toBe(false));
+  });
+
+  it('does not bring back a user who left while the phase was being checked', async () => {
+    let finish!: (value: unknown) => void;
+    app.SigmaCheckReadiness.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const ui = render(SigmaProjectView);
+    await ui.findByLabelText('Goal Statement');
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    goto('sigma_dashboard');
+    finish({ score: 0, can_advance: false, checks: [], missing_list: 'SIPOC Diagram' });
+    await waitFor(() => expect((ui.container.querySelector('main') as HTMLElement).inert).toBe(false));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(session.view).toBe('sigma_dashboard');
+  });
+
+  it('shows the new tool status once the charter or the SIPOC is saved', async () => {
+    const ui = await typeGoal();
+    const reads = app.SigmaGetToolStatus.mock.calls.length;
+    await fireEvent.click(ui.getByRole('button', { name: 'Save Charter' }));
+    await waitFor(() => expect(app.SigmaGetToolStatus.mock.calls.length).toBe(reads + 1));
+    await fireEvent.click((await ui.findAllByRole('button', { name: 'Save' }))[0]);
+    await waitFor(() => expect(app.SigmaGetToolStatus.mock.calls.length).toBe(reads + 2));
+    expect(app.SigmaSaveSIPOC).toHaveBeenCalledTimes(1);
   });
 });

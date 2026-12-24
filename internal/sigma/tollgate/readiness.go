@@ -24,6 +24,19 @@ type Result struct {
 	MissingList string  `json:"missing_list"`
 }
 
+// SIPOCComplete reports whether every SIPOC category has at least one element.
+// The Define tollgate and the phase's tool status both use it.
+func SIPOCComplete(d *domain.SIPOCData) bool {
+	if d == nil {
+		return false
+	}
+	missing := map[string]bool{"supplier": true, "input": true, "process": true, "output": true, "customer": true}
+	for _, element := range d.Elements {
+		delete(missing, element.Category)
+	}
+	return len(missing) == 0
+}
+
 // CheckDefineReadiness evaluates the Define phase charter completeness.
 func CheckDefineReadiness(c domain.Charter, sipoc *domain.SIPOCData, voc *domain.VoCData) Result {
 	hasCTQs := false
@@ -64,8 +77,8 @@ func CheckDefineReadiness(c domain.Charter, sipoc *domain.SIPOCData, voc *domain
 		},
 		{
 			Name:    "SIPOC Diagram",
-			Passed:  sipoc != nil && len(sipoc.Elements) >= 5,
-			Message: "Add at least one element to each SIPOC category (5 minimum).",
+			Passed:  SIPOCComplete(sipoc),
+			Message: "Add at least one element to each SIPOC category.",
 		},
 		{
 			Name:    "CTQs Defined",

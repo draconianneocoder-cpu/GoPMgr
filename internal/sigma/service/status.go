@@ -5,6 +5,7 @@ package service
 
 import (
 	"gopmgr/internal/sigma/domain"
+	"gopmgr/internal/sigma/tollgate"
 )
 
 // ToolStatus represents the completion state of a single tool.
@@ -43,7 +44,7 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		}
 
 		sipocStatus := "not_started"
-		if sipoc != nil && len(sipoc.Elements) >= 5 {
+		if tollgate.SIPOCComplete(sipoc) {
 			sipocStatus = "completed"
 		} else if sipoc != nil && len(sipoc.Elements) > 0 {
 			sipocStatus = "active"

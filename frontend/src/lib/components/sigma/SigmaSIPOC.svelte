@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
+  import { createSectionDraft } from './section-draft';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -33,6 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let sipocData = $state<SIPOCData>(blankSIPOC());
   let loading = $state(true);
   let loadError = $state('');
+  let saving = $state(false);
 
   const categories = [
     { key: 'supplier', label: 'Suppliers', color: 'border-blue-500' },
@@ -41,6 +43,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { key: 'output', label: 'Outputs', color: 'border-orange-500' },
     { key: 'customer', label: 'Customers', color: 'border-red-500' },
   ];
+
+  const draft = createSectionDraft(
+    () => JSON.stringify(sipocData),
+    async () => {
+      await desktopApi.SigmaSaveSIPOC(projectID, $state.snapshot(sipocData));
+      void onSaved?.();
+    },
+  );
 
   onMount(async () => {
     await loadSIPOC();
@@ -52,6 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const data = await desktopApi.SigmaGetSIPOC(projectID);
       sipocData = { ...data, elements: data.elements ?? [] };
+      draft.open();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -60,12 +71,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function saveSIPOC() {
+    saving = true;
     try {
-      await desktopApi.SigmaSaveSIPOC(projectID, sipocData);
+      await draft.save();
       showToast('SIPOC saved', 'success');
-      void onSaved?.();
-    } catch (e) {
-      showToast('Failed to save SIPOC', 'error');
+    } catch (err: any) {
+      showToast(`Failed to save SIPOC: ${err?.message ?? err}`, 'error');
+    } finally {
+      saving = false;
     }
   }
 
@@ -103,7 +116,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <h3>SIPOC Diagram</h3>
     {#if !loading && !loadError}
       <div class="actions">
-        <Button variant="primary" size="lg" onclick={saveSIPOC}>Save</Button>
+        <Button variant="primary" size="lg" onclick={saveSIPOC} disabled={saving}>Save</Button>
       </div>
     {/if}
   </div>

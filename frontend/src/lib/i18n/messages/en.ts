@@ -37,7 +37,7 @@ export const en = {
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
   'chartConflict.leave': 'Back to dashboard',
   'unsaved.title': 'Unsaved changes',
-  'unsaved.description': 'Save the current editor before leaving this view?',
+  'unsaved.description': 'Save your changes before you continue?',
   'unsaved.cancel': 'Cancel',
   'unsaved.discard': 'Discard',
   'unsaved.save': 'Save and continue',

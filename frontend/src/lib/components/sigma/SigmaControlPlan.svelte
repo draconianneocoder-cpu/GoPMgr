@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
+  import { createSectionDraft } from './section-draft';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -22,6 +23,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let items = $state<SigmaControlPlanItem[]>([]);
   let loading = $state(true);
   let loadError = $state('');
+  let saving = $state(false);
+
+  const draft = createSectionDraft(
+    () => JSON.stringify(items),
+    async () => {
+      await desktopApi.SigmaSaveControlPlan(projectID, $state.snapshot(items));
+      void onSaved?.();
+    },
+  );
 
   onMount(async () => {
     await loadControlPlan();
@@ -32,6 +42,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loadError = '';
     try {
       items = (await desktopApi.SigmaGetControlPlan(projectID) ?? []);
+      draft.open();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -40,12 +51,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function saveControlPlan() {
+    saving = true;
     try {
-      await desktopApi.SigmaSaveControlPlan(projectID, items);
+      await draft.save();
       showToast('Control Plan saved', 'success');
-      void onSaved?.();
-    } catch (e) {
-      showToast('Failed to save control plan', 'error');
+    } catch (err: any) {
+      showToast(`Failed to save control plan: ${err?.message ?? err}`, 'error');
+    } finally {
+      saving = false;
     }
   }
 
@@ -80,7 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addItem}>+ Add Item</Button>
-        <Button variant="primary" size="lg" onclick={saveControlPlan}>Save</Button>
+        <Button variant="primary" size="lg" onclick={saveControlPlan} disabled={saving}>Save</Button>
       </div>
     {/if}
   </div>

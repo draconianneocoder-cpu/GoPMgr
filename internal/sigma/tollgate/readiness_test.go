@@ -96,12 +96,45 @@ func TestCheckDefineReadiness_CanAdvanceThresholdIs80Pct(t *testing.T) {
 	// Pass 6 of 7: add SIPOC. Still no CTQs.
 	sipoc := &domain.SIPOCData{
 		Elements: []domain.SIPOCElement{
-			{}, {}, {}, {}, {},
+			{Category: "supplier"}, {Category: "input"}, {Category: "process"},
+			{Category: "output"}, {Category: "customer"},
 		},
 	}
 	res6 := CheckDefineReadiness(charter, sipoc, nil)
 	if !res6.CanAdvance {
 		t.Errorf("6/7 checks (score=%.1f) SHOULD allow advance", res6.Score)
+	}
+}
+
+// The check asks for an element in each category, but counted elements, so
+// five suppliers passed it.
+func TestCheckDefineReadiness_SIPOCNeedsEveryCategory(t *testing.T) {
+	for name, tc := range map[string]struct {
+		categories []string
+		want       bool
+	}{
+		"one of each":       {[]string{"customer", "supplier", "output", "input", "process"}, true},
+		"more than one":     {[]string{"supplier", "supplier", "input", "process", "process", "output", "customer"}, true},
+		"five suppliers":    {[]string{"supplier", "supplier", "supplier", "supplier", "supplier"}, false},
+		"no supplier":       {[]string{"input", "input", "process", "output", "customer"}, false},
+		"no input":          {[]string{"supplier", "supplier", "process", "output", "customer"}, false},
+		"no process":        {[]string{"supplier", "input", "input", "output", "customer"}, false},
+		"no output":         {[]string{"supplier", "input", "process", "process", "customer"}, false},
+		"no customer":       {[]string{"supplier", "input", "process", "output", "output"}, false},
+		"unknown category":  {[]string{"supplier", "input", "process", "output", "other"}, false},
+		"nothing in it yet": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sipoc := &domain.SIPOCData{}
+			for _, category := range tc.categories {
+				sipoc.Elements = append(sipoc.Elements, domain.SIPOCElement{Category: category})
+			}
+			for _, check := range CheckDefineReadiness(domain.Charter{}, sipoc, nil).Checks {
+				if check.Name == "SIPOC Diagram" && check.Passed != tc.want {
+					t.Errorf("SIPOC with %v passed = %v, want %v", tc.categories, check.Passed, tc.want)
+				}
+			}
+		})
 	}
 }
 
