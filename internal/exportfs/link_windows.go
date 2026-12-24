@@ -12,7 +12,7 @@ import (
 )
 
 // linkUnsupportedByPlatform reports CreateHardLink's "Incorrect function"
-// on an exFAT volume, seen on Windows Server on 2026-12-23.
+// on an exFAT volume. Exports to one passed on Windows Server on 2026-12-23.
 func linkUnsupportedByPlatform(err error) bool {
 	return errors.Is(err, windows.ERROR_INVALID_FUNCTION)
 }
