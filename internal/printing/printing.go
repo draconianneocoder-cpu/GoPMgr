@@ -56,6 +56,34 @@ var ErrUnsupported = errors.New("printing: no print service on this computer")
 // timeout bounds every print-service command.
 const timeout = 30 * time.Second
 
+// leftoverWait is how long a command's output may stay open after the command
+// ended or was stopped, for example held by a process it started.
+const leftoverWait = 2 * time.Second
+
+// Limits on what is kept of a command's output.
+const (
+	maxStdout = 1 << 20
+	maxStderr = 4 << 10
+)
+
+// limitedBuffer keeps the first max bytes written to it. It accepts the rest
+// and drops it, because refusing it would stop the command. The buffer is not
+// embedded: io.Copy would then use its ReadFrom, which has no limit.
+type limitedBuffer struct {
+	kept bytes.Buffer
+	max  int
+	full bool // something was dropped
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	keep := p
+	if room := b.max - b.kept.Len(); len(p) > room {
+		keep, b.full = p[:room], true
+	}
+	b.kept.Write(keep)
+	return len(p), nil
+}
+
 // Fixed paths: the print service is never looked up on PATH.
 const (
 	lpPath     = "/usr/bin/lp"
@@ -80,7 +108,18 @@ type command struct {
 
 // windowsListScript prints one tab-separated line per printer. The tab is
 // joined as [char]9: PowerShell's `t escape works only in double quotes.
-const windowsListScript = `Get-CimInstance Win32_Printer | ForEach-Object { ($_.Name, $_.PortName, $_.Default, $_.Network) -join [char]9 }`
+const windowsListScript = `Get-CimInstance Win32_Printer | ForEach-Object { ($_.Name, $_.PortName, $_.Default, $_.Network, $_.DriverName) -join [char]9 }`
+
+// powershell runs script in Windows PowerShell. It writes redirected output in
+// the console's code page unless told otherwise, which garbles a printer's
+// name outside that page, so the script first selects UTF-8.
+func powershell(script string) command {
+	return command{
+		path: powershellPath(),
+		args: []string{"-NoProfile", "-NonInteractive", "-Command",
+			"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; " + script},
+	}
+}
 
 // runCommand runs c and returns its standard output. Tests replace it so
 // nothing is printed.
@@ -88,15 +127,22 @@ var runCommand = func(ctx context.Context, c command) (string, error) {
 	cmd := exec.CommandContext(ctx, c.path, c.args...) //nolint:gosec // fixed absolute path; arguments are a validated printer name and a fixed title
 	cmd.Env = append(os.Environ(), c.env...)
 	cmd.Stdin = strings.NewReader(c.stdin)
-	var stdout, stderr bytes.Buffer
+	stdout, stderr := limitedBuffer{max: maxStdout}, limitedBuffer{max: maxStderr}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = leftoverWait
 	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+		if errors.Is(err, exec.ErrWaitDelay) { // it succeeded, but some output may be missing
+			return "", fmt.Errorf("printing: the print service's answer may be incomplete: %w", err)
+		}
+		if msg := strings.TrimSpace(stderr.kept.String()); msg != "" {
 			return "", fmt.Errorf("printing: %s", msg)
 		}
 		return "", fmt.Errorf("printing: %w", err)
 	}
-	return stdout.String(), nil
+	if stdout.full {
+		return "", errors.New("printing: the print service's answer is too long")
+	}
+	return stdout.kept.String(), nil
 }
 
 // statPath is os.Stat, replaced in tests.
@@ -110,6 +156,7 @@ func Printers(ctx context.Context) ([]Printer, error) {
 
 // Print prints text on printer, which must be in Printers' listing, with a
 // job title that must not contain anything secret: print queues show it.
+// Windows ignores title, since Out-Printer has no setting for it.
 func Print(ctx context.Context, printer, title, text string) error {
 	return printFor(ctx, runtime.GOOS, printer, title, text)
 }
@@ -118,10 +165,7 @@ func printersFor(ctx context.Context, goos string) ([]Printer, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if goos == "windows" {
-		out, err := runCommand(ctx, command{
-			path: powershellPath(),
-			args: []string{"-NoProfile", "-NonInteractive", "-Command", windowsListScript},
-		})
+		out, err := runCommand(ctx, powershell(windowsListScript))
 		if err != nil {
 			return nil, err
 		}
@@ -160,6 +204,9 @@ func printFor(ctx context.Context, goos, printer, title, text string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, err = runCommand(ctx, printCommand(goos, printer, title, text))
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil // the command succeeded, so the job was accepted
+	}
 	return err
 }
 
@@ -168,12 +215,9 @@ func printFor(ctx context.Context, goos, printer, title, text string) error {
 // the text only on standard input.
 func printCommand(goos, printer, title, text string) command {
 	if goos == "windows" {
-		return command{
-			path:  powershellPath(),
-			args:  []string{"-NoProfile", "-NonInteractive", "-Command", `$input | Out-Printer -Name $env:GOPMGR_PRINTER`},
-			env:   []string{"GOPMGR_PRINTER=" + printer},
-			stdin: text,
-		}
+		c := powershell(`$input | Out-Printer -Name $env:GOPMGR_PRINTER`)
+		c.env, c.stdin = []string{"GOPMGR_PRINTER=" + printer}, text
+		return c
 	}
 	return command{
 		path:  lpPath,
@@ -233,17 +277,17 @@ func cupsConnection(uri string) (Connection, bool) {
 	}
 }
 
-// parseWindowsPrinters reads tab-separated Name, PortName, Default, Network
-// lines, leaving out printers that save to a file or are not printers.
+// parseWindowsPrinters reads tab-separated Name, PortName, Default, Network,
+// DriverName lines, leaving out printers that save to a file or are not printers.
 func parseWindowsPrinters(out string) []Printer {
 	var printers []Printer
 	for line := range strings.SplitSeq(out, "\n") {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(fields) != 4 || fields[0] == "" {
+		if len(fields) != 5 || fields[0] == "" {
 			continue
 		}
 		name, port := fields[0], strings.ToUpper(fields[1])
-		if windowsSavesToFile(name, port) {
+		if windowsSavesToFile(name, port, fields[4]) {
 			continue
 		}
 		conn := Local
@@ -256,7 +300,10 @@ func parseWindowsPrinters(out string) []Printer {
 	return printers
 }
 
-func windowsSavesToFile(name, port string) bool {
+// windowsSavesToFile reports whether a printer puts the page on disk instead
+// of on paper. A printer can be renamed, so its driver counts too. "xps" counts
+// only in the name: drivers for paper printers have it in theirs.
+func windowsSavesToFile(name, port, driver string) bool {
 	switch port {
 	case "PORTPROMPT:", "FILE:", "NUL:", "XPSPORT:", "SHRFAX:":
 		return true
@@ -264,6 +311,12 @@ func windowsSavesToFile(name, port string) bool {
 	lower := strings.ToLower(name)
 	for _, s := range []string{"pdf", "xps", "onenote", "fax"} {
 		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	driver = strings.ToLower(driver)
+	for _, s := range []string{"pdf", "document writer", "onenote", "fax"} {
+		if strings.Contains(driver, s) {
 			return true
 		}
 	}
