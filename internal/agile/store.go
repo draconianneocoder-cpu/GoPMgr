@@ -9,11 +9,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"gopmgr/internal/db"
 )
 
 // Store wraps a *sql.DB and provides CRUD over the agile_* tables.
-// The *sql.DB itself comes from the caller's *db.Database; this
-// package accepts the raw handle so we don't create an import cycle.
+// The *sql.DB itself comes from the caller's *db.Database.
 type Store struct {
 	Conn      *sql.DB
 	ProjectID string
@@ -433,11 +434,28 @@ func (s *Store) ListWorkItems(sprintID, state, assignee string) ([]WorkItem, err
 	return out, rows.Err()
 }
 
-// DeleteWorkItem removes one of this project's work items. An ID that is
-// not one of them is a no-op.
-func (s *Store) DeleteWorkItem(id string) error {
-	_, err := s.Conn.Exec(`DELETE FROM agile_work_items WHERE id = ? AND project_id = ?`, id, s.ProjectID)
-	return err
+// DeleteWorkItem removes one of this project's work items and adds actions to
+// the plain audit log in the same transaction. An ID that is not one of them
+// is a no-op, and is not logged.
+func (s *Store) DeleteWorkItem(id string, actions ...db.AuditAction) error {
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM agile_work_items WHERE id = ? AND project_id = ?`, id, s.ProjectID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	for _, action := range actions {
+		if err := db.LogActionTx(tx, action); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // MoveWorkItem updates state + order in one statement. Used by the

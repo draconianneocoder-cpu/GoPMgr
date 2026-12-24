@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -224,7 +225,7 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 }
 
 // TestDeleteChart_WritesAuditLog confirms that DeleteChart records a
-// delete_chart entry in the audit_log before removing the chart.
+// delete_chart entry in the audit_log.
 func TestDeleteChart_WritesAuditLog(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
@@ -248,7 +249,7 @@ func TestDeleteChart_WritesAuditLog(t *testing.T) {
 }
 
 // TestDeleteDocument_WritesAuditLog confirms that DeleteDocument records a
-// delete_document entry in the audit_log before removing the document.
+// delete_document entry in the audit_log.
 func TestDeleteDocument_WritesAuditLog(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
@@ -483,7 +484,7 @@ func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 }
 
 // TestDeleteWorkItem_WritesAuditLog confirms that DeleteWorkItem records a
-// delete_work_item entry in the audit_log before removing the work item.
+// delete_work_item entry in the audit_log.
 func TestDeleteWorkItem_WritesAuditLog(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
@@ -519,5 +520,91 @@ func TestDeleteWorkItem_WritesAuditLog(t *testing.T) {
 
 	if n := auditCount(t, app, "delete_work_item", wi.ID); n != 1 {
 		t.Fatalf("audit_log delete_work_item count = %d, want 1", n)
+	}
+}
+
+// A delete and its audit_log row are stored together: a delete that cannot be
+// logged does not happen, and one that is refused or removes nothing is not logged.
+func TestDeletesAndTheirAuditRowsAreStoredTogether(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Audit Plan")
+	chart, err := app.SaveChart(db.Chart{Kind: "raci", Title: "Kept chart"})
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	doc, err := app.NewDocument("charter_word", "Kept charter")
+	if err != nil {
+		t.Fatalf("NewDocument: %v", err)
+	}
+	if err := app.SetAgileEnabled(true); err != nil {
+		t.Fatalf("SetAgileEnabled: %v", err)
+	}
+	board, err := app.EnsureDefaultBoard()
+	if err != nil {
+		t.Fatalf("EnsureDefaultBoard: %v", err)
+	}
+	item, err := app.SaveWorkItem(agile.WorkItem{Type: agile.WorkItemStory, Title: "Kept story", State: board.Columns[0].ID})
+	if err != nil {
+		t.Fatalf("SaveWorkItem: %v", err)
+	}
+	app.mu.RLock()
+	conn := app.db.Conn
+	app.mu.RUnlock()
+
+	cases := []struct {
+		action, table, id string
+		remove            func(string) error
+	}{
+		{"delete_chart", "charts", chart.ID, app.DeleteChart},
+		{"delete_document", "documents", doc.ID, app.DeleteDocument},
+		{"delete_work_item", "agile_work_items", item.ID, app.DeleteWorkItem},
+	}
+	stored := func(table, id string) int {
+		t.Helper()
+		var n int
+		if err := conn.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE id = ?", id).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		return n
+	}
+
+	if _, err := conn.Exec(`CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_log
+		BEGIN SELECT RAISE(ABORT, 'audit log unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if err := c.remove(c.id); err == nil {
+			t.Errorf("%s: no error although the delete could not be logged", c.action)
+		}
+		if n := stored(c.table, c.id); n != 1 {
+			t.Errorf("%s: %d rows left, want 1: the record was deleted without an audit row", c.action, n)
+		}
+	}
+	if _, err := conn.Exec(`DROP TRIGGER refuse_audit`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := conn.Exec(`INSERT INTO charts(id, project_id, kind, title, data)
+		VALUES ('protected', ?, 'wbs_v2', 'Protected WBS', '{}')`, chart.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.DeleteChart("protected"); !errors.Is(err, db.ErrWBSProtected) {
+		t.Errorf("delete of a protected WBS chart: %v, want ErrWBSProtected", err)
+	}
+	if n := auditCount(t, app, "delete_chart", "protected"); n != 0 {
+		t.Errorf("the refused delete wrote %d audit rows, want 0", n)
+	}
+
+	for _, c := range cases {
+		if err := c.remove("no-such-id"); err != nil {
+			t.Errorf("%s of an unknown ID: %v, want nil", c.action, err)
+		}
+		if n := auditCount(t, app, c.action, "no-such-id"); n != 0 {
+			t.Errorf("%s of an unknown ID wrote %d audit rows, want 0", c.action, n)
+		}
 	}
 }

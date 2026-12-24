@@ -307,8 +307,9 @@ func (db *Database) ListCharts(projectID, kind string) ([]Chart, error) {
 	return out, nil
 }
 
-// DeleteChart removes a chart by ID.
-func (db *Database) DeleteChart(id string) error {
+// DeleteChart removes a chart by ID and adds actions to the plain audit log in
+// the same transaction. An unknown ID is a no-op, and is not logged.
+func (db *Database) DeleteChart(id string, actions ...AuditAction) error {
 	tx, err := db.Conn.Begin()
 	if err != nil {
 		return err
@@ -344,6 +345,11 @@ func (db *Database) DeleteChart(id string) error {
 		BeforeJSON: beforeJSON,
 	}); err != nil {
 		return err
+	}
+	for _, action := range actions {
+		if err := logAction(tx, action); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
