@@ -304,6 +304,84 @@ jobs:
           powershell -NoProfile -NonInteractive -Command 'Set-NetFirewallProfile -All -Enabled True -ErrorAction Stop'
           bash scripts/check-interop-java.sh --offline
 
+  windows-suite:
+    name: Windows test suite (Go and frontend)
+    # Separate from the preview job, so that a failure here does not hide the
+    # driver and worker results. Windows Server, not a desktop edition.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      WAILS3: .tmp/wails-v3/bin/wails3.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        env:
+          # Tests hash and compare checked-out bytes.
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install pinned Wails v3 CLI
+        run: |
+          mkdir -p .tmp/wails-v3/bin
+          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Build Wails (creates frontend/dist for //go:embed)
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: bash scripts/wails-build.sh
+
+      # The packages of `make test`. make's environment wrapper is not used: on
+      # Windows it ends before the tests do, and the step would pass regardless.
+      - name: Go tests
+        run: |
+          rc=0
+          go test -json -count=1 -timeout=20m . ./internal/... ./tools/... > .tmp/go-test.json || rc=$?
+          jq -Rr 'fromjson? | select(.Test == null and (.Action == "pass" or .Action == "fail" or .Action == "skip")) | "\(.Action)\t\(.Package)\t\(.Elapsed)"' .tmp/go-test.json | sort
+          jq -Rr 'fromjson? | select(.Test != null and .Action == "skip") | "skipped\t\(.Package)\t\(.Test)"' .tmp/go-test.json | sort
+          jq -Rr 'fromjson? | select(.Test != null and .Action == "fail") | "FAILED\t\(.Package)\t\(.Test)"' .tmp/go-test.json | sort
+          exit "$rc"
+
+      - name: Frontend type checks
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm run check
+
+      - name: Frontend tests
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm test
+
+      - name: Frontend smoke test
+        if: ${{ !cancelled() }}
+        run: bash scripts/frontend-smoke-check.sh
+
+      - name: Keep the Go test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-go-test
+          path: .tmp/go-test.json
+          retention-days: 7
+          include-hidden-files: true
+
   license:
     name: License check (REUSE)
     runs-on: ubuntu-26.04
