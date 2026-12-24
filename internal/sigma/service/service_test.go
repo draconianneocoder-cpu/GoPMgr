@@ -80,7 +80,10 @@ func TestSaveVoC_EmptyProjectID_ReturnsError(t *testing.T) {
 // --- GetToolStatus ---
 
 func TestGetToolStatus_MeasurePhase_ThreeNotStartedTools(t *testing.T) {
-	result := nilSvc.GetToolStatus("p1", "measure")
+	result, err := nilSvc.GetToolStatus("p1", "measure")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if result.Phase != "measure" {
 		t.Errorf("Phase = %q, want %q", result.Phase, "measure")
 	}
@@ -95,7 +98,10 @@ func TestGetToolStatus_MeasurePhase_ThreeNotStartedTools(t *testing.T) {
 }
 
 func TestGetToolStatus_UnknownPhase_ReturnsEmptyTools(t *testing.T) {
-	result := nilSvc.GetToolStatus("p1", "unknown_phase")
+	result, err := nilSvc.GetToolStatus("p1", "unknown_phase")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if result.Phase != "unknown_phase" {
 		t.Errorf("Phase = %q, want %q", result.Phase, "unknown_phase")
 	}
@@ -105,7 +111,10 @@ func TestGetToolStatus_UnknownPhase_ReturnsEmptyTools(t *testing.T) {
 }
 
 func TestGetToolStatus_EmptyPhase_ReturnsEmptyTools(t *testing.T) {
-	result := nilSvc.GetToolStatus("p1", "")
+	result, err := nilSvc.GetToolStatus("p1", "")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
 	if len(result.Tools) != 0 {
 		t.Errorf("len(Tools) = %d, want 0 for empty phase", len(result.Tools))
 	}

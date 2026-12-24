@@ -236,3 +236,75 @@ func TestSigmaExportProjectReportUsesTheProjectCurrency(t *testing.T) {
 		t.Fatalf("export with a malformed stored currency: error = %v, want a reporting currency error", err)
 	}
 }
+
+// A section that cannot be read must stop what depends on it. Read as empty,
+// it would change the readiness score, and a report would leave it out.
+func TestSigmaDamagedSectionIsReported(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Line 3")
+	app.mu.RLock()
+	conn := app.db.Conn
+	app.mu.RUnlock()
+
+	type call struct {
+		name string
+		run  func(id string) error
+	}
+	readiness := call{"SigmaCheckReadiness", func(id string) error { _, err := app.SigmaCheckReadiness(id, "define"); return err }}
+	report := call{"SigmaExportProjectReport", func(id string) error { _, err := app.SigmaExportProjectReport(id); return err }}
+	advance := call{"SigmaAdvancePhase", func(id string) error { return app.SigmaAdvancePhase(id, "measure") }}
+	tools := func(phase string) call {
+		return call{"SigmaGetToolStatus", func(id string) error { _, err := app.SigmaGetToolStatus(id, phase); return err }}
+	}
+	for _, tc := range []struct {
+		section, damage string
+		save            func(id string) error
+		calls           []call
+	}{
+		{"charter", `UPDATE sigma_charters SET scope_in = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveCharter(domain.Charter{ProjectID: id}) },
+			[]call{readiness, report, advance, tools("define")}},
+		{"sipoc", `UPDATE sigma_sipocs SET data_json = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveSIPOC(id, domain.SIPOCData{}) },
+			[]call{readiness, report, advance, tools("define")}},
+		{"voc", `UPDATE sigma_voc SET data_json = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveVoC(id, domain.VoCData{}) },
+			[]call{readiness, advance}},
+		{"fishbone", `UPDATE sigma_fishbones SET data_json = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveFishbone(id, domain.FishboneData{}) },
+			[]call{readiness, report, tools("analyze")}},
+		{"solutions", `UPDATE sigma_solutions SET data_json = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveSolutions(id, nil) },
+			[]call{readiness, report, tools("improve")}},
+		{"control plan", `UPDATE sigma_control_plans SET data_json = '{' WHERE project_id = ?`,
+			func(id string) error { return app.SigmaSaveControlPlan(id, nil) },
+			[]call{readiness, report, tools("control")}},
+	} {
+		project, err := app.SigmaCreateProject("Damaged "+tc.section, "", "green_belt")
+		if err != nil {
+			t.Fatalf("SigmaCreateProject: %v", err)
+		}
+		if err := tc.save(project.ID); err != nil {
+			t.Fatalf("save %s: %v", tc.section, err)
+		}
+		res, err := conn.Exec(tc.damage, project.ID)
+		if err != nil {
+			t.Fatalf("damage %s: %v", tc.section, err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			t.Fatalf("damage %s changed %d rows (%v), want 1", tc.section, n, err)
+		}
+		for _, c := range tc.calls {
+			t.Run(tc.section+"/"+c.name, func(t *testing.T) {
+				err := c.run(project.ID)
+				if err == nil || !strings.Contains(err.Error(), tc.section) {
+					t.Errorf("error = %v, want one that names the %s", err, tc.section)
+				}
+			})
+		}
+	}
+}

@@ -122,7 +122,11 @@ import Button from '../Button.svelte';
 
       const usl = parseFloat(uslInput);
       const lsl = parseFloat(lslInput);
-      if (!isNaN(usl) && !isNaN(lsl) && usl > lsl) {
+      if (!isNaN(usl) && !isNaN(lsl)) {
+        if (usl <= lsl) {
+          showToast('No capability: the upper limit must be above the lower limit', 'error');
+          return;
+        }
         capResult = await desktopApi.SigmaCalculateCapability(values, usl, lsl);
       }
       showToast('Statistics calculated', 'success');

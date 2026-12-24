@@ -6,6 +6,7 @@ package stats
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"gonum.org/v1/gonum/stat"
 )
@@ -20,26 +21,17 @@ type DescriptiveResult struct {
 	Count  int     `json:"count"`
 }
 
-// CalculateDescriptive computes mean, median, std dev, min, max.
+// CalculateDescriptive computes mean, median, sample std dev, min, max. It
+// needs two values, because the sample std dev of one is not defined.
 func CalculateDescriptive(values []float64) (DescriptiveResult, error) {
-	if len(values) == 0 {
-		return DescriptiveResult{}, fmt.Errorf("stats: empty dataset")
+	if len(values) < 2 {
+		return DescriptiveResult{}, fmt.Errorf("stats: at least 2 values are needed, got %d", len(values))
 	}
 
 	mean := stat.Mean(values, nil)
 	stdDev := stat.StdDev(values, nil)
 
-	// Simple median
-	sorted := make([]float64, len(values))
-	copy(sorted, values)
-	// In a real app, use a proper sort or gonum sort, but for MVP slice sort is fine
-	for i := 0; i < len(sorted); i++ {
-		for j := i + 1; j < len(sorted); j++ {
-			if sorted[j] < sorted[i] {
-				sorted[i], sorted[j] = sorted[j], sorted[i]
-			}
-		}
-	}
+	sorted := slices.Sorted(slices.Values(values))
 	var median float64
 	n := len(sorted)
 	if n%2 == 0 {

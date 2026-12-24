@@ -116,3 +116,35 @@ func TestLoadCurrentProjectScheduleRejectsInvalidCurrentChart(t *testing.T) {
 		t.Fatalf("error = %q, want chart title and overlap explanation", err)
 	}
 }
+
+// A project without a CPM chart takes its schedule from the old tasks table.
+// Losing a task's precedents there would shorten the schedule without a sign.
+func TestOldTaskTablePrecedents(t *testing.T) {
+	t.Parallel()
+	d, err := db.InitDB(filepath.Join(t.TempDir(), "old-tasks.gopmgr"))
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.Conn.Exec(`INSERT INTO tasks (id, title, duration, precedents) VALUES
+		('a', 'Design', 2, ''), ('b', 'Build', 3, '["a"]')`); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := loadCurrentProjectSchedule(d, "no-chart")
+	if err != nil {
+		t.Fatalf("loadCurrentProjectSchedule: %v", err)
+	}
+	if got := tasks["a"].Precedents; len(got) != 0 {
+		t.Errorf("precedents of a = %v, want none", got)
+	}
+	if got := tasks["b"].Precedents; len(got) != 1 || got[0] != "a" {
+		t.Errorf("precedents of b = %v, want [a]", got)
+	}
+
+	if _, err := d.Conn.Exec(`UPDATE tasks SET precedents = '["a"' WHERE id = 'b'`); err != nil {
+		t.Fatal(err)
+	}
+	if tasks, err := loadCurrentProjectSchedule(d, "no-chart"); err == nil || !strings.Contains(err.Error(), `"b"`) {
+		t.Errorf("damaged precedents: tasks %v, error %v, want an error that names task b", tasks, err)
+	}
+}
