@@ -86,13 +86,11 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 	isCreate := false
 	if errors.Is(err, ErrNoScenario) {
 		isCreate = true
-		err = nil
 	} else if err != nil {
 		return Scenario{}, err
 	}
 	if generated && !isCreate {
-		err = ErrGeneratedIDCollision
-		return Scenario{}, err
+		return Scenario{}, ErrGeneratedIDCollision
 	}
 
 	var deactivated []Scenario

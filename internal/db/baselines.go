@@ -111,9 +111,7 @@ func (db *Database) DeleteBaseline(id string) error {
 	).Scan(&scenario); {
 	case err == nil:
 		return &BaselineInUseError{Scenario: scenario}
-	case errors.Is(err, sql.ErrNoRows):
-		err = nil
-	default:
+	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
 	if _, err = tx.Exec(`DELETE FROM baselines WHERE id = ?`, id); err != nil {
