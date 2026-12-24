@@ -478,3 +478,24 @@ func TestComputeDORA_FetchWindowMatchesClassificationWindow(t *testing.T) {
 		t.Fatalf("TotalDeploys = %d, want 1 — a deployment 20 days old must be included in a 30-day-default window", result.TotalDeploys)
 	}
 }
+
+// Exact text: the board and the backlog match it to tell a deleted item from
+// any other failure (isWorkItemGone in work-item-errors.ts).
+func TestDeletedWorkItemIsReportedAsNotFound(t *testing.T) {
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Deleted item")
+	saved, err := app.SaveWorkItem(agile.WorkItem{Title: "Short-lived"})
+	if err != nil {
+		t.Fatalf("SaveWorkItem: %v", err)
+	}
+	if err := app.DeleteWorkItem(saved.ID); err != nil {
+		t.Fatalf("DeleteWorkItem: %v", err)
+	}
+	const notFound = "agile: work item not found"
+	if _, err := app.GetWorkItem(saved.ID); err == nil || err.Error() != notFound {
+		t.Fatalf("GetWorkItem(deleted) = %v, want %q", err, notFound)
+	}
+}

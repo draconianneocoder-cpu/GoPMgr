@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import WorkItemEditor from './WorkItemEditor.svelte';
+  import { isWorkItemGone } from './work-item-errors';
   import Button from '../Button.svelte';
 
   let items = $state<AgileWorkItem[]>([]);
@@ -84,9 +85,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       editing = await desktopApi.GetWorkItem(item.id);
-    } catch {
-      error = 'That work item no longer exists. The list has been refreshed.';
-      await refresh();
+    } catch (err) {
+      if (!isWorkItemGone(err)) {
+        error = `Could not open the work item: ${err}`;
+        return;
+      }
+      try {
+        await refresh();
+        error = 'That work item no longer exists. The list has been refreshed.';
+      } catch (refreshErr) {
+        error = `That work item no longer exists. The list could not be refreshed: ${refreshErr}`;
+      }
     } finally {
       opening = false;
     }

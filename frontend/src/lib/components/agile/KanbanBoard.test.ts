@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 import KanbanBoard from './KanbanBoard.svelte';
 import { session } from '../../session.svelte';
@@ -126,7 +126,7 @@ describe('KanbanBoard migrated header "&larr; Dashboard" button', () => {
 
 describe('KanbanBoard columns', () => {
   it('shows renamed columns on the board after the column manager saves', async () => {
-    app.SaveColumn = vi.fn(async () => undefined);
+    app.SaveColumn = vi.fn(async (c: unknown) => c); // the stored column, as the real call returns
     const utils = render(KanbanBoard);
     await utils.findByText('First card');
     await fireEvent.click(utils.getByRole('button', { name: 'Columns' }));
@@ -155,6 +155,23 @@ describe('KanbanBoard opening a card', () => {
     expect(utils.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('reports any other failure as it is and leaves the board alone', async () => {
+    app.GetWorkItem.mockRejectedValueOnce(new Error('database is locked'));
+    const utils = render(KanbanBoard);
+    await fireEvent.click(await utils.findByText('First card'));
+    expect(await utils.findByRole('alert')).toHaveTextContent(/^Could not open the work item: Error: database is locked$/);
+    expect(app.ListWorkItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a refresh that failed', async () => {
+    app.GetWorkItem.mockRejectedValueOnce('agile: work item not found');
+    app.ListWorkItems.mockResolvedValueOnce(items).mockRejectedValueOnce(new Error('disk I/O error'));
+    const utils = render(KanbanBoard);
+    await fireEvent.click(await utils.findByText('First card'));
+    expect(await utils.findByRole('alert')).toHaveTextContent(
+      /^That work item no longer exists\. The list could not be refreshed: Error: disk I\/O error$/);
+  });
+
   it('ignores a second click while the card loads', async () => {
     let finish!: (v: AgileWorkItem) => void;
     app.GetWorkItem.mockReturnValueOnce(new Promise((r) => (finish = r)));
@@ -164,5 +181,109 @@ describe('KanbanBoard opening a card', () => {
     await fireEvent.click(card);
     expect(app.GetWorkItem).toHaveBeenCalledOnce();
     finish(items[0]);
+  });
+});
+
+// The change is stored by the time the board is fetched again, so a failed
+// fetch must be shown as an out-of-date board, not lost and not as a failed change.
+describe('KanbanBoard refresh after a change', () => {
+  const stale = /^The board may be out of date: Error: database is locked$/;
+  async function drag(utils: ReturnType<typeof render>, title: string, column: string) {
+    await fireEvent.dragStart(utils.getByText(title).closest('button')!);
+    await fireEvent.drop(utils.getByRole('region', { name: `${column} work items` }));
+  }
+  const inColumn = (utils: ReturnType<typeof render>, column: string) =>
+    utils.getByRole('region', { name: `${column} work items` }).textContent;
+
+  beforeEach(() => {
+    app.MoveWorkItem = vi.fn(async () => undefined);
+    app.ListWorkItems.mockImplementation(async () => items.map((i) => ({ ...i })));
+  });
+
+  it('removes an earlier move failure when a later move is stored', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    app.MoveWorkItem.mockRejectedValueOnce(new Error('database is locked'));
+    await drag(utils, 'First card', 'Done');
+    expect(await utils.findByRole('alert')).toHaveTextContent('Move failed: Error: database is locked');
+    app.ListWorkItems.mockResolvedValueOnce([{ ...items[0], state: 'col-2' }, items[1]]);
+    await drag(utils, 'First card', 'Done');
+    await waitFor(() => expect(inColumn(utils, 'Done')).toContain('First card'));
+    expect(utils.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a failed refresh after a move, keeps the card where it went, and clears the message once a refresh works', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    app.ListWorkItems.mockRejectedValueOnce(new Error('database is locked'));
+    await drag(utils, 'First card', 'Done');
+    expect(await utils.findByRole('alert')).toHaveTextContent(stale);
+    expect(inColumn(utils, 'Done')).toContain('First card');
+
+    await drag(utils, 'Second card', 'Done');
+    await waitFor(() => expect(utils.queryByRole('alert')).toBeNull());
+  });
+
+  it.each([
+    { change: 'an item is saved', act: async (utils: ReturnType<typeof render>) => {
+      await fireEvent.click(utils.getByText('First card'));
+      await fireEvent.input(await utils.findByDisplayValue('First card'), { target: { value: 'Renamed' } });
+      await fireEvent.click(utils.getByRole('button', { name: 'Save' }));
+    } },
+    { change: 'an item is deleted', act: async (utils: ReturnType<typeof render>) => {
+      await fireEvent.click(utils.getByText('First card'));
+      await fireEvent.click(await utils.findByRole('button', { name: 'Delete' }));
+      const confirm = await utils.findByRole('alertdialog');
+      await fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    } },
+    { change: 'the columns change', act: async (utils: ReturnType<typeof render>) => {
+      app.SaveColumn = vi.fn(async (c: unknown) => c); // the stored column, as the real call returns
+      await fireEvent.click(utils.getByRole('button', { name: 'Columns' }));
+      await fireEvent.input(utils.getByLabelText('Column 1 name'), { target: { value: 'Ready' } });
+      await fireEvent.click(utils.getByRole('button', { name: 'Save columns' }));
+    } },
+  ])('shows a failed refresh after $change', async ({ act }) => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    app.ListWorkItems.mockRejectedValueOnce(new Error('database is locked'));
+    await act(utils);
+    expect(await utils.findByRole('alert')).toHaveTextContent(stale);
+  });
+
+  it('keeps the newest refresh when an older one answers or fails late', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    const replies: { resolve: (v: AgileWorkItem[]) => void; reject: (e: Error) => void }[] = [];
+    app.ListWorkItems.mockImplementation(() => new Promise((resolve, reject) => { replies.push({ resolve, reject }); }));
+    await drag(utils, 'First card', 'Done');
+    await waitFor(() => expect(replies.length).toBe(1));
+    await drag(utils, 'Second card', 'Done');
+    await waitFor(() => expect(replies.length).toBe(2));
+    await drag(utils, 'First card', 'To Do');
+    await waitFor(() => expect(replies.length).toBe(3));
+
+    replies[2].resolve([{ ...items[0] }, { ...items[1], state: 'col-2', title: 'Second, newest' }]);
+    await utils.findByText('Second, newest');
+    replies[0].resolve(items);
+    replies[1].reject(new Error('late failure'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(inColumn(utils, 'Done')).toContain('Second, newest');
+    expect(utils.queryByRole('alert')).toBeNull();
+  });
+
+  it('moves a card that a refresh replaced while its move was being stored', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    const lists: ((v: AgileWorkItem[]) => void)[] = [];
+    app.ListWorkItems.mockImplementation(() => new Promise((resolve) => { lists.push(resolve); }));
+    await drag(utils, 'First card', 'Done');
+    await waitFor(() => expect(lists.length).toBe(1));
+    let stored!: () => void;
+    app.MoveWorkItem.mockReturnValueOnce(new Promise<undefined>((resolve) => { stored = () => resolve(undefined); }));
+    await drag(utils, 'Second card', 'Done');
+    lists[0]([{ ...items[0], state: 'col-2' }, { ...items[1] }]);
+    await new Promise((resolve) => setTimeout(resolve));
+    stored();
+    await waitFor(() => expect(inColumn(utils, 'Done')).toContain('Second card'));
   });
 });
