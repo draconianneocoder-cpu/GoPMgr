@@ -55,6 +55,9 @@ run on a desktop edition.
   their own file.
 - **FAT and exFAT drives** store no access lists, so anyone who can use the
   drive can open the files.
+- **A data folder shared by two Windows accounts** stops being shared. The
+  first account to start this version closes it to the other, as macOS and Linux
+  already do. Accounts share a folder only if `XDG_DATA_HOME` points both to it.
 - A file saved by an earlier release outside the data folder keeps its access.
 - Someone who may change the folder can still delete or rename the file.
 - If Windows refuses the change to the data folder, GoPMgr starts and writes
