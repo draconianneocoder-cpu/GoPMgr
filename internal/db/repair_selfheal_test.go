@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -320,6 +321,14 @@ func TestInformativeSelfHeal_LightCorruptionProducesHealthySnapshot(t *testing.T
 	if err := checkSnapshotIntegrity(livePath + ".bak"); err != nil {
 		t.Errorf("resulting .bak snapshot is not healthy: %v (stale .bak was not properly replaced)", err)
 	}
+	// --repair leaves the copy beside the project, which only its owner can read.
+	info, err := os.Stat(livePath + ".bak")
+	if err != nil {
+		t.Fatalf("stat the copy: %v", err)
+	}
+	if mode := info.Mode().Perm(); runtime.GOOS != "windows" && mode != 0o600 {
+		t.Errorf("the copy's permissions = %o, want 600", mode)
+	}
 }
 
 // TestInformativeSelfHeal_SevereCorruptionReportsSnapshotCreationFailed
@@ -520,5 +529,110 @@ func TestRepairRebuildsAnIndexThatDisagreesWithItsTable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// extraPartialIndexEntry makes a project whose partial index still holds the
+// entry of a scenario that is no longer active, and returns its path.
+func extraPartialIndexEntry(t *testing.T, kind projectKind) (path string) {
+	t.Helper()
+	var scenario Scenario
+	return loseWrite(t, kind, "idx_scenarios_one_active", func(d *Database) {
+		project, err := d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"})
+		if err != nil {
+			t.Fatalf("project: %v", err)
+		}
+		if scenario, err = d.SaveScenario(Scenario{ProjectID: project.ID, Name: "Plan B", IsActive: true}); err != nil {
+			t.Fatalf("scenario: %v", err)
+		}
+	}, func(d *Database) {
+		scenario.IsActive = false
+		if _, err := d.SaveScenario(scenario); err != nil {
+			t.Fatalf("deactivate: %v", err)
+		}
+	})
+}
+
+// SQLite reports a partial index with an entry its condition excludes since
+// 3.55.0; before that, such a project passed the check. The entry is of a
+// record that exists, so no record is missing. The table decides whether the
+// scenario is active, though the index may have been the newer of the two.
+func TestRepairRemovesAnEntryAPartialIndexShouldNotHave(t *testing.T) {
+	kind := projectKinds(t)[0]
+	path := extraPartialIndexEntry(t, kind)
+
+	d, err := kind.open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if ok, err := d.CheckIntegrity(); err != nil || ok {
+		t.Fatalf("CheckIntegrity = %v, %v; want the extra entry reported", ok, err)
+	}
+	result, err := d.InformativeSelfHeal(path)
+	if err != nil || result.Snapshot == "" || len(result.RecordsMissing) != 0 {
+		t.Fatalf("InformativeSelfHeal = %+v, %v; want a rebuilt copy and no warning", result, err)
+	}
+	if err := checkSnapshotIntegrity(result.Snapshot); err != nil {
+		t.Fatalf("the rebuilt copy: %v", err)
+	}
+}
+
+// Nobody can run Check and repair on these files: a plaintext project does
+// not open until it is encrypted, and an administrator only reads a copy.
+func TestAnExtraPartialIndexEntryDoesNotLockAProject(t *testing.T) {
+	kinds := projectKinds(t)
+	dek := testDEK(t, 0x66)
+	t.Run("encrypting a plaintext project", func(t *testing.T) {
+		path := extraPartialIndexEntry(t, kinds[0])
+		if _, err := MigratePlaintextToEncrypted(path, dek); err != nil {
+			t.Fatalf("MigratePlaintextToEncrypted: %v", err)
+		}
+	})
+	t.Run("an administrator's copy", func(t *testing.T) {
+		d, err := OpenEncryptedCopyReadOnly(extraPartialIndexEntry(t, kinds[1]), dek)
+		if err != nil {
+			t.Fatalf("OpenEncryptedCopyReadOnly: %v", err)
+		}
+		t.Cleanup(func() { _ = d.Close() })
+		if ok, err := d.CheckIntegrity(); err != nil || !ok {
+			t.Fatalf("CheckIntegrity of the copy = %v, %v", ok, err)
+		}
+	})
+}
+
+// The page of the scenarios table is lost, so the partial index lists a
+// record the table lacks. Another index lists it too, and must keep the file
+// refused: rebuilding here would remove the last sign of the lost record.
+// The repair must notice the loss as well, although it was the table's only
+// record and VACUUM INTO does not copy the indexes of an empty table.
+func TestALostRecordIsNotHiddenByRebuildingThePartialIndex(t *testing.T) {
+	for _, kind := range projectKinds(t) {
+		t.Run(kind.name, func(t *testing.T) {
+			var project Project
+			path := loseWrite(t, kind, "scenarios", func(d *Database) {
+				var err error
+				if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
+					t.Fatalf("project: %v", err)
+				}
+			}, func(d *Database) {
+				if _, err := d.SaveScenario(Scenario{ProjectID: project.ID, Name: "Plan B", IsActive: true}); err != nil {
+					t.Fatalf("scenario: %v", err)
+				}
+			})
+
+			d, err := kind.open(path)
+			if err != nil {
+				t.Fatalf("reopen: %v", err)
+			}
+			t.Cleanup(func() { _ = d.Close() })
+			if ok, rebuilt, err := d.EnsureIntegrity(); err != nil || ok || rebuilt {
+				t.Fatalf("EnsureIntegrity = %v, %v, %v; want the damage reported and nothing rebuilt", ok, rebuilt, err)
+			}
+			result, err := d.InformativeSelfHeal(path)
+			if err != nil || !slices.Equal(result.RecordsMissing, []string{"scenarios"}) {
+				t.Fatalf("InformativeSelfHeal = %+v, %v; want the lost record still noticed", result, err)
+			}
+		})
 	}
 }

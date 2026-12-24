@@ -112,8 +112,8 @@ only rebuilt executables carry the fixes.
   registered through `internal/sqlitedriver`. The published module stopped at
   v4.4.2 (SQLCipher 4.4.2, SQLite 3.33.0), so it is replaced by the
   runtime-only copy in `third_party/go-sqlcipher`: the v4.4.2 Go bindings and
-  LibTomCrypt provider, the SQLCipher 4.21.0 engine (SQLite 3.54.1; upgraded
-  2026-11-10, refreshed 2026-12-07) and failed driver-transaction cleanup. The encrypted file format
+  LibTomCrypt provider, the SQLCipher 4.22.0 engine (SQLite 3.55.0; upgraded
+  2026-11-10, refreshed 2026-12-23) and failed driver-transaction cleanup. The encrypted file format
   is unchanged; provenance, hashes, the rebuild steps and the refresh procedure
   are recorded in `third_party/go-sqlcipher/GOPMGR.md`. govulncheck cannot
   see this C code; its advisories, LibTomCrypt's included since 2026-12-07,
@@ -593,6 +593,10 @@ replacement until an upstream driver release containing both corrections passes
 the COMMIT/ROLLBACK regressions and the same encrypted-file interchange checks.
 
 ## SQLite 3.55.0 and x/crypto v0.60.0 analysis, 2026-12-07
+
+**Since then:** SQLite 3.55.0 was adopted on 2026-12-23 with SQLCipher 4.22.0
+([evidence](testing/sqlcipher-4-22-upgrade.md), which includes the repair and
+restore checks asked for below). The analysis below is as written on 2026-12-07.
 
 **SQLite 3.55.0** (released 2026-12-07) is not adopted. GoPMgr's engine is
 SQLCipher's amalgamation, so a SQLite release arrives only in a SQLCipher

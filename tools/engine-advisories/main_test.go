@@ -313,12 +313,12 @@ func TestCheckFailsWhenTheEngineIsNotTheReviewedOne(t *testing.T) {
 			editFile(t, root, "third_party/go-sqlcipher/flags.go", func(s string) string { return s + "\n// -DSQLITE_TRUSTED_SCHEMA=1\n" })
 		}, "flags.go changed since the review"},
 		{"version macro differs from the record", func(t *testing.T, root string) {
-			editFile(t, root, recordPath, func(s string) string { return strings.Replace(s, `"version": "3.54.1"`, `"version": "3.54.2"`, 1) })
-			editFile(t, root, sbomPath, func(s string) string { return strings.ReplaceAll(s, "3.54.1", "3.54.2") })
-		}, "defines SQLITE_VERSION as 3.54.1, but the review is of SQLite 3.54.2"},
+			editFile(t, root, recordPath, func(s string) string { return strings.Replace(s, `"version": "3.55.0"`, `"version": "3.55.1"`, 1) })
+			editFile(t, root, sbomPath, func(s string) string { return strings.ReplaceAll(s, "3.55.0", "3.55.1") })
+		}, "defines SQLITE_VERSION as 3.55.0, but the review is of SQLite 3.55.1"},
 		{"SBOM names another version", func(t *testing.T, root string) {
-			editFile(t, root, sbomPath, func(s string) string { return strings.Replace(s, `"version": "4.21.0"`, `"version": "4.22.0"`, 1) })
-		}, "lists SQLCipher 4.22.0"},
+			editFile(t, root, sbomPath, func(s string) string { return strings.Replace(s, `"version": "4.22.0"`, `"version": "4.23.0"`, 1) })
+		}, "lists SQLCipher 4.23.0"},
 		{"SBOM loses an entry", func(t *testing.T, root string) {
 			editFile(t, root, sbomPath, func(s string) string {
 				return strings.Replace(s, `"name": "SQLCipher"`, `"name": "SQLCipher engine"`, 1)

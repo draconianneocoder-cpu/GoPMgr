@@ -18,12 +18,12 @@ import (
 // Hashes of the vendored engine. third_party/go-sqlcipher/GOPMGR.md records
 // where each file comes from and how to rebuild sqlite3.c and sqlite3.h.
 const (
-	// The amalgamation built, unmodified, from the SQLCipher v4.21.0 tag.
-	sqlCipherAmalgamationSHA256 = "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b"
-	sqlCipherHeaderSHA256       = "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
-	sqlCipherNoticesSHA256      = "ed43f588708f1a4fe1d94641690e7e66850aa0b1e0209f3d38bb6a3d027effd5"
+	// The amalgamation built, unmodified, from the SQLCipher v4.22.0 tag.
+	sqlCipherAmalgamationSHA256 = "0f8237c71c862d8d57fbc93cfda5e275d19b5f40730b01290737cd86a133d319"
+	sqlCipherHeaderSHA256       = "7112a45d5602ab2c4e2905b4ca64999fbc27a878a86b46d19251d078ad36eee6"
+	sqlCipherNoticesSHA256      = "38839c9d9ce8369ce408e4a7e6d79f29a9c029bb60b033135cb2282bd73e554f"
 	// Every runtime file as vendored.
-	sqlCipherRuntimeTreeSHA256 = "2e15f9ff20e345714f0da91413c11488f78b1297b4bf6ff0028e2f1eda0dcd61"
+	sqlCipherRuntimeTreeSHA256 = "c09ef0eb45db922a4ff418b21002ed884bfa5d7600f79809d5f05c206e61b93f"
 	// The files still taken from go-sqlcipher v4.4.2: everything except the
 	// engine source, its build flags and GoPMgr's random-source file, with
 	// GoPMgr's transaction-cleanup changes to sqlite3.go reversed.
@@ -68,7 +68,7 @@ func TestVendoredSQLCipherProvenance(t *testing.T) {
 		switch name {
 		case "sqlite3.c":
 			assertSHA256(t, name, data, sqlCipherAmalgamationSHA256)
-			for _, version := range []string{`#define SQLITE_VERSION        "3.54.1"`, "#define CIPHER_VERSION_NUMBER 4.21.0"} {
+			for _, version := range []string{`#define SQLITE_VERSION        "3.55.0"`, "#define CIPHER_VERSION_NUMBER 4.22.0"} {
 				if !strings.Contains(string(data), version) {
 					t.Fatalf("sqlite3.c does not contain %q", version)
 				}
@@ -109,8 +109,8 @@ func TestEngineReportsTheVendoredVersions(t *testing.T) {
 	if err := conn.QueryRow("PRAGMA cipher_provider").Scan(&provider); err != nil {
 		t.Fatal(err)
 	}
-	if sqlite != "3.54.1" || !strings.HasPrefix(cipher, "4.21.0 ") || provider != "libtomcrypt" {
-		t.Fatalf("engine = SQLite %s, SQLCipher %q, provider %q; want 3.54.1, 4.21.0, libtomcrypt", sqlite, cipher, provider)
+	if sqlite != "3.55.0" || !strings.HasPrefix(cipher, "4.22.0 ") || provider != "libtomcrypt" {
+		t.Fatalf("engine = SQLite %s, SQLCipher %q, provider %q; want 3.55.0, 4.22.0, libtomcrypt", sqlite, cipher, provider)
 	}
 }
 

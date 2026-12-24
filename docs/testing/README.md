@@ -71,6 +71,7 @@ protects.
 | DOC-0275 | [`reliability-2026-12-22.md`](reliability-2026-12-22.md) | evidence | current | Reliability repairs, 2026-12-22: overlapping database saves, recovery codes and CI limits |
 | DOC-0222 | [`sprint-save-feedback.md`](sprint-save-feedback.md) | evidence | historical | Sprint save feedback, 2026-10-19 |
 | DOC-0265 | [`sqlcipher-4-21-upgrade.md`](sqlcipher-4-21-upgrade.md) | evidence | historical | SQLCipher 4.21.0 upgrade evidence (2026-12-07) |
+| DOC-0279 | [`sqlcipher-4-22-upgrade.md`](sqlcipher-4-22-upgrade.md) | evidence | historical | SQLCipher 4.22.0 upgrade evidence (2026-12-23) |
 | DOC-0224 | [`sqlcipher-4.20-upgrade.md`](sqlcipher-4.20-upgrade.md) | evidence | historical | SQLCipher 4.20.0 upgrade evidence (2026-11-10) |
 | DOC-0253 | [`sqlcipher-cleanup-corrections.md`](sqlcipher-cleanup-corrections.md) | evidence | historical | SQLCipher cleanup corrections: Three corrections to SQLCipher connection cleanup after failed transactions. |
 | DOC-0230 | [`tabular-import-paths.md`](tabular-import-paths.md) | evidence | historical | Tabular import: selected-path verification |

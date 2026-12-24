@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"slices"
 	"strings"
@@ -87,6 +88,11 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
 		return result, err
 	}
+	// SQLite creates the copy readable by other accounts.
+	if err := ensurePrivateSQLiteFiles(snapshotPath); err != nil {
+		result.Report = debug.Wrap(err, "SNAPSHOT_CREATION_FAILED")
+		return result, err
+	}
 	missing, err := db.rebuildSnapshotIndexes(snapshotPath)
 	if err != nil {
 		result.Report = debug.Wrap(err, "SNAPSHOT_REINDEX_FAILED")
@@ -144,7 +150,7 @@ func (db *Database) rebuildSnapshotIndexes(snapshotPath string) (missing []strin
 			if err := conn.QueryRowContext(ctx, query).Scan(&orphaned); err != nil {
 				return nil, fmt.Errorf("compare index %s with its table: %w", x.name, err)
 			}
-			if orphaned {
+			if orphaned || db.lostEveryRecord(ctx, conn, x) {
 				missing = append(missing, x.table)
 			}
 		}
@@ -156,6 +162,89 @@ func (db *Database) rebuildSnapshotIndexes(snapshotPath string) (missing []strin
 		}
 	}
 	return missing, nil
+}
+
+// EnsureIntegrity is CheckIntegrity for a file on which nobody can run Check
+// and repair. If the check fails, it rebuilds the partial indexes, and keeps
+// that only when the whole file then passes; rebuilt reports it.
+//
+// Before SQLite 3.55.0 the check passed a partial index with entries its
+// condition excludes, so GoPMgr may have made backups of such projects. A
+// fault outside the partial indexes is refused: it can be the sign of a lost
+// record.
+func (db *Database) EnsureIntegrity() (ok, rebuilt bool, err error) {
+	return ensureIntegrity(db.Conn)
+}
+
+func ensureIntegrity(conn *sql.DB) (ok, rebuilt bool, err error) {
+	if ok, err := checkIntegrity(conn); ok || err != nil {
+		return ok, false, err
+	}
+	tx, err := conn.Begin()
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = tx.Rollback() }() // no effect after the commit
+	names, err := partialIndexes(tx)
+	if err != nil {
+		return false, false, fmt.Errorf("list the partial indexes: %w", err)
+	}
+	for _, name := range names {
+		if _, err := tx.Exec("REINDEX main." + quoteName(name)); err != nil {
+			// The file is damaged beyond this index, so it stays refused.
+			log.Printf("integrity check failed, and index %s could not be rebuilt: %v", name, err)
+			return false, false, nil
+		}
+	}
+	var result string
+	if err := tx.QueryRow("PRAGMA integrity_check;").Scan(&result); err != nil {
+		return false, false, err
+	}
+	if result != "ok" {
+		return false, false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return true, true, nil
+}
+
+func partialIndexes(tx *sql.Tx) (names []string, err error) {
+	rows, err := tx.Query(`
+		SELECT i.name FROM pragma_table_list AS t, pragma_index_list(t.name, 'main') AS i
+		WHERE t.schema = 'main' AND i.partial`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
+// lostEveryRecord reports whether the table is empty in the copy while its
+// index in the live file still lists records. VACUUM INTO does not copy the
+// indexes of an empty table, so the copy cannot show it. An index that cannot
+// be read counts too: nothing then shows that the table was empty.
+func (db *Database) lostEveryRecord(ctx context.Context, copied *sql.Conn, x snapshotIndex) bool {
+	var hasRows, listed bool
+	err := copied.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM snapshot."+quoteName(x.table)+" NOT INDEXED)").Scan(&hasRows) // #nosec G202 -- the name is quoted.
+	if err == nil && hasRows {
+		return false
+	}
+	// On its own connection, because SQLCipher disables one that fails to
+	// decrypt a page.
+	err = errors.Join(err, db.Conn.QueryRowContext(ctx, fmt.Sprintf("SELECT EXISTS (SELECT rowid FROM main.%s INDEXED BY %s)", // #nosec G201 -- both names are quoted.
+		quoteName(x.table), quoteName(x.name))).Scan(&listed))
+	if err != nil {
+		db.dropIdleConnections()
+	}
+	return listed || err != nil
 }
 
 type snapshotIndex struct {
