@@ -11,6 +11,7 @@ not routed directly.
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -151,16 +152,11 @@ not routed directly.
     await refreshLayout();
   }
 
-  // showChart makes `loaded` the chart this editor holds and shows.
+  // showChart makes `loaded` the chart this editor holds and shows. It
+  // throws, and changes nothing, if the stored data is damaged.
   function showChart(loaded: ChartRecord) {
+    doc = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
     chart = loaded;
-    try {
-      doc = JSON.parse(loaded.data) as LayeredDoc;
-      doc.nodes ??= [];
-      doc.edges ??= [];
-    } catch {
-      doc = { nodes: [], edges: [] };
-    }
   }
 
   let stopAutosave: (() => void) | null = null;
@@ -237,17 +233,17 @@ not routed directly.
       // it would wait for the job itself.
       const out = await writer.write(async () => {
         const result = await level(id);
-        let levelled: ChartRecord;
+        let discarded = false;
         try {
-          levelled = await desktopApi.GetChart(id);
+          const levelled = await desktopApi.GetChart(id);
+          discarded = snapshotDoc() !== before;
+          showChart(levelled);
         } catch (err) {
           // Levelling stored its result, but this editor still holds the
           // chart from before it.
           unreadable = true;
           throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
         }
-        const discarded = snapshotDoc() !== before;
-        showChart(levelled);
         return { result, discarded };
       });
       // A replaced editor has stopped auto-save, so this stores nothing.

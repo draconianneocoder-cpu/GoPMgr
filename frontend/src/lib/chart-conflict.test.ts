@@ -63,7 +63,11 @@ function editor(opened: number, content: { data: string }) {
     base = await saveVersionedChart({ ...base, data: content.data }, epoch);
     return true;
   });
-  unregister = autosave.register(() => content.data, save, false, '{}');
+  // Opened blank, then edited to `content`.
+  const edited = content.data;
+  content.data = '{}';
+  unregister = autosave.register(() => content.data, save, false);
+  content.data = edited;
   return { save, epoch };
 }
 

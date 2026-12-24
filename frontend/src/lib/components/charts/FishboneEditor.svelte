@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // FishboneEditor edits an Ishikawa diagram: one central Effect plus
   // N Categories, each containing a list of Causes.
@@ -76,17 +77,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<FishboneDoc>(loaded.data, { effect: '', categories: [] });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      doc = JSON.parse(chart.data) as FishboneDoc;
-      doc.effect ??= '';
-      doc.categories ??= [];
-    } catch {
-      doc = { effect: '', categories: [] };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();

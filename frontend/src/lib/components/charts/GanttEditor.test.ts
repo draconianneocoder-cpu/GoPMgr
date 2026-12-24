@@ -461,12 +461,16 @@ describe('GanttEditor replaced while levelling runs', () => {
 });
 
 describe('GanttEditor levelled chart that cannot be read back', () => {
-  it('says so and stays frozen rather than save its older chart', async () => {
+  it.each([
+    ['disk error', () => { throw new Error('disk error'); }],
+    ['its stored data is damaged; restore a backup of the project to get it back', () => ({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', version: 2, data: '{' })],
+  ])('says so and stays frozen rather than save its older chart (%s)', async (why, read) => {
     const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
     const { getByText, getByRole, findByText } = await mountLoaded(app);
-    app.GetChart.mockRejectedValueOnce(new Error('disk error'));
+    app.GetChart.mockImplementationOnce(async () => read());
     await fireEvent.click(getByText('Level (split)'));
-    expect(await findByText(/Levelling was saved, but the levelled chart could not be loaded \(disk error\)/)).toBeInTheDocument();
+    const message = `Levelling was saved, but the levelled chart could not be loaded (${why}). Reopen the chart before editing it.`;
+    expect(await findByText(message)).toBeInTheDocument();
     expect((getByRole('button', { name: '+ Task' }) as HTMLButtonElement).disabled).toBe(true);
     expect((getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
     // Ctrl+S neither saves nor clears the explanation.
@@ -474,7 +478,7 @@ describe('GanttEditor levelled chart that cannot be read back', () => {
     await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await new Promise((r) => setTimeout(r, 20));
     expect(app.SaveChart.mock.calls.length).toBe(saves);
-    expect(getByText(/could not be loaded \(disk error\)/)).toBeInTheDocument();
+    expect(getByText(message)).toBeInTheDocument();
   });
 });
 

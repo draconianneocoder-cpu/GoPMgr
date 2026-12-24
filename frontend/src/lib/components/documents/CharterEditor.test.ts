@@ -241,6 +241,29 @@ describe('CharterEditor amount labels', () => {
     app.GetProjectMeta = vi.fn(async () => { throw new Error('no project open'); });
     const utils = await mountEditor();
     expect(utils.getByLabelText('Purpose')).toHaveValue('original');
-    expect(utils.queryByText(/Load failed/)).toBeNull();
+    expect(utils.queryByRole('alert')).toBeNull();
+  });
+});
+
+// Damaged content was shown as an empty document, and the next save, timed
+// or typed, replaced what was left. A failed load said "Loading..." for good.
+describe('CharterEditor document that cannot be loaded', () => {
+  it.each([
+    ['its stored data is damaged', () => { app.GetDocument.mockResolvedValue({ ...document, content: '{broken' }); }],
+    ['its stored data is damaged', () => { app.GetDocument.mockResolvedValue({ ...document, content: '[]' }); }],
+    ['disk error', () => { app.GetDocument.mockRejectedValue(new Error('disk error')); }],
+    ['kinds unavailable', () => { app.ListDocumentKinds.mockRejectedValue(new Error('kinds unavailable')); }],
+  ])('says so and offers nothing to edit, save or export (%s)', async (why, fail) => {
+    fail();
+    const utils = render(CharterEditor);
+
+    expect(await utils.findByRole('alert')).toHaveTextContent(`Could not load this document: ${why}`);
+    expect(utils.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['← Dashboard']);
+    expect(utils.queryByText('Loading...')).toBeNull();
+    expect(utils.queryAllByRole('textbox')).toEqual([]);
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await tick();
+    expect(app.SaveDocument).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
   });
 });

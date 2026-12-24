@@ -394,6 +394,27 @@ describe('CPMEditor levelling during a save', () => {
   });
 });
 
+describe('CPMEditor levelled chart that cannot be read back', () => {
+  it.each([
+    ['disk error', () => { throw new Error('disk error'); }],
+    ['its stored data is damaged; restore a backup of the project to get it back', () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', version: 2, data: '{' })],
+  ])('says so and does not save its older chart over the levelling (%s)', async (why, read) => {
+    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const { getByRole, getByText, findAllByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    app.GetChart.mockImplementationOnce(async () => read());
+    await fireEvent.click(getByText('Level'));
+
+    // Shown both beside the Level button and in the header.
+    expect(await findAllByText(`Levelling was saved, but the levelled chart could not be loaded (${why}). Reopen the chart before editing it.`)).not.toEqual([]);
+    expect(getByRole('button', { name: '+ Node' })).toBeDisabled();
+    const saves = app.SaveChart.mock.calls.length;
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.SaveChart.mock.calls.length).toBe(saves);
+  });
+});
+
 describe('CPMEditor earned value indexes', () => {
   it('shows a zero SPI as 0.00 and an undefined CPI as n/a', async () => {
     const app = installApp({

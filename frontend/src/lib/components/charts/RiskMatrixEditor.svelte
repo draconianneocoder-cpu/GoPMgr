@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // The editor keeps the complete risk/issue/opportunity record in chart data;
   // the backend is authoritative for validation, score bands, and cell order.
@@ -61,9 +62,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
-      const parsed = JSON.parse(chart.data) as RiskDocument;
-      doc = { items: parsed.items ?? [] };
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<RiskDocument>(loaded.data, { items: [] });
+      chart = loaded;
       cleanDocument = JSON.stringify(doc);
       await refreshLayout();
       stopAutosave = autosave.register(() => JSON.stringify(doc), () => save());

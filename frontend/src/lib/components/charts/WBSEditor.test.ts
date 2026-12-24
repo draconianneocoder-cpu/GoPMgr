@@ -258,18 +258,6 @@ describe('WBS registered writer ordering', () => {
     expect(f.app.SaveChart).toHaveBeenCalledTimes(writes);
     expect(autosave.hasDirty()).toBe(false);
   });
-
-  for (const data of ['{broken', '']) it(`keeps recovered content dirty after an initial failure (${JSON.stringify(data)})`, async () => {
-    const f = installPersistedApp();
-    const record = await f.app.GetChart();
-    f.app.GetChart.mockResolvedValueOnce({ ...record, data });
-    f.app.SaveChart.mockRejectedValueOnce(new Error('write unavailable'));
-    const utils = render(WBSEditor);
-    await utils.findByText(/write unavailable/);
-    expect(autosave.hasDirty()).toBe(true);
-    expect(await autosave.saveAll()).toBe(true);
-    expect(autosave.hasDirty()).toBe(false);
-  });
 });
 
 describe('WBSEditor migrated "Delete" button', () => {

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // StakeholderEditor: Power × Interest 2x2 plot.
   //
@@ -82,16 +83,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<StakeholderDoc>(loaded.data, { stakeholders: [] });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as StakeholderDoc;
-      doc = { stakeholders: parsed.stakeholders ?? [] };
-    } catch {
-      doc = { stakeholders: [] };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();

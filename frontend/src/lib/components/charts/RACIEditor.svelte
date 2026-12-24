@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   // RACIEditor renders a Roles × Tasks grid with R/A/C/I dropdowns
@@ -84,20 +85,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<RACIDoc>(loaded.data, { roles: [], tasks: [], assignments: {} });
+      chart = loaded;
     } catch (err: any) {
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as RACIDoc;
-      doc = {
-        roles: parsed.roles ?? [],
-        tasks: parsed.tasks ?? [],
-        assignments: parsed.assignments ?? {},
-      };
-    } catch {
-      doc = { roles: [], tasks: [], assignments: {} };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();

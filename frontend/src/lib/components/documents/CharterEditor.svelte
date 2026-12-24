@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '../../i18n/i18n.svelte';
   import { normaliseDocumentDefinition, signatureMethodValue } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -21,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The project's reporting currency, shown after amount labels.
   let currency = $state('');
   let status = $state('');
+  let loadError = $state('');
   let saving = $state(false);
   let syncingRiskMatrix = $state(false);
 
@@ -54,15 +56,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const loaded = await desktopApi.GetDocument(session.editingId);
       if (!active) return;
-      doc = loaded;
-      try {
-        content = JSON.parse(loaded.content);
-      } catch {
-        content = {};
-      }
-      lastSavedSnapshot = snapshot();
+      const stored = storedObject<Record<string, unknown>>(loaded.content, {});
       const all = (await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition);
       if (!active) return;
+      doc = loaded;
+      content = stored;
+      lastSavedSnapshot = snapshot();
       definition = all.find((d) => d.kind === loaded.kind) ?? null;
       // charter_excel and plan_excel carry empty fields; borrow the paired _word schema.
       if (definition && definition.fields.length === 0 && loaded.kind.endsWith('_excel')) {
@@ -76,8 +75,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       } catch {
         // Amount labels then name no currency; editing is unaffected.
       }
-    } catch (err: unknown) {
-      if (active) status = `Load failed: ${err}`;
+    } catch (err: any) {
+      if (active) loadError = t('document.loadFailed', { error: String(err?.message ?? err) });
     }
   });
 
@@ -279,8 +278,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
       {/if}
     </div>
+    {#if doc}
     <div class="flex items-center gap-2">
-      {#if doc?.kind === 'risk_register'}
+      {#if doc.kind === 'risk_register'}
         <button
           onclick={syncRiskMatrix}
           disabled={!linkedRiskMatrixId || syncingRiskMatrix || saving}
@@ -315,6 +315,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {saving ? 'Saving...' : 'Save'}
       </button>
     </div>
+    {/if}
   </header>
 
   <main class="max-w-3xl mx-auto p-8 space-y-6">
@@ -351,6 +352,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {signing ? 'Exporting…' : 'Choose Signature & Export'}
         </button>
       </div>
+    {:else if loadError}
+      <p class="text-sm text-red-400 break-words" role="alert">{loadError}</p>
     {:else}
       <p class="text-sm text-slate-500">Loading...</p>
     {/if}

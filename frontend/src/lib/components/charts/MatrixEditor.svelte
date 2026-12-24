@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
   // MatrixEditor renders the generic m × n grid chart used for
   // requirements traceability, prioritization matrices, decision
@@ -63,23 +64,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<MatrixDoc>(loaded.data, { title: '', rows_label: '', cols_label: '', rows: [], cols: [], cells: [] });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as MatrixDoc;
-      doc = {
-        title: parsed.title ?? '',
-        rows_label: parsed.rows_label ?? '',
-        cols_label: parsed.cols_label ?? '',
-        rows: parsed.rows ?? [],
-        cols: parsed.cols ?? [],
-        cells: parsed.cells ?? [],
-      };
-    } catch {
-      doc = { title: '', rows_label: '', cols_label: '', rows: [], cols: [], cells: [] };
     }
     normalize();
     cleanDocument = JSON.stringify(doc);

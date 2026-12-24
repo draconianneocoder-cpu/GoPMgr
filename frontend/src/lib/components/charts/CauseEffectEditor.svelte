@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
   // (which has a fixed effect + categories + causes structure), this
@@ -76,19 +77,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     if (!session.editingId) return;
     try {
-      chart = await desktopApi.GetChart(session.editingId);
+      const loaded = await desktopApi.GetChart(session.editingId);
+      doc = storedObject<CausalDoc>(loaded.data, { effect: '', root: { id: 'r', label: 'Root cause', children: [] } });
+      chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
-    }
-    try {
-      const parsed = JSON.parse(chart.data) as CausalDoc;
-      doc = {
-        effect: parsed.effect ?? '',
-        root: parsed.root ?? { id: 'r', label: 'Root cause', children: [] },
-      };
-    } catch {
-      doc = { effect: '', root: { id: 'r', label: 'Root cause', children: [] } };
     }
     cleanDocument = JSON.stringify(doc);
     await refreshLayout();
