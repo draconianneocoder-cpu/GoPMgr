@@ -5,12 +5,15 @@ package pdfrender
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"gopmgr/internal/pdfdoc"
 )
 
 // --- Pie ---
@@ -468,6 +471,90 @@ func TestDrawRightAxisTicks_LabelsMinMidAndMax(t *testing.T) {
 			t.Error("output contains a default-range label -- custom Min/Max was ignored")
 		}
 	})
+}
+
+// A range without a span, or upside down, must not reach the division.
+func TestRightAxisWithoutASpanStillDraws(t *testing.T) {
+	for _, bounds := range [][2]float64{{50, 50}, {80, 20}, {1e19, 1e19}} { // 1e19 + 1 == 1e19
+		ax := &axisConfig{Min: &bounds[0], Max: &bounds[1]}
+		pdf := newTestPDF()
+		l := statsLayout{
+			Categories:  []string{"A", "B"},
+			Series:      []statsSeries{{Name: "Count", Type: "bar", Values: []float64{3, 1}}, {Name: "Cum%", YAxis: "right", Values: []float64{50, 100}}},
+			YAxis:       axisConfig{Min: &bounds[0], Max: &bounds[1]},
+			YAxisRight:  ax,
+			Annotations: []annotation{{Type: "horizontal_line", Value: bounds[0]}},
+		}
+		if err := renderCartesian(pdf, l, Frame{X: 10, Y: 10, W: 100, H: 60}); err != nil {
+			t.Fatalf("renderCartesian: %v", err)
+		}
+		assertNoNaNOrInf(t, outputBytes(t, pdf))
+		if lo, hi := rightAxisRange(ax); hi <= lo {
+			t.Errorf("rightAxisRange(%v) = %v, %v, want a range with a span", bounds, lo, hi)
+		}
+	}
+}
+
+// Numbers past the int64 range printed as another number or as a bare "-".
+func TestAxisNumberText(t *testing.T) {
+	for _, tc := range []struct {
+		v    float64
+		want string
+	}{
+		{0, "0"}, {math.Copysign(0, -1), "0"}, {42, "42"}, {-7, "-7"}, {1500000, "1500000"},
+		{2.25, "2.3"}, {-2.25, "-2.3"}, {0.5, "0.5"}, {-0.5, "-0.5"}, {9.96, "10.0"},
+		{-0.04, "0.0"},
+		{1e19, "1e+19"}, {-1e19, "-1e+19"}, {-9223372036854775808, "-9.22e+18"}, {1.7e308, "1.7e+308"},
+		{math.NaN(), "—"}, {math.Inf(1), "—"}, {math.Inf(-1), "—"},
+	} {
+		if got := gnum(tc.v); got != tc.want {
+			t.Errorf("gnum(%v) = %q, want %q", tc.v, got, tc.want)
+		}
+	}
+	if got := gpct(33.333); got != "33.3%" {
+		t.Errorf("gpct(33.333) = %q, want 33.3%%", got)
+	}
+}
+
+// A legend that is too long for the frame says how many entries it leaves out.
+func TestLegendsSayHowManyEntriesTheyLeaveOut(t *testing.T) {
+	var slices []pieSlice
+	var series []statsSeries
+	for i := range 12 {
+		name := fmt.Sprintf("Entry-%02d", i+1)
+		slices = append(slices, pieSlice{Label: name, Value: 1, Pct: 8.3})
+		series = append(series, statsSeries{Name: name, Values: []float64{1}})
+	}
+	for _, tc := range []struct {
+		name string
+		draw func(*pdfdoc.PDF, int)
+	}{
+		{"pie", func(pdf *pdfdoc.PDF, n int) {
+			if err := renderPie(pdf, statsLayout{Slices: slices[:n]}, Frame{X: 10, Y: 10, W: 200, H: 40}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"series", func(pdf *pdfdoc.PDF, n int) { drawStatsLegend(pdf, series[:n], Frame{X: 10, Y: 10, W: 100, H: 40}) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pdf := newTestPDF()
+			tc.draw(pdf, 12)
+			out := outputBytes(t, pdf)
+			shown := bytes.Count(out, []byte("Entry-"))
+			if shown == 0 || shown == 12 {
+				t.Fatalf("%d of 12 entries drawn; the case needs some but not all", shown)
+			}
+			if want := fmt.Sprintf("and %d more", 12-shown); !bytes.Contains(out, []byte(want)) {
+				t.Errorf("%d of 12 entries are drawn without the notice %q", shown, want)
+			}
+
+			pdf = newTestPDF()
+			tc.draw(pdf, 3)
+			if out := outputBytes(t, pdf); bytes.Count(out, []byte("Entry-")) != 3 || bytes.Contains(out, []byte("more")) {
+				t.Error("three entries fit, so all are drawn and no notice")
+			}
+		})
+	}
 }
 
 // TestDrawDashedLine_DrawsMultipleShortSegments: a dashed line is drawn

@@ -217,7 +217,7 @@ func drawMonteCarloTornado(pdf *pdfdoc.PDF, result kernel.SimResult) {
 		pdf.SetFont("Helvetica", "B", 8)
 		pdf.SetTextColor(15, 23, 42)
 		pdf.SetXY(18, y)
-		pdf.CellFormat(20, 5, truncate(driver.TaskID, 16), "", 0, "L", false, 0, "")
+		pdf.CellFormat(20, 5, pdfdoc.Truncate(driver.TaskID, 16), "", 0, "L", false, 0, "")
 		pdf.SetFillColor(226, 232, 240)
 		pdf.Rect(x, y+1, barW, 3.8, "F")
 		pdf.SetFillColor(8, 145, 178)

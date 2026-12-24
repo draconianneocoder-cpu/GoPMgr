@@ -5,7 +5,9 @@ package pdfrender
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/go-pdf/fpdf"
@@ -116,12 +118,19 @@ func renderPie(pdf *pdfdoc.PDF, l statsLayout, frame Frame) error {
 	// at the top and stops at the bottom edge.
 	yCursor := math.Max(frame.Y+4, cy-float64(len(l.Slices))*7/2)
 	for i, s := range l.Slices {
+		// The last entry that fits gives way to a notice if more follow.
+		if left := len(l.Slices) - i; left > 1 && yCursor+7 > frame.Y+frame.H-4 {
+			setText(pdf, inkMuted)
+			pdf.SetXY(frame.X+pieW+7, yCursor-0.5)
+			pdf.CellFormat(legW-10, 3, fmt.Sprintf("… and %d more", left), "", 0, "L", false, 0, "")
+			break
+		}
 		fr, fg, fb := paletteRGB(i, s.Color)
 		pdf.SetFillColor(fr, fg, fb)
 		pdf.Rect(frame.X+pieW+2, yCursor, 3, 3, "F")
 		setText(pdf, inkPrimary)
 		pdf.SetXY(frame.X+pieW+7, yCursor-0.5)
-		label := truncateRunes(s.Label, 22)
+		label := pdfdoc.Truncate(s.Label, 22)
 		pdf.CellFormat(legW-10, 3, label, "", 0, "L", false, 0, "")
 		pdf.SetXY(frame.X+pieW+7, yCursor+2.5)
 		pdf.SetFont("Helvetica", "I", 6)
@@ -130,9 +139,6 @@ func renderPie(pdf *pdfdoc.PDF, l statsLayout, frame Frame) error {
 			gpct(s.Pct), "", 0, "L", false, 0, "")
 		pdf.SetFont("Helvetica", "", 7)
 		yCursor += 7
-		if yCursor > frame.Y+frame.H-4 {
-			break
-		}
 	}
 	pdf.SetTextColor(0, 0, 0)
 	pdf.SetFillColor(255, 255, 255)
@@ -199,9 +205,7 @@ func renderCartesian(pdf *pdfdoc.PDF, l statsLayout, frame Frame) error {
 			}
 		}
 	}
-	if yMax <= yMin {
-		yMax = yMin + 1
-	}
+	yMax = axisTop(yMin, yMax)
 
 	// Plot frame
 	setDraw(pdf, frameInk)
@@ -487,18 +491,26 @@ func drawStatsLegend(pdf *pdfdoc.PDF, series []statsSeries, frame Frame) {
 	pdf.SetFont("Helvetica", "", 6)
 	cursor := frame.X + 2
 	yLegend := frame.Y + frame.H - 3.5
+	noticeW := pdf.GetStringWidth("… and 99 more") + 2
 	for i, s := range series {
+		w := pdf.GetStringWidth(s.Name) + 4
+		limit := frame.X + frame.W
+		if i < len(series)-1 {
+			limit -= noticeW
+		}
+		if i > 0 && cursor+3+w > limit {
+			setText(pdf, inkMuted)
+			pdf.SetXY(cursor, yLegend-0.4)
+			pdf.CellFormat(noticeW, 3, fmt.Sprintf("… and %d more", len(series)-i), "", 0, "L", false, 0, "")
+			break
+		}
 		fr, fg, fb := paletteRGB(i, s.Color)
 		pdf.SetFillColor(fr, fg, fb)
 		pdf.Rect(cursor, yLegend, 2.5, 2.5, "F")
 		setText(pdf, inkMuted)
 		pdf.SetXY(cursor+3, yLegend-0.4)
-		w := pdf.GetStringWidth(s.Name) + 4
 		pdf.CellFormat(w, 3, s.Name, "", 0, "L", false, 0, "")
 		cursor += w + 4
-		if cursor > frame.X+frame.W-20 {
-			break
-		}
 	}
 	pdf.SetTextColor(0, 0, 0)
 }
@@ -607,7 +619,8 @@ func paletteRGB(idx int, hex string) (int, int, int) {
 	return hexRGB(hex, c[0], c[1], c[2])
 }
 
-// rightAxisRange returns a right axis's bounds, 0..100 by default.
+// rightAxisRange returns a right axis's bounds, 0..100 by default. The upper
+// one is always above the lower one.
 func rightAxisRange(ax *axisConfig) (float64, float64) {
 	lo, hi := 0.0, 100.0
 	if ax != nil && ax.Min != nil {
@@ -616,21 +629,21 @@ func rightAxisRange(ax *axisConfig) (float64, float64) {
 	if ax != nil && ax.Max != nil {
 		hi = *ax.Max
 	}
-	return lo, hi
+	return lo, axisTop(lo, hi)
+}
+
+// axisTop returns hi, or a value above lo when hi is not: positions on an
+// axis are divided by its span. Next to a very large lo, adding 1 changes
+// nothing, so it is then the next number up.
+func axisTop(lo, hi float64) float64 {
+	if hi > lo {
+		return hi
+	}
+	return max(lo+1, math.Nextafter(lo, math.Inf(1)))
 }
 
 func setText(pdf *pdfdoc.PDF, c [3]int) { pdf.SetTextColor(c[0], c[1], c[2]) }
 func setDraw(pdf *pdfdoc.PDF, c [3]int) { pdf.SetDrawColor(c[0], c[1], c[2]) }
-
-// truncateRunes shortens s to at most n characters, ending with "…" when
-// cut, without splitting a multi-byte character.
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
-}
 
 // hexRGB parses "#RRGGBB". On parse failure it returns the fallback
 // triple.
@@ -694,55 +707,25 @@ func (errHexT) Error() string { return "invalid hex" }
 
 var errInvalidHex = errHexT{}
 
+// gnum is the compact text of an axis value: a whole number, or one decimal,
+// which usually fits the width of a tick label.
 func gnum(v float64) string {
-	// Compact representation: drop trailing zeros, max 2 decimals.
-	if v == math.Trunc(v) {
-		// Integer
-		i := int64(v)
-		return itoa64(i)
+	switch {
+	case math.IsNaN(v) || math.IsInf(v, 0):
+		return "—"
+	case math.Abs(v) >= 1e15: // too wide for a label
+		return strconv.FormatFloat(v, 'g', 3, 64)
+	case v == math.Trunc(v):
+		return strconv.FormatFloat(v+0, 'f', 0, 64) // + 0 turns -0 into 0
 	}
-	// One decimal usually fits axis tick width.
-	return fmtFloat1(v)
+	return strconv.FormatFloat(math.Round(v*10)/10+0, 'f', 1, 64)
 }
 
 func gpct(v float64) string {
-	return fmtFloat1(v) + "%"
-}
-
-func itoa64(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
-}
-
-func fmtFloat1(v float64) string {
-	// One decimal place; avoid strconv to keep this file self-contained.
 	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return "—"
+		return "—%"
 	}
-	scaled := math.Round(v * 10)
-	intPart := int64(scaled / 10)
-	frac := int64(math.Abs(scaled)) - int64(math.Abs(float64(intPart)))*10
-	if v < 0 && intPart == 0 {
-		return "-0." + itoa64(frac)
-	}
-	return itoa64(intPart) + "." + itoa64(frac)
+	return strconv.FormatFloat(math.Round(v*10)/10+0, 'f', 1, 64) + "%"
 }
 
 func drawDashedLine(pdf *pdfdoc.PDF, x1, y1, x2, y2, dash, gap float64) {

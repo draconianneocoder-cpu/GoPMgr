@@ -5,6 +5,7 @@ package pdfdoc
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"unicode/utf16"
 
@@ -35,6 +36,27 @@ func TestSafeText(t *testing.T) {
 	} {
 		if got := SafeText(tc.in); got != tc.want {
 			t.Errorf("%s: SafeText(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestTruncateCountsCharacters(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{
+		{"Design", 10, "Design"},
+		{strings.Repeat("a", 10), 10, strings.Repeat("a", 10)},
+		{strings.Repeat("a", 11), 10, strings.Repeat("a", 9) + "…"},
+		{strings.Repeat("検", 10), 10, strings.Repeat("検", 10)},
+		{strings.Repeat("검수", 20), 16, strings.Repeat("검수", 7) + "검…"},
+		{"ab", 1, "…"},
+		{"ab", 0, "…"}, // no room at all still shows that something was cut
+		{"ab", -3, "…"},
+	} {
+		if got := Truncate(c.in, c.n); got != c.want {
+			t.Errorf("Truncate(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
 		}
 	}
 }
