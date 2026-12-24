@@ -32,9 +32,8 @@ type Chart struct {
 	// present in the same second) -- timestampLayout's fixed nine-digit
 	// fraction closes that hazard for every write through this package,
 	// and a retrofit (see retrofitTimestampFormat) normalizes
-	// pre-existing on-disk values the same way. The
-	// lists sort by the integer columns beside these
-	// (TestListCharts_WholeSecondTimestampSortsByTime).
+	// pre-existing on-disk values the same way. The lists sort by the
+	// integer columns beside these.
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
 	// Version counts the chart's saved revisions, from 1. A save of an
