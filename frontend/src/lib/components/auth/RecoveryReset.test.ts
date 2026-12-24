@@ -40,6 +40,16 @@ async function submitReset() {
   return utils;
 }
 
+// macOS corrects and capitalizes plain text when the cursor leaves a field.
+// jsdom cannot show that; these attributes are what turns it off in WebKit.
+function expectExactText(...inputs: HTMLElement[]) {
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  }
+}
+
 describe('RecoveryReset', () => {
   it('hands the reset username to the sign-in screen only after a reset succeeds', async () => {
     await submitReset();
@@ -54,6 +64,18 @@ describe('RecoveryReset', () => {
       expect(session.signInUsername).toBeNull();
       cleanup();
     }
+  });
+
+  it('keeps the username, code and shown passwords exactly as typed', async () => {
+    const utils = render(RecoveryReset);
+    for (const show of utils.getAllByRole('button', { name: 'Show password' })) await fireEvent.click(show);
+
+    expectExactText(
+      utils.getByLabelText('Username'),
+      utils.getByLabelText('Recovery code'),
+      utils.getByLabelText('New password'),
+      utils.getByLabelText('Confirm new password'),
+    );
   });
 
   it('says up front that only the password changes', () => {

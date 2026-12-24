@@ -107,6 +107,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           id="rr-username"
           type="text"
           autocomplete="username"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
           bind:this={usernameEl}
           bind:value={username}
           class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
@@ -118,6 +121,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <input
           id="rr-code"
           type="text"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
           bind:value={code}
           placeholder={SAMPLE_CODE}
           class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none font-mono"
@@ -131,6 +137,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             id="rr-password"
             type={showPassword ? 'text' : 'password'}
             autocomplete="new-password"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             bind:value={password}
             aria-describedby="rr-password-hint"
             class="w-full bg-slate-950 border border-slate-800 p-2 pr-11 rounded focus:border-cyan-500 outline-none"
@@ -167,6 +176,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             id="rr-confirm"
             type={showConfirm ? 'text' : 'password'}
             autocomplete="new-password"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             bind:value={confirm}
             aria-invalid={confirmMismatch}
             aria-describedby="rr-confirm-hint"

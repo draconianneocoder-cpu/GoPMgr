@@ -46,6 +46,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// macOS corrects and capitalizes plain text when the cursor leaves a field.
+// jsdom cannot show that; these attributes are what turns it off in WebKit.
+function expectExactText(...inputs: HTMLElement[]) {
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  }
+}
+
 describe('CreateAccount', () => {
   it('tells the first user their account becomes the administrator, with no role choice to make', async () => {
     installApp();
@@ -53,6 +63,19 @@ describe('CreateAccount', () => {
 
     expect(await utils.findByText(/This account will be the GoPMgr administrator/)).toBeInTheDocument();
     expect(utils.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  // Both password boxes could be changed the same way and still match.
+  it('keeps the username and both shown passwords exactly as typed', async () => {
+    installApp();
+    const utils = render(CreateAccount);
+    for (const show of utils.getAllByRole('button', { name: 'Show password' })) await fireEvent.click(show);
+    const password = utils.getByLabelText('Password');
+    const confirm = utils.getByLabelText('Confirm password');
+    expect(password).toHaveAttribute('type', 'text');
+    expect(confirm).toHaveAttribute('type', 'text');
+
+    expectExactText(utils.getByLabelText('Username'), password, confirm);
   });
 
   it('shows no first-user notice when accounts already exist or the check fails', async () => {

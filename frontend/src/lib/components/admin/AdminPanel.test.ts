@@ -52,6 +52,16 @@ function bobRow(utils: ReturnType<typeof render>) {
   return utils.getAllByText('bob', { selector: 'td.font-mono' })[0].closest('tr') as HTMLElement;
 }
 
+// macOS corrects and capitalizes plain text when the cursor leaves a field.
+// jsdom cannot show that; these attributes are what turns it off in WebKit.
+function expectExactText(...inputs: HTMLElement[]) {
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  }
+}
+
 describe('AdminPanel account removal', () => {
   it('offers Disable and Delete permanently for other accounts, and nothing for your own', async () => {
     const utils = render(AdminPanel);
@@ -92,6 +102,7 @@ describe('AdminPanel account removal', () => {
     expect(panel).toHaveTextContent(/projects \(including encrypted ones\), certificates, exports, and recovery codes/);
     expect(panel).toHaveTextContent(/can't be\s+undone/);
     const input = within(panel).getByLabelText(/Type\s+bob\s+to confirm/);
+    expectExactText(input);
     const confirm = within(panel).getByRole('button', { name: 'Delete permanently' });
     expect(confirm).toBeDisabled();
 
@@ -261,6 +272,7 @@ describe('AdminPanel new accounts', () => {
     const toastSpy = vi.spyOn(toasts, 'showToast');
     const utils = render(AdminPanel);
     await fireEvent.click(await utils.findByRole('button', { name: 'Create user' }));
+    expectExactText(utils.getByPlaceholderText('username'));
     await fireEvent.input(utils.getByPlaceholderText('username'), { target: { value: 'carol' } });
     await fireEvent.input(utils.getByLabelText(/Initial password/), { target: { value: 'correct horse battery' } });
     expect(utils.getByText(/replaces it with their own at their first sign-in/)).toBeInTheDocument();
@@ -722,6 +734,7 @@ describe('AdminPanel recovery code', () => {
     confirm.removeAttribute('disabled');
     await fireEvent.click(confirm);
     expect(app.AdminConfirmEscrowRecoveryCode).not.toHaveBeenCalled();
+    expectExactText(within(card).getByLabelText('Type the code to confirm you kept it'));
     await fireEvent.input(within(card).getByLabelText('Type the code to confirm you kept it'), { target: { value: code.toLowerCase() } });
     app.AdminRoles.mockResolvedValue(roles({ recovery_code_exists: true, recovery_code_confirmed: true }));
     await fireEvent.click(within(card).getByRole('button', { name: 'Confirm' }));
@@ -765,6 +778,7 @@ describe('AdminPanel recovery code', () => {
     const form = await utils.findByRole('group', { name: 'Restore the administrator key' });
     const restore = within(form).getByRole('button', { name: 'Restore key' });
     expect(restore).toBeDisabled();
+    expectExactText(within(form).getByLabelText(/Enter its recovery code to restore it/));
     await fireEvent.input(within(form).getByLabelText(/Enter its recovery code to restore it/), { target: { value: code } });
     await fireEvent.click(restore);
     expect(app.AdminRecoverEscrowKey).toHaveBeenCalledWith(code);

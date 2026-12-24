@@ -34,3 +34,11 @@ export const METHODOLOGIES: Record<string, { id: string; label: string; blurb: s
   ],
   custom: [{ id: 'custom', label: 'Build it yourself', blurb: 'No starter artifacts.' }],
 };
+
+// The name to show for a stored methodology. The name can depend on the
+// industry; text that is not in the lists is shown as stored.
+export function methodologyName(industry: string, id: string): string {
+  if (id === 'custom') return 'Custom';
+  const options = [...(METHODOLOGIES[industry] ?? []), ...Object.values(METHODOLOGIES).flat()];
+  return options.find((option) => option.id === id)?.label ?? id;
+}

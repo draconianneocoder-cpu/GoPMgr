@@ -52,6 +52,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// macOS corrects and capitalizes plain text when the cursor leaves a field.
+// jsdom cannot show that; these attributes are what turns it off in WebKit.
+function expectExactText(...inputs: HTMLElement[]) {
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  }
+}
+
 describe('Login', () => {
   it('fills in the username from a recovery reset once, with the cursor in the password field', async () => {
     installApp();
@@ -67,6 +77,15 @@ describe('Login', () => {
     const second = render(Login);
     expect(second.getByLabelText('Username')).toHaveValue('');
     await waitFor(() => expect(second.getByLabelText('Username')).toHaveFocus());
+  });
+
+  it('keeps the username and a shown password exactly as typed', async () => {
+    installApp();
+    const utils = render(Login);
+    await fireEvent.click(utils.getByRole('button', { name: 'Show password' }));
+    expect(utils.getByLabelText('Password')).toHaveAttribute('type', 'text');
+
+    expectExactText(utils.getByLabelText('Username'), utils.getByLabelText('Password'));
   });
 
   it('submits the exact credentials once, stores the returned account, and opens the portfolio', async () => {
@@ -205,6 +224,9 @@ describe('Login first sign-in', () => {
     const utils = await reachSetPassword(app);
     expect(session.user).toBeNull();
     expect(utils.getByLabelText('New password')).toHaveFocus();
+
+    await fireEvent.click(utils.getByLabelText('Show password'));
+    expectExactText(utils.getByLabelText('New password'), utils.getByLabelText('Confirm new password'));
 
     await choose(utils, 'my own passphrase');
     await utils.findByText('AAAAAAAA-BBBBBBBB');

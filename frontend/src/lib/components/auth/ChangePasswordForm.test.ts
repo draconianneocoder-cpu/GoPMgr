@@ -30,6 +30,16 @@ async function fill(utils: ReturnType<typeof render>, current: string, next: str
   await fireEvent.input(utils.getByLabelText('Confirm new password'), { target: { value: confirm } });
 }
 
+// macOS corrects and capitalizes plain text when the cursor leaves a field.
+// jsdom cannot show that; these attributes are what turns it off in WebKit.
+function expectExactText(...inputs: HTMLElement[]) {
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  }
+}
+
 describe('ChangePasswordForm', () => {
   it('uses password-manager hints and hides the passwords until asked', async () => {
     const utils = render(ChangePasswordForm);
@@ -43,6 +53,17 @@ describe('ChangePasswordForm', () => {
     await fireEvent.click(utils.getByLabelText('Show passwords'));
     expect(current).toHaveAttribute('type', 'text');
     expect(next).toHaveAttribute('type', 'text');
+  });
+
+  it('keeps shown passwords exactly as typed', async () => {
+    const utils = render(ChangePasswordForm);
+    await fireEvent.click(utils.getByLabelText('Show passwords'));
+
+    expectExactText(
+      utils.getByLabelText('Current password'),
+      utils.getByLabelText('New password'),
+      utils.getByLabelText('Confirm new password'),
+    );
   });
 
   it('stays disabled until the new password is long enough and confirmed', async () => {

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { normaliseDocumentDefinition, signatureMethodValue } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { methodologyName } from '../../methodologies';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
 import { session, goto, requestNavigation } from '../../session.svelte';
@@ -372,6 +373,7 @@ import Button from '../Button.svelte';
     cancelled: 'bg-red-900/60 text-red-300 border-red-700/40',
   };
   const statusLabel = (s: string) => (s ? s.replace('_', ' ') : 'unknown');
+  const capitalized = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
   const docStatusStyles: Record<string, string> = {
     draft:    'bg-slate-700/40 text-slate-400 border-slate-600/40',
@@ -396,8 +398,8 @@ import Button from '../Button.svelte';
       </div>
       {#if session.project}
         {@const meta = [
-          session.project.phase,
-          session.project.methodology,
+          capitalized(session.project.phase),
+          methodologyName(session.project.industry, session.project.methodology),
           (session.project.start_date || session.project.end_date)
             ? `${session.project.start_date || '?'} → ${session.project.end_date || 'ongoing'}`
             : null,
