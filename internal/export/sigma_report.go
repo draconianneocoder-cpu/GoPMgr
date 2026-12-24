@@ -97,7 +97,8 @@ func generateReportCover(pdf *pdfdoc.PDF, project domain.Project) {
 }
 
 func generateCharterSection(pdf *pdfdoc.PDF, charter *domain.Charter) {
-	if charter == nil || charter.ProblemStatement == "" {
+	if charter == nil || (charter.ProblemStatement == "" && charter.BusinessCase == "" && charter.GoalStatement == "" &&
+		charter.Sponsor == "" && len(charter.ScopeIn) == 0 && len(charter.ScopeOut) == 0) {
 		return
 	}
 
@@ -108,30 +109,9 @@ func generateCharterSection(pdf *pdfdoc.PDF, charter *domain.Charter) {
 	pdf.Ln(12)
 	pdf.SetTextColor(0, 0, 0)
 
-	pdf.SetFont("Helvetica", "B", 11)
-	pdf.Cell(0, 8, "Problem Statement:")
-	pdf.Ln(7)
-	pdf.SetFont("Helvetica", "", 10)
-	pdf.MultiCell(0, 5, charter.ProblemStatement, "", "L", false)
-	pdf.Ln(4)
-
-	if charter.BusinessCase != "" {
-		pdf.SetFont("Helvetica", "B", 11)
-		pdf.Cell(0, 8, "Business Case:")
-		pdf.Ln(7)
-		pdf.SetFont("Helvetica", "", 10)
-		pdf.MultiCell(0, 5, charter.BusinessCase, "", "L", false)
-		pdf.Ln(4)
-	}
-
-	if charter.GoalStatement != "" {
-		pdf.SetFont("Helvetica", "B", 11)
-		pdf.Cell(0, 8, "Goal Statement:")
-		pdf.Ln(7)
-		pdf.SetFont("Helvetica", "", 10)
-		pdf.MultiCell(0, 5, charter.GoalStatement, "", "L", false)
-		pdf.Ln(4)
-	}
+	charterText(pdf, "Problem Statement:", charter.ProblemStatement)
+	charterText(pdf, "Business Case:", charter.BusinessCase)
+	charterText(pdf, "Goal Statement:", charter.GoalStatement)
 
 	if charter.Sponsor != "" {
 		pdf.SetFont("Helvetica", "B", 11)
@@ -139,15 +119,33 @@ func generateCharterSection(pdf *pdfdoc.PDF, charter *domain.Charter) {
 		pdf.Ln(2)
 	}
 
-	if len(charter.ScopeIn) > 0 {
-		pdf.SetFont("Helvetica", "B", 11)
-		pdf.Cell(0, 8, "In Scope:")
-		pdf.Ln(7)
-		pdf.SetFont("Helvetica", "", 10)
-		for _, item := range charter.ScopeIn {
-			bulletItem(pdf, "- ", 5, 5, item)
-			pdf.Ln(1)
-		}
+	scopeList(pdf, "In Scope:", charter.ScopeIn)
+	scopeList(pdf, "Out of Scope:", charter.ScopeOut)
+}
+
+func charterText(pdf *pdfdoc.PDF, heading, text string) {
+	if text == "" {
+		return
+	}
+	pdf.SetFont("Helvetica", "B", 11)
+	pdf.Cell(0, 8, heading)
+	pdf.Ln(7)
+	pdf.SetFont("Helvetica", "", 10)
+	pdf.MultiCell(0, 5, text, "", "L", false)
+	pdf.Ln(4)
+}
+
+func scopeList(pdf *pdfdoc.PDF, heading string, items []string) {
+	if len(items) == 0 {
+		return
+	}
+	pdf.SetFont("Helvetica", "B", 11)
+	pdf.Cell(0, 8, heading)
+	pdf.Ln(7)
+	pdf.SetFont("Helvetica", "", 10)
+	for _, item := range items {
+		bulletItem(pdf, "- ", 5, 5, item)
+		pdf.Ln(1)
 	}
 }
 

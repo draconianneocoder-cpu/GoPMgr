@@ -54,6 +54,29 @@ describe('SigmaFishbone 5 Whys dialog', () => {
     expect(ui.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(cause);
   });
+
+  // Analyze needs a drill-down of three whys. They were split only at "→",
+  // which a keyboard does not offer, so typed lines counted as one why.
+  // Analyze needs three whys for one cause. They were split only at "→",
+  // which keyboards do not offer, so typed lines counted as one why.
+  it('keeps one why per line and shows stored whys the same way', async () => {
+    const cause: FishboneCause = { id: 'c1', description: 'Late delivery', is_root_cause: false, five_whys: ['No van'], evidence: '' };
+    const ui = render(SigmaFishbone, { props: { data: { problem_statement: '', branches: [{ category: 'Man', causes: [cause] }] } } });
+    const open = async () => {
+      await fireEvent.keyDown(ui.getByRole('button', { name: 'Late delivery' }), { key: 'Enter' });
+      return ui.getByRole('textbox', { name: 'Five whys for this cause' });
+    };
+    const drill = async (typed: string) => {
+      await fireEvent.input(await open(), { target: { value: typed } });
+      await fireEvent.click(ui.getByRole('button', { name: 'Save Drill-Down' }));
+    };
+
+    await drill('No van\n\n No driver \nNo budget');
+    expect(cause.five_whys).toEqual(['No van', 'No driver', 'No budget']);
+    await drill('Rain → Flood\nNo dam');
+    expect(cause.five_whys).toEqual(['Rain', 'Flood', 'No dam']);
+    expect(await open()).toHaveValue('Rain\nFlood\nNo dam');
+  });
 });
 
 // window.prompt() returns null at once in the macOS app: Wails v3.1.0's

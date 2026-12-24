@@ -196,6 +196,10 @@ export const en = {
     '60 seconds after you copy them, GoPMgr clears the clipboard if it still holds these codes.',
   'recoveryCodes.copyFailed': 'Could not copy the codes: {error}',
 
+  'sigma.charter.sponsor': 'Sponsor',
+  'sigma.charter.sponsor.placeholder': 'Who approves and supports this project?',
+  'sigma.charter.scopeIn': 'In Scope (one item per line)',
+  'sigma.charter.scopeOut': 'Out of Scope (one item per line)',
   'sigma.load.failed':
     'Could not load {what}: {error}. You can edit and save it once it loads, so the stored data is not overwritten.',
   'sigma.load.retry': 'Retry',
@@ -386,6 +390,7 @@ export const en = {
   'sigma.sipoc.item': '{column} item {n}',
   'sigma.fishbone.problem': 'Problem statement',
   'sigma.fishbone.whys': 'Five whys for this cause',
+  'sigma.fishbone.whys.placeholder': 'One why per line',
   'gantt.percentComplete': 'Percent complete',
   'activity.swimlaneName': 'Swimlane {n} name',
   'fishbone.categoryName': 'Category {n} name',

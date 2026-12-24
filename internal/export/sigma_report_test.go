@@ -152,7 +152,8 @@ func TestGenerateSigmaReportPDF_RejectsAMalformedCurrency(t *testing.T) {
 func TestGenerateSigmaReportPDF_PrintsEverySection(t *testing.T) {
 	pdf, _, err := GenerateSigmaReportPDF(
 		domain.Project{Title: "Line 3", Description: "Stamping scrap pilot"}, "USD",
-		&domain.Charter{ProblemStatement: "Scrap is 8%.", BusinessCase: "Saves 40 hours a month.", GoalStatement: "Scrap under 3% by Q4."},
+		&domain.Charter{ProblemStatement: "Scrap is 8%.", BusinessCase: "Saves 40 hours a month.", GoalStatement: "Scrap under 3% by Q4.",
+			Sponsor: "Bea Jones", ScopeIn: []string{"Stamping"}, ScopeOut: []string{"Paint shop"}},
 		nil,
 		&domain.FishboneData{ProblemStatement: "Why is scrap high?", Branches: []domain.FishboneBranch{
 			{Category: "Material"},
@@ -167,6 +168,7 @@ func TestGenerateSigmaReportPDF_PrintsEverySection(t *testing.T) {
 		"Stamping scrap pilot",
 		"Business Case:", "Saves 40 hours a month.",
 		"Goal Statement:", "Scrap under 3% by Q4.",
+		"Sponsor: Bea Jones", "In Scope:", "Stamping", "Out of Scope:", "Paint shop",
 		"Problem:", "Why is scrap high?",
 		"Machine", "Worn die",
 	} {
@@ -176,6 +178,37 @@ func TestGenerateSigmaReportPDF_PrintsEverySection(t *testing.T) {
 	}
 	if strings.Contains(text, "Material") {
 		t.Error("report prints a fishbone category that has no causes")
+	}
+}
+
+// A project can leave Define without a problem statement, so the rest of its
+// charter must still print. A charter with nothing in it gets no page.
+func TestGenerateSigmaReportPDF_PrintsACharterWithoutAProblemStatement(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		charter      domain.Charter
+		want, absent []string
+	}{
+		{"goal", domain.Charter{GoalStatement: "Scrap under 3%."}, []string{"Project Charter", "Scrap under 3%."}, []string{"Problem Statement:"}},
+		{"sponsor", domain.Charter{Sponsor: "Bea Jones"}, []string{"Project Charter", "Sponsor: Bea Jones"}, []string{"Problem Statement:"}},
+		{"out of scope", domain.Charter{ScopeOut: []string{"Paint shop"}}, []string{"Project Charter", "Paint shop"}, []string{"Problem Statement:"}},
+		{"empty", domain.Charter{}, nil, []string{"Project Charter"}},
+	} {
+		pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", &tc.charter, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatalf("%s: GenerateSigmaReportPDF: %v", tc.name, err)
+		}
+		text := sigmaPDFText(t, pdf)
+		for _, want := range tc.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: report is missing %q", tc.name, want)
+			}
+		}
+		for _, absent := range tc.absent {
+			if strings.Contains(text, absent) {
+				t.Errorf("%s: report prints %q", tc.name, absent)
+			}
+		}
 	}
 }
 
