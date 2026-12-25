@@ -447,8 +447,10 @@ export function ChooseTSARootCertFile(): $CancellablePromise<string> {
 
 /**
  * CloneProject duplicates a project file under a new, non-conflicting name in
- * the same folder and returns the new ProjectFile. Bytes are copied verbatim,
- * so an encrypted project's clone stays encrypted under the same user DEK.
+ * the same folder and returns the new ProjectFile. The file is copied and the
+ * new name is then stored in the copy; a project whose name cannot be read is
+ * only copied. An encrypted project's clone stays encrypted under the same
+ * user DEK.
  * WAL/SHM sidecars are copied when present so no committed data is lost if the
  * source had uncheckpointed pages.
  */
@@ -1242,7 +1244,8 @@ export function ListProjectDeletions(): $CancellablePromise<$models.ProjectDelet
 
 /**
  * ListProjects returns every project file (.gopmgr, or legacy .pmforge) under the current user's
- * projects/ folder.
+ * projects/ folder, each with the name stored in it. A file that cannot be
+ * read is listed under its folder's name.
  */
 export function ListProjects(): $CancellablePromise<$models.ProjectFile[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListProjects");
