@@ -155,6 +155,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         id="fs-new"
         type={showPassword ? 'text' : 'password'}
         autocomplete="new-password"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
         bind:this={newPasswordEl}
         bind:value={newPassword}
         aria-describedby="fs-new-hint"
@@ -171,6 +174,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         id="fs-confirm"
         type={showPassword ? 'text' : 'password'}
         autocomplete="new-password"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
         bind:value={confirmPassword}
         aria-describedby="fs-confirm-hint"
         class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
@@ -227,6 +233,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         id="lg-username"
         type="text"
         autocomplete="username"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
         bind:this={usernameEl}
         bind:value={username}
         class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
@@ -240,6 +249,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           id="lg-password"
           type={showPassword ? 'text' : 'password'}
           autocomplete="current-password"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
           bind:this={passwordEl}
           bind:value={password}
           class="w-full bg-slate-950 border border-slate-800 p-2 pr-11 rounded focus:border-cyan-500 outline-none"

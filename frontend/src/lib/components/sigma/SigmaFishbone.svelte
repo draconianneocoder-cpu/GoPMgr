@@ -13,9 +13,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let {
     projectId = '',
     data = $bindable<FishboneData>({ problem_statement: '', branches: [] }),
+    onSaved,
   }: {
     projectId?: string;
     data?: FishboneData;
+    onSaved?: () => void | Promise<void>;
   } = $props();
 
   let selectedCause = $state<{ branchIdx: number; causeIdx: number } | null>(null);
@@ -91,7 +93,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const draft = createSectionDraft(
     () => JSON.stringify(diagram()),
-    async () => { await desktopApi.SigmaSaveFishbone(projectId, diagram()); },
+    async () => {
+      await desktopApi.SigmaSaveFishbone(projectId, diagram());
+      void onSaved?.();
+    },
   );
 
   function activateSvgAction(event: KeyboardEvent, action: () => void) {

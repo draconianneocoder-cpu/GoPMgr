@@ -677,6 +677,20 @@ describe('Dashboard tabs', () => {
     expect(getByRole('button', { name: /^Project Charter/ })).toBeInTheDocument();
   });
 
+  it.each([
+    ['engineering', 'six_sigma', 'Six Sigma'],
+    // The same methodology has another name in another industry.
+    ['construction', 'lean', 'Lean Construction'],
+    ['custom', 'custom', 'Custom'],
+    ['', 'six_sigma', 'Six Sigma'],
+    ['software', 'house_style', 'house_style'],
+  ])('names the methodology in the header (%s, %s)', async (industry, methodology, name) => {
+    session.project = { id: 'p1', name: 'Test Project', phase: 'planning', industry, methodology } as unknown as typeof session.project;
+    const { getByText } = await renderLoaded();
+
+    expect(getByText(`Planning · ${name}`)).toBeInTheDocument();
+  });
+
   it('Dev Tools is present regardless of project methodology', async () => {
     session.project = { id: 'p1', name: 'Test Project', methodology: 'six_sigma' } as unknown as typeof session.project;
     const { getByRole } = await renderLoaded();

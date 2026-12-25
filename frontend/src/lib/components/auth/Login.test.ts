@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import Login from './Login.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -67,6 +68,15 @@ describe('Login', () => {
     const second = render(Login);
     expect(second.getByLabelText('Username')).toHaveValue('');
     await waitFor(() => expect(second.getByLabelText('Username')).toHaveFocus());
+  });
+
+  it('keeps the username and a shown password exactly as typed', async () => {
+    installApp();
+    const utils = render(Login);
+    await fireEvent.click(utils.getByRole('button', { name: 'Show password' }));
+    expect(utils.getByLabelText('Password')).toHaveAttribute('type', 'text');
+
+    expectExactText(utils.getByLabelText('Username'), utils.getByLabelText('Password'));
   });
 
   it('submits the exact credentials once, stores the returned account, and opens the portfolio', async () => {
@@ -205,6 +215,9 @@ describe('Login first sign-in', () => {
     const utils = await reachSetPassword(app);
     expect(session.user).toBeNull();
     expect(utils.getByLabelText('New password')).toHaveFocus();
+
+    await fireEvent.click(utils.getByLabelText('Show password'));
+    expectExactText(utils.getByLabelText('New password'), utils.getByLabelText('Confirm new password'));
 
     await choose(utils, 'my own passphrase');
     await utils.findByText('AAAAAAAA-BBBBBBBB');

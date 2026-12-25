@@ -489,6 +489,28 @@ describe('SigmaProjectView unsaved text', () => {
     expect(session.view).toBe('sigma_dashboard');
   });
 
+  it.each([
+    { phase: 'analyze', button: 'Save Diagram', saves: 'SigmaSaveFishbone' },
+    { phase: 'improve', button: 'Save', saves: 'SigmaSaveSolutions' },
+    { phase: 'control', button: 'Save', saves: 'SigmaSaveControlPlan' },
+  ])('shows the new tool status once the $phase tool is saved', async ({ phase, button, saves }) => {
+    app.SigmaGetProject.mockResolvedValue({ id: 'sig-1', gopmgr_project_id: 'p1', title: 'T', belt_level: 'green', phase });
+    app.SigmaGetSolutions = vi.fn(async () => []);
+    app.SigmaGetControlPlan = vi.fn(async () => []);
+    app[saves] = vi.fn(async () => undefined);
+    app.SigmaGetToolStatus.mockImplementation(async () => ({
+      phase,
+      tools: [{ name: 'Tool', icon: '', status: app[saves].mock.calls.length ? 'completed' : 'not_started' }],
+    }));
+    const ui = render(SigmaProjectView);
+    const save = await ui.findByRole('button', { name: button });
+    expect(ui.queryByText(/Completed/)).toBeNull();
+
+    await fireEvent.click(save);
+
+    expect(await ui.findByText(/Completed/)).toBeInTheDocument();
+  });
+
   it('shows the new tool status once the charter or the SIPOC is saved', async () => {
     const ui = await typeGoal();
     const reads = app.SigmaGetToolStatus.mock.calls.length;

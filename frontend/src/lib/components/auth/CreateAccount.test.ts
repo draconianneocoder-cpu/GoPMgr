@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import CreateAccount from './CreateAccount.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -53,6 +54,19 @@ describe('CreateAccount', () => {
 
     expect(await utils.findByText(/This account will be the GoPMgr administrator/)).toBeInTheDocument();
     expect(utils.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  // Both password boxes could be changed the same way and still match.
+  it('keeps the username and both shown passwords exactly as typed', async () => {
+    installApp();
+    const utils = render(CreateAccount);
+    for (const show of utils.getAllByRole('button', { name: 'Show password' })) await fireEvent.click(show);
+    const password = utils.getByLabelText('Password');
+    const confirm = utils.getByLabelText('Confirm password');
+    expect(password).toHaveAttribute('type', 'text');
+    expect(confirm).toHaveAttribute('type', 'text');
+
+    expectExactText(utils.getByLabelText('Username'), password, confirm);
   });
 
   it('shows no first-user notice when accounts already exist or the check fails', async () => {

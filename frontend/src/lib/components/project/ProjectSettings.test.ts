@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/sv
 import { autosave } from '../../autosave.svelte';
 import { cancelNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 import ProjectSettings from './ProjectSettings.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -163,6 +164,34 @@ describe('export settings that failed to load', () => {
     expect(app.SaveSettings).toHaveBeenCalledWith(
       expect.objectContaining({ cert_path: '/keys/signer.p12', compliance_mode: true, timestamp_enabled: true }),
     );
+  });
+});
+
+describe('values that must stay exactly as typed', () => {
+  it('leaves paths, addresses and IDs for signing alone', async () => {
+    const { container, findByRole, getByLabelText } = render(ProjectSettings);
+    await findByRole('tablist');
+    await switchTab(container, /exports & signing/i);
+    await findByRole('checkbox', { name: /add an RFC 3161 timestamp/i });
+
+    expectExactText(
+      getByLabelText('Certificate path'),
+      getByLabelText(/timestamp authority HTTPS endpoint/i),
+      getByLabelText(/TSA policy OID/i),
+      getByLabelText(/TSA trust root certificate/i),
+    );
+    await fireEvent.change(getByLabelText(/document signing method/i), { target: { value: 'gpg' } });
+    expectExactText(getByLabelText(/GnuPG key ID/));
+  });
+
+  // The scheduler matches these letter for letter: "ana" and "Ana" are two people.
+  it('leaves resource names, skill tags and baseline IDs alone', async () => {
+    const { container, findByLabelText, getByLabelText } = render(ProjectSettings);
+    await findByLabelText(/project name/i);
+    await switchTab(container, /^scenarios$/i);
+    expectExactText(await findByLabelText('Source baseline ID'));
+    await switchTab(container, /^resources$/i);
+    expectExactText(await findByLabelText('Resource'), getByLabelText('Skill tags'));
   });
 });
 

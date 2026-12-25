@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, fireEvent, waitFor } from '@testing-library/svelte';
 
 import StakeholderManager from './StakeholderManager.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { autosave } from '../../autosave.svelte';
 import {
   cancelNavigation,
@@ -106,6 +107,16 @@ function nativeCloseController() {
     }),
   };
 }
+
+describe('StakeholderManager name', () => {
+  // The scheduler finds a person's availability by this exact name.
+  it('stays exactly as typed', async () => {
+    const utils = render(StakeholderManager);
+    await openEditor(utils);
+
+    expectExactText(utils.getByLabelText('Name'));
+  });
+});
 
 describe('StakeholderManager close guard', () => {
   it('closes without prompting when there are no unsaved edits', async () => {

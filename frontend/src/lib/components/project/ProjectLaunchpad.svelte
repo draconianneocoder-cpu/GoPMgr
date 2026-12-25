@@ -371,7 +371,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </p>
     {:else if step === 2}
       <h2 bind:this={headingEl} tabindex="-1" class="text-lg font-bold mb-6 outline-none">
-        Narrow it down (<span class="text-cyan-400">{industry}</span>)
+        Narrow it down (<span class="text-cyan-400">{industryLabel()}</span>)
       </h2>
       <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
         {#each SUB_CATEGORIES[industry] ?? [] as sub (sub)}
@@ -469,7 +469,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
       <div class="mb-6">
         <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">
-          Starter artifacts (suggested for {industry} + {methodology})
+          Starter artifacts (suggested for {industryLabel()} + {methodologyLabel()})
         </h3>
         {#if busy && suggestedSeeds.length === 0}
           <p class="text-xs text-slate-500" role="status" aria-live="polite">Loading recommendations…</p>

@@ -50,6 +50,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       id="cp-current"
       type={showPasswords ? 'text' : 'password'}
       autocomplete="current-password"
+      autocapitalize="none"
+      autocorrect="off"
+      spellcheck="false"
       bind:value={current}
       class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
     />
@@ -61,6 +64,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       id="cp-new"
       type={showPasswords ? 'text' : 'password'}
       autocomplete="new-password"
+      autocapitalize="none"
+      autocorrect="off"
+      spellcheck="false"
       bind:value={next}
       aria-describedby="cp-new-hint"
       class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
@@ -76,6 +82,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       id="cp-confirm"
       type={showPasswords ? 'text' : 'password'}
       autocomplete="new-password"
+      autocapitalize="none"
+      autocorrect="off"
+      spellcheck="false"
       bind:value={confirm}
       aria-describedby="cp-confirm-hint"
       class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"

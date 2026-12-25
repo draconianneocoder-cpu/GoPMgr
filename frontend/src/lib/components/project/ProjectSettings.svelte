@@ -1427,6 +1427,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <span class="text-xs text-slate-500 uppercase">Source baseline ID</span>
               <input
                 bind:value={scenarioDraft.source_baseline_id}
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
                 placeholder="optional"
                 class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
               />
@@ -1740,6 +1743,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
                <span class="text-xs text-slate-500 uppercase">Resource</span>
                <input
                  bind:value={resourceCalendarDraft.resource}
+                 autocapitalize="none"
+                 autocorrect="off"
+                 spellcheck="false"
                  class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
                />
              </label>
@@ -1757,6 +1763,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
                <span class="text-xs text-slate-500 uppercase">Skill tags</span>
                <input
                  bind:value={resourceCalendarDraft.skill_tags}
+                 autocapitalize="none"
+                 autocorrect="off"
+                 spellcheck="false"
                  placeholder="piping, qa"
                  class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
                />
@@ -2092,6 +2101,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
                <div class="flex gap-2 mt-1">
                  <input
                    bind:value={certPath}
+                   autocapitalize="none"
+                   autocorrect="off"
+                   spellcheck="false"
                    aria-labelledby="pades-cert-path-label"
                    placeholder="Path to .p12 / .pfx certificate"
                    class="flex-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
@@ -2132,6 +2144,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                      bind:value={tsaEndpoint}
                      required
                      autocomplete="off"
+                     autocapitalize="none"
+                     autocorrect="off"
                      spellcheck="false"
                      placeholder="https://tsa.example.com/timestamp"
                      class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
@@ -2148,6 +2162,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                    <input
                      bind:value={tsaPolicyOID}
                      autocomplete="off"
+                     autocapitalize="none"
+                     autocorrect="off"
                      spellcheck="false"
                      placeholder="1.3.6.1.4.1…"
                      class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
@@ -2163,6 +2179,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                        bind:value={tsaRootCertPath}
                        aria-labelledby="tsa-root-cert-label"
                        autocomplete="off"
+                       autocapitalize="none"
+                       autocorrect="off"
                        spellcheck="false"
                        placeholder="Path to TSA root .pem / .crt"
                        class="flex-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
@@ -2187,6 +2205,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
              <span class="text-xs text-slate-500 uppercase">GnuPG key ID</span>
              <input
                bind:value={gpgKeyID}
+               autocapitalize="none"
+               autocorrect="off"
+               spellcheck="false"
                placeholder="Optional; blank uses the default GnuPG key"
                class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none text-sm"
              />

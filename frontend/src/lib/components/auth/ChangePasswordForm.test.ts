@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import ChangePasswordForm from './ChangePasswordForm.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -43,6 +44,17 @@ describe('ChangePasswordForm', () => {
     await fireEvent.click(utils.getByLabelText('Show passwords'));
     expect(current).toHaveAttribute('type', 'text');
     expect(next).toHaveAttribute('type', 'text');
+  });
+
+  it('keeps shown passwords exactly as typed', async () => {
+    const utils = render(ChangePasswordForm);
+    await fireEvent.click(utils.getByLabelText('Show passwords'));
+
+    expectExactText(
+      utils.getByLabelText('Current password'),
+      utils.getByLabelText('New password'),
+      utils.getByLabelText('Confirm new password'),
+    );
   });
 
   it('stays disabled until the new password is long enough and confirmed', async () => {
