@@ -71,3 +71,76 @@ func TestCreateProjectRemovesTheFolderItCouldNotUse(t *testing.T) {
 		t.Fatalf("a failed CreateProject left %d entries behind, first %q", len(entries), entries[0].Name())
 	}
 }
+
+// The Projects page showed the name in a project's folder. The folder keeps
+// the name the project was created with, so a renamed project had its old name
+// there, and a restored one was called "restored-project". A clone's own
+// database kept its source's name.
+func TestListAndCloneUseTheStoredProjectName(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("user1", "User One", "a-strong-password-123", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	path := mustOpenProject(t, app, "First Name")
+	meta, err := app.GetProjectMeta()
+	if err != nil {
+		t.Fatalf("GetProjectMeta: %v", err)
+	}
+	meta.Name = "Second Name"
+	if _, err := app.UpdateProjectMeta(meta); err != nil {
+		t.Fatalf("UpdateProjectMeta: %v", err)
+	}
+	// One clone of the open project, one of the closed project: they are
+	// copied in different ways.
+	fromOpen, err := app.CloneProject(path)
+	if err != nil {
+		t.Fatalf("CloneProject (open): %v", err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	fromClosed, err := app.CloneProject(fromOpen.Path)
+	if err != nil {
+		t.Fatalf("CloneProject (closed): %v", err)
+	}
+	// A file that is not a readable project keeps its folder's name.
+	damaged := filepath.Join(filepath.Dir(filepath.Dir(path)), "20260102-030405-Damaged", "project.gopmgr")
+	if err := os.MkdirAll(filepath.Dir(damaged), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(damaged, []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]string{
+		path:            "Second Name",
+		fromOpen.Path:   "Second Name copy",
+		fromClosed.Path: "Second Name copy copy",
+		damaged:         "Damaged",
+	}
+	if fromOpen.Name != want[fromOpen.Path] || fromClosed.Name != want[fromClosed.Path] {
+		t.Errorf("clones are named %q and %q", fromOpen.Name, fromClosed.Name)
+	}
+	list, err := app.ListProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	overview, err := app.ProjectsOverview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != len(want) || len(overview) != len(want) {
+		t.Fatalf("listed %d and overview %d projects, want %d", len(list), len(overview), len(want))
+	}
+	for _, p := range list {
+		if p.Name != want[p.Path] {
+			t.Errorf("ListProjects names %s %q, want %q", p.Path, p.Name, want[p.Path])
+		}
+	}
+	for _, p := range overview {
+		if p.Name != want[p.Path] {
+			t.Errorf("ProjectsOverview names %s %q, want %q", p.Path, p.Name, want[p.Path])
+		}
+	}
+}
