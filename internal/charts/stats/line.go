@@ -8,16 +8,16 @@ import "encoding/json"
 // LineDocument is the JSON shape stored in db.charts.data for a Line
 // chart. X may be numeric (e.g. day indices) or already string-shaped.
 type LineDocument struct {
-	Title  string    `json:"title,omitempty"`
-	XLabel string    `json:"x_label,omitempty"`
-	YLabel string    `json:"y_label,omitempty"`
-	X      []float64 `json:"x,omitempty"`
-	XStr   []string  `json:"x_str,omitempty"` // alternative when x is categorical text
+	Title  string   `json:"title,omitempty"`
+	XLabel string   `json:"x_label,omitempty"`
+	YLabel string   `json:"y_label,omitempty"`
+	X      Numbers  `json:"x,omitempty"`
+	XStr   []string `json:"x_str,omitempty"` // alternative when x is categorical text
 	Series []struct {
-		Name   string    `json:"name"`
-		Y      []float64 `json:"y"`
-		Color  string    `json:"color,omitempty"`
-		Dashed bool      `json:"dashed,omitempty"`
+		Name   string  `json:"name"`
+		Y      Numbers `json:"y"`
+		Color  string  `json:"color,omitempty"`
+		Dashed bool    `json:"dashed,omitempty"`
 	} `json:"series"`
 }
 

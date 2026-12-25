@@ -12,18 +12,19 @@ import (
 
 	"github.com/go-pdf/fpdf"
 
+	"gopmgr/internal/charts/stats"
 	"gopmgr/internal/pdfdoc"
 )
 
-// Local mirrors of stats.StatsLayout so the PDF renderer doesn't
-// depend on the stats package directly.
+// Local mirrors of stats.StatsLayout. The values keep the stats type, in
+// which an empty number is NaN: a gap that every drawing helper must skip.
 type statsSeries struct {
-	Name   string    `json:"name"`
-	Values []float64 `json:"values"`
-	Type   string    `json:"type,omitempty"`
-	Color  string    `json:"color,omitempty"`
-	YAxis  string    `json:"y_axis,omitempty"`
-	Dashed bool      `json:"dashed,omitempty"`
+	Name   string        `json:"name"`
+	Values stats.Numbers `json:"values"`
+	Type   string        `json:"type,omitempty"`
+	Color  string        `json:"color,omitempty"`
+	YAxis  string        `json:"y_axis,omitempty"`
+	Dashed bool          `json:"dashed,omitempty"`
 }
 type axisConfig struct {
 	Label string   `json:"label,omitempty"`
@@ -259,10 +260,18 @@ func renderCartesian(pdf *pdfdoc.PDF, l statsLayout, frame Frame) error {
 		drawStackedAreas(pdf, l, plot, yMin, yMax)
 	}
 
-	// Line series.
+	// Line series. On stacked areas each line is the edge of its area.
+	stack := make([]float64, n)
 	for i, s := range l.Series {
 		if s.Type == "bar" {
 			continue
+		}
+		if l.Stacked {
+			s.Values = append(stats.Numbers{}, s.Values...)
+			for p := 0; p < n && p < len(s.Values); p++ {
+				stack[p] += s.Values[p]
+				s.Values[p] = stack[p]
+			}
 		}
 		if s.YAxis == "right" {
 			drawRightAxisLine(pdf, l, s, plot)
@@ -351,6 +360,9 @@ func drawBars(pdf *pdfdoc.PDF, l statsLayout, plot Frame, yMin, yMax float64) {
 			if i >= n {
 				break
 			}
+			if math.IsNaN(v) {
+				continue
+			}
 			x := plot.X + float64(i)*colW + groupPad + float64(si)*barW
 			y := plot.Y + plot.H - (v-yMin)/(yMax-yMin)*plot.H
 			h := zeroY - y
@@ -369,38 +381,35 @@ func drawStackedAreas(pdf *pdfdoc.PDF, l statsLayout, plot Frame, yMin, yMax flo
 		return
 	}
 	colW := plot.W / float64(n)
-	// Running totals per point.
-	stack := make([]float64, n)
-	for i := range stack {
-		stack[i] = 0
+	at := func(i int, v float64) fpdf.PointType {
+		return fpdf.PointType{X: plot.X + (float64(i)+0.5)*colW, Y: plot.Y + plot.H - (v-yMin)/(yMax-yMin)*plot.H}
 	}
+	stack := make([]float64, n) // running totals per point
 	for si, s := range l.Series {
 		fr, fg, fb := paletteRGB(si, s.Color)
-		// Build polygon: bottom of stack, then top.
-		var pts []fpdf.PointType
-		for i := 0; i < n && i < len(s.Values); i++ {
-			x := plot.X + (float64(i)+0.5)*colW
-			y := plot.Y + plot.H - (stack[i]-yMin)/(yMax-yMin)*plot.H
-			pts = append(pts, fpdf.PointType{X: x, Y: y})
-		}
-		for i := n - 1; i >= 0; i-- {
-			if i >= len(s.Values) {
-				continue
-			}
-			top := stack[i] + s.Values[i]
-			x := plot.X + (float64(i)+0.5)*colW
-			y := plot.Y + plot.H - (top-yMin)/(yMax-yMin)*plot.H
-			pts = append(pts, fpdf.PointType{X: x, Y: y})
-		}
 		pdf.SetFillColor(fr, fg, fb)
 		pdf.SetDrawColor(fr, fg, fb)
 		pdf.SetAlpha(0.55, "Normal")
-		pdf.Polygon(pts, "F")
-		pdf.SetAlpha(1.0, "Normal")
-		// Update running stack.
-		for i := 0; i < n && i < len(s.Values); i++ {
-			stack[i] += s.Values[i]
+		// One polygon per unbroken run of values: along the bottom, then
+		// back along the top. An empty run has no corners and draws nothing.
+		end := min(n, len(s.Values))
+		for from := 0; from < end; from++ {
+			to := from
+			for to < end && !math.IsNaN(s.Values[to]) {
+				to++
+			}
+			var pts []fpdf.PointType
+			for i := from; i < to; i++ {
+				pts = append(pts, at(i, stack[i]))
+			}
+			for i := to - 1; i >= from; i-- {
+				stack[i] += s.Values[i]
+				pts = append(pts, at(i, stack[i]))
+			}
+			pdf.Polygon(pts, "F")
+			from = to
 		}
+		pdf.SetAlpha(1.0, "Normal")
 	}
 }
 
@@ -418,9 +427,12 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 	colW := plot.W / float64(nCats)
 	var prevX, prevY float64
 	for i := 0; i < n; i++ {
+		if math.IsNaN(s.Values[i]) {
+			continue
+		}
 		x := plot.X + (float64(i)+0.5)*colW
 		y := plot.Y + plot.H - (s.Values[i]-yMin)/(yMax-yMin)*plot.H
-		if i > 0 {
+		if i > 0 && !math.IsNaN(s.Values[i-1]) {
 			if s.Dashed {
 				drawDashedLine(pdf, prevX, prevY, x, y, 1.2, 0.8)
 			} else {
@@ -464,9 +476,12 @@ func drawRightAxisLine(pdf *pdfdoc.PDF, l statsLayout, s statsSeries, plot Frame
 	colW := plot.W / float64(nCats)
 	var prevX, prevY float64
 	for i := 0; i < n && i < nCats; i++ {
+		if math.IsNaN(s.Values[i]) {
+			continue
+		}
 		x := plot.X + (float64(i)+0.5)*colW
 		y := plot.Y + plot.H - (s.Values[i]-rMin)/(rMax-rMin)*plot.H
-		if i > 0 {
+		if i > 0 && !math.IsNaN(s.Values[i-1]) {
 			pdf.Line(prevX, prevY, x, y)
 		}
 		prevX, prevY = x, y
@@ -531,7 +546,9 @@ func scanYBounds(series []statsSeries, stacked bool, side string) (lo, hi float6
 				if i >= len(sums) {
 					sums = append(sums, 0)
 				}
-				sums[i] += v
+				if !math.IsNaN(v) {
+					sums[i] += v
+				}
 			}
 		}
 		for _, v := range sums {
@@ -549,6 +566,9 @@ func scanYBounds(series []statsSeries, stacked bool, side string) (lo, hi float6
 				continue
 			}
 			for _, v := range s.Values {
+				if math.IsNaN(v) {
+					continue
+				}
 				if first || v < lo {
 					lo = v
 				}

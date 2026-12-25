@@ -7,7 +7,7 @@
 
 export interface StatsSeries {
   name: string;
-  values: number[];
+  values: (number | null)[]; // null: no number entered, a gap in the chart
   type?: 'line' | 'bar' | 'area' | '';
   color?: string;
   y_axis?: '' | 'left' | 'right';
@@ -55,6 +55,16 @@ export interface StatsLayout {
   slices?: PieSlice[];
   annotations?: Annotation[];
   flags?: PointFlag[];
+}
+
+// The number for a new row of days or samples: one more than the row above,
+// counting on from the last numbered row when rows between are empty.
+export function nextRowNumber(rows: (number | null)[], first: number): number {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const n = rows[i];
+    if (n !== null) return n + rows.length - i;
+  }
+  return first + rows.length;
 }
 
 // Series colours for a Series or PieSlice that doesn't name one, in fixed

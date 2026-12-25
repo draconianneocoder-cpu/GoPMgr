@@ -10,11 +10,11 @@ import "encoding/json"
 // cumulative work delivered; Scope is the total work in the backlog
 // at each point (which can grow when scope creeps).
 type BurnUpDocument struct {
-	Title     string    `json:"title,omitempty"`
-	YLabel    string    `json:"y_label,omitempty"` // e.g. "story points"
-	Days      []float64 `json:"days"`
-	Completed []float64 `json:"completed"`
-	Scope     []float64 `json:"scope"`
+	Title     string  `json:"title,omitempty"`
+	YLabel    string  `json:"y_label,omitempty"` // e.g. "story points"
+	Days      Numbers `json:"days"`
+	Completed Numbers `json:"completed"`
+	Scope     Numbers `json:"scope"`
 }
 
 // ParseBurnUp decodes the JSON blob.

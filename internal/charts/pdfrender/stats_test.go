@@ -750,3 +750,127 @@ func TestStatsReferenceLinesPrintOutsideTheData(t *testing.T) {
 		}
 	}
 }
+
+// segments lists the straight lines drawn on the page, as "x y m x y l S".
+func segments(out []byte) []string {
+	return regexp.MustCompile(`(?m)^[-\d. ]+ m [-\d. ]+ l S$`).FindAllString(string(out), -1)
+}
+
+// The printed chart reads the layout through its own types, which read an
+// empty number as 0 although the screen left a gap. The line must stop at
+// the gap and start again after it, with a marker for each given point.
+func TestRenderChartToPDF_EmptyNumberIsAGap(t *testing.T) {
+	render := func(kind, data string) []byte {
+		t.Helper()
+		pdf := newTestPDF()
+		if err := RenderChartToPDF(pdf, kind, data, kind, Frame{X: 20, Y: 20, W: 170, H: 120}); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		out := outputBytes(t, pdf)
+		assertNoNaNOrInf(t, out)
+		return out
+	}
+	line := func(y string) string {
+		return `{"x_str":["a","b","c","d","e"],"series":[{"name":"S","y":` + y + `}]}`
+	}
+	grid := len(segments(render("line", line(`[]`))))
+	for _, tc := range []struct {
+		y                 string
+		markers, segments int
+	}{
+		{`[1,2,3,4,5]`, 5, 4},
+		{`[1,2,null,4,5]`, 4, 2},
+		{`[null,2,3,4,null]`, 3, 2},
+		{`[1,null,3,null,5]`, 3, 0},
+	} {
+		out := render("line", line(tc.y))
+		if got := countBareOp(out, "f"); got != tc.markers {
+			t.Errorf("%s: %d markers, want %d", tc.y, got, tc.markers)
+		}
+		if got := len(segments(out)) - grid; got != tc.segments {
+			t.Errorf("%s: %d line segments, want %d", tc.y, got, tc.segments)
+		}
+	}
+
+	// One bar and one legend swatch fewer than with the number given.
+	bar := func(v string) int {
+		return bytes.Count(render("bar", `{"categories":["a","b","c"],"series":[{"name":"S","values":[`+v+`,2,3]}]}`), []byte(" re f"))
+	}
+	if full, gap := bar("1"), bar("null"); gap != full-1 {
+		t.Errorf("bars: %d with an empty number, %d without", gap, full)
+	}
+
+	// Every other kind, with the empty number first, in the middle and last.
+	for _, y := range []string{`[null,2,3]`, `[1,null,3]`, `[1,2,null]`, `[null,null,null]`} {
+		render("control", `{"x":`+y+`,"y":`+y+`,"ucl":null,"lcl":-5}`)
+		render("burnup", `{"days":`+y+`,"completed":`+y+`,"scope":`+y+`}`)
+		render("burndown", `{"days":`+y+`,"remaining":`+y+`}`)
+		render("cumulative_flow", `{"days":`+y+`,"states":{"a":`+y+`,"b":[1,1,1]}}`)
+	}
+
+	// A line on the right-hand axis has a drawing routine of its own.
+	right := func(y string) (markers, lines int) {
+		out := render("bar", `{"categories":["a","b","c","d","e"],"series":[{"name":"S","values":`+y+`,"type":"line","y_axis":"right"}]}`)
+		return countBareOp(out, "f"), len(segments(out))
+	}
+	_, rightGrid := right(`[]`)
+	if markers, lines := right(`[null,2,null,4,5]`); markers != 3 || lines-rightGrid != 1 {
+		t.Errorf("right axis: %d markers and %d line segments, want 3 and 1", markers, lines-rightGrid)
+	}
+}
+
+// The lines on top of the stacked areas were drawn at each state's own
+// count, not on the edge of its area, unlike on screen. States of 2 and 3
+// have their edges at 2 and 5, so their lines are those of a line chart of
+// 2 and 5 with the same axes.
+func TestRenderChartToPDF_CumulativeFlowLinesFollowTheAreas(t *testing.T) {
+	lines := func(kind, data string) []string {
+		pdf := newTestPDF()
+		if err := RenderChartToPDF(pdf, kind, data, "", Frame{X: 20, Y: 20, W: 170, H: 120}); err != nil {
+			t.Fatal(err)
+		}
+		return segments(outputBytes(t, pdf))
+	}
+	got := lines("cumulative_flow", `{"days":[1,2],"states":{"a":[2,2],"b":[3,3]}}`)
+	want := lines("line", `{"x":[1,2],"series":[{"name":"a","y":[2,2]},{"name":"b","y":[5,5]}]}`)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Each area sits on the one below it, and an empty count splits it in two.
+// The plot is 60 mm high for values 0 to 3, so one unit is 20 mm, and each of
+// the 5 categories is 20 mm wide.
+func TestDrawStackedAreas_SitOnEachOtherAndStopAtAGap(t *testing.T) {
+	pdf := newTestPDF()
+	gap := math.NaN()
+	drawStackedAreas(pdf, statsLayout{
+		Categories: []string{"1", "2", "3", "4", "5"},
+		Series: []statsSeries{
+			{Name: "low", Values: []float64{1, 1, gap, 1, 1}},
+			{Name: "high", Values: []float64{2, 2, gap, 2, 2}},
+		},
+	}, Frame{X: 10, Y: 10, W: 100, H: 60}, 0, 3)
+
+	var got []string
+	point := regexp.MustCompile(`([\d.]+) ([\d.]+) [ml]\b`)
+	for _, polygon := range regexp.MustCompile(`(?m)^[\d.]+ [\d.]+ m\s+(?:[\d.]+ [\d.]+ l\s+)+`).FindAllString(string(outputBytes(t, pdf)), -1) {
+		var corners []string
+		for _, m := range point.FindAllStringSubmatch(polygon, -1) {
+			x, _ := strconv.ParseFloat(m[1], 64)
+			y, _ := strconv.ParseFloat(m[2], 64)
+			mm := 25.4 / 72 // PDF points count up from the bottom of a 210 mm page
+			category := (x*mm - 10) / 20
+			value := (70 - (210 - y*mm)) / 20
+			corners = append(corners, fmt.Sprintf("%d:%d", int(math.Round(category+0.5)), int(math.Round(value))))
+		}
+		got = append(got, strings.Join(corners, " "))
+	}
+	want := []string{ // each shape ends where it began
+		"1:0 2:0 2:1 1:1 1:0", "4:0 5:0 5:1 4:1 4:0", // low, 0 to 1
+		"1:1 2:1 2:3 1:3 1:1", "4:1 5:1 5:3 4:3 4:1", // high, 1 to 3
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("areas (category:value):\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

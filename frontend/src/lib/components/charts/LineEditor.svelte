@@ -12,7 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface SeriesDef {
     name: string;
-    y: number[];
+    y: (number | null)[];
     color?: string;
     dashed?: boolean;
   }
@@ -34,7 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addX() {
     doc.x_str = [...(doc.x_str ?? []), ''];
-    for (const s of doc.series) s.y.push(0);
+    for (const s of doc.series) s.y.push(null);
   }
   function removeX(i: number) {
     doc.x_str = (doc.x_str ?? []).filter((_, idx) => idx !== i);
@@ -42,7 +42,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function addSeries() {
     const n = (doc.x_str ?? []).length;
-    doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), y: new Array(n).fill(0) }];
+    doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), y: new Array(n).fill(null) }];
   }
   function removeSeries(i: number) {
     doc.series = doc.series.filter((_, idx) => idx !== i);

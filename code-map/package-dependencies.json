@@ -164,6 +164,7 @@
       ],
       "imports_internal": [
         "gopmgr/internal/charts",
+        "gopmgr/internal/charts/stats",
         "gopmgr/internal/pdfdoc"
       ],
       "notable_external_deps": [
@@ -174,6 +175,7 @@
       "dir": "internal/charts/stats",
       "imported_by_internal": [
         "gopmgr/internal/charts",
+        "gopmgr/internal/charts/pdfrender",
         "gopmgr/internal/desktop"
       ],
       "imports_internal": [],

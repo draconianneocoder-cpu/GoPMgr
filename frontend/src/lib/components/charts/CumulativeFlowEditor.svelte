@@ -9,12 +9,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // stack) is editable via the up/down arrows on each state header.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { nextRowNumber } from './_stats_types';
 
   interface CumFlowDoc {
     title?: string;
     y_label?: string;
-    days: number[];
-    states: Record<string, number[]>;
+    days: (number | null)[];
+    states: Record<string, (number | null)[]>;
     state_order: string[];
   }
 
@@ -29,10 +30,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newStateName = $state('');
 
   function addDay() {
-    const next = doc.days.length === 0 ? 1 : doc.days[doc.days.length - 1] + 1;
+    const next = nextRowNumber(doc.days, 1);
     doc.days = [...doc.days, next];
     for (const name of doc.state_order) {
-      doc.states[name] = [...(doc.states[name] ?? []), 0];
+      doc.states[name] = [...(doc.states[name] ?? []), null];
     }
     doc.states = { ...doc.states };
   }
@@ -47,7 +48,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const name = newStateName.trim();
     if (!name || doc.state_order.includes(name)) return;
     doc.state_order = [...doc.state_order, name];
-    doc.states[name] = new Array(doc.days.length).fill(0);
+    doc.states[name] = new Array(doc.days.length).fill(null);
     doc.states = { ...doc.states };
     newStateName = '';
   }
@@ -64,7 +65,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     [next[i], next[j]] = [next[j], next[i]];
     doc.state_order = next;
   }
-  function setCell(state: string, day: number, value: number) {
+  // A count missing from the stored document is 0; null is an empty box.
+  function cell(state: string, day: number) {
+    const value = doc.states[state]?.[day];
+    return value === undefined ? 0 : value;
+  }
+  function setCell(state: string, day: number, value: number | null) {
     doc.states[state] ??= new Array(doc.days.length).fill(0);
     doc.states[state][day] = value;
     doc.states = { ...doc.states };
@@ -135,9 +141,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <td class="p-1 border-b border-l border-slate-800">
                     <input
                       type="number"
-                      value={doc.states[name]?.[di] ?? 0}
-                      aria-label={t('a11y.dayValue', { series: name, day: doc.days[di] })}
-                      oninput={(e) => setCell(name, di, parseFloat((e.target as HTMLInputElement).value) || 0)}
+                      bind:value={() => cell(name, di), (value) => setCell(name, di, value)}
+                      aria-label={t('a11y.dayValue', { series: name, day: doc.days[di] ?? di + 1 })}
                       class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right"
                     />
                   </td>
