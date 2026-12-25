@@ -79,7 +79,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // Generic message — never reveal whether username or password was
       // wrong. The disabled message is only sent after the password
       // matched, so it reveals nothing to someone who does not know it.
-      error = message.includes('account is disabled') ? t('login.error.disabled') : t('login.error.invalid');
+      error = message.includes('account is disabled')
+        ? t('login.error.disabled')
+        : `${t('login.error.invalid')} ${t('common.username.capitals')}`;
     } finally {
       busy = false;
     }

@@ -69,7 +69,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (String(err?.message ?? err).includes('older version of GoPMgr')) {
         error = t('recoveryReset.error.legacy');
       } else {
-        error = t('recoveryReset.error.invalid');
+        error = `${t('recoveryReset.error.invalid')} ${t('common.username.capitals')}`;
       }
     } finally {
       busy = false;
