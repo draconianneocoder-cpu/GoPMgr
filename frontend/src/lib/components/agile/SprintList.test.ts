@@ -953,6 +953,17 @@ describe('SprintList complete/delete', () => {
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   });
 
+  // The error is on the page, which the dialog would cover.
+  it('closes the delete dialog when deleting fails and shows why', async () => {
+    app.DeleteSprint.mockRejectedValueOnce(new Error('database is locked'));
+    const utils = render(SprintList);
+    await waitFor(() => expect(() => findButton(utils.container, 'Delete')).not.toThrow());
+    await fireEvent.click(findButton(utils.container, 'Delete'));
+    await fireEvent.click(findButton(await utils.findByRole('alertdialog'), 'Delete'));
+    expect(await utils.findByRole('alert')).toHaveTextContent('Delete failed: Error: database is locked');
+    await waitFor(() => expect(utils.queryByRole('alertdialog')).toBeNull());
+  });
+
   it('keeps the sprint when the delete dialog is cancelled', async () => {
     const utils = render(SprintList);
     await waitFor(() => expect(() => findButton(utils.container, 'Delete')).not.toThrow());

@@ -253,13 +253,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!deletingStakeholder) return;
     const s = deletingStakeholder;
     deleteBusy = true;
+    error = '';
     try {
       await desktopApi.DeleteStakeholder(s.id);
-      deletingStakeholder = null;
       await refresh();
     } catch (err: any) {
       error = `Delete failed: ${err}`;
     } finally {
+      // Also after a failure: the dialog would cover the error.
+      deletingStakeholder = null;
       deleteBusy = false;
     }
   }

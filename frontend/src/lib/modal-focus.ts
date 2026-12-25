@@ -37,10 +37,23 @@ export function modalFocus(node: HTMLElement, options: ModalFocusOptions = {}) {
 
   const focusable = () => Array.from(node.querySelectorAll<HTMLElement>(focusableSelector));
 
+  // Focuses the control step places after index, going round, and passes over
+  // one that is hidden or in a disabled group, which does not take the focus.
+  function focusNext(index: number, step: 1 | -1): HTMLElement {
+    const controls = focusable();
+    for (let tried = 0; tried < controls.length; tried++) {
+      index = (index + step + controls.length) % controls.length;
+      controls[index].focus();
+      if (document.activeElement === controls[index]) return controls[index];
+    }
+    node.focus();
+    return node;
+  }
+
   let open = true;
   openDialogs.push(node);
   void tick().then(() => {
-    if (open && !node.contains(document.activeElement)) (focusable()[0] ?? node).focus();
+    if (open && !node.contains(document.activeElement)) focusNext(-1, 1);
   });
 
   // Listens on the document, because a control that is disabled while it has
@@ -62,17 +75,9 @@ export function modalFocus(node: HTMLElement, options: ModalFocusOptions = {}) {
     if (index !== -1 && controls[index].matches(dateBoxes) && ahead.some((control) => control.matches(textBoxes))) return;
     event.preventDefault();
     if (index === -1 && event.shiftKey) index = 0;
-    // A control that is hidden or in a disabled group does not take focus.
-    for (let tried = 0; tried < controls.length; tried++) {
-      index = (index + step + controls.length) % controls.length;
-      const control = controls[index];
-      control.focus();
-      if (document.activeElement !== control) continue;
-      // As the browser does when Tab reaches a text box.
-      if (control instanceof HTMLInputElement) control.select();
-      return;
-    }
-    node.focus();
+    const control = focusNext(index, step);
+    // As the browser does when Tab reaches a text box.
+    if (control instanceof HTMLInputElement) control.select();
   }
   document.addEventListener('keydown', onKeydown);
 

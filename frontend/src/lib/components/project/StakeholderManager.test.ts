@@ -819,6 +819,16 @@ describe('StakeholderManager delete', () => {
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   });
 
+  // The error is on the page, which the dialog would cover.
+  it('closes the delete dialog when deleting fails and shows why', async () => {
+    app.DeleteStakeholder.mockRejectedValueOnce(new Error('database is locked'));
+    const utils = render(StakeholderManager);
+    await fireEvent.click(await utils.findByLabelText('Delete stakeholder'));
+    await fireEvent.click(within(await utils.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await utils.findByRole('alert')).toHaveTextContent('Delete failed: Error: database is locked');
+    await waitFor(() => expect(utils.queryByRole('alertdialog')).toBeNull());
+  });
+
   it('keeps the stakeholder when the dialog is cancelled', async () => {
     const utils = render(StakeholderManager);
     await waitFor(() => expect(app.ListStakeholders).toHaveBeenCalled());

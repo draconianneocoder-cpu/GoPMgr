@@ -135,13 +135,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!deletingDeployment) return;
     const id = deletingDeployment.id;
     deleteDeploymentBusy = true;
+    error = '';
     try {
       await desktopApi.DeleteDeployment(id);
-      deletingDeployment = null;
       await refresh();
     } catch (err: any) {
       error = `Delete failed: ${err}`;
     } finally {
+      // Also after a failure: the dialog would cover the error.
+      deletingDeployment = null;
       deleteDeploymentBusy = false;
     }
   }

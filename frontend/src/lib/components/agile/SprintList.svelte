@@ -243,17 +243,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!pendingSprintAction) return;
     const { sprint: s, kind } = pendingSprintAction;
     sprintActionBusy = true;
+    error = '';
     try {
       if (kind === 'complete') {
         await desktopApi.SaveSprint(sprintPayload({ ...s, status: 'complete' }));
       } else {
         await desktopApi.DeleteSprint(s.id);
       }
-      pendingSprintAction = null;
       await refresh();
     } catch (err: any) {
       error = `${kind === 'complete' ? 'Complete' : 'Delete'} failed: ${err}`;
     } finally {
+      // Also after a failure: the dialog would cover the error.
+      pendingSprintAction = null;
       sprintActionBusy = false;
     }
   }
