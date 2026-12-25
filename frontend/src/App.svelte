@@ -17,7 +17,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cancelNavigation,
   } from './lib/session.svelte';
   import { NativeCloseController, installNativeCloseGuard } from './lib/native-close';
-  import { focusClickedBox } from './lib/click-focus';
   import { applyTheme, readCachedTheme, rememberTheme } from './lib/theme';
   import { autosave } from './lib/autosave.svelte';
   import { showToast } from './lib/toast.svelte';
@@ -316,8 +315,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 </script>
-
-<svelte:document onpointerdowncapture={focusClickedBox} />
 
 {#if routeError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
