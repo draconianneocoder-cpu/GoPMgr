@@ -21,7 +21,8 @@ not routed directly.
   import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
-  import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
+  import ChartMessages from './ChartMessages.svelte';
+  import { unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
@@ -136,7 +137,10 @@ not routed directly.
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
-  let layoutError = $state('');
+  let failure = $state('');
+  // Set when a refresh failed, so the drawing may be older than the document.
+  // The next save that works draws it again.
+  let layoutOwed = false;
   let pendingEdge = $state<string | null>(null); // ID of from-node when picking the to-node
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -302,7 +306,8 @@ not routed directly.
   async function refreshLayout() {
     if (!chart) return;
     const current = writer.begin();
-    layoutError = '';
+    layoutOwed = false;
+    failure = '';
     try {
       const sent = snapshotDoc();
       // Opening a chart does not save. After registration, persist a user
@@ -310,8 +315,8 @@ not routed directly.
       if (stopAutosave) {
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
-          // A refused save is shown by the reload-or-overwrite prompt.
-          if (current() && !shownByPrompt(autosave.lastError, chart.id)) layoutError = autosave.lastError || 'Save failed';
+          // writeChart, or the reload-or-overwrite prompt, says why.
+          if (current()) layoutOwed = true;
           return;
         }
       }
@@ -331,7 +336,9 @@ not routed directly.
       }
       onLaidOut?.();
     } catch (err: any) {
-      if (current()) layoutError = String(err?.message ?? err);
+      if (!current()) return;
+      layoutOwed = true;
+      failure = t('chart.layoutFailed', { error: String(err?.message ?? err) });
     }
   }
 
@@ -425,14 +432,17 @@ not routed directly.
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const updated = await writer.saveChart(() => ({ ...chart!, data: snapshotDoc() }));
       chart = updated;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
+      // Not awaited: the refresh waits for this save to be recorded.
+      if (layoutOwed) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -574,12 +584,7 @@ not routed directly.
 
   <div class="flex-1 flex">
     <main class="flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>
-      {#if status}
-        <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
-      {/if}
-      {#if layoutError}
-        <p class="text-xs text-red-400 mb-2" role="alert">Layout error: {layoutError}</p>
-      {/if}
+      <ChartMessages {status} {failure} />
       {#if doc.levelling_stale && !staleDismissed}
         <div class="mb-2 flex items-center gap-2 text-xs text-amber-300" role="status">
           <span>{t('leveling.stale')}</span>

@@ -3,6 +3,7 @@
 
 import { currentEpoch, saveVersionedChart, shownByPrompt, StaleEditorError } from '../../chart-conflict.svelte';
 import { desktopApi } from '../../desktop-api';
+import { t } from '../../i18n/i18n.svelte';
 
 // LevelledChartUnreadable reports that levelling stored its result but the
 // editor could not read it back. The editor still holds the chart from before
@@ -56,6 +57,9 @@ export interface ChartWriter {
   // chart out. The getters are read when the write's turn comes, so a queued
   // refresh saves the newest document and one with nothing new skips its write.
   refresh(read: RefreshInputs): Promise<RefreshResult>;
+  // layoutOwed reports whether the last refresh failed, so the drawing may be
+  // older than the document. A save made outside refresh then asks for one.
+  layoutOwed(): boolean;
 }
 
 export interface RefreshInputs {
@@ -75,11 +79,20 @@ export interface RefreshResult {
   // superseded request skips the layout call; the newer one lays out.
   layout?: Awaited<ReturnType<typeof desktopApi.LayoutChart>>;
   error?: unknown;
+  // Which step failed; set with error.
+  failed?: 'save' | 'layout';
+}
+
+// refreshFailure says what went wrong in a refresh, or '' if nothing did.
+export function refreshFailure(r: RefreshResult): string {
+  if (!r.failed) return '';
+  return t(r.failed === 'save' ? 'chart.saveFailed' : 'chart.layoutFailed', { error: String(r.error) });
 }
 
 export function createChartWriter(): ChartWriter {
   let tail: Promise<unknown> = Promise.resolve();
   let latest = 0;
+  let owed = false;
   // stored is the version of each chart this writer last saved.
   const stored = new Map<string, number>();
   // The editor that owns this writer was opened in this epoch; its saves are
@@ -103,6 +116,7 @@ export function createChartWriter(): ChartWriter {
   return {
     write,
     begin,
+    layoutOwed: () => owed,
     saveChart: (next) => write(() => send(next())),
     sendChart: send,
     recordStored(chart) {
@@ -117,12 +131,15 @@ export function createChartWriter(): ChartWriter {
         );
         if (!current()) return { stored: saved };
         const layout = await desktopApi.LayoutChart(saved.chart.id);
-        return current() ? { stored: saved, layout } : { stored: saved };
+        if (!current()) return { stored: saved };
+        owed = false;
+        return { stored: saved, layout };
       } catch (error) {
+        if (current()) owed = true;
         // A refused save is shown by the reload-or-overwrite prompt, and a
         // replaced editor's save has no one to show it to.
         if (error instanceof StaleEditorError || shownByPrompt(error, read.chart().id)) return { stored: saved };
-        return current() ? { stored: saved, error } : { stored: saved };
+        return current() ? { stored: saved, error, failed: saved ? 'layout' : 'save' } : { stored: saved };
       }
     },
   };

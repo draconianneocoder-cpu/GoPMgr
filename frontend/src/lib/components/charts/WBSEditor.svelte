@@ -7,6 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy, untrack } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
@@ -63,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
   let status = $state('');
+  let failure = $state('');
 
   // ---------- load ----------
   let stopAutosave: (() => void) | null = null;
@@ -207,15 +210,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (data === cleanDocument) {
       try {
         const res = await desktopApi.LayoutChart(chart.id);
-        if (active) layout = (res.body as unknown) as Layout;
+        if (active) {
+          layout = (res.body as unknown) as Layout;
+          failure = '';
+        }
       } catch (err: unknown) {
-        if (active) status = `Layout failed: ${err}`;
+        if (active) failure = t('chart.layoutFailed', { error: String(err) });
       }
       return true;
     }
     const submission = { ...chart, data };
     saving = true;
     status = '';
+    failure = '';
     try {
       const updated = await saveVersionedChart(submission, editorEpoch);
       if (!active) return true;
@@ -227,11 +234,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         const res = await desktopApi.LayoutChart(updated.id);
         if (active) layout = (res.body as unknown) as Layout;
       } catch (err: unknown) {
-        if (active) status = `Saved, but layout failed: ${err}`;
+        if (active) failure = t('chart.layoutFailed', { error: String(err) });
       }
       return true;
     } catch (err: unknown) {
-      if (active) status = unlessChartChanged(err, `Save failed: ${err}`);
+      if (active) failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       if (active) saving = false;
@@ -316,9 +323,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div class="flex-1 flex">
     <!-- Canvas -->
     <main class="flex-1 overflow-auto p-6">
-      {#if status}
-        <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
-      {/if}
+      <ChartMessages {status} {failure} />
       <svg
         role="application"
         aria-label="Work Breakdown Structure editor"

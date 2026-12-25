@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   // StakeholderEditor: Power × Interest 2x2 plot.
   //
   // Each stakeholder has a Power (low/high) and Interest (low/high)
@@ -22,6 +22,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Left pane: editable stakeholder list. Right pane: SVG plot.
 
   import { onMount, onDestroy } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
@@ -67,6 +69,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let layout = $state<StakeholderLayout>({ points: [], quadrants: [] });
   let selectedId = $state<string | null>(null);
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -118,7 +121,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as StakeholderLayout;
-    if (r.error) status = `Layout failed: ${r.error}`;
+    failure = refreshFailure(r);
   }
 
 
@@ -160,6 +163,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
@@ -167,9 +171,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
+      if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -343,9 +348,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <!-- min-w-0 lets the plot scroll inside main; without it the fixed-width
          grid widened the page past the window and squeezed the list away. -->
     <main class="flex-1 min-w-0 overflow-auto p-6">
-      {#if status}
-        <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
-      {/if}
+      <ChartMessages {status} {failure} />
       <svg
         role="application"
         aria-label="Stakeholder power-interest grid"
