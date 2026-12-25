@@ -1,5 +1,5 @@
 {
-  "next_id": 285,
+  "next_id": 286,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2695,6 +2695,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/owner-decisions-2026-12-25.md",
       "summary": "Owner decisions, 2026-12-25: time zone of a new project, capitals in usernames, and Mac signing next in G1"
+    },
+    {
+      "id": "DOC-0285",
+      "path": "docs/testing/native-qualification-2026-12-25.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/native-qualification-2026-12-25.md",
+      "summary": "Native qualification on macOS 27 and Ubuntu 26.04, 2026-12-25"
     }
   ],
   "planned": [
