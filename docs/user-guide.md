@@ -480,8 +480,10 @@ calendar. Each one is a test of the scheduler.
   the dates after it may be too early. CPM, PERT and Gantt charts mark it
   "No duration entered" and show how many such tasks there are; a PERT task
   also names the empty estimates. Enter 0 if the task takes no time, or mark
-  it as a milestone in a CPM or Gantt chart. A 0 entered in a CPM or PERT
-  chart before this mark existed was stored as an empty box, so enter it again.
+  it as a milestone in a CPM or Gantt chart. Before this mark existed, a 0 was
+  stored as an empty box when it was entered in a CPM or PERT chart, when a
+  chart was levelled, and in an MS Project import. Those tasks are marked until
+  you enter the 0 again.
 - **Durations under one day.** A task with a duration between 0 and 1 day,
   which PERT estimates can produce, is shown on the day its work starts, so
   two half-day tasks in a row both show on Monday. Its resource demand is
