@@ -362,4 +362,18 @@ describe('a timeline that cannot be loaded', () => {
     expect(queryByText(/No dated events yet/)).toBeNull();
     expect(queryByText('0 events')).toBeNull();
   });
+
+  it('keeps the events it has when a reload fails, and drops the error once a move works', async () => {
+    app.BuildTimeline = vi.fn(async () => { throw new Error('busy'); }).mockResolvedValueOnce([editableEntry]);
+    app.MoveTimelineEntry = vi.fn(async () => [editableEntry]).mockRejectedValueOnce(new Error('busy'));
+    const { findByLabelText, findByRole, findByText, getByText, queryByRole } = render(TimelineView);
+    const date = await findByLabelText(/Project start/, { selector: 'input[type="date"]' });
+    await fireEvent.change(date, { target: { value: '2026-01-16' } });
+    expect(await findByRole('alert')).toHaveTextContent('Could not load timeline');
+    expect(getByText('1 events')).toBeInTheDocument();
+    await fireEvent.change(date, { target: { value: '2026-01-17' } });
+    await findByText('Saved 2026-01-17.');
+    expect(queryByRole('alert')).toBeNull();
+    expect(getByText('1 events')).toBeInTheDocument();
+  });
 });

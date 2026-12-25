@@ -21,7 +21,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let holidays = $state<HolidayEvent[]>([]);
   let loading = $state(true);
   let error = $state('');
-  // Set when the entries could not be read, so the view does not say there are none.
+  // Set when there are no entries because they could not be read, so the view
+  // does not say that there are none.
   let loadFailed = $state(false);
   let holidayError = $state('');
   let exporting = $state(false);
@@ -58,10 +59,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       entries = ((await desktopApi.BuildTimeline()) ?? []).map((entry) => ({ ...entry, end_date: entry.end_date ?? undefined }));
       loadFailed = false;
+      error = '';
       await refreshHolidays(entries);
     } catch (err: any) {
       error = `Could not load timeline: ${err}`;
-      loadFailed = true;
+      loadFailed = entries.length === 0;
     } finally {
       if (showLoading) loading = false;
     }
@@ -211,6 +213,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     moveStatus = '';
     try {
       entries = ((await desktopApi.MoveTimelineEntry(kind, sourceID, dateISO)) ?? []).map((entry) => ({ ...entry, end_date: entry.end_date ?? undefined }));
+      error = '';
       await refreshHolidays(entries);
       moveStatus = `Saved ${dateISO}.`;
     } catch (err: any) {

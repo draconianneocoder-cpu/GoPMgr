@@ -27,7 +27,7 @@ interface Task { id: string; label: string; duration: number }
 // finishes after its duration. The backend refuses a chart that repeats an ID,
 // and compares the chart as stored with the baseline, as the real one does.
 // `answer` can hold back one comparison.
-async function open(Editor: Component, tasks: Task[], baseline: Record<string, number> | null, answer = async (_asked: number) => {}) {
+async function open(Editor: Component, tasks: Task[], baseline: Record<string, number> | null, answer?: (asked: number) => Promise<void>) {
   const stored = { id: 'c', project_id: 'p', kind: 'k', title: 'Chart', data: JSON.stringify({ nodes: tasks, edges: [] }), config: '{}', version: 1 };
   const read = () => {
     const { nodes } = JSON.parse(stored.data) as { nodes: Task[] };
@@ -37,7 +37,7 @@ async function open(Editor: Component, tasks: Task[], baseline: Record<string, n
   const CompareScheduleBaseline = vi.fn(async () => {
     const asked = CompareScheduleBaseline.mock.calls.length;
     const compared = Object.fromEntries(read().filter((n) => baseline && n.id in baseline).map((n) => [n.id, { task_id: n.id, start_var_days: 0, finish_var_days: n.duration - baseline![n.id] }]));
-    await answer(asked);
+    await answer?.(asked);
     return compared;
   });
   backend.current = new Proxy({
