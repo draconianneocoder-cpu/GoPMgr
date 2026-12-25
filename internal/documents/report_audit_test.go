@@ -99,6 +99,13 @@ func TestAuditFindingAndMetricLinesAsPrinted(t *testing.T) {
 			"Warning - SQ-05 Lead (negative lag) - Link A -> C (SS, lag -1.5)",
 			"Observed: lag -1.5",
 		}},
+		"link between titled tasks": {AuditFindingLines(schedaudit.Finding{
+			Rule: schedaudit.Lead, Severity: schedaudit.SeverityWarning, Observed: "lag -2",
+			Link: &schedaudit.LinkRef{Pred: "A", PredTitle: "Excavate", Succ: "C", SuccTitle: "Pour slab", Type: "FS", Lag: -2},
+		}), []string{
+			"Warning - SQ-05 Lead (negative lag) - Link Excavate -> Pour slab (FS, lag -2)",
+			"Observed: lag -2",
+		}},
 		"task without title, info": {AuditFindingLines(schedaudit.Finding{
 			Rule: schedaudit.UnresourcedTask, Severity: schedaudit.SeverityInfo, TaskID: "X", Observed: "no assignment",
 		}), []string{"Note - SQ-17 Unresourced task - Task X", "Observed: no assignment"}},

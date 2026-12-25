@@ -10,13 +10,14 @@ import (
 	"io"
 	"reflect"
 	"testing"
+	"testing/synctest"
 )
 
-// collisionBytes are the 16 entropy bytes the refused create reads; every
-// generator encodes them as this hexadecimal body.
+// collisionBytes are the 16 entropy bytes the refused create reads; under the
+// fixed clock of a synctest bubble every generator encodes them as this body.
 const (
 	collisionBytes = "0123456789abcdef"
-	collisionBody  = "30313233343536373839616263646566"
+	collisionBody  = "00dc6acfac007637b839616263646566"
 )
 
 // BL-2: a create whose generated ID already names a stored record is
@@ -104,60 +105,62 @@ func TestGeneratedIDCollisionIsRefused(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			d := newBackupTestDB(t)
-			projectID := ""
-			if name != "project" {
-				p, err := d.UpsertProject(Project{Name: "Collision"})
-				if err != nil {
-					t.Fatalf("UpsertProject: %v", err)
+			synctest.Test(t, func(t *testing.T) {
+				d := newBackupTestDB(t)
+				projectID := ""
+				if name != "project" {
+					p, err := d.UpsertProject(Project{Name: "Collision"})
+					if err != nil {
+						t.Fatalf("UpsertProject: %v", err)
+					}
+					projectID = p.ID
 				}
-				projectID = p.ID
-			}
-			idA := prefixes[name] + "_" + collisionBody
-			readA, err := tc.seedA(d, projectID, idA)
-			if err != nil {
-				t.Fatalf("seed record A: %v", err)
-			}
-			before, err := readA()
-			if err != nil {
-				t.Fatalf("read A: %v", err)
-			}
-			eventsBefore := auditEventsForTest(t, d)
+				idA := prefixes[name] + "_" + collisionBody
+				readA, err := tc.seedA(d, projectID, idA)
+				if err != nil {
+					t.Fatalf("seed record A: %v", err)
+				}
+				before, err := readA()
+				if err != nil {
+					t.Fatalf("read A: %v", err)
+				}
+				eventsBefore := auditEventsForTest(t, d)
 
-			// The create reads the fixed bytes first; anything after reads
-			// real entropy.
-			original := rand.Reader
-			rand.Reader = io.MultiReader(bytes.NewReader([]byte(collisionBytes)), original)
-			t.Cleanup(func() { rand.Reader = original })
+				// The create reads the fixed bytes first; anything after reads
+				// real entropy.
+				original := rand.Reader
+				rand.Reader = io.MultiReader(bytes.NewReader([]byte(collisionBytes)), original)
+				t.Cleanup(func() { rand.Reader = original })
 
-			if err := tc.create(d, projectID); !errors.Is(err, ErrGeneratedIDCollision) {
-				t.Fatalf("create under a taken generated ID: error = %v, want ErrGeneratedIDCollision", err)
-			}
-			after, err := readA()
-			if err != nil {
-				t.Fatalf("read A after: %v", err)
-			}
-			if !reflect.DeepEqual(before, after) {
-				t.Fatalf("record A changed:\nbefore %+v\nafter  %+v", before, after)
-			}
-			if got := auditEventsForTest(t, d); !reflect.DeepEqual(eventsBefore, got) {
-				t.Fatalf("audit history changed: %d events before, %d after", len(eventsBefore), len(got))
-			}
-			var rows int
-			if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rows); err != nil {
-				t.Fatal(err)
-			}
-			if rows != 1 {
-				t.Fatalf("%s has %d rows, want only record A", tc.table, rows)
-			}
-			// The refused save left no transaction open, and the next create,
-			// now under real entropy, succeeds.
-			if inUse := d.Conn.Stats().InUse; inUse != 0 {
-				t.Fatalf("%d connections still in use after the refused save", inUse)
-			}
-			if err := tc.create(d, projectID); err != nil {
-				t.Fatalf("create after the refusal: %v", err)
-			}
+				if err := tc.create(d, projectID); !errors.Is(err, ErrGeneratedIDCollision) {
+					t.Fatalf("create under a taken generated ID: error = %v, want ErrGeneratedIDCollision", err)
+				}
+				after, err := readA()
+				if err != nil {
+					t.Fatalf("read A after: %v", err)
+				}
+				if !reflect.DeepEqual(before, after) {
+					t.Fatalf("record A changed:\nbefore %+v\nafter  %+v", before, after)
+				}
+				if got := auditEventsForTest(t, d); !reflect.DeepEqual(eventsBefore, got) {
+					t.Fatalf("audit history changed: %d events before, %d after", len(eventsBefore), len(got))
+				}
+				var rows int
+				if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rows); err != nil {
+					t.Fatal(err)
+				}
+				if rows != 1 {
+					t.Fatalf("%s has %d rows, want only record A", tc.table, rows)
+				}
+				// The refused save left no transaction open, and the next create,
+				// now under real entropy, succeeds.
+				if inUse := d.Conn.Stats().InUse; inUse != 0 {
+					t.Fatalf("%d connections still in use after the refused save", inUse)
+				}
+				if err := tc.create(d, projectID); err != nil {
+					t.Fatalf("create after the refusal: %v", err)
+				}
+			})
 		})
 	}
 }

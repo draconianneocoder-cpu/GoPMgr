@@ -11,11 +11,13 @@ not routed directly.
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
@@ -103,6 +105,7 @@ not routed directly.
     nodeContent,
     toolbarExtra,
     asideExtra,
+    onLaidOut,
   }: {
     chartKind: string; // 'network' | 'pert' | 'cpm'
     headingLabel: string;
@@ -112,6 +115,8 @@ not routed directly.
     toolbarExtra?: Snippet<[]>;
     /** Optional chart-level panel at the bottom of the aside (e.g. CPM's EVM card). */
     asideExtra?: Snippet<[]>;
+    /** Called after a new layout of the stored chart is shown. */
+    onLaidOut?: () => void;
   } = $props();
 
   // State
@@ -142,22 +147,30 @@ not routed directly.
   }
 
   // Load
-  async function loadChart() {
-    if (!session.editingId) return;
+  // loadChart shows the chart and its layout. When it repaired repeated IDs it
+  // returns true without a layout: the backend refuses to lay out the stored
+  // chart until the repair is stored, which needs the auto-save entry.
+  async function loadChart(): Promise<boolean> {
+    if (!session.editingId) return false;
     try {
-      showChart(await desktopApi.GetChart(session.editingId));
+      if (showChart(await desktopApi.GetChart(session.editingId))) return true;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
-      return;
+      return false;
     }
     await refreshLayout();
+    return false;
   }
 
   // showChart makes `loaded` the chart this editor holds and shows. It
-  // throws, and changes nothing, if the stored data is damaged.
-  function showChart(loaded: ChartRecord) {
-    doc = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+  // throws, and changes nothing, if the stored data is damaged. It returns
+  // true when it repaired repeated IDs, which are then to be stored.
+  function showChart(loaded: ChartRecord): boolean {
+    const stored = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+    const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
+    doc = stored;
     chart = loaded;
+    return repaired;
   }
 
   let stopAutosave: (() => void) | null = null;
@@ -212,11 +225,13 @@ not routed directly.
   const snapshotDoc = () => JSON.stringify(storedDoc());
 
   onMount(async () => {
-    await loadChart();
+    const repaired = await loadChart();
     if (loadError) return; // failed load: no editor to auto-save
     // Register after load so the baseline snapshot is the saved doc and
     // auto-save only fires on real edits.
     stopAutosave = autosave.register(snapshotDoc, () => writeChart());
+    // Through auto-save, so an edit made meanwhile still counts as unsaved.
+    if (repaired && (await autosave.saveRegisteredNow(snapshotDoc))) await refreshLayout();
   });
 
   // levelling is set while runLevelling runs. The editing controls are
@@ -314,17 +329,15 @@ not routed directly.
       } else {
         layout = body;
       }
+      onLaidOut?.();
     } catch (err: any) {
       if (current()) layoutError = String(err?.message ?? err);
     }
   }
 
   // Node CRUD
-  function newID(): string {
-    return 'n_' + Math.random().toString(36).slice(2, 8);
-  }
   function addNode() {
-    const id = newID();
+    const id = newItemID('n');
     doc.nodes.push({ id, label: 'New activity' });
     doc.nodes = [...doc.nodes];
     selectedId = id;

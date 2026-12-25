@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
@@ -25,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -84,15 +86,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
-      doc = storedObject<RACIDoc>(loaded.data, { roles: [], tasks: [], assignments: {} });
+      const stored = storedObject<RACIDoc>(loaded.data, { roles: [], tasks: [], assignments: {} });
+      repaired = separateRepeatedIDs(stored.tasks, 't', (task) => task.title, {
+        // Both tasks showed the row kept under the shared ID.
+        onChange: (task, oldID) => {
+          if (stored.assignments[oldID]) stored.assignments[task.id] = { ...stored.assignments[oldID] };
+        },
+      });
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -121,10 +132,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (r.error) status = t('raci.layoutFailed', { error: String(r.error) });
   }
 
-
-  function newTaskID(): string {
-    return 't_' + Math.random().toString(36).slice(2, 7);
-  }
 
   function addRole() {
     const name = newRole.trim();
@@ -173,7 +180,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addTask() {
     const title = newTaskTitle.trim();
     if (!title) return;
-    doc.tasks.push({ id: newTaskID(), title });
+    doc.tasks.push({ id: newItemID('t'), title });
     doc.tasks = [...doc.tasks];
     newTaskTitle = '';
     void refreshLayout();

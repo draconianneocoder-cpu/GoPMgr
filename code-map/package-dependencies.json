@@ -29,7 +29,8 @@
         "gopmgr/internal/timeline"
       ],
       "imports_internal": [
-        "gopmgr/internal/db"
+        "gopmgr/internal/db",
+        "gopmgr/internal/recordid"
       ],
       "notable_external_deps": []
     },
@@ -110,6 +111,7 @@
       ],
       "imports_internal": [
         "gopmgr/internal/crypto",
+        "gopmgr/internal/recordid",
         "gopmgr/internal/sqlitedriver"
       ],
       "notable_external_deps": []
@@ -136,6 +138,7 @@
         "gopmgr/internal/desktop"
       ],
       "imports_internal": [
+        "gopmgr/internal/charts/itemid",
         "gopmgr/internal/kernel"
       ],
       "notable_external_deps": []
@@ -144,6 +147,19 @@
       "dir": "internal/charts/flow",
       "imported_by_internal": [
         "gopmgr/internal/charts"
+      ],
+      "imports_internal": [
+        "gopmgr/internal/charts/itemid"
+      ],
+      "notable_external_deps": []
+    },
+    "gopmgr/internal/charts/itemid": {
+      "dir": "internal/charts/itemid",
+      "imported_by_internal": [
+        "gopmgr/internal/charts/dag",
+        "gopmgr/internal/charts/flow",
+        "gopmgr/internal/charts/matrix",
+        "gopmgr/internal/desktop"
       ],
       "imports_internal": [],
       "notable_external_deps": []
@@ -154,7 +170,9 @@
         "gopmgr/internal/charts",
         "gopmgr/internal/desktop"
       ],
-      "imports_internal": [],
+      "imports_internal": [
+        "gopmgr/internal/charts/itemid"
+      ],
       "notable_external_deps": []
     },
     "gopmgr/internal/charts/pdfrender": {
@@ -231,6 +249,7 @@
         "gopmgr/internal/exportsafe",
         "gopmgr/internal/money",
         "gopmgr/internal/privatefs",
+        "gopmgr/internal/recordid",
         "gopmgr/internal/sigma/domain",
         "gopmgr/internal/sqlitedriver",
         "gopmgr/internal/wbs"
@@ -257,6 +276,7 @@
       ],
       "imports_internal": [
         "gopmgr/internal/crypto",
+        "gopmgr/internal/recordid",
         "gopmgr/internal/sqlitedriver"
       ],
       "notable_external_deps": []
@@ -277,6 +297,7 @@
         "gopmgr/internal/catalog",
         "gopmgr/internal/charts",
         "gopmgr/internal/charts/dag",
+        "gopmgr/internal/charts/itemid",
         "gopmgr/internal/charts/matrix",
         "gopmgr/internal/charts/stats",
         "gopmgr/internal/cli",
@@ -551,6 +572,17 @@
         "gopmgr/internal/exportfs",
         "gopmgr/internal/interop/supervisor",
         "gopmgr/internal/users"
+      ],
+      "imports_internal": [],
+      "notable_external_deps": []
+    },
+    "gopmgr/internal/recordid": {
+      "dir": "internal/recordid",
+      "imported_by_internal": [
+        "gopmgr/internal/agile",
+        "gopmgr/internal/catalog",
+        "gopmgr/internal/db",
+        "gopmgr/internal/deletionlog"
       ],
       "imports_internal": [],
       "notable_external_deps": []

@@ -5,6 +5,7 @@ package export
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -211,13 +212,13 @@ func drawMonteCarloTornado(pdf *pdfdoc.PDF, result kernel.SimResult) {
 		maxScore = 1
 	}
 
-	x, barW := 40.0, 102.0
+	x, barW := 70.0, 72.0
 	for _, driver := range result.TornadoDrivers {
 		y := pdf.GetY()
 		pdf.SetFont("Helvetica", "B", 8)
 		pdf.SetTextColor(15, 23, 42)
 		pdf.SetXY(18, y)
-		pdf.CellFormat(20, 5, pdfdoc.Truncate(driver.TaskID, 16), "", 0, "L", false, 0, "")
+		pdf.CellFormat(50, 5, pdfdoc.Truncate(cmp.Or(driver.TaskTitle, driver.TaskID), 28), "", 0, "L", false, 0, "")
 		pdf.SetFillColor(226, 232, 240)
 		pdf.Rect(x, y+1, barW, 3.8, "F")
 		pdf.SetFillColor(8, 145, 178)
@@ -241,7 +242,7 @@ func drawMonteCarloNarrative(pdf *pdfdoc.PDF, result kernel.SimResult) {
 	pdf.SetTextColor(51, 65, 85)
 	topDriver := "no variable task"
 	if len(result.TornadoDrivers) > 0 {
-		topDriver = result.TornadoDrivers[0].TaskID
+		topDriver = cmp.Or(result.TornadoDrivers[0].TaskTitle, result.TornadoDrivers[0].TaskID)
 	}
 	pdf.MultiCell(0, 5, fmt.Sprintf(
 		"The simulated schedule has a median finish at %s, with an 80 percent confidence finish at %s and a 90 percent confidence finish at %s. The leading tornado driver is %s. Review high-score drivers first when reducing schedule uncertainty.",

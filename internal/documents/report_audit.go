@@ -4,6 +4,7 @@
 package documents
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -121,7 +122,7 @@ func auditFindingHeading(f schedaudit.Finding) string {
 	parts := []string{auditSeverityLabel(f.Severity), string(f.Rule) + " " + schedaudit.RuleName(f.Rule)}
 	switch {
 	case f.Link != nil:
-		parts = append(parts, fmt.Sprintf("Link %s -> %s (%s, lag %s)", f.Link.Pred, f.Link.Succ, f.Link.Type, strconv.FormatFloat(f.Link.Lag, 'f', -1, 64)))
+		parts = append(parts, fmt.Sprintf("Link %s -> %s (%s, lag %s)", cmp.Or(f.Link.PredTitle, f.Link.Pred), cmp.Or(f.Link.SuccTitle, f.Link.Succ), f.Link.Type, strconv.FormatFloat(f.Link.Lag, 'f', -1, 64)))
 	case f.TaskID != "" && f.TaskTitle != "":
 		parts = append(parts, "Task "+f.TaskTitle+" ("+f.TaskID+")")
 	case f.TaskID != "":

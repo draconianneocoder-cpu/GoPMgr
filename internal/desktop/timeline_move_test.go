@@ -498,3 +498,27 @@ func timelineContainsEditableDate(entries []timeline.Entry, kind, sourceID, date
 	}
 	return false
 }
+
+// A stored chart whose tasks repeat an ID has no trustworthy dates. The
+// timeline names the chart and says where it is repaired.
+func TestBuildTimeline_NamesTheChartWithARepeatedTaskID(t *testing.T) {
+	t.Parallel()
+	app, d, _ := newTimelineMoveTestApp(t)
+	project, err := d.GetProject()
+	if err != nil {
+		t.Fatalf("GetProject: %v", err)
+	}
+	project.StartDate = "2026-01-05"
+	if _, err := d.UpsertProject(project); err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	if _, err := d.SaveChart(db.Chart{ProjectID: project.ID, Kind: string(charts.KindGantt), Title: "Delivery plan",
+		Data: `{"nodes":[{"id":"a","label":"Dig","duration":0},{"id":"a","label":"Pour","duration":0}],"edges":[]}`}); err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	_, err = app.BuildTimeline()
+	const want = `chart "Delivery plan": "Dig" and "Pour" have the same internal ID; open the chart to give each its own`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("BuildTimeline error = %v, want %q", err, want)
+	}
+}

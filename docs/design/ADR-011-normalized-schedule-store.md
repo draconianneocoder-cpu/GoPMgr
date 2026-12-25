@@ -11,7 +11,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 > do not supersede accepted decisions, authorize migrations/commands or qualify
 > a worker. Historical owner records and current STATUS retain their authority.
 
-**Status:** Amendment 2 ratified on 2026-12-18. The maintainer selected option 1A after the [walkthrough](professional-scheduling-modernization-plan.md#9-dec-format-walkthrough-preparation-2026-12-17) and approved the clarification for absent references below. Draft 1 and Amendment 1 remain historical. Each implementation slice still requires separate approval.
+**Status:** Amendment 2 ratified on 2026-12-18; [Amendment 3](#amendment-3-2026-12-24-version-7-uuids) changes only the form of new IDs. The maintainer selected option 1A after the [walkthrough](professional-scheduling-modernization-plan.md#9-dec-format-walkthrough-preparation-2026-12-17) and approved the clarification for absent references below. Draft 1 and Amendment 1 remain historical. Each implementation slice still requires separate approval.
 
 **Authority:** the maintainer's 2026-10-27 decisions ([record](../review/PS-04-owner-decisions-2026-10-27.md), items 3 and 4) authorize drafting this ADR, starting from the proposed domain-ownership table. They authorize **architectural design and review only**. Nothing here activates a schema, migrates a project or changes a production database. Each implementation slice named in §9 needs its own approval.
 
@@ -516,3 +516,11 @@ Reliance means the contract below is the design input. It does not mean the slic
 - O-4, O-5, and the O-12 rate table remain as this amendment states them.
 - G2 and G3 remain unauthorized.
 - Final directory and extension names remain illustrative until the older-writer test.
+
+## Amendment 3 (2026-12-24): version 7 UUIDs
+
+Amendments 1 and 2 stay above as written. This amendment governs O-2 where they differ.
+
+By [owner decision of 2026-12-24](../review/uuid-v7-owner-decision-2026-12-24.md), new IDs are version 7 UUIDs instead of 128 random bits, and version 4 is no longer preferred. The repository form is `recordid.New` in `internal/recordid`: a prefix, an underscore and 32 lowercase hexadecimal digits, of which 74 bits come from `io.ReadFull` on `crypto/rand.Reader` and 48 are the creation time in milliseconds. An ID therefore shows when its record was made.
+
+The rest of O-2 stays: the primary key rejects a duplicate, `ErrGeneratedIDCollision` writes nothing, existing IDs and their references stay, and a source UID is a separate column. This amendment authorizes no schema, migration or normalized write.

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"gopmgr/internal/recordid"
 )
 
 // Document is one entry in the unified `documents` table.
@@ -45,7 +47,7 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 	// such a create must not update an existing record (BL-2).
 	generated := d.ID == ""
 	if generated {
-		id, err := newID("doc")
+		id, err := recordid.New("doc")
 		if err != nil {
 			return Document{}, fmt.Errorf("generate document id: %w", err)
 		}

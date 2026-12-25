@@ -732,6 +732,7 @@ interface CostSummary {
 
   interface TornadoDriver {
     task_id: string;
+    task_title?: string;
     critical_frequency: number;
     p50_duration: number;
     p80_duration: number;
@@ -777,6 +778,7 @@ interface CostSummary {
 
   interface ScheduleVariance {
     task_id: string;
+    task_title?: string;
     baseline_start?: string;
     baseline_finish?: string;
     start_var_days: number;

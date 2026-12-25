@@ -4,10 +4,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs, withDescendants } from './repeated-ids';
   import { once, refuseUndo, restoreChild } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import { currentEpoch, saveVersionedChart, unlessChartChanged } from '../../chart-conflict.svelte';
@@ -77,16 +79,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
       if (!active) return;
-      doc = storedObject<WBSDoc>(loaded.data, { root: { id: 'r', title: loaded.title, children: [] } });
+      const stored = storedObject<WBSDoc>(loaded.data, { root: { id: 'r', title: loaded.title, children: [] } });
+      repaired = separateRepeatedIDs(withDescendants(stored.root), 'n', (node) => node.title);
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       if (active) loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = snapshot();
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : snapshot();
     stopAutosave = autosave.register(snapshot, persist);
     await refreshLayout();
   });
@@ -136,10 +142,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return null;
   }
 
-  function newID(): string {
-    return 'n_' + Math.random().toString(36).slice(2, 9);
-  }
-
   function normalizeEffort(value: number | undefined): number | undefined {
     if (value === undefined || value === null || Number.isNaN(value)) return undefined;
     return Math.max(0, value);
@@ -156,7 +158,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const parent = findById(doc.root, id);
     if (!parent) return;
     parent.children = parent.children ?? [];
-    const child: WBSNode = { id: newID(), title: 'New work package' };
+    const child: WBSNode = { id: newItemID('n'), title: 'New work package' };
     parent.children.push(child);
     selectedId = child.id;
     void refreshLayout();
@@ -166,7 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!selectedId || selectedId === doc.root.id) return;
     const parent = findParent(doc.root, selectedId);
     if (!parent) return;
-    const sib: WBSNode = { id: newID(), title: 'New work package' };
+    const sib: WBSNode = { id: newItemID('n'), title: 'New work package' };
     parent.children!.push(sib);
     selectedId = sib.id;
     void refreshLayout();

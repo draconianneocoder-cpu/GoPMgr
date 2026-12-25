@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"gopmgr/internal/recordid"
 )
 
 // Chart is one entry in the unified `charts` table. The semantic
@@ -93,7 +95,7 @@ func (db *Database) saveChart(c Chart, imported *importedChartSave) (Chart, erro
 	// such a create must not update an existing record (BL-2).
 	generated := c.ID == ""
 	if generated {
-		id, err := newID("chart")
+		id, err := recordid.New("chart")
 		if err != nil {
 			return Chart{}, fmt.Errorf("generate chart id: %w", err)
 		}

@@ -101,7 +101,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function show(id: string, title: string) {
-    if (selectTask(id)) announcement = t('audit.selected', { title: title || id, id });
+    if (selectTask(id)) announcement = t('audit.selected', { title: title || id });
   }
 </script>
 
@@ -184,10 +184,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 </p>
                 {#if finding.link}
                   <p class="text-slate-300">
-                    {t('audit.finding.link', { pred: finding.link.pred, succ: finding.link.succ, type: finding.link.type, lag: formatNumber(finding.link.lag) })}
+                    {t('audit.finding.link', { pred: finding.link.pred_title || finding.link.pred, succ: finding.link.succ_title || finding.link.succ, type: finding.link.type, lag: formatNumber(finding.link.lag) })}
                   </p>
                 {:else if finding.task_id}
-                  <p class="text-slate-300">{t('audit.finding.task', { title: finding.task_title || finding.task_id, id: finding.task_id })}</p>
+                  <p class="text-slate-300">{finding.task_title || finding.task_id}</p>
                 {/if}
                 <p class="text-slate-400">{t('audit.finding.observed', { observed: finding.observed })}</p>
                 {#if finding.threshold}

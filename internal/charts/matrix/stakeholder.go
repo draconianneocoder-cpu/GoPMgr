@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"math"
 	"sort"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // Stakeholder is one entry in the Power × Interest analysis.
@@ -63,6 +65,9 @@ func ParseStakeholder(raw string) (StakeholderDocument, error) {
 	}
 	var doc StakeholderDocument
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return StakeholderDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Stakeholders, func(s Stakeholder) (string, string) { return s.ID, s.Name }); err != nil {
 		return StakeholderDocument{}, err
 	}
 	return doc, nil

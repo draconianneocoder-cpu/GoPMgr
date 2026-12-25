@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"gopmgr/internal/recordid"
 	"gopmgr/internal/sigma/domain"
 )
 
@@ -23,7 +24,7 @@ func decodeSigmaJSON(label string, data []byte, dst any) error {
 // (mirroring SaveChart/UpsertProject), and returns the row as stored.
 func (d *Database) SigmaCreateProject(p domain.Project) (domain.Project, error) {
 	if p.ID == "" {
-		id, err := newID("sigma")
+		id, err := recordid.New("sigma")
 		if err != nil {
 			return domain.Project{}, fmt.Errorf("generate sigma project id: %w", err)
 		}
