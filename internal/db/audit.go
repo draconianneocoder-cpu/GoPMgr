@@ -17,6 +17,7 @@ import (
 	"gopmgr/internal/debug"
 	"gopmgr/internal/exportfs"
 	"gopmgr/internal/exportsafe"
+	"gopmgr/internal/recordid"
 )
 
 // LogAction writes a row to audit_log using SQLite's strftime() default
@@ -190,7 +191,7 @@ func appendAuditEventTx(tx *sql.Tx, in AuditEventInput) (AuditEvent, error) {
 	if in.SignatureStatus == "" {
 		in.SignatureStatus = "unsigned"
 	}
-	id, err := newID("audit")
+	id, err := recordid.New("audit")
 	if err != nil {
 		return AuditEvent{}, err
 	}

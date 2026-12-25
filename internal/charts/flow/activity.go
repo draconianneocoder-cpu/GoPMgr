@@ -6,6 +6,8 @@ package flow
 import (
 	"encoding/json"
 	"errors"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // Activity Diagram shapes — UML 2.5 vocabulary.
@@ -44,6 +46,12 @@ func ParseActivity(raw string) (ActivityDocument, error) {
 	}
 	var doc ActivityDocument
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return ActivityDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Nodes, describeNode); err != nil {
+		return ActivityDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Swimlanes, func(s Swimlane) (string, string) { return s.ID, s.Name }); err != nil {
 		return ActivityDocument{}, err
 	}
 	return doc, nil

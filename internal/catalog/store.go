@@ -7,18 +7,16 @@
 package catalog
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	appcrypto "gopmgr/internal/crypto"
+	"gopmgr/internal/recordid"
 	"gopmgr/internal/sqlitedriver"
 )
 
@@ -219,7 +217,7 @@ func (s *Store) SaveVendor(v Vendor) (Vendor, error) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if v.ID == "" {
-		id, err := newID("vendor")
+		id, err := recordid.New("vendor")
 		if err != nil {
 			return Vendor{}, err
 		}
@@ -256,7 +254,7 @@ func (s *Store) SaveItem(v Item) (Item, error) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if v.ID == "" {
-		id, err := newID("item")
+		id, err := recordid.New("item")
 		if err != nil {
 			return Item{}, err
 		}
@@ -320,13 +318,6 @@ func searchNeedle(query string) (string, error) {
 		return "", fmt.Errorf("catalog: search exceeds %d characters", maxSearchLength)
 	}
 	return q, nil
-}
-func newID(prefix string) (string, error) {
-	b := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, b); err != nil {
-		return "", err
-	}
-	return prefix + "_" + hex.EncodeToString(b), nil
 }
 func boolInt(v bool) int {
 	if v {

@@ -145,8 +145,8 @@ func (s *Store) ListColumns(boardID string) ([]Column, error) {
 
 // ErrGeneratedIDCollision means a newly generated ID already names a stored
 // record. The upsert's guard never lets a generated ID update a row, so the
-// create is refused and nothing is written. With 128 random bits this points
-// to a broken entropy source, so it is not retried.
+// create is refused and nothing is written. With 74 random bits for each
+// millisecond this points to a broken entropy source, so it is not retried.
 var ErrGeneratedIDCollision = errors.New("generated ID is already in use; nothing was saved")
 
 // createOr returns ErrGeneratedIDCollision for a create under a generated ID

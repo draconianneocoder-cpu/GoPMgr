@@ -11,6 +11,7 @@ import (
 
 	"gopmgr/internal/charts/dag"
 	"gopmgr/internal/charts/flow"
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/kernel"
 )
 
@@ -430,6 +431,65 @@ func TestLayout_CPMRefusesAnEstimateBeyondTheScheduleLimit(t *testing.T) {
 		data := `{"nodes":[{"id":"a","label":"a","duration":1,"duration_estimate":{"` + field + `":18251,"distribution":"triangular"}}],"edges":[]}`
 		if _, err := Layout(KindCPM, data); !errors.Is(err, kernel.ErrScheduleTooLong) {
 			t.Errorf("%s of 18,251 days: error = %v, want ErrScheduleTooLong", field, err)
+		}
+	}
+}
+
+// Every layout and every link finds an item by its ID. A repeated one made the
+// layered charts report a dependency cycle that was not there, and made the
+// Gantt chart draw one task with the other's length.
+func TestLayout_RefusesARepeatedItemID(t *testing.T) {
+	const layered = `{"nodes":[{"id":"a","label":"Dig","duration":4},{"id":"b","label":"Cure","duration":1},{"id":"a","label":"Pour","duration":5}],"edges":[{"from":"a","to":"b"}]}`
+	for name, tc := range map[string]struct {
+		kind Kind
+		data string
+	}{
+		"network":             {KindNetworkDiagram, layered},
+		"pert":                {KindPERT, layered},
+		"cpm":                 {KindCPM, layered},
+		"gantt":               {KindGantt, layered},
+		"wbs, in other limbs": {KindWBS, `{"root":{"id":"r","title":"Site","children":[{"id":"x","title":"North","children":[{"id":"a","title":"Dig"}]},{"id":"a","title":"Pour"}]}}`},
+		"cause and effect":    {KindCauseAndEffect, `{"effect":"Late","root":{"id":"a","label":"Dig","children":[{"id":"a","label":"Pour"}]}}`},
+		"workflow":            {KindWorkflow, `{"nodes":[{"id":"a","label":"Dig","shape":"process"},{"id":"a","label":"Pour","shape":"process"}],"edges":[]}`},
+		"activity node":       {KindActivity, `{"swimlanes":[],"nodes":[{"id":"a","label":"Dig","shape":"action"},{"id":"a","label":"Pour","shape":"action"}],"edges":[]}`},
+		"activity swimlane":   {KindActivity, `{"swimlanes":[{"id":"a","name":"Dig"},{"id":"a","name":"Pour"}],"nodes":[],"edges":[]}`},
+		"raci":                {KindRACI, `{"roles":["PM"],"tasks":[{"id":"a","title":"Dig"},{"id":"a","title":"Pour"}],"assignments":{}}`},
+		"stakeholder":         {KindStakeholder, `{"stakeholders":[{"id":"a","name":"Dig","power":"low","interest":"low"},{"id":"a","name":"Pour","power":"low","interest":"low"}]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Layout(tc.kind, tc.data)
+			if !errors.Is(err, itemid.ErrRepeated) || !strings.Contains(err.Error(), `"Dig" and "Pour" have the same internal ID`) {
+				t.Fatalf("Layout error = %v, want both items named", err)
+			}
+		})
+	}
+	// A swimlane and a node are looked up apart, so they may share an ID.
+	if _, err := Layout(KindActivity, `{"swimlanes":[{"id":"a","name":"Crew"}],"nodes":[{"id":"a","label":"Dig","shape":"action","swimlane_id":"a"}],"edges":[]}`); err != nil {
+		t.Fatalf("a swimlane and a node with one ID: %v", err)
+	}
+}
+
+// A null in a tree's list of children is no item. It stopped the layout, and
+// with it a report that included the chart, by a nil dereference.
+func TestLayout_TreeIgnoresANullChild(t *testing.T) {
+	for kind, data := range map[Kind]string{
+		KindWBS:            `{"root":{"id":"r","title":"Site","children":[null,{"id":"a","title":"Dig"}]}}`,
+		KindCauseAndEffect: `{"effect":"Late","root":{"id":"r","label":"Root","children":[null,{"id":"a","label":"Dig"}]}}`,
+	} {
+		res, err := Layout(kind, data)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		var body struct {
+			Nodes []struct {
+				ID string `json:"id"`
+			} `json:"nodes"`
+		}
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.Nodes) != 2 {
+			t.Fatalf("%s laid out %d nodes, want the root and one child", kind, len(body.Nodes))
 		}
 	}
 }

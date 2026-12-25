@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { definedEntries, normaliseSimulation } from '../../desktop-dtos';
+  import { normaliseSimulation } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   import { levelledStartText } from '../../local-date';
   // CPMEditor records each activity's Duration. The backend runs the
@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { LevelledChartUnreadable } from './chart-document';
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
+  import { createScheduleBaseline } from './schedule-baseline.svelte';
   import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
   import { levelResourcesMessages, splitPreviewMessage } from './leveling_messages';
   import { formatPerformanceIndex } from '../../evm-index';
@@ -66,8 +67,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   // ----- Schedule baseline (roadmap item 17) -----
-  let baselineCount = $state(0);
-  let variances = $state<Record<string, ScheduleVariance>>({});
+  const baseline = createScheduleBaseline(() => session.editingId);
   let baselineBusy = $state(false);
   let baselineMsg = $state('');
   // DEVELOPER_HANDBOOK.md §10.5: every timer must be cleared on destroy.
@@ -78,28 +78,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (resourceMsgTimer) clearTimeout(resourceMsgTimer);
   });
 
-  async function refreshBaseline() {
-    if (!session.editingId) return;
-    try {
-      const list = await desktopApi.ListScheduleBaselines(session.editingId);
-      baselineCount = list?.length ?? 0;
-      variances = baselineCount > 0
-        ? definedEntries(await desktopApi.CompareScheduleBaseline(session.editingId, ''))
-        : {};
-    } catch {
-      // Baseline data is auxiliary; never block the editor on it.
-      baselineCount = 0;
-      variances = {};
-    }
-  }
-
   async function setBaseline() {
     if (!session.editingId || baselineBusy) return;
     baselineBusy = true;
     baselineMsg = '';
     try {
       await desktopApi.SetScheduleBaseline(session.editingId, '');
-      await refreshBaseline();
+      await baseline.load();
       baselineMsg = t('chart.baselineSet');
       if (baselineMsgTimer) clearTimeout(baselineMsgTimer);
       baselineMsgTimer = setTimeout(() => (baselineMsg = ''), 2500);
@@ -421,7 +406,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   onMount(() => {
-    void refreshBaseline();
+    void baseline.load();
     void loadStakeholders();
   });
 
@@ -438,7 +423,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
-<LayeredEditorShell bind:this={shellRef} chartKind="cpm" headingLabel={t('cpm.title')}>
+<LayeredEditorShell bind:this={shellRef} chartKind="cpm" headingLabel={t('cpm.title')} onLaidOut={baseline.compare}>
   {#snippet toolbarExtra()}
     {#if baselineMsg}
       <span class="text-[10px] text-cyan-300">{baselineMsg}</span>
@@ -511,10 +496,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       disabled={baselineBusy}
       title={t('cpm.baseline.hint')}
     >
-      {baselineCount > 0 ? t('cpm.rebaseline', { count: baselineCount }) : t('chart.setBaseline')}
+      {baseline.count > 0 ? t('cpm.rebaseline', { count: baseline.count }) : t('chart.setBaseline')}
     </Button>
     {#if session.editingId}
-      <BaselineList chartId={session.editingId} onchange={refreshBaseline} />
+      <BaselineList chartId={session.editingId} onchange={baseline.load} />
     {/if}
   {/snippet}
   {#snippet nodeContent(data, n)}
@@ -928,8 +913,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {node.is_critical ? t('cpm.float.critical', { float: fmt(node.float, 2) }) : fmt(node.float, 2)}
         </span>
       </div>
-      {#if variances[node.id]}
-        {@const v = variances[node.id]}
+      {#if baseline.variances[node.id]}
+        {@const v = baseline.variances[node.id]}
         <div class="border-t border-slate-800 pt-1 mt-1 space-y-1">
           {#if v.baseline_start}
             <div class="flex justify-between">
@@ -1155,7 +1140,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <div class="grid grid-cols-[minmax(0,1fr)_4.25rem] items-center gap-2">
                     <div class="min-w-0">
                       <div class="flex items-center justify-between gap-2">
-                        <span class="truncate font-mono text-slate-300">{driver.task_id}</span>
+                        <span class="truncate font-mono text-slate-300">{driver.task_title || driver.task_id}</span>
                         <span class="font-mono text-slate-400">{driver.score.toFixed(2)}</span>
                       </div>
                       <div class="mt-1 h-1.5 rounded bg-slate-800">

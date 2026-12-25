@@ -294,7 +294,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0271 | [`owner-decisions-2026-12-15.md`](review/owner-decisions-2026-12-15.md) | decision | accepted | Owner decisions, 2026-12-14 and 2026-12-15: alpha.3 blocks, target platforms and plugin direction |
 | DOC-0274 | [`owner-decisions-2026-12-21.md`](review/owner-decisions-2026-12-21.md) | decision | accepted | Owner decisions, 2026-12-21: G1 slice order, debug logs, resource limits and worker exit rules |
 | DOC-0276 | [`owner-decisions-2026-12-22.md`](review/owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, 2026-12-22: audit entry before a signed report, and G1 worker limits and rollout stages |
-| DOC-0283 | [`owner-decisions-2026-12-25.md`](review/owner-decisions-2026-12-25.md) | decision | accepted | Owner decisions, 2026-12-25: time zone of a new project, capitals in usernames, and Mac signing next in G1 |
+| DOC-0284 | [`owner-decisions-2026-12-25.md`](review/owner-decisions-2026-12-25.md) | decision | accepted | Owner decisions, 2026-12-25: time zone of a new project, capitals in usernames, and Mac signing next in G1 |
 | DOC-0263 | [`pre-plugin-audit-response-plan-2026-12-05.md`](review/pre-plugin-audit-response-plan-2026-12-05.md) | review | proposed | Response plan for the 2026-12-04 pre-plugin readiness audit |
 | DOC-0262 | [`pre-plugin-readiness-audit-2026-12-04.md`](review/pre-plugin-readiness-audit-2026-12-04.md) | review | historical | GoPMgr Audit & Pre-Plugin Readiness (external assessment, 2026-12-04) |
 | DOC-0140 | [`provider-integrations-v2-critical-review.md`](review/provider-integrations-v2-critical-review.md) | review | historical | Critical review and v2 decisions — 2026-10-28 |
@@ -303,6 +303,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](review/security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
 | DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
+| DOC-0283 | [`uuid-v7-owner-decision-2026-12-24.md`](review/uuid-v7-owner-decision-2026-12-24.md) | decision | accepted | Owner decision, 2026-12-24: version 7 UUIDs for new records and chart items |
 | DOC-0280 | [`windows-private-files-owner-decision-2026-12-23.md`](review/windows-private-files-owner-decision-2026-12-23.md) | decision | accepted | Owner decision, 2026-12-23: files that GoPMgr saves on Windows are private to the user |
 
 ## `docs/testing/`

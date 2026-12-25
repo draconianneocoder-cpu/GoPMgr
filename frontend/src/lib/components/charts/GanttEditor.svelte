@@ -3,8 +3,8 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
@@ -18,10 +18,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreNode } from './undo-restore';
   import Button from '../Button.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
+  import { createScheduleBaseline } from './schedule-baseline.svelte';
   import { GANTT_ROW_H as rowH, type GanttLayout, type GanttRow } from './gantt_geometry';
   import { splitLevelStatus, splitPreviewMessage } from './leveling_messages';
   import { formatList, formatTime, t } from '../../i18n/i18n.svelte';
@@ -50,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // levelling; the editor keeps its own stored document.
   let levellingStale = $state(false);
   let staleDismissed = $state(false);
-  let variances = $state<Record<string, ScheduleVariance>>({});
+  const baseline = createScheduleBaseline(() => session.editingId);
   let status = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -80,15 +82,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     await refreshLayout();
-    void refreshBaseline();
+    void baseline.load();
   }
 
   // showChart makes `loaded` the chart this editor holds, shows and has saved.
   // It throws, and changes nothing, if the stored data is damaged.
   function showChart(loaded: ChartRecord) {
-    doc = storedObject<GDoc>(loaded.data, { nodes: [], edges: [] });
+    const stored = storedObject<GDoc>(loaded.data, { nodes: [], edges: [] });
+    const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
+    doc = stored;
     chart = loaded;
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the next refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
   }
 
   const writer = createChartWriter();
@@ -112,21 +117,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       layout = body.layout;
       levellingStale = !!body.doc?.levelling_stale;
       if (!levellingStale) staleDismissed = false;
+      void baseline.compare();
     }
     return !!r.stored;
-  }
-
-
-  async function refreshBaseline() {
-    if (!session.editingId) return;
-    try {
-      const list = await desktopApi.ListScheduleBaselines(session.editingId);
-      variances = (list?.length ?? 0) > 0
-        ? definedEntries(await desktopApi.CompareScheduleBaseline(session.editingId, ''))
-        : {};
-    } catch {
-      variances = {};
-    }
   }
 
   async function save() {
@@ -144,7 +137,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!session.editingId) return;
     try {
       await desktopApi.SetScheduleBaseline(session.editingId, '');
-      await refreshBaseline();
+      await baseline.load();
       status = t('chart.baselineSet');
       clearStatusAfter(2000);
     } catch (err: any) {
@@ -248,11 +241,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function addTask() {
-    const usedIDs = new Set(doc.nodes.map((node) => node.id));
-    let suffix = doc.nodes.length + 1;
-    while (usedIDs.has(`task-${suffix}`)) suffix += 1;
-    const id = `task-${suffix}`;
-    doc.nodes.push({ id, label: t('chart.newTask'), duration: 1, percent_complete: 0 });
+    // Never a deleted task's ID: baselines match tasks by ID, so the new task
+    // would be compared with the deleted one's dates.
+    doc.nodes.push({ id: newItemID('n'), label: t('chart.newTask'), duration: 1, percent_complete: 0 });
     onEdit();
   }
 
@@ -413,7 +404,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
       <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
       {#if session.editingId}
-        <BaselineList chartId={session.editingId} onchange={refreshBaseline} />
+        <BaselineList chartId={session.editingId} onchange={baseline.load} />
       {/if}
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
@@ -518,7 +509,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     <!-- Bar canvas -->
     <main class="flex-1 overflow-auto p-4" inert={levelling} aria-busy={levelling}>
-      <GanttBars {layout} {pxPerDay} {variances} ariaLabel={ganttSummary} {barTitle} />
+      <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
       {#if layout.rows.length > 0}
         <p class="text-[10px] text-slate-500 mt-2 max-w-xl">
           {t('gantt.legend')}

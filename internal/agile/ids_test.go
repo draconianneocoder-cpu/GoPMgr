@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"gopmgr/internal/db"
 )
@@ -20,41 +21,45 @@ func (failingAgileIDReader) Read([]byte) (int, error) {
 	return 0, errors.New("entropy unavailable")
 }
 
-func TestWorkItemIDRequiresFull128BitEntropy(t *testing.T) {
+// A synctest clock starts at 2000-01-01T00:00:00Z, so the whole ID is fixed;
+// internal/recordid explains the expected value.
+func TestWorkItemIDIsUUIDv7AndRequiresFullEntropy(t *testing.T) {
 	for _, partial := range []bool{false, true} {
 		name := "full entropy"
 		if partial {
 			name = "partial entropy leaves no work item"
 		}
 		t.Run(name, func(t *testing.T) {
-			_, store, _ := newAgileTestStore(t)
-			entropy := "0123456789abcdef"
-			if partial {
-				entropy = "0123456789abcde"
-			}
-			t.Cleanup(replaceAgileRandReader(t, strings.NewReader(entropy)))
-			item, err := store.SaveWorkItem(WorkItem{Title: "ID contract"})
-			if partial {
-				if !errors.Is(err, io.ErrUnexpectedEOF) || item.ID != "" {
-					t.Fatalf("SaveWorkItem = %+v, %v; want no ID and incomplete entropy error", item, err)
+			synctest.Test(t, func(t *testing.T) {
+				_, store, _ := newAgileTestStore(t)
+				entropy := "0123456789abcdef"
+				if partial {
+					entropy = "0123456789abcde"
 				}
-				items, err := store.ListWorkItems("", "", "")
-				if err != nil || len(items) != 0 {
-					t.Fatalf("ListWorkItems = %+v, %v; want no persisted work items", items, err)
+				t.Cleanup(replaceAgileRandReader(t, strings.NewReader(entropy)))
+				item, err := store.SaveWorkItem(WorkItem{Title: "ID contract"})
+				if partial {
+					if !errors.Is(err, io.ErrUnexpectedEOF) || item.ID != "" {
+						t.Fatalf("SaveWorkItem = %+v, %v; want no ID and incomplete entropy error", item, err)
+					}
+					items, err := store.ListWorkItems("", "", "")
+					if err != nil || len(items) != 0 {
+						t.Fatalf("ListWorkItems = %+v, %v; want no persisted work items", items, err)
+					}
+					return
 				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("SaveWorkItem: %v", err)
-			}
-			const want = "wi_30313233343536373839616263646566"
-			if item.ID != want {
-				t.Fatalf("work item ID = %q, want %q", item.ID, want)
-			}
-			persisted, err := store.GetWorkItem(want)
-			if err != nil || persisted.ID != want {
-				t.Fatalf("GetWorkItem = %+v, %v; want ID %q", persisted, err, want)
-			}
+				if err != nil {
+					t.Fatalf("SaveWorkItem: %v", err)
+				}
+				const want = "wi_00dc6acfac007637b839616263646566"
+				if item.ID != want {
+					t.Fatalf("work item ID = %q, want %q", item.ID, want)
+				}
+				persisted, err := store.GetWorkItem(want)
+				if err != nil || persisted.ID != want {
+					t.Fatalf("GetWorkItem = %+v, %v; want ID %q", persisted, err, want)
+				}
+			})
 		})
 	}
 }

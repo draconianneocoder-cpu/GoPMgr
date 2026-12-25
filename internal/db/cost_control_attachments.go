@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"gopmgr/internal/recordid"
 )
 
 const (
@@ -145,7 +147,7 @@ func (db *Database) SaveCostEntryAttachment(projectID, costEntryID, filename, co
 		return CostEntryAttachment{}, ErrAttachmentProjectBudget
 	}
 
-	id, err := newID("attachment")
+	id, err := recordid.New("attachment")
 	if err != nil {
 		return CostEntryAttachment{}, err
 	}

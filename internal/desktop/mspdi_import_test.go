@@ -713,3 +713,34 @@ func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
 		t.Errorf("a refused import stored %d charts", len(charts))
 	}
 }
+
+// Links in the file name tasks by UID, so with a repeated one they cannot be
+// followed. The file is refused before the project start date is adopted.
+func TestImportMSPDIRefusesARepeatedUID(t *testing.T) {
+	t.Parallel()
+	d, err := db.InitDB(filepath.Join(t.TempDir(), "mspdi-repeat.gopmgr"))
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.UpsertProject(db.Project{ID: "project-1", Name: "Import Target"}); err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	app := &App{db: d}
+	const file = `<Project><StartDate>2026-06-01T08:00:00</StartDate><Tasks>` +
+		`<Task><UID>7</UID><Name>Dig</Name><Duration>PT16H0M0S</Duration></Task>` +
+		`<Task><UID>7</UID><Name>Pour</Name><Duration>PT8H0M0S</Duration></Task></Tasks></Project>`
+
+	_, err = app.importMSPDIFromBytesWithOptions([]byte(file), allMSPDIFields, app.captureMSPDIImportTarget())
+	const want = `this file was not imported: "Dig" and "Pour" have the same task UID`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	stored, err := d.ListCharts("project-1", "")
+	if err != nil || len(stored) != 0 {
+		t.Fatalf("stored charts = %v, %v; want none", stored, err)
+	}
+	if p, err := d.GetProject(); err != nil || p.StartDate != "" {
+		t.Fatalf("project start = %q, %v; want none adopted", p.StartDate, err)
+	}
+}

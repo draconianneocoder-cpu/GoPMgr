@@ -29,6 +29,11 @@ and verbatim directive remain historical evidence, not the current work queue.
 For the bounded ID-width repair and remaining Slice C integrity work, see
 [the ID-generation evidence](../testing/id-generation-128-bit.md).
 
+**Amendment, 2026-12-24:** the preference for UUIDv4 in §1, §2.8 and §4 is
+replaced by version 7 for new records and chart items
+([owner decision](uuid-v7-owner-decision-2026-12-24.md)). The other identity
+requirements stay.
+
 **Relation to earlier records at the recorded baseline:** this refines, and does not replace:
 - the [PS-04 owner decisions](PS-04-owner-decisions-2026-10-27.md) from earlier the same day;
 - ADR-010 v2.2 and ADR-012 v0.2 with their accepted owner decisions, on [PR #140](https://github.com/draconianneocoder-cpu/GoPMgr/pull/140) and [PR #150](https://github.com/draconianneocoder-cpu/GoPMgr/pull/150), both unmerged at that baseline.

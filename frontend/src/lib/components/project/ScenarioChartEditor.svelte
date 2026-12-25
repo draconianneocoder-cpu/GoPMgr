@@ -330,7 +330,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <span class="uppercase tracking-widest text-slate-500">Start</span>
               <span class="uppercase tracking-widest text-slate-500">Finish</span>
               {#each varianceRows() as variance (variance.task_id)}
-                <span class="text-slate-300">{variance.task_id}</span>
+                <span class="text-slate-300">{variance.task_title || variance.task_id}</span>
                 <span class={variance.start_var_days > 0 ? 'text-amber-300' : variance.start_var_days < 0 ? 'text-cyan-300' : 'text-slate-400'}>
                   {formatVariance(variance.start_var_days)}
                 </span>

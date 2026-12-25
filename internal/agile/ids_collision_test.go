@@ -11,16 +11,17 @@ import (
 	"io"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 // BL-2: a create whose generated ID already names a stored row is refused
 // and leaves that row unchanged. Row A is stored under the literal ID the
-// fixed entropy "0123456789abcdef" encodes to; the next create generates
-// exactly that ID. Each case is a distinct upsert, so a guard missing from
+// fixed clock and the entropy "0123456789abcdef" encode to; the next create
+// generates exactly that ID. Each case is a distinct upsert, so a guard missing from
 // any one of them fails its own case.
 func TestGeneratedIDCollisionIsRefused(t *testing.T) {
-	const body = "30313233343536373839616263646566"
+	const body = "00dc6acfac007637b839616263646566"
 	cases := map[string]struct {
 		table  string
 		seedA  func(s *Store, boardID, id string) (func() (any, error), error)
@@ -69,52 +70,54 @@ func TestGeneratedIDCollisionIsRefused(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			d, store, _ := newAgileTestStore(t)
-			board, err := store.EnsureDefaultBoard()
-			if err != nil {
-				t.Fatalf("EnsureDefaultBoard: %v", err)
-			}
-			id := prefixes[name] + "_" + body
-			readA, err := tc.seedA(store, board.ID, id)
-			if err != nil {
-				t.Fatalf("seed row A: %v", err)
-			}
-			before, err := readA()
-			if err != nil {
-				t.Fatalf("read A: %v", err)
-			}
-			var rowsBefore int
-			if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rowsBefore); err != nil {
-				t.Fatal(err)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				d, store, _ := newAgileTestStore(t)
+				board, err := store.EnsureDefaultBoard()
+				if err != nil {
+					t.Fatalf("EnsureDefaultBoard: %v", err)
+				}
+				id := prefixes[name] + "_" + body
+				readA, err := tc.seedA(store, board.ID, id)
+				if err != nil {
+					t.Fatalf("seed row A: %v", err)
+				}
+				before, err := readA()
+				if err != nil {
+					t.Fatalf("read A: %v", err)
+				}
+				var rowsBefore int
+				if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rowsBefore); err != nil {
+					t.Fatal(err)
+				}
 
-			original := rand.Reader
-			rand.Reader = io.MultiReader(bytes.NewReader([]byte("0123456789abcdef")), original)
-			t.Cleanup(func() { rand.Reader = original })
+				original := rand.Reader
+				rand.Reader = io.MultiReader(bytes.NewReader([]byte("0123456789abcdef")), original)
+				t.Cleanup(func() { rand.Reader = original })
 
-			if err := tc.create(store, board.ID); !errors.Is(err, ErrGeneratedIDCollision) {
-				t.Fatalf("create under a taken generated ID: error = %v, want ErrGeneratedIDCollision", err)
-			}
-			after, err := readA()
-			if err != nil {
-				t.Fatalf("read A after: %v", err)
-			}
-			if !reflect.DeepEqual(before, after) {
-				t.Fatalf("row A changed:\nbefore %+v\nafter  %+v", before, after)
-			}
-			var rowsAfter int
-			if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rowsAfter); err != nil {
-				t.Fatal(err)
-			}
-			if rowsAfter != rowsBefore {
-				t.Fatalf("%s rows %d -> %d, want unchanged", tc.table, rowsBefore, rowsAfter)
-			}
-			if inUse := d.Conn.Stats().InUse; inUse != 0 {
-				t.Fatalf("%d connections still in use after the refused save", inUse)
-			}
-			if err := tc.create(store, board.ID); err != nil {
-				t.Fatalf("create after the refusal: %v", err)
-			}
+				if err := tc.create(store, board.ID); !errors.Is(err, ErrGeneratedIDCollision) {
+					t.Fatalf("create under a taken generated ID: error = %v, want ErrGeneratedIDCollision", err)
+				}
+				after, err := readA()
+				if err != nil {
+					t.Fatalf("read A after: %v", err)
+				}
+				if !reflect.DeepEqual(before, after) {
+					t.Fatalf("row A changed:\nbefore %+v\nafter  %+v", before, after)
+				}
+				var rowsAfter int
+				if err := d.Conn.QueryRow(`SELECT COUNT(*) FROM ` + tc.table).Scan(&rowsAfter); err != nil {
+					t.Fatal(err)
+				}
+				if rowsAfter != rowsBefore {
+					t.Fatalf("%s rows %d -> %d, want unchanged", tc.table, rowsBefore, rowsAfter)
+				}
+				if inUse := d.Conn.Stats().InUse; inUse != 0 {
+					t.Fatalf("%d connections still in use after the refused save", inUse)
+				}
+				if err := tc.create(store, board.ID); err != nil {
+					t.Fatalf("create after the refusal: %v", err)
+				}
+			})
 		})
 	}
 }

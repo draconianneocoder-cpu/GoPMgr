@@ -216,11 +216,22 @@ func (a *auditor) add(rule RuleID, sev Severity, taskID string, link *LinkRef, o
 		Observed: observed, Threshold: threshold, Explanation: explanation, Advice: advice,
 		Source: a.in.Source, EngineVersion: EngineVersion,
 	}
+	if link != nil {
+		link.PredTitle, link.SuccTitle = a.title(link.Pred), a.title(link.Succ)
+	}
 	if taskID != "" {
 		f.TaskID = taskID
-		f.TaskTitle = a.raw[taskID].Title
+		f.TaskTitle = a.title(taskID)
 	}
 	a.findings = append(a.findings, f)
+}
+
+// title is the task's title, or "" when the schedule has no such task.
+func (a *auditor) title(taskID string) string {
+	if t, ok := a.raw[taskID]; ok {
+		return t.Title
+	}
+	return ""
 }
 
 // measure records a metric and applies the profile's limit to it, if any.

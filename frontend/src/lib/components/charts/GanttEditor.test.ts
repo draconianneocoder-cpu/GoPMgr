@@ -527,9 +527,14 @@ describe('GanttEditor undo keeps a later edit (REL-09)', () => {
   });
 
   it('refuses, visibly, to restore a task whose ID a newer task now has', async () => {
+    // With the clock and the random bytes fixed, the new task is given the ID
+    // the deleted one had.
+    vi.spyOn(Date, 'now').mockReturnValue(946684800000);
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => array);
+    const taken = 'n_00dc6acfac0070008000000000000000';
     const { app, stored } = liveBackend(
-      [{ id: 'task-1', label: 'One', duration: 1 }, { id: 'task-2', label: 'Two', duration: 1 }, { id: 'task-3', label: 'Three', duration: 1 }],
-      [{ from: 'task-2', to: 'task-3' }],
+      [{ id: 'task-1', label: 'One', duration: 1 }, { id: 'task-2', label: 'Two', duration: 1 }, { id: taken, label: 'Three', duration: 1 }],
+      [{ from: 'task-2', to: taken }],
     );
     const { getAllByRole, getByRole, getByDisplayValue } = await mountLoaded(app);
     await waitFor(() => expect(getByDisplayValue('Three')).toBeTruthy());
@@ -537,13 +542,12 @@ describe('GanttEditor undo keeps a later edit (REL-09)', () => {
     await fireEvent.click(getAllByRole('button', { name: t('chart.deleteTask') })[2]);
     await waitFor(() => expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two']));
     const toast = getToasts().at(-1)!;
-    // The new task is given the freed ID task-3.
     await fireEvent.click(getByRole('button', { name: t('chart.addTask') }));
-    await waitFor(() => expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `task-3:${t('chart.newTask')}`]));
+    await waitFor(() => expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `${taken}:${t('chart.newTask')}`]));
 
     toast.undo!();
     await waitFor(() => expect(getToasts().at(-1)!.message).toBe(t('chart.undo.conflict')));
-    expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `task-3:${t('chart.newTask')}`]);
+    expect(tasks(stored)).toEqual(['task-1:One', 'task-2:Two', `${taken}:${t('chart.newTask')}`]);
     expect(JSON.parse(stored.data).edges).toEqual([]);
   });
 });

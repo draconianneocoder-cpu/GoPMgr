@@ -217,6 +217,10 @@ func TestDanglingReferencesInBothLinkLists(t *testing.T) {
 	if f := ofRule(r, DanglingReference)[0]; f.Severity != SeverityError || f.Observed == "" {
 		t.Fatalf("SQ-03 finding = %+v", f)
 	}
+	// The missing predecessor has no title to give; the successor has.
+	if l := ofRule(r, DanglingReference)[0].Link; l.PredTitle != "" || l.SuccTitle != a.Title {
+		t.Fatalf("SQ-03 link titles = %q, %q; want none and %q", l.PredTitle, l.SuccTitle, a.Title)
+	}
 	wantSubjects(t, r, MissingPredecessor, "A")
 }
 
@@ -266,16 +270,20 @@ func TestScheduleTooLongMarksRulesNotEvaluated(t *testing.T) {
 // SQA-005, SQA-006 and part of SQA-023.
 func TestLeadsAndLongLags(t *testing.T) {
 	b := tk("B", 1)
+	b.Title = "Pour slab"
 	b.Links = []kernel.Link{{Pred: "A", Lag: -2}}
 	c := tk("C", 1)
 	c.Links = []kernel.Link{{Pred: "B", Lag: 12}}
 	d := tk("D", 1)
 	d.Links = []kernel.Link{{Pred: "C", Lag: 10}}
-	in := base(tk("A", 1), b, c, d)
+	a := tk("A", 1)
+	a.Title = "Excavate"
+	in := base(a, b, c, d)
 
 	r := run(t, in)
 	wantSubjects(t, r, Lead, "A->B")
-	if f := ofRule(r, Lead)[0]; f.Link.Lag != -2 || f.Severity != SeverityWarning {
+	if f := ofRule(r, Lead)[0]; f.Link.Lag != -2 || f.Severity != SeverityWarning ||
+		f.Link.PredTitle != "Excavate" || f.Link.SuccTitle != "Pour slab" {
 		t.Fatalf("SQ-05 finding = %+v", f)
 	}
 	// The default limit is 10 working days; exactly 10 is not long.
