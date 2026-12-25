@@ -47,7 +47,7 @@ func toolStatus(t *testing.T, tools []ToolStatus, name string) string {
 	return ""
 }
 
-// --- define phase: Project Charter + SIPOC Diagram thresholds ---
+// --- define phase ---
 
 func TestGetToolStatus_DefinePhase_NothingSaved_BothNotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
@@ -61,9 +61,6 @@ func TestGetToolStatus_DefinePhase_NothingSaved_BothNotStarted(t *testing.T) {
 	if got := toolStatus(t, result.Tools, "SIPOC Diagram"); got != "not_started" {
 		t.Errorf("SIPOC Diagram = %q, want not_started", got)
 	}
-	// Voice of Customer has no persistence wiring in GetToolStatus yet;
-	// pin the current always-not_started behavior so a future change is
-	// a deliberate, visible diff.
 	if got := toolStatus(t, result.Tools, "Voice of Customer"); got != "not_started" {
 		t.Errorf("Voice of Customer = %q, want not_started", got)
 	}
@@ -100,9 +97,18 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	// At-or-over the 20-char completion threshold.
 	if err := svc.SaveCharter(domain.Charter{
 		ProjectID:        "p1",
-		ProblemStatement: "this problem statement is well over twenty characters long",
+		ProblemStatement: "Twelve panels a day leave the line scratched.",
+		BusinessCase:     "Rework costs two hours a day.",
+		GoalStatement:    "At most one scratched panel a day.",
+		Sponsor:          "Dana",
+		ScopeIn:          []string{"Panel line 2"},
 	}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
+	}
+	if err := svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{
+		{CustomerNeed: "No scratches", CTQ: "Scratch depth", UpperSpec: 0.1},
+	}}); err != nil {
+		t.Fatalf("SaveVoC: %v", err)
 	}
 	// An element in every category.
 	if err := svc.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
@@ -122,9 +128,60 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	if got := toolStatus(t, result.Tools, "SIPOC Diagram"); got != "completed" {
 		t.Errorf("SIPOC Diagram = %q, want completed", got)
 	}
+	if got := toolStatus(t, result.Tools, "Voice of Customer"); got != "completed" {
+		t.Errorf("Voice of Customer = %q, want completed", got)
+	}
 }
 
-// --- analyze phase: Fishbone Diagram is binary (no "active" state) ---
+// A tool that meets only some of its tollgate checks is in progress. Each
+// case was shown as completed or not started.
+func TestGetToolStatus_PartWayToTheTollgate_Active(t *testing.T) {
+	for _, tc := range []struct {
+		name, phase, tool string
+		save              func(*ProjectService) error
+	}{
+		{"charter with only a problem statement", "define", "Project Charter", func(svc *ProjectService) error {
+			return svc.SaveCharter(domain.Charter{ProjectID: "p1", ProblemStatement: "Twelve panels a day leave the line scratched."})
+		}},
+		{"charter without a problem statement", "define", "Project Charter", func(svc *ProjectService) error {
+			return svc.SaveCharter(domain.Charter{ProjectID: "p1", ScopeOut: []string{"Paint shop"}})
+		}},
+		{"customer need without limits", "define", "Voice of Customer", func(svc *ProjectService) error {
+			return svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "No scratches", CTQ: "Scratch depth"}}})
+		}},
+		{"two whys", "analyze", "5 Whys", func(svc *ProjectService) error {
+			return svc.SaveFishbone(fishboneWithWhys("worn belt", "no inspection"), "p1")
+		}},
+		{"one solution, selected but not scored", "improve", "Solution Matrix", func(svc *ProjectService) error {
+			return svc.SaveSolutions("p1", []domain.Solution{{Title: "Automate handoff", Selected: true}})
+		}},
+		{"control item without a response plan", "control", "Control Plan", func(svc *ProjectService) error {
+			return svc.SaveControlPlan("p1", []domain.ControlPlanItem{{ProcessStep: "Calibration check", Owner: "QA Lead"}})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newStatusTestSvc(t)
+			if err := tc.save(svc); err != nil {
+				t.Fatalf("save: %v", err)
+			}
+			result, err := svc.GetToolStatus("p1", tc.phase)
+			if err != nil {
+				t.Fatalf("GetToolStatus: %v", err)
+			}
+			if got := toolStatus(t, result.Tools, tc.tool); got != "active" {
+				t.Errorf("%s = %q, want active", tc.tool, got)
+			}
+		})
+	}
+}
+
+func fishboneWithWhys(whys ...string) domain.FishboneData {
+	return domain.FishboneData{Branches: []domain.FishboneBranch{
+		{Category: "Machine", Causes: []domain.Cause{{ID: "c1", Description: "worn tooling", FiveWhys: whys}}},
+	}}
+}
+
+// --- analyze phase: the Fishbone Diagram has no "active" state ---
 
 // GetFishbone never actually returns (nil, nil): on sql.ErrNoRows it
 // returns the default 6-M skeleton (db.SigmaGetFishbone), so status.go's
@@ -174,9 +231,23 @@ func TestGetToolStatus_AnalyzePhase_BranchWithCause_Completed(t *testing.T) {
 	if got := toolStatus(t, result.Tools, "Fishbone Diagram"); got != "completed" {
 		t.Errorf("Fishbone Diagram = %q, want completed (one branch has a cause)", got)
 	}
+	if got := toolStatus(t, result.Tools, "5 Whys"); got != "not_started" {
+		t.Errorf("5 Whys = %q, want not_started (no cause has a why)", got)
+	}
+
+	if err := svc.SaveFishbone(fishboneWithWhys("worn belt", "no inspection", "no schedule"), "p1"); err != nil {
+		t.Fatalf("SaveFishbone: %v", err)
+	}
+	result, err = svc.GetToolStatus("p1", "analyze")
+	if err != nil {
+		t.Fatalf("GetToolStatus: %v", err)
+	}
+	if got := toolStatus(t, result.Tools, "5 Whys"); got != "completed" {
+		t.Errorf("5 Whys = %q, want completed (three whys)", got)
+	}
 }
 
-// --- improve phase: Solution Matrix tracks whether any solution is selected ---
+// --- improve phase ---
 
 func TestGetToolStatus_ImprovePhase_NoSolutions_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
@@ -205,11 +276,11 @@ func TestGetToolStatus_ImprovePhase_SolutionsNoneSelected_Active(t *testing.T) {
 	}
 }
 
-func TestGetToolStatus_ImprovePhase_SolutionSelected_Completed(t *testing.T) {
+func TestGetToolStatus_ImprovePhase_ScoredAndSelected_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
 	if err := svc.SaveSolutions("p1", []domain.Solution{
 		{Title: "Add inspection step", Selected: false},
-		{Title: "Automate handoff", Selected: true},
+		{Title: "Automate handoff", Selected: true, Impact: 8, Effort: 3},
 	}); err != nil {
 		t.Fatalf("SaveSolutions: %v", err)
 	}
@@ -222,7 +293,7 @@ func TestGetToolStatus_ImprovePhase_SolutionSelected_Completed(t *testing.T) {
 	}
 }
 
-// --- control phase: Control Plan tracks whether any row has an owner ---
+// --- control phase ---
 
 func TestGetToolStatus_ControlPhase_NoControlPlan_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
@@ -251,11 +322,11 @@ func TestGetToolStatus_ControlPhase_ItemsNoOwner_Active(t *testing.T) {
 	}
 }
 
-func TestGetToolStatus_ControlPhase_ItemHasOwner_Completed(t *testing.T) {
+func TestGetToolStatus_ControlPhase_OwnerAndResponsePlan_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
 	if err := svc.SaveControlPlan("p1", []domain.ControlPlanItem{
 		{ProcessStep: "Final inspection", Metric: "Defect rate"},
-		{ProcessStep: "Calibration check", Owner: "QA Lead"},
+		{ProcessStep: "Calibration check", Owner: "QA Lead", ResponsePlan: "Stop the line"},
 	}); err != nil {
 		t.Fatalf("SaveControlPlan: %v", err)
 	}

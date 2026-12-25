@@ -381,7 +381,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="grid grid-cols-2 gap-3">
           <label class="block">
             <span class="text-xs text-slate-500 uppercase">Name</span>
-            <Input bind:value={editing.name} disabled={busy} />
+            <Input bind:value={editing.name} disabled={busy} autocapitalize="none" autocorrect="off" spellcheck="false" />
           </label>
           <label class="block">
             <span class="text-xs text-slate-500 uppercase">Category</span>

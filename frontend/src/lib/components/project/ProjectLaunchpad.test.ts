@@ -124,6 +124,19 @@ describe('project launchpad', () => {
 const navExpected = 'text-xs text-slate-400 hover:text-cyan-400 disabled:opacity-50'.split(/\s+/).sort();
 
 describe('ProjectLaunchpad migrated nav buttons', () => {
+  it('names the industry and methodology as the user chose them', async () => {
+    const utils = render(ProjectLaunchpad, { props: { onCreated: vi.fn(), onCancel: vi.fn() } });
+    await fireEvent.click(utils.getByRole('button', { name: /^engineering/i }));
+    await fireEvent.click(utils.getByRole('button', { name: /continue/i }));
+    expect(utils.getByRole('heading', { name: 'Narrow it down (Engineering)' })).toBeInTheDocument();
+    await fireEvent.click(utils.getByRole('button', { name: /^manufacturing$/i }));
+    await fireEvent.click(utils.getByRole('button', { name: /continue/i }));
+    await fireEvent.click(utils.getByRole('button', { name: /^six sigma/i }));
+    await fireEvent.click(utils.getByRole('button', { name: /continue/i }));
+
+    expect(await utils.findByText('Starter artifacts (suggested for Engineering + Six Sigma)')).toBeInTheDocument();
+  });
+
   it('"Cancel" (step 1, header): Button variant="nav"', () => {
     const { getByRole } = render(ProjectLaunchpad, {
       props: { onCreated: vi.fn(), onCancel: vi.fn() },

@@ -159,8 +159,8 @@ func TestSaveChartDoesNotReviseAnUnchangedChart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveChart rename: %v", err)
 	}
-	if renamed.Title != "Plan renamed" || renamed.UpdatedAt == original.UpdatedAt {
-		t.Fatalf("renamed chart = %+v, want a new revision titled Plan renamed", renamed)
+	if renamed.Title != "Plan renamed" || renamed.Version != original.Version+1 {
+		t.Fatalf("renamed chart = %+v, want a new revision (version %d) titled Plan renamed", renamed, original.Version+1)
 	}
 	if got := chartAuditEventCount(t, d, project.ID); got != eventsBefore+1 {
 		t.Fatalf("chart audit events after rename = %d, want %d", got, eventsBefore+1)

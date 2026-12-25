@@ -730,6 +730,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             id="recovery-type-back"
             type="text"
             autocomplete="off"
+            autocapitalize="none"
+            autocorrect="off"
             spellcheck="false"
             bind:value={typedBack}
             class="w-96 max-w-full bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-amber-500 outline-none"
@@ -837,6 +839,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <input
               type="text"
               autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               bind:value={newUsername}
               placeholder="username"
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded text-sm focus:border-cyan-500 outline-none"
@@ -1089,6 +1094,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                           id={`purge-confirm-${user.username}`}
                           type="text"
                           autocomplete="off"
+                          autocapitalize="none"
+                          autocorrect="off"
                           spellcheck="false"
                           bind:value={purgeTyped}
                           class="w-48 bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-red-500 outline-none"
@@ -1217,6 +1224,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       id="restore-code"
                       type="text"
                       autocomplete="off"
+                      autocapitalize="none"
+                      autocorrect="off"
                       spellcheck="false"
                       bind:value={restoreCode}
                       class="w-96 max-w-full bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-amber-500 outline-none"
