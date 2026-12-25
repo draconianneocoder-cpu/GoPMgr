@@ -6,6 +6,7 @@ package pdfrender
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/go-pdf/fpdf"
 
@@ -22,6 +23,7 @@ type ganttRow struct {
 	EF              float64        `json:"ef"`
 	IsCritical      bool           `json:"is_critical"`
 	Milestone       bool           `json:"milestone"`
+	NoDuration      bool           `json:"no_duration,omitempty"`
 	PercentComplete float64        `json:"percent_complete"`
 	StartDate       string         `json:"start_date,omitempty"`
 	FinishDate      string         `json:"finish_date,omitempty"`
@@ -64,10 +66,13 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 		return err
 	}
 	layout := wrapped.Layout
-	if len(layout.Rows) == 0 || layout.Horizon <= 0 {
+	if len(layout.Rows) == 0 {
 		pdf.SetFont("Helvetica", "I", 9)
 		pdf.Text(frame.X+2, frame.Y+6, "No scheduled tasks.")
 		return nil
+	}
+	if layout.Horizon <= 0 {
+		layout.Horizon = 1 // only zero-length tasks: draw them on day 0
 	}
 
 	const labelW = 45.0
@@ -157,10 +162,29 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 			}
 		}
 
+		var notes []string
 		if r.StartDate != "" {
+			notes = append(notes, r.StartDate+" → "+r.FinishDate)
+		}
+		if r.NoDuration {
+			notes = append(notes, "no duration entered")
+		}
+		if len(notes) > 0 {
 			pdf.SetFont("Helvetica", "", 6)
 			pdf.SetTextColor(100, 116, 139)
-			pdf.Text(chartX+r.rightEdge()*scale+1.5, y+rowH-2.5, r.StartDate+" → "+r.FinishDate)
+			note := strings.Join(notes, " · ")
+			gap := 1.5
+			if r.Milestone {
+				gap += barH / 2 // the diamond reaches past its day
+			}
+			x := chartX + r.rightEdge()*scale + gap
+			// Beside the start instead when the frame ends before the note.
+			if w := pdf.GetStringWidth(note); x+w > frame.X+frame.W {
+				if left := chartX + r.ES*scale - gap - w; left >= chartX {
+					x = left
+				}
+			}
+			pdf.Text(x, y+rowH-2.5, note)
 		}
 	}
 

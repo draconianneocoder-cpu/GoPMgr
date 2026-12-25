@@ -547,3 +547,28 @@ describe('GanttEditor undo keeps a later edit (REL-09)', () => {
     expect(JSON.parse(stored.data).edges).toEqual([]);
   });
 });
+
+// Owner decision 2026-12-24: a task with an empty duration is still
+// scheduled, as 0 days, and marked where it is listed and drawn.
+describe('GanttEditor task without a duration', () => {
+  it('is counted, named in the grid and marked beside its bar', async () => {
+    const rows = [
+      { id: 'A', label: 'Dig', es: 0, ef: 0, percent_complete: 0, milestone: true, no_duration: true },
+      { id: 'B', label: 'Sign', es: 0, ef: 0, percent_complete: 0, milestone: true },
+    ];
+    const nodes = [{ id: 'A', label: 'Dig', duration: null }, { id: 'B', label: 'Sign', duration: 0 }];
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', data: JSON.stringify({ nodes, edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { rows, deps: [], horizon: 0, anchored: false } } })),
+    });
+    const { findByLabelText, getByLabelText, getByText, container } = await mountLoaded(app);
+    expect(await findByLabelText('Days for Dig')).toHaveAccessibleDescription('No duration entered');
+    expect(getByLabelText('Days for Sign')).not.toHaveAccessibleDescription('No duration entered');
+    expect(getByText('No duration entered for 1 task. An empty box counts as 0 days.')).toBeInTheDocument();
+    const texts = [...container.querySelectorAll('svg g')].map((g) => [g.querySelector('title')?.textContent, g.querySelector('text')?.textContent]);
+    expect(texts).toEqual([
+      ['Dig, no duration entered, at day 0.', 'No duration entered'],
+      ['Sign, milestone at day 0.', undefined],
+    ]);
+  });
+});

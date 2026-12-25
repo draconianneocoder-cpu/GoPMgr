@@ -21,6 +21,7 @@ not routed directly.
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import { shownByPrompt, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
+  import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
   import type { Snippet } from 'svelte';
 
@@ -30,11 +31,11 @@ not routed directly.
     [k: string]: unknown;
     note?: string;
     owner?: string;
-    duration?: number;
+    duration?: number | null;
     duration_estimate?: DurationEstimate;
-    o?: number;
-    m?: number;
-    p?: number;
+    o?: number | null;
+    m?: number | null;
+    p?: number | null;
     expected?: number;
     variance?: number;
     std_dev?: number;
@@ -170,6 +171,19 @@ not routed directly.
     'overallocated',
   ] as const;
 
+  // The backend leaves a calculated 0 out of its reply, and the charts showed
+  // it as a dash, like a value that was not calculated.
+  function withCalculatedZeros(laidOut: LayeredDoc): LayeredDoc {
+    for (const node of laidOut.nodes) {
+      const calculated =
+        chartKind === 'cpm' ? ['es', 'ef', 'ls', 'lf', 'float']
+        : chartKind === 'pert' && emptyDurationBoxes('pert', node).length < 3 ? ['expected', 'variance', 'std_dev']
+        : [];
+      for (const key of calculated) node[key] ??= 0;
+    }
+    return laidOut;
+  }
+
   function storedDoc(): LayeredDoc {
     const plain = $state.snapshot(doc);
     return {
@@ -183,6 +197,8 @@ not routed directly.
       ...(plain.levelled_inputs ? { levelled_inputs: plain.levelled_inputs } : {}),
     };
   }
+
+  const withoutDuration = $derived(doc.nodes.filter((n) => emptyDurationBoxes(chartKind, n).length > 0).length);
 
   // The stale-levelling note can be dismissed; it returns the next time
   // the schedule goes stale after being current.
@@ -294,7 +310,7 @@ not routed directly.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
         layout = body.layout;
-        if (body.doc) doc = body.doc; // display backend annotations (PERT, CPM)
+        if (body.doc) doc = withCalculatedZeros(body.doc); // display backend annotations (PERT, CPM)
       } else {
         layout = body;
       }
@@ -557,6 +573,9 @@ not routed directly.
           <Button variant="secondary" size="compact" onclick={() => (staleDismissed = true)}>{t('leveling.stale.dismiss')}</Button>
         </div>
       {/if}
+      <div class="text-xs text-amber-300" role="status">
+        {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
+      </div>
       {#if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Click <strong>+ Node</strong> to start.

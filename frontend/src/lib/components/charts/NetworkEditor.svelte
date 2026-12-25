@@ -16,7 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         ? (data.label as string).slice(0, 21) + '…'
         : data.label as string}
     </text>
-    {#if (data.duration as number) > 0}
+    {#if typeof data.duration === 'number'}
       <text x="8" y="40" font-size="10" fill="#cbd5e1">
         Duration: {data.duration}
       </text>

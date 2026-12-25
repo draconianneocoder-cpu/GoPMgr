@@ -1249,10 +1249,14 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 
 	var doc dagDoc
 	for _, t := range imported.Tasks {
+		var duration *float64
+		if !t.NoDuration {
+			duration = &t.DurationDays
+		}
 		doc.Nodes = append(doc.Nodes, dag.LayeredNode{
 			ID:              t.UID,
 			Label:           t.Name,
-			Duration:        t.DurationDays,
+			Duration:        duration,
 			Milestone:       t.Milestone,
 			PercentComplete: t.PercentComplete,
 			Assignments:     t.Assignments,

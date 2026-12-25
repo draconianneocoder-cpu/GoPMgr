@@ -31,6 +31,19 @@ describe('GanttBars', () => {
     expect(container.querySelector('[data-testid^="split-seg"]')).toBeNull();
   });
 
+  // The text beside the last task was cut off at the edge of the drawing.
+  it('leaves room for the text beside the last task', () => {
+    const { container, getByText } = mount({
+      rows: [{ id: 'A', label: 'A', es: 40, ef: 40, percent_complete: 0, milestone: true, start_date: '2026-06-01', finish_date: '2026-06-01' }],
+      deps: [], horizon: 40, anchored: true,
+    });
+    const note = getByText('2026-06-01 → 2026-06-01');
+    // The diamond reaches 10 pixels to the right of its day.
+    expect(Number(note.getAttribute('x'))).toBeGreaterThanOrEqual(40 * 10 + 10);
+    // 23 characters of 9-pixel text are at least 90 pixels wide.
+    expect(Number(note.getAttribute('x')) + 90).toBeLessThanOrEqual(Number(container.querySelector('svg')!.getAttribute('width')));
+  });
+
   it('draws one interrupted bar piece per split segment plus a connector', () => {
     const layout: GanttLayout = {
       rows: [

@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     type GanttLayout,
     type GanttRow,
   } from './gantt_geometry';
+  import { t } from '../../i18n/i18n.svelte';
 
   let {
     layout,
@@ -33,7 +34,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     barTitle?: (r: GanttRow) => string;
   } = $props();
 
-  const canvasW = $derived(Math.max(300, layout.horizon * pxPerDay + 60));
+  // The text beside a bar: its dates, and that no duration was entered.
+  function note(r: GanttRow): string {
+    const parts: string[] = [];
+    if (layout.anchored && r.start_date) parts.push(`${r.start_date} → ${r.finish_date}`);
+    if (r.no_duration) parts.push(t('chart.noDuration'));
+    return parts.join(' · ');
+  }
+  // A diamond reaches 10 pixels past its day.
+  const besideX = (r: GanttRow) => r.ef * pxPerDay + (r.milestone ? 11 : 4);
+  const noteX = (r: GanttRow) => besideX(r) + (r.constraint_violated ? 10 : 0);
+
+  // Wide enough for the text of the last task, at up to 6 pixels a character.
+  const canvasW = $derived(
+    layout.rows.reduce((w, r) => Math.max(w, noteX(r) + note(r).length * 6), Math.max(300, layout.horizon * pxPerDay + 60)),
+  );
   const canvasH = $derived(Math.max(60, layout.rows.length * rowH + 24));
 </script>
 
@@ -117,12 +132,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
       {/if}
       {#if r.constraint_violated}
-        <text x={r.ef * pxPerDay + 4} y={y + 12} font-size="11" font-weight="bold" class="fill-amber-400">!</text>
+        <text x={besideX(r)} y={y + 12} font-size="11" font-weight="bold" class="fill-amber-400">!</text>
       {/if}
-      {#if layout.anchored && r.start_date}
-        <text x={r.ef * pxPerDay + (r.constraint_violated ? 14 : 4)} y={y + 12} font-size="9" class="fill-slate-400">
-          {r.start_date} → {r.finish_date}
-        </text>
+      {#if note(r)}
+        <text x={noteX(r)} y={y + 12} font-size="9" class="fill-slate-400">{note(r)}</text>
       {/if}
       </g>
     {/each}

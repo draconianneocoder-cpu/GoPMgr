@@ -545,6 +545,26 @@ func TestImportMSPDIKeepsExistingStartDate(t *testing.T) {
 	}
 }
 
+// A file task without a readable duration is imported with an empty one, so
+// the chart marks it. A task of zero hours is imported as 0.
+func TestMSPDIImportTellsAMissingDurationFromZero(t *testing.T) {
+	d := newMSPDIProject(t, "durations")
+	app := &App{db: d}
+	c, err := app.importMSPDIFromBytesWithOptions([]byte(`<Project><Tasks>
+		<Task><UID>1</UID><Name>zero</Name><Duration>PT0H0M0S</Duration></Task>
+		<Task><UID>2</UID><Name>missing</Name></Task>
+		<Task><UID>3</UID><Name>unreadable</Name><Duration>soon</Duration></Task>
+		<Task><UID>4</UID><Name>day</Name><Duration>PT8H0M0S</Duration></Task>
+	</Tasks></Project>`), allMSPDIFields, app.captureMSPDIImportTarget())
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	const want = `{"nodes":[{"id":"1","label":"zero","duration":0},{"id":"2","label":"missing"},{"id":"3","label":"unreadable"},{"id":"4","label":"day","duration":1}],"edges":null}`
+	if c.Data != want {
+		t.Errorf("chart data = %s, want %s", c.Data, want)
+	}
+}
+
 // A levelled schedule exported as MSPDI and imported again keeps its
 // levelled starts (owner decision 2026-11-23: LevelingDelay, following
 // Microsoft's documentation), whether or not links are imported: the

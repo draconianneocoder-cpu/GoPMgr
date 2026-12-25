@@ -40,8 +40,8 @@ func TestParseLinkLabel(t *testing.T) {
 
 func TestLayoutCPM_HonoursEdgeLabels(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 5},
-		{ID: "B", Label: "B", Duration: 2},
+		{ID: "A", Label: "A", Duration: new(5.0)},
+		{ID: "B", Label: "B", Duration: new(2.0)},
 	}
 	doc := LayeredDocument{
 		Nodes: nodes,

@@ -21,6 +21,7 @@ type ImportedTask struct {
 	UID             string
 	Name            string
 	DurationDays    float64
+	NoDuration      bool // the file gives no duration, or one that cannot be read; DurationDays is 0
 	Milestone       bool
 	PercentComplete float64
 	Links           []kernel.Link
@@ -264,15 +265,16 @@ func parseMSPDI(data []byte, options MSPDIImportOptions) (ImportedProject, error
 		}
 		// Hours and minutes can each read as a finite number near the float64
 		// limit and still sum to +Inf, which a chart cannot store.
-		duration := isoHoursToDays(t.Duration)
+		duration, given := isoHoursToDays(t.Duration)
 		if !finite(duration) {
-			duration = 0
+			duration, given = 0, false
 			out.Receipt.ResetValues++
 		}
 		task := ImportedTask{
 			UID:          t.UID,
 			Name:         t.Name,
 			DurationDays: duration,
+			NoDuration:   !given,
 			Milestone:    t.Milestone == "1",
 			Assignments:  assignmentsByTask[t.UID],
 		}
@@ -458,43 +460,40 @@ func mspdiConstraint(code int, rawDate string) (kernel.ConstraintType, string, b
 }
 
 // isoHoursToDays converts MSPDI's PT<h>H<m>M<s>S duration form into
-// working days (8 h/day). Unparseable input yields 0 — MSPDI
-// milestones legitimately carry PT0H0M0S.
-func isoHoursToDays(iso string) float64 {
+// working days (8 h/day). MSPDI milestones legitimately carry PT0H0M0S;
+// input without a readable number yields 0 and false.
+func isoHoursToDays(iso string) (days float64, ok bool) {
 	s := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(iso)), "PT")
-	if s == "" {
-		return 0
-	}
 	var hours, minutes, seconds float64
 	start := 0
+	read := func(end int) float64 {
+		v, err := strconv.ParseFloat(s[start:end], 64)
+		if err != nil {
+			return 0
+		}
+		ok = true
+		return v
+	}
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
 			continue
 		case 'H':
-			hours = parseFloatSoft(s[start:i])
+			hours = read(i)
 		case 'M':
-			minutes = parseFloatSoft(s[start:i])
+			minutes = read(i)
 		case 'S':
-			seconds = parseFloatSoft(s[start:i])
+			seconds = read(i)
 		default:
-			return 0
+			return 0, false
 		}
 		start = i + 1
 	}
-	return (hours + minutes/60 + seconds/3600) / mspdiHoursPerDay
+	return (hours + minutes/60 + seconds/3600) / mspdiHoursPerDay, ok
 }
 
 // finite reports whether v is a real number. NaN and the infinities are
 // not durations, percents, lags or assignment units.
 func finite(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func parseFloatSoft(s string) float64 {
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0
-	}
-	return v
 }

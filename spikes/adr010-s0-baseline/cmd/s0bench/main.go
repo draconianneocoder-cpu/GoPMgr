@@ -74,7 +74,7 @@ func generate(n int, seed uint64) (map[string]*kernel.Task, dag.LayeredDocument)
 			assign = append(assign, kernel.Assignment{Resource: fmt.Sprintf("R%03d", r.IntN(300)), Units: 1})
 		}
 		t := &kernel.Task{ID: id, Title: label, Duration: dur, Milestone: milestone, Assignments: assign}
-		node := dag.LayeredNode{ID: id, Label: label, Duration: dur, Milestone: milestone, Assignments: assign, Owner: assign[0].Resource}
+		node := dag.LayeredNode{ID: id, Label: label, Duration: &dur, Milestone: milestone, Assignments: assign, Owner: assign[0].Resource}
 		if i > 0 {
 			k := 1
 			switch x := r.IntN(10); {
@@ -355,7 +355,7 @@ func benchStorage(rec *record, doc dag.LayeredDocument, blob []byte, edits int) 
 	rec.Metrics["create_chart_ms"] = time.Since(t0).Milliseconds()
 
 	ds, err := timeIt(edits, func() error {
-		doc.Nodes[len(doc.Nodes)/2].Duration++
+		*doc.Nodes[len(doc.Nodes)/2].Duration++
 		data, err := json.Marshal(doc)
 		if err != nil {
 			return err

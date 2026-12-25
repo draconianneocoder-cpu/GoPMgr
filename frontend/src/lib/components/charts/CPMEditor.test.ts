@@ -454,3 +454,53 @@ describe('CPMEditor earned value indexes', () => {
     expect(getByText('n/a')).not.toHaveClass('text-red-400');
   });
 });
+
+// Owner decision 2026-12-24: a task with an empty duration is still
+// calculated, as 0 days, and marked. An entered 0 and a milestone are not.
+describe('CPMEditor task without a duration', () => {
+  const nodes = [
+    { id: 'empty', label: 'Dig' },
+    { id: 'zero', label: 'Sign', duration: 0 },
+    { id: 'ms', label: 'Open', milestone: true },
+  ];
+  const place = (n: { id: string; label: string }, i: number) => ({ id: n.id, title: n.label, depth: 0, x: 0, y: i * 108, width: 160, height: 80 });
+
+  async function open(task: string) {
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes, edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: nodes.map(place), edges: [], width: 160, height: 296 }, doc: { nodes: structuredClone(nodes), edges: [] } } })),
+    });
+    const utils = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(await utils.findByRole('button', { name: task }));
+    return utils;
+  }
+
+  it('is marked on the chart, counted above it and explained beside the box', async () => {
+    const { getByRole, getByLabelText, getByText, queryByText } = await open('Dig');
+    const box = getByLabelText('Duration (days)');
+    expect(getByRole('button', { name: 'Dig' })).toHaveTextContent('No duration entered');
+    expect(getByRole('button', { name: 'Sign' })).not.toHaveTextContent('No duration entered');
+    expect(getByRole('button', { name: 'Open' })).not.toHaveTextContent('No duration entered');
+    // The backend leaves a calculated 0 out of its reply; it was shown as a dash.
+    expect(getByRole('button', { name: 'Sign' })).toHaveTextContent('Dur: 0.0 · Float: 0.00');
+    expect(getByText('No duration entered for 1 task. An empty box counts as 0 days.')).toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription('No duration entered, so this task counts as 0 days. Enter 0 if that is right, or mark it as a milestone.');
+
+    await fireEvent.input(box, { target: { value: '0' } });
+    expect(queryByText(/No duration entered/)).toBeNull();
+    await fireEvent.input(box, { target: { value: '' } });
+    expect(getByRole('button', { name: 'Dig' })).toHaveTextContent('No duration entered');
+  });
+
+  it('starts the three-point estimate empty, not at 0, and says what an empty box does', async () => {
+    const { getByLabelText, getByText, queryByText } = await open('Dig');
+    await fireEvent.click(getByText('Use estimate'));
+    const boxes = ['Optimistic', 'Likely', 'Pessimistic'].map((name) => getByLabelText(name) as HTMLInputElement);
+    expect(boxes.map((b) => b.value)).toEqual(['', '', '']);
+    const note = 'An empty box counts as 0 in the simulation. Enter 0 if that is right.';
+    expect(getByText(note)).toBeInTheDocument();
+    for (const box of boxes) await fireEvent.input(box, { target: { value: '0' } });
+    expect(queryByText(note)).toBeNull();
+  });
+});

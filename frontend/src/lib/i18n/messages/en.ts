@@ -360,6 +360,14 @@ export const en = {
   // Shown in place of an empty chart canvas.
   'chart.gap': 'A box is empty or does not hold a number. The chart leaves a gap there and does not count it as 0.',
   'chart.noData': 'No data to chart yet.',
+  'chart.noDuration': 'No duration entered',
+  'chart.noDuration.count': {
+    one: 'No duration entered for {count} task. An empty box counts as 0 days.',
+    other: 'No duration entered for {count} tasks. An empty box counts as 0 days.',
+  },
+  // {boxes} lists the empty PERT estimates by their letters: O, M, P.
+  'pert.noDuration': 'No duration entered: {boxes}',
+  'pert.noDuration.hint': 'An empty box counts as 0 in the expected duration. Enter 0 if that is right.',
   'chart.noData.pie': 'No slice has a value above 0, so the pie has nothing to draw.',
   'pie.leftOut': 'Left out of the pie: {labels}. A slice needs a number of 0 or more.',
   'pareto.leftOut': 'Left out of the chart: {labels}. An item needs a count of 0 or more.',
@@ -417,6 +425,7 @@ export const en = {
   // Parts of one bar's tooltip, listed in order.
   'gantt.bar.untitled': '(untitled task)',
   'gantt.bar.milestone': 'milestone at day {day}',
+  'gantt.bar.noDuration': 'no duration entered, at day {day}',
   'gantt.bar.days': 'day {start} to {finish}',
   'gantt.bar.complete': '{percent}% complete',
   'gantt.bar.critical': 'critical path',
@@ -539,7 +548,10 @@ export const en = {
   'cpm.node.early': 'ES {es} · EF {ef}',
   'cpm.node.late': 'LS {ls} · LF {lf}',
   'cpm.duration': 'Duration (days)',
+  'cpm.noDuration.hint':
+    'No duration entered, so this task counts as 0 days. Enter 0 if that is right, or mark it as a milestone.',
   'cpm.estimate': 'Monte Carlo estimate',
+  'cpm.estimate.empty': 'An empty box counts as 0 in the simulation. Enter 0 if that is right.',
   'cpm.estimate.clear': 'Clear',
   'cpm.estimate.use': 'Use estimate',
   'cpm.estimate.optimistic': 'Optimistic',

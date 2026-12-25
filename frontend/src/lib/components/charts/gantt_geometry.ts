@@ -20,6 +20,8 @@ export interface GanttRow {
   float?: number;
   is_critical?: boolean;
   milestone?: boolean;
+  /** The task's duration box is empty; it is scheduled as 0 days. */
+  no_duration?: boolean;
   percent_complete: number;
   start_date?: string;
   finish_date?: string;

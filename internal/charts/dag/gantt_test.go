@@ -15,9 +15,9 @@ import (
 func ganttDoc() LayeredDocument {
 	return LayeredDocument{
 		Nodes: []LayeredNode{
-			{ID: "B", Label: "Build", Duration: 3, PercentComplete: 40},
-			{ID: "A", Label: "Design", Duration: 2},
-			{ID: "M", Label: "Ship", Duration: 0},
+			{ID: "B", Label: "Build", Duration: new(3.0), PercentComplete: 40},
+			{ID: "A", Label: "Design", Duration: new(2.0)},
+			{ID: "M", Label: "Ship", Duration: new(0.0)},
 		},
 		Edges: []LayeredEdge{
 			{From: "A", To: "B", Label: "FS+1"},
@@ -92,7 +92,7 @@ func TestLayoutGanttEmitsAbsoluteWorkSegments(t *testing.T) {
 	doc := LayeredDocument{
 		Nodes: []LayeredNode{
 			// Duration 3 but split across relative days 0,2,4 (finish day 5).
-			{ID: "S", Label: "S", Duration: 3,
+			{ID: "S", Label: "S", Duration: new(3.0),
 				Constraint: "SNET", ConstraintDate: "2026-06-02",
 				WorkSegments: []WorkSegment{{Start: 0, End: 1}, {Start: 2, End: 3}, {Start: 4, End: 5}}},
 		},
@@ -124,7 +124,7 @@ func TestLayoutGanttEmitsAbsoluteWorkSegments(t *testing.T) {
 // 4 after levelling, are ignored by the schedule (kernel.RebuildSplitDays),
 // so the bar is one piece of 4 days, not three pieces ending on day 5.
 func TestLayoutGanttDrawsOnlySegmentsTheScheduleUses(t *testing.T) {
-	doc := LayeredDocument{Nodes: []LayeredNode{{ID: "S", Label: "S", Duration: 4,
+	doc := LayeredDocument{Nodes: []LayeredNode{{ID: "S", Label: "S", Duration: new(4.0),
 		WorkSegments: []WorkSegment{{Start: 0, End: 1}, {Start: 2, End: 3}, {Start: 4, End: 5}}}}}
 	layout, err := LayoutGanttScheduledWithPlan(doc, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), weekdaysOnly, defaultPlan)
 	if err != nil {
@@ -137,7 +137,7 @@ func TestLayoutGanttDrawsOnlySegmentsTheScheduleUses(t *testing.T) {
 
 	// Segments that fit, two days then one after a gap: consecutive
 	// working days are one piece, so two pieces, not three.
-	doc.Nodes[0].Duration = 3
+	doc.Nodes[0].Duration = new(3.0)
 	doc.Nodes[0].WorkSegments = []WorkSegment{{Start: 0, End: 2}, {Start: 3, End: 4}}
 	layout, err = LayoutGanttScheduledWithPlan(doc, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), weekdaysOnly, defaultPlan)
 	if err != nil {
@@ -150,7 +150,7 @@ func TestLayoutGanttDrawsOnlySegmentsTheScheduleUses(t *testing.T) {
 
 func TestLayoutGanttCycle(t *testing.T) {
 	doc := LayeredDocument{
-		Nodes: []LayeredNode{{ID: "A", Duration: 1}, {ID: "B", Duration: 1}},
+		Nodes: []LayeredNode{{ID: "A", Duration: new(1.0)}, {ID: "B", Duration: new(1.0)}},
 		Edges: []LayeredEdge{{From: "A", To: "B"}, {From: "B", To: "A"}},
 	}
 	if _, err := LayoutGantt(doc); !errors.Is(err, ErrCycle) {
@@ -161,9 +161,9 @@ func TestLayoutGanttCycle(t *testing.T) {
 func TestLayoutGanttOverallocationFlag(t *testing.T) {
 	doc := LayeredDocument{
 		Nodes: []LayeredNode{
-			{ID: "A", Label: "A", Duration: 2,
+			{ID: "A", Label: "A", Duration: new(2.0),
 				Assignments: []kernel.Assignment{{Resource: "alice"}}},
-			{ID: "B", Label: "B", Duration: 2,
+			{ID: "B", Label: "B", Duration: new(2.0),
 				Assignments: []kernel.Assignment{{Resource: "alice"}}},
 		},
 	}

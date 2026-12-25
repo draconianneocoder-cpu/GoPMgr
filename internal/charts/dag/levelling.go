@@ -61,7 +61,7 @@ func LevellingInputsDigest(doc LayeredDocument, context string) string {
 		case kernel.IsDateConstraint(c):
 			constraint, date = string(c), n.ConstraintDate
 		}
-		canon := node{ID: n.ID, Duration: n.Duration, Milestone: n.Milestone, Constraint: constraint, ConstraintDate: date}
+		canon := node{ID: n.ID, Duration: orZero(n.Duration), Milestone: n.Milestone, Constraint: constraint, ConstraintDate: date}
 		for _, a := range n.Assignments {
 			// Levelling and detection skip an assignment with no resource,
 			// so its row is not an input.

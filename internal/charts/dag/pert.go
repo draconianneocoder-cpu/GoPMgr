@@ -26,9 +26,9 @@ func LayoutPERT(doc LayeredDocument) (Layout, error) {
 }
 
 func annotatePERT(n *LayeredNode) {
-	o := n.Optimistic
-	m := n.MostLikely
-	p := n.Pessimistic
+	o := orZero(n.Optimistic)
+	m := orZero(n.MostLikely)
+	p := orZero(n.Pessimistic)
 	if o == 0 && m == 0 && p == 0 {
 		return // user hasn't filled the durations yet — leave alone
 	}
@@ -40,5 +40,5 @@ func annotatePERT(n *LayeredNode) {
 	n.StdDev = math.Sqrt(v)
 	// PERT also fills the generic Duration field so a node can be
 	// fed into the CPM engine downstream without re-derivation.
-	n.Duration = e
+	n.Duration = &e
 }

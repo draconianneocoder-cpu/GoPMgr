@@ -18,12 +18,28 @@ const ctx = `{"start":"2026-06-01","calendar":"US"}`
 func levelledDoc() LayeredDocument {
 	return LayeredDocument{
 		Nodes: []LayeredNode{
-			{ID: "A", Label: "Design", Duration: 2, Constraint: "snet", ConstraintDate: "2026-06-02",
+			{ID: "A", Label: "Design", Duration: new(2.0), Constraint: "snet", ConstraintDate: "2026-06-02",
 				Assignments: []kernel.Assignment{{Resource: "alice", Units: 1, SkillTags: []string{"x", "a"}}}},
-			{ID: "B", Label: "Build", Duration: 3, LevelStart: "2026-06-04",
+			{ID: "B", Label: "Build", Duration: new(3.0), LevelStart: "2026-06-04",
 				Assignments: []kernel.Assignment{{Resource: "alice"}}},
 		},
 		Edges: []LayeredEdge{{From: "A", To: "B", Label: "fs"}},
+	}
+}
+
+// A stored digest of a chart with an empty duration must keep matching, or
+// the chart would be shown as changed since levelling. The value was taken
+// from the code before empty and 0 were told apart (7cb73bba).
+func TestLevellingInputsDigestReadsAnEmptyDurationAsZero(t *testing.T) {
+	const want = "v2:f58cdc02ddced2e934a266e467a68a0539a14975dc8704139972b70228f01cc9"
+	for name, duration := range map[string]string{"absent": "", "null": `,"duration":null`, "zero": `,"duration":0`} {
+		doc, err := ParseLayered(`{"nodes":[{"id":"A","label":"Design"` + duration + `},{"id":"B","label":"Build","duration":3}],"edges":[{"from":"A","to":"B"}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := LevellingInputsDigest(doc, ctx); got != want {
+			t.Errorf("%s duration: digest %s, want %s", name, got, want)
+		}
 	}
 }
 
@@ -37,7 +53,7 @@ func TestLevellingInputsDigestTracksSchedulingInputsOnly(t *testing.T) {
 	same := map[string]func(*LayeredDocument){
 		"label":                      func(d *LayeredDocument) { d.Nodes[0].Label = "Renamed" },
 		"progress":                   func(d *LayeredDocument) { d.Nodes[0].PercentComplete = 50 },
-		"estimate":                   func(d *LayeredDocument) { d.Nodes[0].DurationEstimate.Optimistic = 1 },
+		"estimate":                   func(d *LayeredDocument) { d.Nodes[0].DurationEstimate.Optimistic = new(1.0) },
 		"levelled start":             func(d *LayeredDocument) { d.Nodes[1].LevelStart = "" },
 		"split segments":             func(d *LayeredDocument) { d.Nodes[1].WorkSegments = []WorkSegment{{Start: 0, End: 1}} },
 		"computed fields":            func(d *LayeredDocument) { d.Nodes[0].ES, d.Nodes[0].ConstraintViolated = 4, true },
@@ -74,7 +90,7 @@ func TestLevellingInputsDigestTracksSchedulingInputsOnly(t *testing.T) {
 	}
 
 	differ := map[string]func(*LayeredDocument){
-		"duration":         func(d *LayeredDocument) { d.Nodes[0].Duration = 2.5 },
+		"duration":         func(d *LayeredDocument) { d.Nodes[0].Duration = new(2.5) },
 		"milestone":        func(d *LayeredDocument) { d.Nodes[1].Milestone = true },
 		"constraint type":  func(d *LayeredDocument) { d.Nodes[0].Constraint = "ALAP" },
 		"constraint date":  func(d *LayeredDocument) { d.Nodes[0].ConstraintDate = "2026-06-03" },
@@ -83,7 +99,7 @@ func TestLevellingInputsDigestTracksSchedulingInputsOnly(t *testing.T) {
 		"link type":        func(d *LayeredDocument) { d.Edges[0].Label = "SS" },
 		"link lag":         func(d *LayeredDocument) { d.Edges[0].Label = "FS+1" },
 		"link removed":     func(d *LayeredDocument) { d.Edges = nil },
-		"task added":       func(d *LayeredDocument) { d.Nodes = append(d.Nodes, LayeredNode{ID: "C", Duration: 1}) },
+		"task added":       func(d *LayeredDocument) { d.Nodes = append(d.Nodes, LayeredNode{ID: "C", Duration: new(1.0)}) },
 	}
 	for name, edit := range differ {
 		doc := levelledDoc()
@@ -102,7 +118,7 @@ func TestLevellingIsStale(t *testing.T) {
 
 	edited := stored
 	edited.Nodes = append([]LayeredNode(nil), stored.Nodes...)
-	edited.Nodes[0].Duration = 4
+	edited.Nodes[0].Duration = new(4.0)
 
 	cleared := edited
 	cleared.Nodes = append([]LayeredNode(nil), edited.Nodes...)
