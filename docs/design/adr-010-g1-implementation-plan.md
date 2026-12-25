@@ -1064,8 +1064,8 @@ The operating system's own signature check is separate and is not tested
 here. The version and digest in the worker's hello are its own claim, and the
 host does not use them.
 
-**What packaging must do.** No worker is bundled yet. Two facts were measured
-on 2026-12-22 with OpenJDK 27.0.1.1 on macOS:
+**What packaging must do.** No worker is bundled yet. These facts were measured
+on macOS, on 2026-12-22 with OpenJDK 27.0.1.1 unless a date is given:
 
 - Signing changes a program's digest. So the worker's files are signed first,
   then listed, then the list is built into GoPMgr, and the app is signed last
