@@ -33,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   interface GNode {
     id: string;
     label: string;
-    duration?: number;
+    duration?: number | null;
     milestone?: boolean;
     percent_complete?: number;
     [k: string]: unknown;
@@ -305,6 +305,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
 
+  const withoutDuration = $derived(layout.rows.filter((r) => r.no_duration).length);
+
   // The bar canvas is a visual view of data that is fully editable in the
   // task grid on the left, so it stays a labelled image rather than a second
   // set of tab stops. Give it a description that summarises the schedule, and
@@ -319,7 +321,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function barTitle(r: GanttRow): string {
     const parts = [r.label || t('gantt.bar.untitled')];
-    if (r.milestone) {
+    if (r.no_duration) {
+      parts.push(t('gantt.bar.noDuration', { day: r.es }));
+    } else if (r.milestone) {
       parts.push(t('gantt.bar.milestone', { day: r.es }));
     } else {
       parts.push(t('gantt.bar.days', { start: r.es, finish: r.ef }));
@@ -389,6 +393,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <Button variant="secondary" size="compact" onclick={() => (levelNote = '')}>{t('leveling.stale.dismiss')}</Button>
         </span>
       {/if}
+      <span class="text-xs text-amber-300" role="status">
+        {#if withoutDuration > 0}{t('chart.noDuration.count', { count: withoutDuration })}{/if}
+      </span>
       {#if levellingStale && !staleDismissed}
         <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
           {t('leveling.stale')}
@@ -417,6 +424,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </header>
 
+  <span id="gantt-no-duration" hidden>{t('chart.noDuration')}</span>
   <div class="flex-1 flex overflow-hidden">
     <!-- Task grid -->
     <aside class="w-[420px] border-r border-slate-800 overflow-y-auto" inert={levelling} aria-busy={levelling}>
@@ -449,6 +457,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     min="0"
                     bind:value={n.duration}
                     onchange={onEdit}
+                    aria-describedby={r.no_duration ? 'gantt-no-duration' : undefined}
                     aria-label={t('a11y.fieldFor', { field: t('gantt.days'), item: n.label || t('chart.task') })}
                     class="w-full bg-slate-900 border border-slate-800 rounded p-1 font-mono text-right outline-none focus:border-cyan-500"
                   />

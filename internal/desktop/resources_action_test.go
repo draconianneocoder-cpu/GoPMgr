@@ -170,6 +170,37 @@ func TestLevelChartResourcesPinsDelayedTask(t *testing.T) {
 	}
 }
 
+// Levelling rewrites the stored chart. An entered 0 must stay a 0 there and
+// an empty duration must stay empty, or the editors mark the wrong task.
+func TestLevelChartResourcesKeepsZeroAndEmptyDurationsApart(t *testing.T) {
+	t.Parallel()
+	app, d, c := newResourceTestApp(t)
+	c.Data = `{"nodes":[
+		{"id":"A","label":"A","duration":2,"assignments":[{"resource":"alice"}]},
+		{"id":"B","label":"B","duration":2,"assignments":[{"resource":"alice"}]},
+		{"id":"zero","label":"zero","duration":0,"duration_estimate":{"optimistic":0,"most_likely":1,"pessimistic":2}},
+		{"id":"empty","label":"empty","duration":null}],"edges":[]}`
+	c, err := d.SaveChart(c)
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	if _, err := app.LevelChartResources(c.ID, "", false, false); err != nil {
+		t.Fatalf("LevelChartResources: %v", err)
+	}
+	got, err := d.GetChart(c.ID)
+	if err != nil {
+		t.Fatalf("GetChart: %v", err)
+	}
+	for _, want := range []string{
+		`"id":"zero","label":"zero","duration":0,"duration_estimate":{"optimistic":0,"most_likely":1,"pessimistic":2}}`,
+		`"id":"empty","label":"empty"}`,
+	} {
+		if !strings.Contains(got.Data, want) {
+			t.Errorf("the levelled chart lacks %s:\n%s", want, got.Data)
+		}
+	}
+}
+
 // Levelling never writes, rewrites or removes a constraint (owner decision
 // 2026-11-18): a task with its own constraint gets a levelled start like
 // any other, a hand-set SNET that is not needed stays, an explicit ASAP is
@@ -751,11 +782,11 @@ func histogramBenchmarkProject(b *testing.B, resources, days int) (*App, db.Char
 	if err != nil {
 		b.Fatal(err)
 	}
-	nodes := []dag.LayeredNode{{ID: "span", Label: "Unassigned horizon", Duration: float64(days)}}
+	nodes := []dag.LayeredNode{{ID: "span", Label: "Unassigned horizon", Duration: new(float64(days))}}
 	for i := range resources {
 		name := fmt.Sprintf("R%03d", i)
 		nodes = append(nodes, dag.LayeredNode{
-			ID: name, Label: name, Duration: 0.5,
+			ID: name, Label: name, Duration: new(0.5),
 			Assignments: []kernel.Assignment{{Resource: name, Units: 1}},
 		})
 	}

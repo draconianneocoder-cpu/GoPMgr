@@ -20,6 +20,35 @@ type WorkSegment struct {
 	End   float64 `json:"end"`
 }
 
+// DurationEstimate is kernel.DurationEstimate as a chart stores it, where
+// nil is a box left empty.
+type DurationEstimate struct {
+	Optimistic   *float64                `json:"optimistic,omitempty"`
+	MostLikely   *float64                `json:"most_likely,omitempty"`
+	Pessimistic  *float64                `json:"pessimistic,omitempty"`
+	Distribution kernel.DistributionName `json:"distribution,omitempty"`
+}
+
+func (e DurationEstimate) forKernel() kernel.DurationEstimate {
+	return kernel.DurationEstimate{
+		Optimistic:   orZero(e.Optimistic),
+		MostLikely:   orZero(e.MostLikely),
+		Pessimistic:  orZero(e.Pessimistic),
+		Distribution: e.Distribution,
+	}
+}
+
+// orZero reads an empty number as 0, as the schedule calculates it.
+func orZero(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+// ZeroLength reports a task without length: its duration is 0 or empty.
+func (n LayeredNode) ZeroLength() bool { return orZero(n.Duration) == 0 }
+
 // LayeredNode is the unified node shape used by Network Diagram,
 // PERT Chart, and CPM Chart. Fields that aren't relevant to a given
 // kind are simply ignored:
@@ -37,16 +66,18 @@ type LayeredNode struct {
 	Note  string `json:"note,omitempty"`
 	Owner string `json:"owner,omitempty"`
 
-	// Network / CPM input
-	Duration float64 `json:"duration,omitempty"`
+	// Network / CPM input. Duration and the estimates below are nil when
+	// their box is empty: the schedule reads that as 0 (orZero), and the
+	// charts mark it (owner decision 2026-12-24). An entered 0 is kept.
+	Duration *float64 `json:"duration,omitempty"`
 
 	// CPM Monte Carlo input: optional three-point duration estimate.
-	DurationEstimate kernel.DurationEstimate `json:"duration_estimate,omitzero"`
+	DurationEstimate DurationEstimate `json:"duration_estimate,omitzero"`
 
 	// PERT input
-	Optimistic  float64 `json:"o,omitempty"`
-	MostLikely  float64 `json:"m,omitempty"`
-	Pessimistic float64 `json:"p,omitempty"`
+	Optimistic  *float64 `json:"o,omitempty"`
+	MostLikely  *float64 `json:"m,omitempty"`
+	Pessimistic *float64 `json:"p,omitempty"`
 
 	// PERT computed (filled by LayoutPERT)
 	Expected float64 `json:"expected,omitempty"`

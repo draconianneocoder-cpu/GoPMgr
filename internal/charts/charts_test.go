@@ -11,6 +11,7 @@ import (
 
 	"gopmgr/internal/charts/dag"
 	"gopmgr/internal/charts/flow"
+	"gopmgr/internal/kernel"
 )
 
 // --- registry ---
@@ -341,5 +342,94 @@ func TestLayout_StatsEmptyNumberIsAGap(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An empty duration is calculated as 0 and stays empty, so the editors can
+// mark it (owner decision 2026-12-24). An entered 0 comes back as 0: the
+// editors take the document from the layout, and lost it.
+func TestLayout_ScheduleTellsAnEmptyDurationFromZero(t *testing.T) {
+	layout := func(t *testing.T, kind Kind, data string) (nodes, rows map[string]map[string]any) {
+		t.Helper()
+		res, err := Layout(kind, data)
+		if err != nil {
+			t.Fatalf("Layout: %v", err)
+		}
+		var body struct {
+			Doc    struct{ Nodes []map[string]any }
+			Layout struct{ Rows []map[string]any }
+		}
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		byID := func(list []map[string]any) map[string]map[string]any {
+			m := map[string]map[string]any{}
+			for _, n := range list {
+				m[n["id"].(string)] = n
+			}
+			return m
+		}
+		return byID(body.Doc.Nodes), byID(body.Layout.Rows)
+	}
+	check := func(t *testing.T, got map[string]any, field string, want any) {
+		t.Helper()
+		if v, ok := got[field]; v != want || ok != (want != nil) {
+			t.Errorf("%s of %v = %v (present: %v), want %v", field, got["id"], v, ok, want)
+		}
+	}
+	const schedule = `{"nodes":[
+		{"id":"first","label":"","duration":2},
+		{"id":"zero","label":"","duration":0,"duration_estimate":{"optimistic":0,"most_likely":3,"pessimistic":null}},
+		{"id":"null","label":"","duration":null},
+		{"id":"absent","label":""},
+		{"id":"milestone","label":"","milestone":true},
+		{"id":"last","label":"","duration":3}],
+		"edges":[{"from":"first","to":"null"},{"from":"null","to":"last"}]}`
+
+	t.Run("cpm", func(t *testing.T) {
+		nodes, _ := layout(t, KindCPM, schedule)
+		check(t, nodes["zero"], "duration", 0.0)
+		check(t, nodes["null"], "duration", nil)
+		check(t, nodes["absent"], "duration", nil)
+		check(t, nodes["last"], "duration", 3.0)
+		// The empty task takes no time: the last one still runs from 2 to 5.
+		check(t, nodes["null"], "ef", 2.0)
+		check(t, nodes["last"], "es", 2.0)
+		check(t, nodes["last"], "ef", 5.0)
+		estimate, _ := nodes["zero"]["duration_estimate"].(map[string]any)
+		check(t, estimate, "optimistic", 0.0)
+		check(t, estimate, "most_likely", 3.0)
+		check(t, estimate, "pessimistic", nil)
+	})
+	t.Run("gantt", func(t *testing.T) {
+		_, rows := layout(t, KindGantt, schedule)
+		for id, want := range map[string]any{"first": nil, "zero": nil, "null": true, "absent": true, "milestone": nil} {
+			check(t, rows[id], "no_duration", want)
+			// Every zero-length task keeps its diamond.
+			check(t, rows[id], "milestone", id != "first")
+		}
+	})
+	t.Run("pert", func(t *testing.T) {
+		nodes, _ := layout(t, KindPERT, `{"nodes":[
+			{"id":"zero","label":"","o":0,"m":3,"p":6},
+			{"id":"gap","label":"","o":2,"m":null,"p":8},
+			{"id":"empty","label":""}],"edges":[]}`)
+		check(t, nodes["zero"], "o", 0.0)
+		check(t, nodes["zero"], "expected", 3.0)
+		check(t, nodes["gap"], "m", nil)
+		check(t, nodes["gap"], "expected", 10.0/6)
+		check(t, nodes["empty"], "o", nil)
+		check(t, nodes["empty"], "expected", nil)
+	})
+}
+
+// A chart's estimate is checked against the schedule limit, whichever of its
+// numbers is beyond it.
+func TestLayout_CPMRefusesAnEstimateBeyondTheScheduleLimit(t *testing.T) {
+	for _, field := range []string{"optimistic", "most_likely", "pessimistic"} {
+		data := `{"nodes":[{"id":"a","label":"a","duration":1,"duration_estimate":{"` + field + `":18251,"distribution":"triangular"}}],"edges":[]}`
+		if _, err := Layout(KindCPM, data); !errors.Is(err, kernel.ErrScheduleTooLong) {
+			t.Errorf("%s of 18,251 days: error = %v, want ErrScheduleTooLong", field, err)
+		}
 	}
 }

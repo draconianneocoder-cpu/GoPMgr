@@ -282,7 +282,7 @@ func TestBuildTimeline_IncludesScheduledChartMilestones(t *testing.T) {
 			ProjectID: project.ID,
 			Kind:      string(charts.KindCPM),
 			Title:     "Release plan",
-			Data:      `{"nodes":[{"id":"release","label":"Release","duration":0}],"edges":[]}`,
+			Data:      `{"nodes":[{"id":"release","label":"Release","duration":0},{"id":"legacy","label":"Legacy"}],"edges":[]}`,
 		},
 		{
 			ID:        "wbs-1",
@@ -308,6 +308,9 @@ func TestBuildTimeline_IncludesScheduledChartMilestones(t *testing.T) {
 		"chart:gantt-1:task:1:review": {"Delivery plan: Review", "2026-01-08"},
 		"chart:gantt-1:task:2:ship":   {"Delivery plan: Ship", "2026-01-09"},
 		"chart:cpm-1:task:0:release":  {"Release plan: Release", "2026-01-05"},
+		// Until 2026-12-24 the editors stored an entered 0 as no duration, so
+		// a task without one may be a real milestone and stays listed.
+		"chart:cpm-1:task:1:legacy": {"Release plan: Legacy", "2026-01-05"},
 	}
 	got := make(map[string]timeline.Entry)
 	for _, entry := range entries {

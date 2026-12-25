@@ -753,7 +753,7 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 			return nil, fmt.Errorf("decode timeline milestone chart %q layout: %w", c.ID, err)
 		}
 		for i, task := range body.Doc.Nodes {
-			if !task.Milestone && task.Duration != 0 {
+			if !task.Milestone && !task.ZeroLength() {
 				continue
 			}
 			if task.FinishDate == "" {

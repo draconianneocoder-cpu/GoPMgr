@@ -108,19 +108,22 @@ func TestISOHoursToDays(t *testing.T) {
 	for _, c := range []struct {
 		in   string
 		want float64
+		read bool // false: no duration, or one that cannot be read
 	}{
-		{"PT8H0M0S", 1},
-		{"pt8h30m0s", 1.0625},
-		{"PT1.5H", 0.1875},
-		{"PT0H30M0S", 0.0625},
-		{"PT0H0M14400S", 0.5},
-		{"", 0},
-		{"PT", 0},
-		{"P1D", 0},
-		{"PT..H", 0},
+		{"PT8H0M0S", 1, true},
+		{"pt8h30m0s", 1.0625, true},
+		{"PT1.5H", 0.1875, true},
+		{"PT0H30M0S", 0.0625, true},
+		{"PT0H0M14400S", 0.5, true},
+		{"PT0H0M0S", 0, true},
+		{"", 0, false},
+		{"PT", 0, false},
+		{"P1D", 0, false},
+		{"PT8", 0, false},
+		{"PT..H", 0, false},
 	} {
-		if got := isoHoursToDays(c.in); got != c.want {
-			t.Errorf("isoHoursToDays(%q) = %v, want %v", c.in, got, c.want)
+		if got, read := isoHoursToDays(c.in); got != c.want || read != c.read {
+			t.Errorf("isoHoursToDays(%q) = %v, %v, want %v, %v", c.in, got, read, c.want, c.read)
 		}
 	}
 }
@@ -132,7 +135,7 @@ func TestISOHoursToDays(t *testing.T) {
 func TestISOHoursToDaysRejectsALongDigitRun(t *testing.T) {
 	in := "PT" + strings.Repeat("1", 200_000) + "H"
 	start := time.Now()
-	got := isoHoursToDays(in)
+	got, _ := isoHoursToDays(in)
 	elapsed := time.Since(start)
 	if got != 0 {
 		t.Fatalf("isoHoursToDays = %v, want 0", got)

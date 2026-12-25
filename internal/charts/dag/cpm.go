@@ -76,8 +76,8 @@ func cpmTasksFromDoc(doc LayeredDocument) map[string]*kernel.Task {
 		t := &kernel.Task{
 			ID:                     n.ID,
 			Title:                  n.Label,
-			Duration:               n.Duration,
-			DurationEstimate:       n.DurationEstimate,
+			Duration:               orZero(n.Duration),
+			DurationEstimate:       n.DurationEstimate.forKernel(),
 			PercentComplete:        n.PercentComplete,
 			Milestone:              n.Milestone,
 			ActualStart:            n.ActualStart,

@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // (beta-distribution approximation) and writes them back into the
   // node before the layout pass; we render them read-only here.
   import LayeredEditorShell from './_layered_editor_shell.svelte';
+  import { emptyDurationBoxes } from './no_duration';
+  import { t } from '../../i18n/i18n.svelte';
 
   function fmt(n: unknown, digits = 2): string {
     return typeof n === 'number' ? n.toFixed(digits) : '—';
@@ -30,6 +32,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <text x="8" y="64" font-size="9" fill="#cbd5e1">
       σ = {fmt(data.std_dev)}
     </text>
+    {#if emptyDurationBoxes('pert', data).length > 0}
+      <text x="8" y="75" font-size="9" fill="#fbbf24" font-weight="bold">
+        {t('pert.noDuration', { boxes: emptyDurationBoxes('pert', data).join(', ').toUpperCase() })}
+      </text>
+    {/if}
   {/snippet}
 
   {#snippet nodeDetailPanel(node)}
@@ -59,6 +66,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         />
       </label>
     </div>
+    {#if emptyDurationBoxes('pert', node).length > 0}
+      <p class="mt-1 text-[10px] text-amber-300">{t('pert.noDuration.hint')}</p>
+    {/if}
     <div class="mt-3 p-2 bg-slate-950 rounded text-xs space-y-1">
       <div class="flex justify-between">
         <span class="text-slate-500">Expected duration</span>

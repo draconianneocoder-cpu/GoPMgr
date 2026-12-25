@@ -476,6 +476,14 @@ calendar. Each one is a test of the scheduler.
   milestone held by a finish constraint (MFO or FNET Wednesday) appears on the
   next working day, Thursday; a milestone held by a start constraint (MSO
   Wednesday) appears on Wednesday.
+- **No duration.** A task whose duration box is empty counts as 0 days, so
+  the dates after it may be too early. CPM, PERT and Gantt charts mark it
+  "No duration entered" and show how many such tasks there are; a PERT task
+  also names the empty estimates. Enter 0 if the task takes no time, or mark
+  it as a milestone in a CPM or Gantt chart. Before this mark existed, a 0 was
+  stored as an empty box when it was entered in a CPM or PERT chart, when a
+  chart was levelled, and in an MS Project import. Those tasks are marked until
+  you enter the 0 again.
 - **Durations under one day.** A task with a duration between 0 and 1 day,
   which PERT estimates can produce, is shown on the day its work starts, so
   two half-day tasks in a row both show on Monday. Its resource demand is

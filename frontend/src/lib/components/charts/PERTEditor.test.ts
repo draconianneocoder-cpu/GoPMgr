@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { render, fireEvent, waitFor } from '@testing-library/svelte';
 
 // The real auto-save module starts a timer. This stub saves a dirty
 // document and leaves an unchanged document unsaved.
@@ -108,5 +108,37 @@ describe('PERTEditor mounts and renders the shared shell\'s canvas-toolbar butto
     expect(deleteNode.className.split(/\s+/).filter(Boolean).sort()).toEqual(
       'rounded text-xs px-3 py-1 bg-slate-800 hover:bg-red-900 disabled:opacity-30'.split(/\s+/).sort(),
     );
+  });
+});
+
+// Owner decision 2026-12-24: an estimate with an empty box is still
+// calculated, and the task says which box is empty.
+describe('PERTEditor task without a full estimate', () => {
+  it('names the empty boxes and does not mark an entered 0', async () => {
+    const nodes = [
+      { id: 'gap', label: 'Dig', o: 2, p: 8, duration: 10 / 6, expected: 10 / 6 },
+      { id: 'zero', label: 'Sign', o: 0, m: 3, p: 6, duration: 3, expected: 3 },
+      { id: 'empty', label: 'Open', duration: 4 },
+      { id: 'sure', label: 'Close', o: 5, m: 5, p: 5, duration: 5, expected: 5 },
+    ];
+    const layout = { nodes: nodes.map((n, i) => ({ id: n.id, title: n.label, depth: 0, x: 0, y: i * 108, width: 160, height: 80 })), edges: [], width: 160, height: 296 };
+    const app = installApp({ LayoutChart: vi.fn(async () => ({ body: { layout, doc: { nodes: structuredClone(nodes), edges: [] } } })) });
+    const { findByRole, getByRole, getByLabelText, getByText } = render(PERTEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    const gap = await findByRole('button', { name: 'Dig' });
+    expect(gap).toHaveTextContent('No duration entered: M');
+    expect(gap).toHaveTextContent('E = 1.67');
+    expect(getByRole('button', { name: 'Sign' })).not.toHaveTextContent('No duration entered');
+    expect(getByRole('button', { name: 'Open' })).toHaveTextContent('No duration entered: O, M, P');
+    // A calculated 0 is shown, and what was not calculated is not.
+    expect(getByRole('button', { name: 'Close' })).toHaveTextContent('σ = 0.00');
+    expect(getByRole('button', { name: 'Open' })).toHaveTextContent('E = —σ = —');
+    expect(getByText('No duration entered for 2 tasks. An empty box counts as 0 days.')).toBeInTheDocument();
+
+    await fireEvent.click(gap);
+    expect(getByText('An empty box counts as 0 in the expected duration. Enter 0 if that is right.')).toBeInTheDocument();
+    await fireEvent.input(getByLabelText('Most likely'), { target: { value: '5' } });
+    expect(getByRole('button', { name: 'Dig' })).not.toHaveTextContent('No duration entered');
   });
 });

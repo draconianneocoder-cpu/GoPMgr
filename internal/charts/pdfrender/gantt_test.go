@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"testing"
 
 	"gopmgr/internal/pdfdoc"
@@ -34,6 +36,64 @@ func TestRenderChartToPDF_Gantt(t *testing.T) {
 	}
 	if pdf.Err() {
 		t.Fatalf("fpdf error state: %v", pdf.Error())
+	}
+}
+
+// A task without a duration is drawn like a milestone, so the printed chart
+// says that none was entered. An entered 0 and a milestone get no such text.
+func TestRenderChartToPDF_GanttMarksAnEmptyDuration(t *testing.T) {
+	for _, tc := range []struct {
+		name, task string
+		marked     bool
+	}{
+		{"empty", `{"id":"A","label":"A","duration":null}`, true},
+		{"zero", `{"id":"A","label":"A","duration":0}`, false},
+		{"milestone", `{"id":"A","label":"A","milestone":true}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pdf := newTestPDF()
+			if err := RenderChartToPDF(pdf, "gantt", `{"nodes":[`+tc.task+`],"edges":[]}`, "Schedule", Frame{X: 10, Y: 10, W: 260, H: 180}); err != nil {
+				t.Fatalf("RenderChartToPDF: %v", err)
+			}
+			if got := bytes.Contains(outputBytes(t, pdf), []byte("no duration entered")); got != tc.marked {
+				t.Errorf("marked = %v, want %v", got, tc.marked)
+			}
+		})
+	}
+}
+
+// The note beside a diamond started underneath it, and that of a task which
+// ends the schedule was printed to the right of the frame, where the page
+// cuts it off.
+func TestRenderChartToPDF_GanttKeepsNotesReadable(t *testing.T) {
+	// The chart area is 135 mm wide, from 55 to 190 mm. A diamond reaches
+	// 2 mm to each side, and 19 characters of 6-point Helvetica are at least
+	// 15 mm wide.
+	for name, tc := range map[string]struct {
+		last     string // duration of the task after the empty one
+		from, to float64
+	}{
+		"mid-schedule": {"4", 122.5 + 2, 190},
+		"at the end":   {"0", 55, 190 - 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pdf := newTestPDF()
+			data := `{"nodes":[{"id":"A","label":"A","duration":4},{"id":"B","label":"B"},{"id":"C","label":"C","duration":` + tc.last + `}],"edges":[{"from":"A","to":"B"},{"from":"B","to":"C"}]}`
+			if err := RenderChartToPDF(pdf, "gantt", data, "Schedule", Frame{X: 10, Y: 10, W: 180, H: 180}); err != nil {
+				t.Fatalf("RenderChartToPDF: %v", err)
+			}
+			m := regexp.MustCompile(`BT ([0-9.]+) [0-9.]+ Td \(no duration entered\)`).FindSubmatch(outputBytes(t, pdf))
+			if m == nil {
+				t.Fatal("the note is missing")
+			}
+			points, err := strconv.ParseFloat(string(m[1]), 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if x := points * 25.4 / 72; x < tc.from || x+15 > tc.to {
+				t.Errorf("the note starts at %.1f mm; want it between %.1f and %.1f mm", x, tc.from, tc.to)
+			}
+		})
 	}
 }
 

@@ -13,6 +13,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session } from '../../session.svelte';
   import LayeredEditorShell from './_layered_editor_shell.svelte';
+  import { emptyDurationBoxes } from './no_duration';
   import { LevelledChartUnreadable } from './chart-document';
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
@@ -308,13 +309,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function seedDurationEstimate(node: any) {
-    const duration = Number(node.duration || 0);
-    const optimistic = duration > 0 ? Math.max(0, duration * 0.8) : 0;
-    const pessimistic = duration > 0 ? duration * 1.25 : 0;
+    // Without a duration there is nothing to estimate from: start empty.
+    const days = (factor: number) =>
+      typeof node.duration === 'number' ? Number((Math.max(0, node.duration) * factor).toFixed(2)) : null;
     node.duration_estimate = {
-      optimistic: Number(optimistic.toFixed(2)),
-      most_likely: Number(duration.toFixed(2)),
-      pessimistic: Number(pessimistic.toFixed(2)),
+      optimistic: days(0.8),
+      most_likely: days(1),
+      pessimistic: days(1.25),
       distribution: 'triangular',
     };
   }
@@ -605,6 +606,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <text x="8" y="62" font-size="9" fill="#fbbf24">
       {t('cpm.node.late', { ls: fmt(data.ls), lf: fmt(data.lf) })}
     </text>
+    {#if emptyDurationBoxes('cpm', data).length > 0}
+      <text x="8" y="73" font-size="9" fill="#fbbf24" font-weight="bold">{t('chart.noDuration')}</text>
+    {/if}
   {/snippet}
 
   {#snippet nodeDetailPanel(node)}
@@ -613,9 +617,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <input
         type="number"
         bind:value={node.duration}
+        aria-describedby="cpm-no-duration"
         class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
       />
     </label>
+    <p id="cpm-no-duration" class="mt-1 text-[10px] text-amber-300">
+      {#if emptyDurationBoxes('cpm', node).length > 0}{t('cpm.noDuration.hint')}{/if}
+    </p>
     <div class="mt-3 rounded border border-slate-800 bg-slate-950/40 p-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs text-slate-500 uppercase">{t('cpm.estimate')}</span>
@@ -679,6 +687,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <option value="normal">{t('cpm.estimate.normal')}</option>
           </select>
         </label>
+        {#if [node.duration_estimate.optimistic, node.duration_estimate.most_likely, node.duration_estimate.pessimistic].some((v) => typeof v !== 'number')}
+          <p class="mt-2 text-[10px] text-amber-300">{t('cpm.estimate.empty')}</p>
+        {/if}
       {:else}
         <p class="mt-2 text-[10px] text-slate-500">
           {t('cpm.estimate.hint')}

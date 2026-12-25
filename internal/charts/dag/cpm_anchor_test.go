@@ -20,8 +20,8 @@ var defaultPlan = kernel.ResourceCapacityPlan{DefaultCapacity: 1}
 
 func TestLayoutCPMScheduled_WritesRealDates(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 2},
-		{ID: "B", Label: "B", Duration: 3},
+		{ID: "A", Label: "A", Duration: new(2.0)},
+		{ID: "B", Label: "B", Duration: new(3.0)},
 	}
 	doc := LayeredDocument{
 		Nodes: nodes,
@@ -47,20 +47,20 @@ func TestLayoutCPMScheduled_WritesRealDates(t *testing.T) {
 
 func TestLayoutCPMScheduled_HonoursConstraintsAndDates(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 1},
-		{ID: "B", Label: "B", Duration: 2,
+		{ID: "A", Label: "A", Duration: new(1.0)},
+		{ID: "B", Label: "B", Duration: new(2.0),
 			Constraint: "snet", ConstraintDate: "2026-06-04"},
-		{ID: "C", Label: "C", Duration: 4,
+		{ID: "C", Label: "C", Duration: new(4.0),
 			Constraint: "MFO", ConstraintDate: "2026-06-02"},
 		// KRN-01: the mapper passes MSO, FNET and SNLT through as well.
-		{ID: "D", Label: "D", Duration: 1,
+		{ID: "D", Label: "D", Duration: new(1.0),
 			Constraint: "mso", ConstraintDate: "2026-06-04"},
-		{ID: "E", Label: "E", Duration: 2,
+		{ID: "E", Label: "E", Duration: new(2.0),
 			Constraint: "FNET", ConstraintDate: "2026-06-05"},
-		{ID: "F", Label: "F", Duration: 2,
+		{ID: "F", Label: "F", Duration: new(2.0),
 			Constraint: "SNLT", ConstraintDate: "2026-06-01"},
 		// KRN-01 b: a date the kernel cannot read is reported, not hidden.
-		{ID: "G", Label: "G", Duration: 1,
+		{ID: "G", Label: "G", Duration: new(1.0),
 			Constraint: "FNLT", ConstraintDate: "2026-13-40"},
 	}
 	doc := LayeredDocument{
@@ -114,11 +114,11 @@ func TestLayoutCPMScheduled_HonoursConstraintsAndDates(t *testing.T) {
 
 func TestLayoutCPM_FlagsOverallocatedNodes(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 2,
+		{ID: "A", Label: "A", Duration: new(2.0),
 			Assignments: []kernel.Assignment{{Resource: "alice"}}},
-		{ID: "B", Label: "B", Duration: 1,
+		{ID: "B", Label: "B", Duration: new(1.0),
 			Assignments: []kernel.Assignment{{Resource: "alice"}}},
-		{ID: "C", Label: "C", Duration: 1},
+		{ID: "C", Label: "C", Duration: new(1.0)},
 	}
 	doc := LayeredDocument{Nodes: nodes}
 	if _, err := LayoutCPM(doc); err != nil {
@@ -136,7 +136,7 @@ func TestLayoutCPM_FlagsOverallocatedNodes(t *testing.T) {
 
 func TestLayoutCPMScheduledWithPlan_FlagsCalendarUnavailableDay(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 1,
+		{ID: "A", Label: "A", Duration: new(1.0),
 			Assignments: []kernel.Assignment{{Resource: "alice"}}},
 	}
 	doc := LayeredDocument{Nodes: nodes}
@@ -164,9 +164,9 @@ func TestLayoutCPMScheduledWithPlan_FlagsCalendarUnavailableDay(t *testing.T) {
 
 func TestLayoutCPM_PlainPathIgnoresDateConstraints(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 1,
+		{ID: "A", Label: "A", Duration: new(1.0),
 			Constraint: "SNET", ConstraintDate: "2026-06-04"},
-		{ID: "B", Label: "B", Duration: 1, Constraint: "ALAP"},
+		{ID: "B", Label: "B", Duration: new(1.0), Constraint: "ALAP"},
 	}
 	doc := LayeredDocument{Nodes: nodes}
 	if _, err := LayoutCPM(doc); err != nil {
@@ -182,7 +182,7 @@ func TestLayoutCPM_PlainPathIgnoresDateConstraints(t *testing.T) {
 	}
 
 	// The Gantt view carries the same reason on its row.
-	gantt, err := LayoutGantt(LayeredDocument{Nodes: []LayeredNode{{ID: "A", Label: "A", Duration: 1, Constraint: "MSO", ConstraintDate: "2026-06-04"}}})
+	gantt, err := LayoutGantt(LayeredDocument{Nodes: []LayeredNode{{ID: "A", Label: "A", Duration: new(1.0), Constraint: "MSO", ConstraintDate: "2026-06-04"}}})
 	if err != nil {
 		t.Fatalf("LayoutGantt: %v", err)
 	}

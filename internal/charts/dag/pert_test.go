@@ -29,25 +29,25 @@ func within(t *testing.T, label string, got, want float64) {
 //	V = ((12-2)/6)^2 = (10/6)^2 = 100/36 ≈ 2.7778
 //	σ = 10/6 ≈ 1.6667
 func TestAnnotatePERTClassicValues(t *testing.T) {
-	n := &LayeredNode{ID: "A", Optimistic: 2, MostLikely: 4, Pessimistic: 12}
+	n := &LayeredNode{ID: "A", Optimistic: new(2.0), MostLikely: new(4.0), Pessimistic: new(12.0)}
 	annotatePERT(n)
 
 	within(t, "Expected", n.Expected, 5.0)
 	within(t, "Variance", n.Variance, 100.0/36.0)
 	within(t, "StdDev", n.StdDev, 10.0/6.0)
-	within(t, "Duration", n.Duration, 5.0) // Duration is set to Expected
+	within(t, "Duration", orZero(n.Duration), 5.0) // Duration is set to Expected
 }
 
 // TestAnnotatePERTCertainDuration verifies that when O = M = P = 3 the
 // variance is zero and expected equals the certain duration.
 func TestAnnotatePERTCertainDuration(t *testing.T) {
-	n := &LayeredNode{ID: "B", Optimistic: 3, MostLikely: 3, Pessimistic: 3}
+	n := &LayeredNode{ID: "B", Optimistic: new(3.0), MostLikely: new(3.0), Pessimistic: new(3.0)}
 	annotatePERT(n)
 
 	within(t, "Expected", n.Expected, 3.0)
 	within(t, "Variance", n.Variance, 0.0)
 	within(t, "StdDev", n.StdDev, 0.0)
-	within(t, "Duration", n.Duration, 3.0)
+	within(t, "Duration", orZero(n.Duration), 3.0)
 }
 
 // TestAnnotatePERTSymmetricRange verifies that for a symmetric range
@@ -56,7 +56,7 @@ func TestAnnotatePERTCertainDuration(t *testing.T) {
 //	E = (1 + 20 + 9) / 6 = 5
 //	V = ((9-1)/6)^2 = (8/6)^2 = 64/36 ≈ 1.7778
 func TestAnnotatePERTSymmetricRange(t *testing.T) {
-	n := &LayeredNode{ID: "C", Optimistic: 1, MostLikely: 5, Pessimistic: 9}
+	n := &LayeredNode{ID: "C", Optimistic: new(1.0), MostLikely: new(5.0), Pessimistic: new(9.0)}
 	annotatePERT(n)
 
 	within(t, "Expected", n.Expected, 5.0)
@@ -73,7 +73,7 @@ func TestAnnotatePERTAllZeroIsNoop(t *testing.T) {
 	within(t, "Expected", n.Expected, 0.0)
 	within(t, "Variance", n.Variance, 0.0)
 	within(t, "StdDev", n.StdDev, 0.0)
-	within(t, "Duration", n.Duration, 0.0)
+	within(t, "Duration", orZero(n.Duration), 0.0)
 }
 
 // TestAnnotatePERTStdDevIsSquareRootOfVariance is a structural check:
@@ -85,7 +85,7 @@ func TestAnnotatePERTStdDevIsSquareRootOfVariance(t *testing.T) {
 		{2, 8, 20},
 	}
 	for _, c := range cases {
-		n := &LayeredNode{Optimistic: c.o, MostLikely: c.m, Pessimistic: c.p}
+		n := &LayeredNode{Optimistic: new(c.o), MostLikely: new(c.m), Pessimistic: new(c.p)}
 		annotatePERT(n)
 		want := math.Sqrt(n.Variance)
 		if math.Abs(n.StdDev-want) > 1e-9 {
@@ -98,9 +98,9 @@ func TestAnnotatePERTStdDevIsSquareRootOfVariance(t *testing.T) {
 // TestAnnotatePERTDurationMatchesExpected is a structural check: Duration
 // must always be set to Expected after annotation.
 func TestAnnotatePERTDurationMatchesExpected(t *testing.T) {
-	n := &LayeredNode{Optimistic: 3, MostLikely: 6, Pessimistic: 15}
+	n := &LayeredNode{Optimistic: new(3.0), MostLikely: new(6.0), Pessimistic: new(15.0)}
 	annotatePERT(n)
-	if math.Abs(n.Duration-n.Expected) > 1e-9 {
-		t.Errorf("Duration (%v) != Expected (%v)", n.Duration, n.Expected)
+	if math.Abs(orZero(n.Duration)-n.Expected) > 1e-9 {
+		t.Errorf("Duration (%v) != Expected (%v)", orZero(n.Duration), n.Expected)
 	}
 }

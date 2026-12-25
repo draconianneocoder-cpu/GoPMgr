@@ -65,7 +65,7 @@ func TestLayoutWithSchedule_NonCPMDelegates(t *testing.T) {
 func TestLayoutsReportStaleLevelling(t *testing.T) {
 	const context = `{"start":"2026-06-01"}`
 	levelled := dag.LayeredDocument{
-		Nodes: []dag.LayeredNode{{ID: "A", Label: "A", Duration: 2, LevelStart: "2026-06-03"}},
+		Nodes: []dag.LayeredNode{{ID: "A", Label: "A", Duration: new(2.0), LevelStart: "2026-06-03"}},
 	}
 	digest := dag.LevellingInputsDigest(levelled, context)
 	raw := func(duration float64) string {

@@ -13,8 +13,6 @@ import (
 	"math"
 	"strings"
 	"testing"
-
-	"gopmgr/internal/kernel"
 )
 
 // ===== WBS (wbs.go) =====
@@ -439,14 +437,14 @@ func TestLayoutFishbone_CauseLabelsClearNeighbouringBones(t *testing.T) {
 // presence, showed empty estimate inputs and "Clear" instead of "Use
 // estimate" on every task.
 func TestLayeredNodeOmitsAbsentDurationEstimate(t *testing.T) {
-	raw, err := json.Marshal(LayeredNode{ID: "a", Label: "Design", Duration: 5})
+	raw, err := json.Marshal(LayeredNode{ID: "a", Label: "Design", Duration: new(5.0)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(raw), "duration_estimate") {
 		t.Errorf("node without an estimate encodes %s", raw)
 	}
-	withEstimate, _ := json.Marshal(LayeredNode{ID: "b", DurationEstimate: kernel.DurationEstimate{Optimistic: 2, MostLikely: 3, Pessimistic: 5}})
+	withEstimate, _ := json.Marshal(LayeredNode{ID: "b", DurationEstimate: DurationEstimate{Optimistic: new(2.0), MostLikely: new(3.0), Pessimistic: new(5.0)}})
 	if !strings.Contains(string(withEstimate), `"duration_estimate":{"optimistic":2,"most_likely":3,"pessimistic":5}`) {
 		t.Errorf("node with an estimate encodes %s", withEstimate)
 	}
@@ -532,7 +530,7 @@ func TestParseLayered_StoredShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseLayered: %v", err)
 	}
-	if len(got.Nodes) != 1 || got.Nodes[0].ID != "A" || got.Nodes[0].Duration != 2 {
+	if len(got.Nodes) != 1 || got.Nodes[0].ID != "A" || orZero(got.Nodes[0].Duration) != 2 {
 		t.Errorf("lost nodes: %+v", got.Nodes)
 	}
 	if len(got.Edges) != 1 || got.Edges[0].Label != "FS" {
@@ -593,7 +591,7 @@ func TestLayoutNetwork_Cycle_ReturnsErrCycle(t *testing.T) {
 }
 
 func TestLayoutPERT_FillsExpected(t *testing.T) {
-	nodes := []LayeredNode{{ID: "A", Label: "A", Optimistic: 2, MostLikely: 4, Pessimistic: 12}}
+	nodes := []LayeredNode{{ID: "A", Label: "A", Optimistic: new(2.0), MostLikely: new(4.0), Pessimistic: new(12.0)}}
 	doc := LayeredDocument{Nodes: nodes}
 	layout, err := LayoutPERT(doc)
 	if err != nil {
@@ -604,15 +602,15 @@ func TestLayoutPERT_FillsExpected(t *testing.T) {
 	}
 	// LayoutPERT mutates the node slice in place: E = (2 + 4*4 + 12)/6 = 5.
 	within(t, "A.Expected", nodes[0].Expected, 5)
-	if nodes[0].Duration != nodes[0].Expected {
-		t.Errorf("Duration (%v) should equal Expected (%v)", nodes[0].Duration, nodes[0].Expected)
+	if orZero(nodes[0].Duration) != nodes[0].Expected {
+		t.Errorf("Duration (%v) should equal Expected (%v)", orZero(nodes[0].Duration), nodes[0].Expected)
 	}
 }
 
 func TestLayoutCPM_LinearChain_MarksCritical(t *testing.T) {
 	nodes := []LayeredNode{
-		{ID: "A", Label: "A", Duration: 3},
-		{ID: "B", Label: "B", Duration: 2},
+		{ID: "A", Label: "A", Duration: new(3.0)},
+		{ID: "B", Label: "B", Duration: new(2.0)},
 	}
 	doc := LayeredDocument{
 		Nodes: nodes,
@@ -637,7 +635,7 @@ func TestLayoutCPM_LinearChain_MarksCritical(t *testing.T) {
 
 func TestLayoutCPM_Cycle_ReturnsErrCycle(t *testing.T) {
 	doc := LayeredDocument{
-		Nodes: []LayeredNode{{ID: "A", Duration: 1}, {ID: "B", Duration: 1}},
+		Nodes: []LayeredNode{{ID: "A", Duration: new(1.0)}, {ID: "B", Duration: new(1.0)}},
 		Edges: []LayeredEdge{{From: "A", To: "B"}, {From: "B", To: "A"}},
 	}
 	if _, err := LayoutCPM(doc); !errors.Is(err, ErrCycle) {

@@ -14,13 +14,16 @@ import (
 // frontend and pdfrender scale them onto their own axes); the date
 // strings are present when the layout was calendar-anchored.
 type GanttRow struct {
-	ID                 string  `json:"id"`
-	Label              string  `json:"label"`
-	ES                 float64 `json:"es"`
-	EF                 float64 `json:"ef"`
-	Float              float64 `json:"float"`
-	IsCritical         bool    `json:"is_critical"`
-	Milestone          bool    `json:"milestone"`
+	ID         string  `json:"id"`
+	Label      string  `json:"label"`
+	ES         float64 `json:"es"`
+	EF         float64 `json:"ef"`
+	Float      float64 `json:"float"`
+	IsCritical bool    `json:"is_critical"`
+	Milestone  bool    `json:"milestone"`
+	// NoDuration says the task's duration was left empty. It is scheduled
+	// as 0 days and drawn like a milestone, which it is not.
+	NoDuration         bool    `json:"no_duration,omitempty"`
 	PercentComplete    float64 `json:"percent_complete"`
 	StartDate          string  `json:"start_date,omitempty"`
 	FinishDate         string  `json:"finish_date,omitempty"`
@@ -107,7 +110,8 @@ func ganttFromDoc(doc LayeredDocument, tasks map[string]*kernel.Task, anchored b
 			EF:                  n.EF,
 			Float:               n.Float,
 			IsCritical:          n.IsCritical,
-			Milestone:           n.Milestone || n.Duration == 0,
+			Milestone:           n.Milestone || n.ZeroLength(),
+			NoDuration:          n.Duration == nil && !n.Milestone,
 			PercentComplete:     n.PercentComplete,
 			StartDate:           n.StartDate,
 			FinishDate:          n.FinishDate,
