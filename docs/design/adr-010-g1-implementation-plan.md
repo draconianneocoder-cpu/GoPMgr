@@ -1069,9 +1069,17 @@ on 2026-12-22 with OpenJDK 27.0.1.1 on macOS:
 
 - Signing changes a program's digest. So the worker's files are signed first,
   then listed, then the list is built into GoPMgr, and the app is signed last
-  without signing the worker again. `scripts/package-macos.sh` and
-  `scripts/wails-build.sh` sign with `codesign --deep --force`, which can
-  sign nested programs again. They have to change before a worker is bundled.
+  without signing the worker again. Since 2026-12-25 `scripts/wails-build.sh`,
+  `scripts/package-macos.sh` and `scripts/package-macos-installer.sh` sign the
+  app without `--deep`, which signed programs in `Contents/Helpers` and
+  `Contents/MacOS` again and dropped their entitlements. A test puts a signed
+  program in `Contents/Helpers`, runs both package scripts with the real
+  `codesign` and an ad-hoc signature, and finds it byte for byte the same.
+- `codesign` does not look at an unsigned program under `Contents/Resources`:
+  signing the app succeeds, and so does `codesign --verify --deep --strict`
+  (measured 2026-12-25, macOS 27). In `Contents/Helpers`, `Contents/MacOS` and
+  `Contents/Frameworks` signing fails instead. So packaging has to verify each
+  worker file's signature itself, or put the worker in one of those places.
 - `jlink` puts links in the runtime's `legal` directory. Packaging has to
   replace them with copies and keep every license text.
 

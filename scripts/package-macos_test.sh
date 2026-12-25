@@ -314,4 +314,90 @@ for failure in FAIL_CODESIGN_SIGN FAIL_CODESIGN_VERIFY; do
 	fi
 done
 
+# Case 4: real codesign. A program inside the app that is already signed must
+# come out byte for byte the same: a worker's files are signed and listed by
+# digest before the app is built, and signing one again changes its digest and
+# drops its entitlements. Contents/Helpers is a place that --deep signs again.
+nested=Contents/Helpers/worker
+app=build/bin/gopmgr.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
+cp /usr/bin/true "$app/Contents/MacOS/gopmgr"
+cp /usr/bin/true "$app/$nested"
+cat >"$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>gopmgr</string>
+<key>CFBundleIdentifier</key><string>dev.gopmgr.GoPMgr</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+cat >"$backup_root/worker.entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>
+PLIST
+/usr/bin/codesign --force --sign - --options runtime \
+	--entitlements "$backup_root/worker.entitlements" "$app/$nested" 2>/dev/null
+cp "$app/$nested" "$backup_root/worker.signed"
+
+signing_bin="$backup_root/signing-bin"
+mkdir -p "$signing_bin"
+# No certificate is available to a test, so a named identity becomes an ad-hoc
+# signature here. This shows which files the script signs and with which options;
+# it says nothing about Developer ID or notarization.
+cat >"$signing_bin/codesign" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+args=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--timestamp) ;;
+	--sign)
+		[ "$2" = "${MACOS_SIGN_IDENTITY:--}" ] || exit 45
+		args+=(--sign -)
+		shift
+		;;
+	*) args+=("$1") ;;
+	esac
+	shift
+done
+exec /usr/bin/codesign "${args[@]}"
+STUB
+cat >"$signing_bin/hdiutil" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	-srcfolder)
+		shift
+		app="$1/GoPMgr.app"
+		;;
+	*.dmg) outfile="$1" ;;
+	esac
+	shift
+done
+if ! cmp -s "$app/Contents/Helpers/worker" "$SIGNED_WORKER"; then
+	echo "signing the app changed the signed program inside it" >&2
+	exit 1
+fi
+/usr/bin/codesign --verify --deep --strict "$app"
+details="$(/usr/bin/codesign -dv "$app" 2>&1)"
+case "${MACOS_SIGN_IDENTITY:+identity} $details" in
+"identity "*"flags="*runtime*) ;;
+"identity "*)
+	echo "the app lacks the hardened runtime" >&2
+	exit 1
+	;;
+esac
+printf 'stub dmg\n' >"$outfile"
+STUB
+chmod +x "$signing_bin/codesign" "$signing_bin/hdiutil"
+for identity in "" "Developer ID Application: Test (TEST)"; do
+	output="$(PATH="$signing_bin:$PATH" MACOS_SIGN_IDENTITY="$identity" SIGNED_WORKER="$backup_root/worker.signed" \
+		GOPMGR_PACKAGE_LAYOUT_TEST=1 VERSION=test-nested bash scripts/package-macos.sh 2>&1)" || {
+		printf '%s\n' "$output" >&2
+		fail "package-macos did not keep a signed program as it was (identity: ${identity:-none})"
+	}
+done
+
 echo "package-macos layout and signing tests passed."

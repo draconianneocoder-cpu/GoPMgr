@@ -22,6 +22,20 @@ cat >"$work/source.app/Contents/Info.plist" <<'PLIST'
 PLIST
 printf 'fixture app\n' >"$work/source.app/Contents/MacOS/gopmgr"
 
+# The same app with a program inside it that is already signed, for the case
+# that runs the real codesign. Contents/Helpers is a place that --deep signs
+# again, which changes the program's digest and drops its entitlements.
+cp -R "$work/source.app" "$work/nested.app"
+plutil -insert CFBundleExecutable -string gopmgr "$work/nested.app/Contents/Info.plist"
+mkdir "$work/nested.app/Contents/Helpers"
+cp /usr/bin/true "$work/nested.app/Contents/Helpers/worker"
+cat >"$work/worker.entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>
+PLIST
+/usr/bin/codesign --force --sign - --options runtime --entitlements "$work/worker.entitlements" \
+	"$work/nested.app/Contents/Helpers/worker" 2>/dev/null
+
 # `go version -m` reports the fixture app's linked modules for
 # verify-module-notices.sh; the missing-module-notice case adds one that the
 # fixture notices file lacks.
@@ -50,9 +64,11 @@ echo build >> "$PKG_TEST_LOG"
 mkdir -p build/bin
 cp -R "$PKG_TEST_SOURCE" build/bin/gopmgr.app
 STUB
-for tool in xattr codesign; do
-	cp "$bin/wails" "$bin/$tool"
-done
+cp "$bin/wails" "$bin/xattr"
+cat >"$bin/codesign" <<'STUB'
+#!/bin/bash
+if [ "$PKG_TEST_CASE" = success-nested-program ]; then exec /usr/bin/codesign "$@"; fi
+STUB
 
 cat >"$bin/pkgbuild" <<'STUB'
 #!/bin/bash
@@ -87,6 +103,13 @@ cmp -s "$root/gopmgr.app/Contents/Resources/Licenses/GoPMgr.txt" LICENSES/GPL-3.
 if ! relocation="$(plutil -extract 0.BundleIsRelocatable raw -expect bool -o - "$policy" 2>/dev/null)"; then
 	relocation="$PKG_TEST_DEFAULT"
 	echo default-relocation >> "$PKG_TEST_LOG"
+fi
+if [ "$PKG_TEST_CASE" = success-nested-program ]; then
+	if ! cmp -s "$root/gopmgr.app/Contents/Helpers/worker" "$PKG_TEST_SOURCE/Contents/Helpers/worker"; then
+		echo 'signing the app changed the signed program inside it' >&2
+		exit 44
+	fi
+	/usr/bin/codesign --verify --deep --strict "$root/gopmgr.app"
 fi
 # A native package is tested separately; this fixture carries only tool inputs.
 printf '%s\n' "$identity" "$version" "$location" "$relocation" > "$output"
@@ -156,7 +179,8 @@ cases=0
 run_case() {
 	local name="$1" expected_stage="$2" expected_error="$3"
 	local repo="$work/repo with spaces 'quote'-$name"
-	local output status final events
+	local output status final events source="$work/source.app"
+	[ "$name" != success-nested-program ] || source="$work/nested.app"
 	mkdir -p "$repo/scripts" "$repo/build/darwin" "$repo/build/packages" "$repo/tmp" "$repo/third_party/go-sqlcipher" "$repo/internal/fonts/assets" "$repo/LICENSES"
 	cp "$ROOT/scripts/package-macos-installer.sh" "$ROOT/scripts/package-version-lib.sh" \
 		"$ROOT/scripts/verify-module-notices.sh" "$repo/scripts/"
@@ -187,7 +211,7 @@ run_case() {
 	status=0
 	output="$(cd "$repo" && PATH="$bin:$PATH" TMPDIR="$repo/tmp" VERSION=fixture \
 		PKG_TEST_CASE="$name" PKG_TEST_DEFAULT="${4:-true}" PKG_TEST_LOG="$repo/events" \
-		PKG_TEST_SOURCE="$work/source.app" bash scripts/package-macos-installer.sh 2>&1)" || status=$?
+		PKG_TEST_SOURCE="$source" bash scripts/package-macos-installer.sh 2>&1)" || status=$?
 	events="$(cat "$repo/events")"
 	case "$name" in
 	success-*)
@@ -242,6 +266,7 @@ run_case() {
 
 run_case success-true publish '' true
 run_case success-false publish '' false
+run_case success-nested-program publish ''
 for name in missing-policy true-policy relocatable-output missing-relocation-attribute missing-relocate relocation-child duplicate-bundle wrong-destination wrong-identity malformed-xml parser-failure; do
 	run_case "$name" parse 'violates the fixed-location policy'
 done
