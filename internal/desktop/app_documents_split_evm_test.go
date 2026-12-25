@@ -4,10 +4,12 @@
 package desktop
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/db"
 	"gopmgr/internal/kernel"
 )
@@ -146,5 +148,14 @@ func TestOldTaskTablePrecedents(t *testing.T) {
 	}
 	if tasks, err := loadCurrentProjectSchedule(d, "no-chart"); err == nil || !strings.Contains(err.Error(), `"b"`) {
 		t.Errorf("damaged precedents: tasks %v, error %v, want an error that names task b", tasks, err)
+	}
+}
+
+// The task map keeps one task per ID, so a repeated one would leave a task out
+// of earned value, risk and every report without a word.
+func TestCpmChartDataToKernelTasksRefusesARepeatedID(t *testing.T) {
+	tasks, err := cpmChartDataToKernelTasks(`{"nodes":[{"id":"a","label":"Dig","duration":4},{"id":"a","label":"Pour","duration":5}],"edges":[]}`)
+	if tasks != nil || !errors.Is(err, itemid.ErrRepeated) {
+		t.Fatalf("tasks, error = %v, %v; want none and itemid.ErrRepeated", tasks, err)
 	}
 }

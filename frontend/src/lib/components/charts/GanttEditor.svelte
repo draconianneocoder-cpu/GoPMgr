@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
@@ -18,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreNode } from './undo-restore';
   import Button from '../Button.svelte';
   import GanttBars from './GanttBars.svelte';
@@ -86,9 +88,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // showChart makes `loaded` the chart this editor holds, shows and has saved.
   // It throws, and changes nothing, if the stored data is damaged.
   function showChart(loaded: ChartRecord) {
-    doc = storedObject<GDoc>(loaded.data, { nodes: [], edges: [] });
+    const stored = storedObject<GDoc>(loaded.data, { nodes: [], edges: [] });
+    const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
+    doc = stored;
     chart = loaded;
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the next refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
   }
 
   const writer = createChartWriter();
@@ -248,11 +253,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function addTask() {
-    const usedIDs = new Set(doc.nodes.map((node) => node.id));
-    let suffix = doc.nodes.length + 1;
-    while (usedIDs.has(`task-${suffix}`)) suffix += 1;
-    const id = `task-${suffix}`;
-    doc.nodes.push({ id, label: t('chart.newTask'), duration: 1, percent_complete: 0 });
+    // Never a deleted task's ID: baselines match tasks by ID, so the new task
+    // would be compared with the deleted one's dates.
+    doc.nodes.push({ id: newItemID('n'), label: t('chart.newTask'), duration: 1, percent_complete: 0 });
     onEdit();
   }
 

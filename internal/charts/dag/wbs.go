@@ -15,7 +15,10 @@ package dag
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // WBSNode is one node in a WBS tree. The structure is recursive: each
@@ -52,7 +55,21 @@ func Parse(raw string) (WBSDocument, error) {
 	if doc.Root == nil {
 		return WBSDocument{}, ErrEmptyTree
 	}
+	if err := itemid.RequireUnique(doc.Root.withDescendants(nil), func(n *WBSNode) (string, string) { return n.ID, n.Title }); err != nil {
+		return WBSDocument{}, err
+	}
 	return doc, nil
+}
+
+// withDescendants appends n and every node below it to list. It drops a
+// null from a list of children, which the layouts cannot place.
+func (n *WBSNode) withDescendants(list []*WBSNode) []*WBSNode {
+	list = append(list, n)
+	n.Children = slices.DeleteFunc(n.Children, func(c *WBSNode) bool { return c == nil })
+	for _, c := range n.Children {
+		list = c.withDescendants(list)
+	}
+	return list
 }
 
 // Renumber assigns dotted WBS codes ("1", "1.1", "1.2", "1.2.1", ...)

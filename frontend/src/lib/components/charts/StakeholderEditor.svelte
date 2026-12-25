@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // StakeholderEditor: Power × Interest 2x2 plot.
@@ -23,6 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -82,15 +84,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
-      doc = storedObject<StakeholderDoc>(loaded.data, { stakeholders: [] });
+      const stored = storedObject<StakeholderDoc>(loaded.data, { stakeholders: [] });
+      repaired = separateRepeatedIDs(stored.stakeholders, 'sh', (person) => person.name);
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -116,13 +122,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
 
-  function newID(): string {
-    return 'sh_' + Math.random().toString(36).slice(2, 7);
-  }
-
   function addStakeholder() {
     const s: Stakeholder = {
-      id: newID(),
+      id: newItemID('sh'),
       name: 'New stakeholder',
       power: 'low',
       interest: 'low',

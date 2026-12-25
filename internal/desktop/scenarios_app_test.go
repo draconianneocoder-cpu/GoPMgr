@@ -4,8 +4,10 @@
 package desktop
 
 import (
+	"errors"
 	"testing"
 
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/db"
 )
 
@@ -269,6 +271,16 @@ func TestScenarioChartAppMethodsSaveIsolatedCopy(t *testing.T) {
 	}
 	if saved.Title != copied.Title || saved.Data != copied.Data || saved.Config != copied.Config {
 		t.Fatalf("saved scenario chart mismatch: %+v", saved)
+	}
+
+	// The copy is edited as JSON, where an ID is easily repeated.
+	repeated := saved
+	repeated.Data = `{"nodes":[{"id":"a","label":"Dig","duration":5},{"id":"a","label":"Pour","duration":1}],"edges":[]}`
+	if _, err := app.SaveScenarioChart(repeated); !errors.Is(err, itemid.ErrRepeated) {
+		t.Fatalf("saving a repeated task ID: %v, want itemid.ErrRepeated", err)
+	}
+	if kept, err := app.GetScenarioChart(saved.ID); err != nil || kept.Data != copied.Data {
+		t.Fatalf("stored copy after the refusal = %q, %v; want the last good edit", kept.Data, err)
 	}
 
 	live, err := app.GetChart(chart.ID)

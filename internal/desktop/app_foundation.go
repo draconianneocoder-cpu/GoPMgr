@@ -7,23 +7,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
 	"gopmgr/internal/agile"
 	"gopmgr/internal/analytics"
 	"gopmgr/internal/budget"
 	"gopmgr/internal/calendar"
 	"gopmgr/internal/charts"
 	"gopmgr/internal/charts/dag"
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/db"
 	"gopmgr/internal/documents"
 	"gopmgr/internal/kernel"
 	"gopmgr/internal/templates"
 	"gopmgr/internal/timeline"
 	"gopmgr/internal/update"
-	"os"
-	"path/filepath"
-	"sort"
-	"strings"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -491,7 +493,20 @@ func (a *App) SaveScenarioChart(c db.ScenarioChart) (db.ScenarioChart, error) {
 	if existing.ProjectID != p.ID {
 		return db.ScenarioChart{}, db.ErrNoScenarioChart
 	}
+	// The scenario editor takes JSON, so an ID is easily repeated there.
+	if _, err := dag.ParseLayered(c.Data); errors.Is(err, itemid.ErrRepeated) {
+		return db.ScenarioChart{}, err
+	}
 	return d.SaveScenarioChart(c)
+}
+
+// repairHint says where a stored chart that repeats an item ID is repaired:
+// its editor gives the later item its own ID on opening.
+func repairHint(err error) string {
+	if errors.Is(err, itemid.ErrRepeated) {
+		return "; open the chart to give each its own"
+	}
+	return ""
 }
 
 // PromoteScenarioChartToBaseline approves an isolated scenario chart copy
@@ -744,7 +759,7 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 		}
 		res, err := layoutChartForProject(d, c, p)
 		if err != nil {
-			return nil, fmt.Errorf("layout timeline milestone chart %q: %w", c.ID, err)
+			return nil, fmt.Errorf("layout timeline milestones of chart %q: %w%s", c.Title, err, repairHint(err))
 		}
 		var body struct {
 			Doc dag.LayeredDocument `json:"doc"`

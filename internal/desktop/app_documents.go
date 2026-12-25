@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"gopmgr/internal/calendar"
 	"gopmgr/internal/charts"
 	"gopmgr/internal/charts/dag"
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/charts/matrix"
 	"gopmgr/internal/crypto"
 	"gopmgr/internal/db"
@@ -1127,6 +1129,9 @@ func cpmChartDataToKernelTasks(dataJSON string) (map[string]*kernel.Task, error)
 
 	tasks := make(map[string]*kernel.Task, len(doc.Nodes))
 	for _, n := range doc.Nodes {
+		if first, taken := tasks[n.ID]; taken {
+			return nil, fmt.Errorf("%q and %q %w", cmp.Or(first.Title, n.ID), cmp.Or(n.Label, n.ID), itemid.ErrRepeated)
+		}
 		t := &kernel.Task{
 			ID:                     n.ID,
 			Title:                  n.Label,

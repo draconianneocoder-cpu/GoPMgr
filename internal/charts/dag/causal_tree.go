@@ -6,6 +6,9 @@ package dag
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // Cause-and-Effect (generic) Diagram
@@ -48,7 +51,23 @@ func ParseCausalTree(raw string) (CausalTreeDocument, error) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return CausalTreeDocument{}, err
 	}
+	if doc.Root != nil {
+		if err := itemid.RequireUnique(doc.Root.withDescendants(nil), func(n *CauseNode) (string, string) { return n.ID, n.Label }); err != nil {
+			return CausalTreeDocument{}, err
+		}
+	}
 	return doc, nil
+}
+
+// withDescendants appends n and every cause below it to list. It drops a
+// null from a list of children, which the layouts cannot place.
+func (n *CauseNode) withDescendants(list []*CauseNode) []*CauseNode {
+	list = append(list, n)
+	n.Children = slices.DeleteFunc(n.Children, func(c *CauseNode) bool { return c == nil })
+	for _, c := range n.Children {
+		list = c.withDescendants(list)
+	}
+	return list
 }
 
 // LayoutCausalTree produces a left-to-right tree layout. The root

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
@@ -21,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy, untrack } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs, withDescendants } from './repeated-ids';
   import { once, refuseUndo, restoreChild } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -76,15 +78,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
-      doc = storedObject<CausalDoc>(loaded.data, { effect: '', root: { id: 'r', label: 'Root cause', children: [] } });
+      const stored = storedObject<CausalDoc>(loaded.data, { effect: '', root: { id: 'r', label: 'Root cause', children: [] } });
+      repaired = separateRepeatedIDs(withDescendants(stored.root), 'c', (cause) => cause.label);
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -128,17 +134,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     return null;
   }
-  function newID(): string {
-    return 'c_' + Math.random().toString(36).slice(2, 8);
-  }
-
   function addChild() {
     const id = selectedId ?? doc.root?.id ?? 'r';
     if (!doc.root) return;
     const parent = findById(doc.root, id);
     if (!parent) return;
     parent.children = parent.children ?? [];
-    const c: CauseNode = { id: newID(), label: 'Why?' };
+    const c: CauseNode = { id: newItemID('c'), label: 'Why?' };
     parent.children.push(c);
     selectedId = c.id;
     void refreshLayout();
@@ -148,7 +150,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const parent = findParent(doc.root, selectedId);
     if (!parent) return;
     parent.children = parent.children ?? [];
-    const c: CauseNode = { id: newID(), label: 'Why?' };
+    const c: CauseNode = { id: newItemID('c'), label: 'Why?' };
     parent.children.push(c);
     selectedId = c.id;
     void refreshLayout();

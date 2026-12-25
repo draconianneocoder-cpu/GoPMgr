@@ -6,6 +6,8 @@ package matrix
 import (
 	"encoding/json"
 	"fmt"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // RACI cell assignment values. Empty string = unassigned.
@@ -59,6 +61,9 @@ func ParseRACI(raw string) (RACIDocument, error) {
 	}
 	var doc RACIDocument
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return RACIDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Tasks, func(t RACITask) (string, string) { return t.ID, t.Title }); err != nil {
 		return RACIDocument{}, err
 	}
 	if doc.Assignments == nil {

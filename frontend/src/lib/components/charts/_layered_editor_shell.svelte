@@ -11,11 +11,13 @@ not routed directly.
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
@@ -144,20 +146,27 @@ not routed directly.
   // Load
   async function loadChart() {
     if (!session.editingId) return;
+    let repaired = false;
     try {
-      showChart(await desktopApi.GetChart(session.editingId));
+      repaired = showChart(await desktopApi.GetChart(session.editingId));
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
+    // The layout reads the stored chart, and refuses one that repeats an ID.
+    if (repaired && !(await writeChart())) return;
     await refreshLayout();
   }
 
   // showChart makes `loaded` the chart this editor holds and shows. It
-  // throws, and changes nothing, if the stored data is damaged.
-  function showChart(loaded: ChartRecord) {
-    doc = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+  // throws, and changes nothing, if the stored data is damaged. It returns
+  // true when it repaired repeated IDs, which are then to be stored.
+  function showChart(loaded: ChartRecord): boolean {
+    const stored = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+    const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
+    doc = stored;
     chart = loaded;
+    return repaired;
   }
 
   let stopAutosave: (() => void) | null = null;
@@ -320,11 +329,8 @@ not routed directly.
   }
 
   // Node CRUD
-  function newID(): string {
-    return 'n_' + Math.random().toString(36).slice(2, 8);
-  }
   function addNode() {
-    const id = newID();
+    const id = newItemID('n');
     doc.nodes.push({ id, label: 'New activity' });
     doc.nodes = [...doc.nodes];
     selectedId = id;
