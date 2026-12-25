@@ -75,6 +75,20 @@ describe('guarded navigation', () => {
       vi.useRealTimers();
     }
   });
+
+  // File > Application Settings while that page is open does not reload it.
+  it('asks again about discarded text when the page asked for is already open', async () => {
+    let value = 'saved';
+    const unregister = autosave.register(() => value, () => true);
+    value = 'edited';
+    session.view = 'app_settings';
+    session.editingId = null;
+    requestNavigation('app_settings');
+    await discardAndContinueNavigation();
+    requestNavigation('portfolio');
+    expect(navigation.pending?.view).toBe('portfolio');
+    unregister();
+  });
 });
 
 // Closing a project or signing out takes a moment. Text typed, or a view

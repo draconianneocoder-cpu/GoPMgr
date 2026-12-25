@@ -98,6 +98,8 @@ export const session = $state<{
 type PendingNavigation = {
   view: typeof session.view;
   editingId: string | null;
+  // Reports whether the user leaves the page. Closing a form within its page
+  // does not: other editors on that page keep their text.
   beforeCommit?: () => Promise<boolean>;
 };
 
@@ -134,7 +136,10 @@ function commit(target: PendingNavigation): void {
 }
 
 async function finish(target: PendingNavigation): Promise<void> {
-  if (target.beforeCommit && !(await target.beforeCommit())) {
+  const left = target.beforeCommit
+    ? await target.beforeCommit()
+    : target.view !== session.view || target.editingId !== session.editingId;
+  if (!left) {
     autosave.stay();
     return;
   }

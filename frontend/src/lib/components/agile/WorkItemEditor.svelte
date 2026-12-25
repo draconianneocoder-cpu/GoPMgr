@@ -180,7 +180,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     requestNavigation(session.view, session.editingId, async () => {
       onClose();
-      return true;
+      return false; // stays on this view
     });
   }
 

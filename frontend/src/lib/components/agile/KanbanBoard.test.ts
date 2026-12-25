@@ -6,7 +6,7 @@ import { render, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 import KanbanBoard from './KanbanBoard.svelte';
 import { autosave } from '../../autosave.svelte';
-import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
+import { cancelNavigation, discardAndContinueNavigation, goto, navigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -155,6 +155,22 @@ describe('KanbanBoard closing the column manager', () => {
     await fireEvent.click(utils.getByRole('button', { name: button }));
     await discardAndContinueNavigation();
     await waitFor(() => expect(utils.queryByLabelText('Column 1 name')).toBeNull());
+  });
+
+  it('still asks about column edits after a card is discarded', async () => {
+    const utils = render(KanbanBoard);
+    await utils.findByText('First card');
+    await fireEvent.click(utils.getByRole('button', { name: 'Columns' }));
+    await fireEvent.input(utils.getByLabelText('Column 1 name'), { target: { value: 'Ready' } });
+    await fireEvent.click(utils.getByText('First card'));
+    await fireEvent.input(await utils.findByDisplayValue('First card'), { target: { value: 'Changed' } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Cancel' }));
+    await discardAndContinueNavigation();
+    await waitFor(() => expect(utils.queryByRole('dialog')).toBeNull());
+    expect(utils.getByLabelText('Column 1 name')).toHaveValue('Ready');
+
+    goto('dashboard');
+    expect(navigation.pending?.view).toBe('dashboard');
   });
 
   it('closes at once when nothing was edited', async () => {
