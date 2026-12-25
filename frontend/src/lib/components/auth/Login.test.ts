@@ -142,6 +142,27 @@ describe('Login', () => {
     expect(session.user).toBeNull();
   });
 
+  it('says that capitals count, in the same words whatever name was typed, but not to a disabled account', async () => {
+    const app = installApp({ Login: vi.fn(async () => { throw new Error('invalid credentials'); }) });
+    const utils = render(Login);
+    await fillCredentials(utils);
+    const messages: (string | null)[] = [];
+    for (const name of ['alice', 'Alice', 'nobody']) {
+      await fireEvent.input(utils.getByLabelText('Username'), { target: { value: name } });
+      await fireEvent.submit(utils.container.querySelector('form')!);
+      await waitFor(() => expect(app.Login).toHaveBeenLastCalledWith(name, 'correct horse battery staple'));
+      messages.push((await utils.findByRole('alert')).textContent);
+    }
+    expect(messages).toEqual(Array(3).fill(
+      'Invalid username or password. Capital letters count in a username: “alice” is not “Alice”. '
+      + 'A username made on a Mac may start with a capital letter you did not type.',
+    ));
+
+    app.Login.mockRejectedValue(new Error('this account is disabled; ask your administrator to enable it'));
+    await fireEvent.submit(utils.container.querySelector('form')!);
+    await waitFor(() => expect(utils.getByRole('alert')).toHaveTextContent(/^This account is disabled\. Ask your administrator to enable it\.$/));
+  });
+
   it('fails open to account creation only after the setup check fails', async () => {
     const setupCheck = deferred<{ has_accounts: boolean; has_admin: boolean }>();
     const app = installApp({ AccountSetup: vi.fn(() => setupCheck.promise) });
@@ -271,6 +292,7 @@ describe('Login first sign-in', () => {
     });
     const utils = await reachSetPassword(app);
     await choose(utils, 'my own passphrase');
-    expect(await utils.findByRole('alert')).toHaveTextContent('Invalid username or password.');
+    // The username was accepted a step earlier, so capitals are not the cause.
+    expect((await utils.findByRole('alert')).textContent).toBe('Invalid username or password.');
   });
 });

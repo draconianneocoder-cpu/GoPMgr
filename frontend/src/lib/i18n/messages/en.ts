@@ -45,6 +45,10 @@ export const en = {
   'common.password.show': 'Show password',
   'common.password.hide': 'Hide password',
   'common.username': 'Username',
+  // Follows a refused sign-in or reset, in the same words whether or not the
+  // name exists. macOS used to capitalize a username as it was typed (REL-40).
+  'common.username.capitals':
+    'Capital letters count in a username: “alice” is not “Alice”. A username made on a Mac may start with a capital letter you did not type.',
   'common.password': 'Password',
   'common.password.minLength': 'At least 8 characters',
   'common.password.match': '✓ Passwords match',

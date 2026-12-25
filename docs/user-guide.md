@@ -56,6 +56,11 @@ The first launch creates:
 Create the first account, save the one-time recovery codes, then create or
 open a project.
 
+Capital letters count in a username, as they do in a password: `alice` is not
+`Alice`. Before 2026-12-24, macOS could capitalize a username as it was typed,
+and a password typed while it was shown. If sign-in fails for an account made
+on a Mac before then, try a capital first letter.
+
 For repeatable first-launch testing, quit GoPMgr and run
 `make reset-clean-test` from the source checkout. The command moves the entire
 data directory to a timestamped sibling backup instead of deleting it. Reopen

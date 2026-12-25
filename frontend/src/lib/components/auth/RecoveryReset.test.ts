@@ -95,6 +95,8 @@ describe('RecoveryReset', () => {
   it('keeps every other failure generic, so it does not reveal which accounts exist', async () => {
     app.ResetWithRecoveryCode.mockRejectedValueOnce('users: invalid or used recovery code');
     const utils = await submitReset();
-    expect(await utils.findByRole('alert')).toHaveTextContent(/^Invalid username or recovery code\.$/);
+    expect(await utils.findByRole('alert')).toHaveTextContent(
+      /^Invalid username or recovery code\. Capital letters count in a username: “alice” is not “Alice”\. A username made on a Mac may start with a capital letter you did not type\.$/,
+    );
   });
 });
