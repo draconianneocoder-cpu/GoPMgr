@@ -393,11 +393,11 @@ printf 'stub dmg\n' >"$outfile"
 STUB
 chmod +x "$signing_bin/codesign" "$signing_bin/hdiutil"
 for identity in "" "Developer ID Application: Test (TEST)"; do
-	output="$(PATH="$signing_bin:$PATH" MACOS_SIGN_IDENTITY="$identity" SIGNED_WORKER="$backup_root/worker.signed" \
-		GOPMGR_PACKAGE_LAYOUT_TEST=1 VERSION=test-nested bash scripts/package-macos.sh 2>&1)" || {
-		printf '%s\n' "$output" >&2
+	if ! PATH="$signing_bin:$PATH" MACOS_SIGN_IDENTITY="$identity" SIGNED_WORKER="$backup_root/worker.signed" \
+		GOPMGR_PACKAGE_LAYOUT_TEST=1 VERSION=test-nested bash scripts/package-macos.sh >"$backup_root/nested.log" 2>&1; then
+		cat "$backup_root/nested.log" >&2
 		fail "package-macos did not keep a signed program as it was (identity: ${identity:-none})"
-	}
+	fi
 done
 
 echo "package-macos layout and signing tests passed."
