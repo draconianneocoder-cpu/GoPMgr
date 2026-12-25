@@ -81,8 +81,28 @@ describe('ScheduleAuditPanel', () => {
     const show = await findByRole('button', { name: 'Show Build on the chart' });
     await fireEvent.click(show);
     expect(selectTask).toHaveBeenCalledWith('B');
-    await waitFor(() => expect(getByRole('status').textContent).toBe('Selected Build (B).'));
+    await waitFor(() => expect(getByRole('status').textContent).toBe('Selected Build.'));
     expect(getByText(en['audit.taskMissing'])).toBeTruthy();
+  });
+
+  // A generated task ID is 34 characters that mean nothing to the reader, so a
+  // finding names its tasks by title, and by ID only when there is no title.
+  it('names the tasks of a finding by title, and an untitled one by ID', async () => {
+    const { getByRole, findByText, getByText, queryByText, AuditSchedule } = mount(async () => true);
+    const link = { pred: 'n_1', pred_title: 'Excavate', succ: 'n_2', succ_title: '', type: 'FS', lag: -2 };
+    AuditSchedule.mockResolvedValue({
+      ...result,
+      findings: [
+        { ...result.findings[0] },
+        { ...result.findings[1], task_title: '' },
+        { ...result.findings[0], rule: 'SQ-05', task_id: undefined, task_title: undefined, link },
+      ],
+    } as never);
+    await fireEvent.click(getByRole('button', { name: 'Run audit' }));
+    await findByText('Link Excavate → n_2 (FS, lag -2)');
+    expect(getByText('Build')).toBeTruthy();
+    expect(getByText('GONE')).toBeTruthy();
+    expect(queryByText(/\(B\)/)).toBeNull();
   });
 
   it('replaces an earlier result, so a failed re-run shows no stale findings', async () => {

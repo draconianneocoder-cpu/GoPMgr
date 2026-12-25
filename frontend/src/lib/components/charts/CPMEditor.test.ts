@@ -167,6 +167,27 @@ describe('CPMEditor migrated "Export PDF/A" button', () => {
   });
 });
 
+describe('CPMEditor tornado drivers', () => {
+  it('names each driver by title, and an untitled one by ID', async () => {
+    const driver = { critical_frequency: 1, p50_duration: 5, p80_duration: 7, p90_duration: 9, duration_spread: 4, score: 4 };
+    installApp({
+      RunChartMonteCarlo: vi.fn(async () => ({
+        ...simResult,
+        tornado_drivers: [
+          { ...driver, task_id: 'n_1', task_title: 'Pour slab' },
+          { ...driver, task_id: 'n_2' },
+        ],
+      })),
+    });
+    const { getByText, findByText, queryByText } = render(CPMEditor);
+    await waitFor(() => expect(getByText('Run')).toBeEnabled());
+    await fireEvent.click(getByText('Run'));
+    await findByText('Pour slab');
+    expect(queryByText('n_1')).toBeNull();
+    expect(getByText('n_2')).toBeInTheDocument();
+  });
+});
+
 // Added 2026-08-25: closes the reachability gap the file header above used
 // to disclose. The shell's `+ Node` button (`_layered_editor_shell.svelte`)
 // sets `selectedId` directly on click — no LayeredDiagram canvas

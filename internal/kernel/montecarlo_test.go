@@ -127,6 +127,7 @@ func TestRunMonteCarloRanksTornadoDriversByCriticalDurationSpread(t *testing.T) 
 		},
 		"B": {
 			ID:         "B",
+			Title:      "Pour slab",
 			Precedents: []string{"A"},
 			DurationEstimate: DurationEstimate{
 				Optimistic:   1,
@@ -148,6 +149,9 @@ func TestRunMonteCarloRanksTornadoDriversByCriticalDurationSpread(t *testing.T) 
 	driver := result.TornadoDrivers[0]
 	if driver.TaskID != "B" {
 		t.Fatalf("top tornado driver = %q, want B", driver.TaskID)
+	}
+	if driver.TaskTitle != "Pour slab" {
+		t.Fatalf("top tornado driver title = %q, want Pour slab", driver.TaskTitle)
 	}
 	near(t, "B critical frequency", driver.CriticalFrequency, 1)
 	if driver.DurationSpread <= 0 {

@@ -1155,7 +1155,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <div class="grid grid-cols-[minmax(0,1fr)_4.25rem] items-center gap-2">
                     <div class="min-w-0">
                       <div class="flex items-center justify-between gap-2">
-                        <span class="truncate font-mono text-slate-300">{driver.task_id}</span>
+                        <span class="truncate font-mono text-slate-300">{driver.task_title || driver.task_id}</span>
                         <span class="font-mono text-slate-400">{driver.score.toFixed(2)}</span>
                       </div>
                       <div class="mt-1 h-1.5 rounded bg-slate-800">

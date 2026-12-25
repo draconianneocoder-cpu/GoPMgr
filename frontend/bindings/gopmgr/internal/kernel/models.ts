@@ -140,6 +140,7 @@ export interface ProbabilityPoint {
  */
 export interface ScheduleVariance {
     "task_id": string;
+    "task_title"?: string;
     "baseline_start"?: string;
     "baseline_finish"?: string;
     "start_var_days": number;
@@ -190,6 +191,7 @@ export interface TaskEV {
  */
 export interface TornadoDriver {
     "task_id": string;
+    "task_title"?: string;
     "critical_frequency": number;
     "p50_duration": number;
     "p80_duration": number;

@@ -162,12 +162,15 @@ type Input struct {
 	Profile Profile
 }
 
-// LinkRef names one precedence relationship.
+// LinkRef names one precedence relationship. A title is empty when the task
+// has none or, for a predecessor, is not in the schedule.
 type LinkRef struct {
-	Pred string          `json:"pred"`
-	Succ string          `json:"succ"`
-	Type kernel.LinkType `json:"type"`
-	Lag  float64         `json:"lag"`
+	Pred      string          `json:"pred"`
+	PredTitle string          `json:"pred_title,omitempty"`
+	Succ      string          `json:"succ"`
+	SuccTitle string          `json:"succ_title,omitempty"`
+	Type      kernel.LinkType `json:"type"`
+	Lag       float64         `json:"lag"`
 }
 
 // Finding is one problem the audit found.
