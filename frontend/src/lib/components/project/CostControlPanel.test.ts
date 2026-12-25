@@ -551,6 +551,44 @@ describe('CostControlPanel unsaved drafts', () => {
     expect(navSession.view).toBe('project_settings');
   });
 
+  // A save clears its form, so text typed meanwhile would be lost. jsdom does
+  // not enforce `inert`, so this checks the property.
+  it.each([
+    ['cost entry', 'Amount', 'SaveCostEntry'],
+    ['reserve', 'Reserve amount', 'SaveCostReserve'],
+  ] as const)('locks the %s form while it is saved', async (_, field, save) => {
+    const app = installApp();
+    let finish!: () => void;
+    app[save].mockImplementationOnce((() => new Promise<void>((resolve) => { finish = resolve; })) as never);
+    const ui = render(CostControlPanel);
+    const input = await ui.findByRole('textbox', { name: field });
+    const form = input.closest('form') as HTMLFormElement;
+    await fireEvent.input(input, { target: { value: '125.00' } });
+    expect(form.inert).toBeFalsy();
+    await fireEvent.submit(form);
+    expect(form.inert).toBe(true);
+    finish();
+    await waitFor(() => expect((ui.getByRole('textbox', { name: field }).closest('form') as HTMLFormElement).inert).toBeFalsy());
+    expect(ui.getByRole('textbox', { name: field })).toHaveValue('');
+  });
+
+  // A chart's Overwrite saves every registered draft, so one left behind
+  // would be saved again from a panel that is gone.
+  it('leaves no draft behind when the panel is closed during a save', async () => {
+    const app = installApp();
+    let finish!: () => void;
+    app.SaveCostEntry.mockImplementationOnce((() => new Promise<void>((resolve) => { finish = resolve; })) as never);
+    const ui = render(CostControlPanel);
+    const input = await ui.findByRole('textbox', { name: 'Amount' });
+    await fireEvent.input(input, { target: { value: '125.00' } });
+    await fireEvent.submit(input.closest('form') as HTMLFormElement);
+    ui.unmount();
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    await autosave.saveAllNow();
+    expect(app.SaveCostEntry).toHaveBeenCalledTimes(1);
+  });
+
   it('never approves the baseline from the leave prompt; the note can be discarded', async () => {
     const app = installApp();
     const ui = render(CostControlPanel);

@@ -217,6 +217,41 @@ describe('DORADashboard record deployment while a save is in flight', () => {
     await waitFor(() => expect(app.ComputeDORA).toHaveBeenCalledTimes(2));
     expect(app.SaveDeployment).toHaveBeenCalledTimes(1);
   });
+
+  // The save clears the form, so text typed meanwhile would be lost. jsdom
+  // does not enforce `inert`, so this checks the property.
+  it('locks the form until the save ends', async () => {
+    const app = installApp([]);
+    let fail!: () => void;
+    app.SaveDeployment.mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error('disk is full')); }));
+    const ui = await mountLoaded(app);
+    await fireEvent.click(ui.getByRole('button', { name: '+ Deployment' }));
+    const version = ui.getByPlaceholderText('e.g. v1.4.2');
+    await fireEvent.input(version, { target: { value: 'v3.0' } });
+    const form = version.closest('section') as HTMLElement;
+    expect(form.inert).toBeFalsy();
+    await fireEvent.click(ui.getByRole('button', { name: 'Save deployment' }));
+    expect(form.inert).toBe(true);
+    fail();
+    await waitFor(() => expect(form.inert).toBe(false));
+    expect(version).toHaveValue('v3.0');
+  });
+
+  // A chart's Overwrite saves every registered draft, so one left behind
+  // would be saved from a dashboard that is gone.
+  it('leaves no draft behind when the dashboard is closed during a save', async () => {
+    const app = installApp([]);
+    let finish!: () => void;
+    app.SaveDeployment.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const ui = await mountLoaded(app);
+    await fireEvent.click(ui.getByRole('button', { name: '+ Deployment' }));
+    await fireEvent.input(ui.getByPlaceholderText('e.g. v1.4.2'), { target: { value: 'v3.0' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Save deployment' }));
+    ui.unmount();
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(await autosave.saveAllNow()).toBe(true);
+  });
 });
 
 describe('DORADashboard window changes', () => {

@@ -53,7 +53,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saved = toRows(columns);
     draftGuard.arm();
   });
-  onDestroy(() => draftGuard.disarm());
+  onDestroy(() => draftGuard.close());
   let pendingDelete = $state<Row | null>(null);
 
   const dirty = $derived(JSON.stringify(rows) !== JSON.stringify(saved));
@@ -152,6 +152,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <section
   aria-labelledby="column-manager-heading"
+  inert={busy}
   class="mx-6 mt-4 border border-slate-800 bg-slate-900 rounded-lg p-4 space-y-3"
 >
   <div class="flex items-center justify-between">

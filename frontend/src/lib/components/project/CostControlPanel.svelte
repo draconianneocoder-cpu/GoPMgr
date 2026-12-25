@@ -172,7 +172,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void load();
   });
   onDestroy(() => {
-    for (const guard of guards) guard.disarm();
+    for (const guard of guards) guard.close();
   });
 
   async function findCatalogItems() {
@@ -323,7 +323,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <label class="min-w-[16rem] flex-1 text-xs text-slate-400">Search ledger<input bind:value={searchQuery} aria-describedby="ledger-entry-help" class="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100" placeholder="Item, SKU, supplier, invoice reference, or description" /></label>
         <button disabled={searching} class="rounded border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50">{searching ? 'Searching…' : 'Search'}</button>
       </form>
-    <form class="grid grid-cols-1 gap-2 md:grid-cols-5" onsubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form inert={saving} class="grid grid-cols-1 gap-2 md:grid-cols-5" onsubmit={(event) => { event.preventDefault(); void save(); }}>
       <label class="text-xs text-slate-400">Cost type<select disabled={mutationDisabled} bind:value={typeID} aria-describedby="ledger-entry-help" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100">{#each activeTypes as type}<option value={type.id}>{type.name}</option>{/each}</select></label>
       <label class="text-xs text-slate-400">State<select disabled={mutationDisabled} bind:value={kind} aria-describedby="ledger-entry-help" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100"><option value="planned">Planned</option><option value="commitment">Commitment</option><option value="actual">Actual</option></select></label>
       <label class="text-xs text-slate-400">Amount<input disabled={mutationDisabled} bind:value={amount} aria-describedby="ledger-entry-help" inputmode="decimal" required aria-label="Amount" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="0.00" /></label>
@@ -360,7 +360,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </section>
     <section aria-labelledby="reserve-governance-heading" class="border-t border-slate-800 pt-3">
       <div class="mb-2"><h3 id="reserve-governance-heading" class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Reserve governance</h3><p id="reserve-governance-help" class="mt-1 text-[10px] text-slate-500">Keep contingency and management reserves distinct. A reserve balance is not a posted cost.</p></div>
-      <form class="grid grid-cols-1 gap-2 md:grid-cols-4" onsubmit={(event) => { event.preventDefault(); void saveReserve(); }}>
+      <form inert={saving} class="grid grid-cols-1 gap-2 md:grid-cols-4" onsubmit={(event) => { event.preventDefault(); void saveReserve(); }}>
       <label class="text-xs text-slate-400">Reserve<select disabled={mutationDisabled} bind:value={reserveKind} aria-describedby="reserve-governance-help" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100"><option value="contingency">Contingency — known risks</option><option value="management">Management — unknown risks</option></select></label>
       <label class="text-xs text-slate-400">Amount<input disabled={mutationDisabled} bind:value={reserveAmount} aria-describedby="reserve-governance-help" inputmode="decimal" required aria-label="Reserve amount" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="0.00" /></label>
       <label class="text-xs text-slate-400 md:col-span-2">Basis / owner note<input disabled={mutationDisabled} bind:value={reserveDescription} aria-describedby="reserve-governance-help" required class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>

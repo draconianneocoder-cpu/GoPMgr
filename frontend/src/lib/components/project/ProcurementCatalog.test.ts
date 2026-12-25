@@ -79,6 +79,61 @@ describe('ProcurementCatalog unsaved dialog', () => {
     expect(navSession.view).toBe('project_settings');
     expect(ui.queryByRole('dialog')).toBeNull();
   });
+
+  // A save closes the dialog, so text typed meanwhile, or a dialog opened
+  // meanwhile, would be lost. jsdom does not enforce `inert`, so this checks
+  // the property.
+  it.each([
+    ['supplier', 'SaveCatalogVendor'],
+    ['item', 'SaveCatalogItem'],
+  ] as const)('locks the %s dialog while it is saved, and gives it the focus back if that fails', async (kind, save) => {
+    const app = installApp();
+    let fail!: () => void;
+    app[save].mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('disk is full')); }));
+    const ui = render(ProcurementCatalog);
+    await fireEvent.click(await ui.findByRole('button', { name: `New ${kind}` }));
+    await fireEvent.input(ui.getByLabelText('Name'), { target: { value: 'Bolt' } });
+    const dialog = ui.getByRole('dialog');
+    const form = dialog.querySelector('form') as HTMLFormElement;
+    await fireEvent.submit(form);
+    expect(form.inert).toBe(true);
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    await fireEvent.click(ui.getByRole('button', { name: kind === 'item' ? 'New supplier' : 'New item' }));
+    expect(ui.getByRole('dialog')).toBe(dialog);
+
+    (document.activeElement as HTMLElement).blur(); // as a browser does for an inert field
+    fail();
+    await waitFor(() => expect(form.inert).toBe(false));
+    expect(ui.getByLabelText('Name')).toHaveValue('Bolt');
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(ui.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the next dialog locked when the list refresh of the save before it ends', async () => {
+    const app = installApp();
+    const ui = render(ProcurementCatalog);
+    await fireEvent.click(await ui.findByRole('button', { name: 'New supplier' }));
+    await fireEvent.input(ui.getByLabelText('Name'), { target: { value: 'Bolt Co' } });
+    let refreshed!: () => void;
+    app.ListCatalogVendors.mockImplementationOnce(() => new Promise((resolve) => { refreshed = () => resolve([]); }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Save supplier' }));
+    await waitFor(() => expect(ui.queryByRole('dialog')).toBeNull());
+
+    await fireEvent.click(ui.getByRole('button', { name: 'New item' }));
+    await fireEvent.input(ui.getByLabelText('Name'), { target: { value: 'Bolt' } });
+    let stored!: () => void;
+    app.SaveCatalogItem.mockImplementationOnce((item) => new Promise((resolve) => { stored = () => resolve(item); }));
+    const form = ui.getByRole('dialog').querySelector('form') as HTMLFormElement;
+    await fireEvent.submit(form);
+    refreshed();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(form.inert).toBe(true);
+    await fireEvent.submit(form);
+    expect(app.SaveCatalogItem).toHaveBeenCalledTimes(1);
+    stored();
+    await waitFor(() => expect(ui.queryByRole('dialog')).toBeNull());
+  });
 });
 
 // Keyboard focus moves into the dialog when it opens and returns to the
