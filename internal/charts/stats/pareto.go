@@ -10,8 +10,8 @@ import (
 
 // ParetoItem is one (label, count) pair the user enters.
 type ParetoItem struct {
-	Label string  `json:"label"`
-	Count float64 `json:"count"`
+	Label string `json:"label"`
+	Count Number `json:"count"`
 }
 
 // ParetoDocument is the JSON shape stored in db.charts.data.
@@ -40,14 +40,15 @@ func ParsePareto(raw string) (ParetoDocument, error) {
 // The 80/20 rule's vital-few cut-off is rendered as an annotation
 // horizontal line at 80% on the right axis.
 //
-// Counts cannot be negative. A negative item is left out: counted, it
+// An item without a count is left out: it is not a count of 0. Counts
+// cannot be negative either. A negative item is left out: counted, it
 // pushed the cumulative line past the right axis's 100% (10, 2 and -4
 // gave 125%, 150%, 100%), where the chart clipped it. The stored document
 // keeps the value; the editor says which items are left out.
 func LayoutPareto(doc ParetoDocument) StatsLayout {
 	items := make([]ParetoItem, 0, len(doc.Items))
 	for _, it := range doc.Items {
-		if it.Count >= 0 {
+		if it.Count >= 0 { // false for an empty count
 			items = append(items, it)
 		}
 	}
@@ -60,15 +61,15 @@ func LayoutPareto(doc ParetoDocument) StatsLayout {
 	var total float64
 	for i, it := range items {
 		cats[i] = it.Label
-		counts[i] = it.Count
-		total += it.Count
+		counts[i] = float64(it.Count)
+		total += counts[i]
 	}
 
 	cumPct := make([]float64, len(items))
 	if total > 0 {
 		var running float64
-		for i, it := range items {
-			running += it.Count
+		for i := range items {
+			running += counts[i]
 			cumPct[i] = (running / total) * 100
 		}
 	}

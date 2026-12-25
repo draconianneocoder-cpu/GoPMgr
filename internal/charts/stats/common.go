@@ -23,13 +23,14 @@ import "strconv"
 // categories or x-points. `Type` is optional and only used by charts
 // that mix series shapes — e.g., Pareto layers a "line" series for
 // the cumulative-percentage curve on top of a "bar" series of counts.
+// An empty value is a gap in the chart, not 0.
 type Series struct {
-	Name   string    `json:"name"`
-	Values []float64 `json:"values"`
-	Type   string    `json:"type,omitempty"`   // "" | "line" | "bar" | "area"
-	Color  string    `json:"color,omitempty"`  // optional hex, frontend defaults if empty
-	YAxis  string    `json:"y_axis,omitempty"` // "" | "left" | "right" — Pareto uses right for %
-	Dashed bool      `json:"dashed,omitempty"`
+	Name   string  `json:"name"`
+	Values Numbers `json:"values"`
+	Type   string  `json:"type,omitempty"`   // "" | "line" | "bar" | "area"
+	Color  string  `json:"color,omitempty"`  // optional hex, frontend defaults if empty
+	YAxis  string  `json:"y_axis,omitempty"` // "" | "left" | "right" — Pareto uses right for %
+	Dashed bool    `json:"dashed,omitempty"`
 }
 
 // AxisConfig configures one chart axis.
@@ -104,10 +105,13 @@ type StatsLayout struct {
 // floatsToStrings converts a slice of floats to their string
 // representations using a compact format. Used when a chart's x-axis
 // is numeric (e.g. day numbers) but the frontend expects category
-// labels.
-func floatsToStrings(xs []float64) []string {
+// labels. An empty number has an empty label.
+func floatsToStrings(xs Numbers) []string {
 	out := make([]string, len(xs))
 	for i, x := range xs {
+		if empty(x) {
+			continue
+		}
 		out[i] = strconv.FormatFloat(x, 'g', -1, 64)
 	}
 	return out

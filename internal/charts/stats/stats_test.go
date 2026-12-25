@@ -368,3 +368,54 @@ func TestLayoutControl_CategoriesFromX(t *testing.T) {
 		t.Errorf("categories: got %v, want [10 20]", layout.Categories)
 	}
 }
+
+// One empty sample, counted as 0, moved the upper limit from 10.8 to 16.3:
+// the real outlier lost its flag and the empty row was flagged instead.
+func TestLayoutControl_EmptySampleIsNotCounted(t *testing.T) {
+	doc, err := ParseControl(`{"y":[10,10.2,10,null,10.2,10,10.2,10,10.2,10,10.2,10,10.2,11,10.2,10,10.2,10,10.2,10,10.2]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := LayoutControl(doc)
+	// 20 samples: sum 203; squared deviations add up to 0.95; σ = √0.05.
+	near(t, "Mean", layout.Annotations[0].Value, 10.15)
+	near(t, "UCL", layout.Annotations[1].Value, 10.15+3*math.Sqrt(0.05))
+	near(t, "LCL", layout.Annotations[2].Value, 10.15-3*math.Sqrt(0.05))
+	if len(layout.Flags) != 1 || layout.Flags[0].Point != 13 {
+		t.Errorf("flags = %+v, want only the outlier at point 13", layout.Flags)
+	}
+}
+
+// An empty limit beside a given one was a limit of 0, which flagged every
+// sample below 0 (or, for an empty UCL, above it). No line is drawn for it.
+// Empty or 0 in both limits still means automatic.
+func TestLayoutControl_EmptyLimit(t *testing.T) {
+	cases := []struct {
+		name, limits string
+		lines        map[string]float64
+	}{
+		{"only UCL", `"ucl":9,"lcl":null`, map[string]float64{"Mean": 0, "UCL": 9}},
+		{"only LCL", `"ucl":null,"lcl":-9`, map[string]float64{"Mean": 0, "LCL": -9}},
+		{"mean and both limits empty", `"mean":null,"ucl":null,"lcl":null`, map[string]float64{"Mean": 0, "UCL": 6, "LCL": -6}},
+		{"one empty, one 0", `"ucl":null,"lcl":0`, map[string]float64{"Mean": 0, "UCL": 6, "LCL": -6}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := ParseControl(`{"y":[-2,0,2],` + tc.limits + `}`) // mean 0, σ 2
+			if err != nil {
+				t.Fatal(err)
+			}
+			layout := LayoutControl(doc)
+			got := map[string]float64{}
+			for _, a := range layout.Annotations {
+				got[a.Label] = a.Value
+			}
+			if !reflect.DeepEqual(got, tc.lines) {
+				t.Errorf("lines = %v, want %v", got, tc.lines)
+			}
+			if len(layout.Flags) != 0 {
+				t.Errorf("flags = %+v, want none", layout.Flags)
+			}
+		})
+	}
+}

@@ -59,7 +59,7 @@ function buildPieConfig(l: StatsLayout, theme: StatsChartTheme): ChartConfigurat
 }
 
 function buildParetoConfig(l: StatsLayout, theme: StatsChartTheme): ChartConfiguration {
-  const datasets: ChartDataset<'line' | 'bar', number[]>[] = (l.series ?? []).map(
+  const datasets: ChartDataset<'line' | 'bar', (number | null)[]>[] = (l.series ?? []).map(
     (series, index) => baseDataset(series, index, theme, true),
   );
   return {
@@ -86,7 +86,7 @@ function buildParetoConfig(l: StatsLayout, theme: StatsChartTheme): ChartConfigu
 }
 
 function buildCartesianConfig(l: StatsLayout, theme: StatsChartTheme): ChartConfiguration {
-  const datasets: ChartDataset<'line' | 'bar', number[]>[] = (l.series ?? []).map(
+  const datasets: ChartDataset<'line' | 'bar', (number | null)[]>[] = (l.series ?? []).map(
     (series, index) => baseDataset(series, index, theme, false, l),
   );
   return {
@@ -110,10 +110,10 @@ function baseDataset(
   theme: StatsChartTheme,
   allowDualY: boolean,
   layout?: StatsLayout,
-): ChartDataset<'line' | 'bar', number[]> {
+): ChartDataset<'line' | 'bar', (number | null)[]> {
   const color = seriesColor(theme, index, series.color);
   const type = series.type || 'line';
-  const dataset: ChartDataset<'line' | 'bar', number[]> = {
+  const dataset: ChartDataset<'line' | 'bar', (number | null)[]> = {
     type: type === 'area' ? 'line' : type,
     label: series.name,
     data: series.values,
@@ -133,7 +133,7 @@ function baseDataset(
 }
 
 function pointColors(
-  values: number[],
+  values: (number | null)[],
   seriesIndex: number,
   baseColor: string,
   theme: StatsChartTheme,

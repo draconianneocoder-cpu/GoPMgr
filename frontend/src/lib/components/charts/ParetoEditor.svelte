@@ -12,7 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Item {
     label: string;
-    count: number;
+    count: number | null;
   }
   interface ParetoDoc {
     title?: string;
@@ -28,10 +28,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function removeItem(i: number) {
     doc.items = doc.items.filter((_, idx) => idx !== i);
   }
-  // The layout leaves negative counts out of the chart; name them here so an
-  // item never disappears without a reason.
+  // The layout leaves out an item whose count is empty or negative; name it
+  // here so an item never disappears without a reason.
+  const isLeftOut = (it: Item) => it.count === null || it.count < 0;
   const leftOut = $derived(
-    doc.items.flatMap((it, i) => (it.count < 0 ? [it.label || String(i + 1)] : [])),
+    doc.items.flatMap((it, i) => (isLeftOut(it) ? [it.label || String(i + 1)] : [])),
   );
 </script>
 
@@ -67,7 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <input bind:value={doc.items[i].label} aria-label={t('a11y.rowField', { field: t('a11y.col.category'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded" />
             </td>
             <td class="p-1 border-b border-l border-slate-800">
-              <input type="number" min="0" bind:value={doc.items[i].count} aria-invalid={doc.items[i].count < 0} aria-label={t('a11y.rowField', { field: t('a11y.col.count'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
+              <input type="number" min="0" bind:value={doc.items[i].count} aria-invalid={isLeftOut(doc.items[i])} aria-label={t('a11y.rowField', { field: t('a11y.col.count'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
             </td>
             <td class="p-1 border-b border-l border-slate-800 text-center">
               <Button variant="remove" class="text-xs" onclick={() => removeItem(i)} aria-label="Remove item" title="Remove item">×</Button>
@@ -78,7 +79,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </table>
     <button onclick={addItem} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded mt-3">+ Item</button>
     <p class="text-xs text-amber-300 mt-3 max-w-xl" role="status">
-      {#if leftOut.length}{t('pareto.negativeLeftOut', { labels: formatList(leftOut) })}{/if}
+      {#if leftOut.length}{t('pareto.leftOut', { labels: formatList(leftOut) })}{/if}
     </p>
 
     <p class="text-[10px] text-slate-500 mt-3 max-w-xl">

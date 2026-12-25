@@ -72,10 +72,10 @@ func TestLayoutLine_KindAndSeriesType(t *testing.T) {
 	doc := LineDocument{
 		XStr: []string{"d1"},
 		Series: []struct {
-			Name   string    `json:"name"`
-			Y      []float64 `json:"y"`
-			Color  string    `json:"color,omitempty"`
-			Dashed bool      `json:"dashed,omitempty"`
+			Name   string  `json:"name"`
+			Y      Numbers `json:"y"`
+			Color  string  `json:"color,omitempty"`
+			Dashed bool    `json:"dashed,omitempty"`
 		}{{Name: "Actual", Y: []float64{5}}},
 	}
 	layout := LayoutLine(doc)
@@ -182,9 +182,9 @@ func TestParsePie_InvalidJSON(t *testing.T) {
 func TestLayoutPie_ZeroTotal_AllPctZero(t *testing.T) {
 	doc := PieDocument{
 		Slices: []struct {
-			Label string  `json:"label"`
-			Value float64 `json:"value"`
-			Color string  `json:"color,omitempty"`
+			Label string `json:"label"`
+			Value Number `json:"value"`
+			Color string `json:"color,omitempty"`
 		}{{Label: "A", Value: 0}, {Label: "B", Value: 0}},
 	}
 	layout := LayoutPie(doc)
@@ -198,9 +198,9 @@ func TestLayoutPie_ZeroTotal_AllPctZero(t *testing.T) {
 func TestLayoutPie_SingleSlice_100Percent(t *testing.T) {
 	doc := PieDocument{
 		Slices: []struct {
-			Label string  `json:"label"`
-			Value float64 `json:"value"`
-			Color string  `json:"color,omitempty"`
+			Label string `json:"label"`
+			Value Number `json:"value"`
+			Color string `json:"color,omitempty"`
 		}{{Label: "All", Value: 42}},
 	}
 	layout := LayoutPie(doc)
@@ -230,9 +230,9 @@ func TestLayoutPie_MultiSliceProportional(t *testing.T) {
 	// A=50, B=30, C=20; total=100 -> 50%, 30%, 20%
 	doc := PieDocument{
 		Slices: []struct {
-			Label string  `json:"label"`
-			Value float64 `json:"value"`
-			Color string  `json:"color,omitempty"`
+			Label string `json:"label"`
+			Value Number `json:"value"`
+			Color string `json:"color,omitempty"`
 		}{{Label: "A", Value: 50}, {Label: "B", Value: 30}, {Label: "C", Value: 20}},
 	}
 	layout := LayoutPie(doc)
@@ -441,7 +441,7 @@ func TestParseCumFlow_InvalidJSON(t *testing.T) {
 func TestLayoutCumFlow_KindAndStacked(t *testing.T) {
 	doc := CumFlowDocument{
 		Days:   []float64{1, 2},
-		States: map[string][]float64{"done": {5, 8}},
+		States: map[string]Numbers{"done": {5, 8}},
 	}
 	layout := LayoutCumFlow(doc)
 	if layout.Kind != "cumulative_flow" {
@@ -455,7 +455,7 @@ func TestLayoutCumFlow_KindAndStacked(t *testing.T) {
 func TestLayoutCumFlow_SeriesTypeArea(t *testing.T) {
 	doc := CumFlowDocument{
 		Days:   []float64{1},
-		States: map[string][]float64{"todo": {3}},
+		States: map[string]Numbers{"todo": {3}},
 	}
 	layout := LayoutCumFlow(doc)
 	if len(layout.Series) != 1 || layout.Series[0].Type != "area" {
@@ -466,7 +466,7 @@ func TestLayoutCumFlow_SeriesTypeArea(t *testing.T) {
 func TestLayoutCumFlow_AlphabeticalOrderWhenNoStateOrder(t *testing.T) {
 	doc := CumFlowDocument{
 		Days:   []float64{1},
-		States: map[string][]float64{"todo": {3}, "doing": {2}, "done": {5}},
+		States: map[string]Numbers{"todo": {3}, "doing": {2}, "done": {5}},
 	}
 	layout := LayoutCumFlow(doc)
 	if len(layout.Series) != 3 {
@@ -482,7 +482,7 @@ func TestLayoutCumFlow_AlphabeticalOrderWhenNoStateOrder(t *testing.T) {
 func TestLayoutCumFlow_ExplicitStateOrderFiltersAbsent(t *testing.T) {
 	doc := CumFlowDocument{
 		Days:       []float64{1},
-		States:     map[string][]float64{"todo": {3}, "done": {5}},
+		States:     map[string]Numbers{"todo": {3}, "done": {5}},
 		StateOrder: []string{"done", "missing", "todo"},
 	}
 	layout := LayoutCumFlow(doc)

@@ -9,18 +9,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // adds it as a second series.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { nextRowNumber } from './_stats_types';
 
   interface BurnDownDoc {
     title?: string;
     y_label?: string;
-    days: number[];
-    remaining: number[];
+    days: (number | null)[];
+    remaining: (number | null)[];
   }
 
   let doc = $state<BurnDownDoc>({ title: '', y_label: 'Remaining', days: [], remaining: [] });
 
   function addRow() {
-    const nextDay = doc.days.length === 0 ? 0 : doc.days[doc.days.length - 1] + 1;
+    const nextDay = nextRowNumber(doc.days, 0);
     doc.days.push(nextDay);
     doc.remaining.push(doc.remaining.length > 0 ? doc.remaining[doc.remaining.length - 1] : 0);
     doc.days = [...doc.days];
@@ -79,6 +80,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       The dashed grey line is the ideal trajectory — a straight line from
       the initial remaining count down to zero across all days. If the
       cyan actual line stays above the ideal, the team is behind schedule.
+      There is no ideal line while the first remaining count is empty.
     </p>
   {/snippet}
 </StatsEditorShell>

@@ -12,7 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface SeriesDef {
     name: string;
-    y: number[];
+    y: (number | null)[];
     color?: string;
     dashed?: boolean;
   }

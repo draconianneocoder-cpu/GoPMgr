@@ -196,7 +196,7 @@ describe('PieEditor negative slices', () => {
     });
     const { findByText, getByRole } = render(PieEditor);
 
-    await findByText('Left out of the pie: Refund. A slice must be 0 or more.');
+    await findByText('Left out of the pie: Refund. A slice needs a number of 0 or more.');
     expect(getByRole('spinbutton', { name: 'Value, row 2' })).toHaveAttribute('aria-invalid', 'true');
     expect(getByRole('spinbutton', { name: 'Value, row 1' })).toHaveAttribute('aria-invalid', 'false');
   });
@@ -269,5 +269,83 @@ describe('stats editor write order', () => {
     await waitFor(() => expect(app.SaveChart).toHaveBeenCalledTimes(2));
     expect(JSON.parse(app.SaveChart.mock.calls[1][0].data).slices[0].label).toBe('Second');
     releases.forEach((r) => r());
+  });
+});
+
+// A cleared number box is stored as null. Go counted it as 0 (see
+// TestLayout_StatsEmptyNumberIsAGap); the cumulative flow editor stored and
+// showed the 0 itself.
+describe('empty number boxes', () => {
+  async function openEditor(name: string, kind: string, doc: object, layout: object | null = null) {
+    const { default: Editor } = await import(`./${name}.svelte`);
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind, title: 'C', data: JSON.stringify(doc) })),
+      LayoutChart: vi.fn(async () => ({ body: layout })),
+    });
+    const ui = render(Editor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    const stored = async () => {
+      app.SaveChart.mockClear();
+      await fireEvent.click(ui.getByRole('button', { name: /^save$/i }));
+      await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+      return JSON.parse((app.SaveChart.mock.lastCall![0] as { data: string }).data);
+    };
+    return { ui, stored };
+  }
+
+  it.each([
+    ['LineEditor', 'line', { x_str: ['Jan'], series: [{ name: 'S', y: [7] }] }, 'S, Jan', { series: [{ name: 'S', y: [null] }] }],
+    ['BarEditor', 'bar', { categories: ['Jan'], series: [{ name: 'S', values: [7] }] }, 'S, Jan', { series: [{ name: 'S', values: [null] }] }],
+    ['BurnUpEditor', 'burnup', { days: [1], completed: [7], scope: [9] }, 'Completed, row 1', { completed: [null], scope: [9] }],
+    ['BurnDownEditor', 'burndown', { days: [1], remaining: [7] }, 'Remaining, row 1', { remaining: [null] }],
+    ['ControlChartEditor', 'control', { x: [1], y: [7] }, 'Measurement, row 1', { y: [null] }],
+    ['CumulativeFlowEditor', 'cumulative_flow', { days: [1], states: { todo: [7] }, state_order: ['todo'] }, /^todo/, { states: { todo: [null] } }],
+    ['ParetoEditor', 'pareto', { items: [{ label: 'A', count: 7 }] }, 'Count, row 1', { items: [{ label: 'A', count: null }] }],
+    ['PieEditor', 'pie', { slices: [{ label: 'A', value: 7 }] }, 'Value, row 1', { slices: [{ label: 'A', value: null }] }],
+  ] as [string, string, object, string | RegExp, object][])('%s stores an empty box as no number and keeps it empty', async (name, kind, doc, label, want) => {
+    const { ui, stored } = await openEditor(name, kind, doc);
+    const box = await ui.findByRole('spinbutton', { name: label });
+    expect(box).toHaveValue(7);
+    await fireEvent.input(box, { target: { value: '' } });
+    expect(await stored()).toMatchObject(want);
+    expect(ui.getByRole('spinbutton', { name: label })).toHaveValue(null);
+  });
+
+  it('stores a 0 typed into the cumulative flow table as 0', async () => {
+    const { ui, stored } = await openEditor('CumulativeFlowEditor', 'cumulative_flow', { days: [1], states: { todo: [null] }, state_order: ['todo'] });
+    const box = await ui.findByRole('spinbutton', { name: /^todo/ });
+    expect(box).toHaveValue(null);
+    await fireEvent.input(box, { target: { value: '0' } });
+    expect(await stored()).toMatchObject({ states: { todo: [0] } });
+  });
+
+  it.each([
+    ['BurnDownEditor', 'burndown', '+ Day', { days: [1, 2, null], remaining: [9, 8, 7] }, 'days'],
+    ['BurnUpEditor', 'burnup', '+ Day', { days: [1, 2, null], completed: [1, 2, 3], scope: [9, 9, 9] }, 'days'],
+    ['ControlChartEditor', 'control', '+ Sample', { x: [1, 2, null], y: [5, 5, 5] }, 'x'],
+    ['CumulativeFlowEditor', 'cumulative_flow', '+ Day', { days: [1, 2, null], states: { a: [1, 1, 1] }, state_order: ['a'] }, 'days'],
+  ])('%s numbers a new row after an empty one', async (name, kind, button, doc, key) => {
+    const { ui, stored } = await openEditor(name, kind, doc);
+    await fireEvent.click(await ui.findByRole('button', { name: button }));
+    expect((await stored())[key]).toEqual([1, 2, null, 4]);
+  });
+
+  it.each([
+    [[5, null], true],
+    [[5, 0], false],
+  ])('says that the chart leaves a gap (values %j)', async (values, shown) => {
+    const layout = { kind: 'control', x_axis: {}, y_axis: {}, categories: ['1', '2'], series: [{ name: 'M', values }] };
+    const { ui } = await openEditor('ControlChartEditor', 'control', { x: [1, 2], y: values }, layout);
+    await ui.findByRole('img', { name: /Control chart/ });
+    expect(!!ui.queryByText(/leaves a gap/)).toBe(shown);
+  });
+
+  it.each([
+    ['PieEditor', 'pie', { slices: [{ label: 'A', value: 3 }, { label: 'B', value: null }] }, 'Left out of the pie: B. A slice needs a number of 0 or more.', 'Value, row 2'],
+    ['ParetoEditor', 'pareto', { items: [{ label: 'A', count: 3 }, { label: 'B', count: null }] }, 'Left out of the chart: B. An item needs a count of 0 or more.', 'Count, row 2'],
+  ])('%s names an item without a number', async (name, kind, doc, message, label) => {
+    const { ui } = await openEditor(name, kind, doc);
+    await ui.findByText(message);
+    expect(ui.getByRole('spinbutton', { name: label })).toHaveAttribute('aria-invalid', 'true');
   });
 });

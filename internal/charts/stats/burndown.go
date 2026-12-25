@@ -10,10 +10,10 @@ import "encoding/json"
 // trajectory (straight line from Remaining[0] to 0 across all days)
 // is computed server-side so the GUI never has to.
 type BurnDownDocument struct {
-	Title     string    `json:"title,omitempty"`
-	YLabel    string    `json:"y_label,omitempty"`
-	Days      []float64 `json:"days"`
-	Remaining []float64 `json:"remaining"`
+	Title     string  `json:"title,omitempty"`
+	YLabel    string  `json:"y_label,omitempty"`
+	Days      Numbers `json:"days"`
+	Remaining Numbers `json:"remaining"`
 }
 
 // ParseBurnDown decodes the JSON blob.
@@ -49,9 +49,10 @@ func LayoutBurnDown(doc BurnDownDocument) StatsLayout {
 
 // computeIdealBurnDown builds a straight line from remaining[0] (the
 // committed scope) down to 0 across n samples. Returns an empty slice
-// if there's no committed scope to burn down from.
-func computeIdealBurnDown(remaining []float64, n int) []float64 {
-	if n == 0 || len(remaining) == 0 {
+// if there's no committed scope to burn down from, which includes a first
+// entry left empty.
+func computeIdealBurnDown(remaining Numbers, n int) []float64 {
+	if n == 0 || len(remaining) == 0 || empty(remaining[0]) {
 		return []float64{}
 	}
 	start := remaining[0]

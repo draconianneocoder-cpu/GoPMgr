@@ -6,6 +6,7 @@ package charts
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"gopmgr/internal/charts/dag"
@@ -290,5 +291,55 @@ func TestLayout_Activity_CycleError(t *testing.T) {
 	_, err := Layout(KindActivity, cycleJSON)
 	if !errors.Is(err, flow.ErrCycleActivity) {
 		t.Errorf("Layout(KindActivity, cycle) err = %v, want flow.ErrCycleActivity", err)
+	}
+}
+
+// A box left empty in a chart editor is stored as null, and Go read null as
+// 0: an empty day printed as "no work left", and an empty item took a share
+// of the total. An empty number is a gap; it moves no other point, and it
+// must not be an error, because SaveChart lays the chart out before storing
+// it and would refuse every other edit too.
+func TestLayout_StatsEmptyNumberIsAGap(t *testing.T) {
+	cases := []struct {
+		name string
+		kind Kind
+		data string
+		want []string // fragments of the layout JSON
+	}{
+		{"line", KindLine, `{"x":[1,null,3],"series":[{"name":"S","y":[1,null,3]}]}`,
+			[]string{`"categories":["1","","3"]`, `"values":[1,null,3]`}},
+		{"a whole list without numbers", KindLine, `{"x_str":["a"],"series":[{"name":"S","y":null}]}`,
+			[]string{`"values":[]`}},
+		{"bar", KindBar, `{"categories":["a","b"],"series":[{"name":"S","values":[null,2]}]}`,
+			[]string{`"values":[null,2]`}},
+		{"burn-up keeps a real 0", KindBurnUp, `{"days":[1,2],"completed":[0,null],"scope":[null,9]}`,
+			[]string{`"values":[0,null]`, `"values":[null,9]`}},
+		{"burn-down", KindBurnDown, `{"days":[0,null,2],"remaining":[8,null,0]}`,
+			[]string{`"categories":["0","","2"]`, `"values":[8,null,0]`, `"values":[8,4,0]`}},
+		{"burn-down without a starting amount has no ideal line", KindBurnDown, `{"days":[0,1,2],"remaining":[null,8,6]}`,
+			[]string{`"values":[null,8,6]`, `"name":"Ideal","values":[]`}},
+		// The states are stacked, so the height of every state above an
+		// unknown one is unknown too.
+		{"cumulative flow", KindCumulativeFlow, `{"days":[1,2,3],"states":{"todo":[5,null,1],"doing":[1,2,null],"done":[0,3,4]},"state_order":["todo","doing","done"]}`,
+			[]string{`"name":"todo","values":[5,null,1]`, `"name":"doing","values":[1,null,null]`, `"name":"done","values":[0,null,null]`}},
+		{"control", KindControl, `{"x":[1,2],"y":[null,4]}`,
+			[]string{`"values":[null,4]`, `"value":4,"label":"Mean"`}},
+		{"pareto", KindPareto, `{"items":[{"label":"A","count":3},{"label":"B","count":null},{"label":"C","count":1}]}`,
+			[]string{`"categories":["A","C"]`, `"values":[3,1]`, `"values":[75,100]`}},
+		{"pie", KindPie, `{"slices":[{"label":"A","value":3},{"label":"B","value":null},{"label":"C","value":1}]}`,
+			[]string{`"slices":[{"label":"A","value":3,"pct":75},{"label":"C","value":1,"pct":25}]`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := Layout(tc.kind, tc.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(string(res.Body), want) {
+					t.Errorf("layout has no %s\n got %s", want, res.Body)
+				}
+			}
+		})
 	}
 }

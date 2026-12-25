@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Slice {
     label: string;
-    value: number;
+    value: number | null;
     color?: string;
   }
   interface PieDoc {
@@ -27,10 +27,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function removeSlice(i: number) {
     doc.slices = doc.slices.filter((_, idx) => idx !== i);
   }
-  // The layout leaves negative slices out of the pie; name them here so a
-  // slice never disappears without a reason.
+  // The layout leaves out a slice that is empty or negative; name it here so
+  // a slice never disappears without a reason.
+  const isLeftOut = (s: Slice) => s.value === null || s.value < 0;
   const leftOut = $derived(
-    doc.slices.flatMap((s, i) => (s.value < 0 ? [s.label || String(i + 1)] : [])),
+    doc.slices.flatMap((s, i) => (isLeftOut(s) ? [s.label || String(i + 1)] : [])),
   );
 </script>
 
@@ -61,7 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <input bind:value={doc.slices[i].label} aria-label={t('a11y.rowField', { field: t('a11y.col.label'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded" />
             </td>
             <td class="p-1 border-b border-l border-slate-800">
-              <input type="number" min="0" bind:value={doc.slices[i].value} aria-invalid={doc.slices[i].value < 0} aria-label={t('a11y.rowField', { field: t('a11y.col.value'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
+              <input type="number" min="0" bind:value={doc.slices[i].value} aria-invalid={isLeftOut(doc.slices[i])} aria-label={t('a11y.rowField', { field: t('a11y.col.value'), row: i + 1 })} class="w-full bg-transparent text-sm px-2 py-1 focus:bg-slate-950 rounded text-right" />
             </td>
             <td class="p-1 border-b border-l border-slate-800">
               <input bind:value={doc.slices[i].color} placeholder="#22d3ee" aria-label={t('a11y.rowField', { field: t('a11y.col.color'), row: i + 1 })} class="w-full bg-transparent text-xs px-2 py-1 focus:bg-slate-950 rounded font-mono" />
@@ -75,7 +76,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </table>
     <button onclick={addSlice} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded mt-3">+ Slice</button>
     <p class="text-xs text-amber-300 mt-3 max-w-2xl" role="status">
-      {#if leftOut.length}{t('pie.negativeLeftOut', { labels: formatList(leftOut) })}{/if}
+      {#if leftOut.length}{t('pie.leftOut', { labels: formatList(leftOut) })}{/if}
     </p>
   {/snippet}
 </StatsEditorShell>

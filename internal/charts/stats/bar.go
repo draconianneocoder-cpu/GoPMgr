@@ -9,12 +9,12 @@ import "encoding/json"
 // fields are optional so ordinary bar charts stay compact, while
 // generated overlays can render reference lines on top of bars.
 type BarSeries struct {
-	Name   string    `json:"name"`
-	Values []float64 `json:"values"`
-	Color  string    `json:"color,omitempty"`
-	Type   string    `json:"type,omitempty"`
-	YAxis  string    `json:"y_axis,omitempty"`
-	Dashed bool      `json:"dashed,omitempty"`
+	Name   string  `json:"name"`
+	Values Numbers `json:"values"`
+	Color  string  `json:"color,omitempty"`
+	Type   string  `json:"type,omitempty"`
+	YAxis  string  `json:"y_axis,omitempty"`
+	Dashed bool    `json:"dashed,omitempty"`
 }
 
 // BarDocument is the JSON shape stored in db.charts.data for a Bar

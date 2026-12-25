@@ -10,15 +10,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // in the rendered chart automatically.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { nextRowNumber } from './_stats_types';
 
   interface ControlDoc {
     title?: string;
     y_label?: string;
-    x: number[];
-    y: number[];
-    mean?: number;
-    ucl?: number;
-    lcl?: number;
+    x: (number | null)[];
+    y: (number | null)[];
+    mean?: number | null;
+    ucl?: number | null;
+    lcl?: number | null;
   }
 
   let doc = $state<ControlDoc>({
@@ -32,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   function addRow() {
-    const next = doc.x.length === 0 ? 1 : doc.x[doc.x.length - 1] + 1;
+    const next = nextRowNumber(doc.x, 1);
     doc.x = [...doc.x, next];
     doc.y = [...doc.y, 0];
   }
@@ -114,7 +115,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <p class="text-[10px] text-slate-500 mt-3 max-w-xl">
       Leave Mean at 0 to use your samples' mean. Leave both UCL and LCL at 0
       to set them to mean ± 3σ; set either one and both are used as
-      entered. Out-of-control points (outside [LCL, UCL]) are highlighted
+      entered, with no line for an empty one. Out-of-control points (outside [LCL, UCL]) are highlighted
       red in the chart.
     </p>
   {/snippet}

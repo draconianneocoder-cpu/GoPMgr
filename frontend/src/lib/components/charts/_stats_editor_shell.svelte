@@ -32,6 +32,7 @@ JSON.stringified back to db.charts.data.
   import StatsChart from './StatsChart.svelte';
   import type { Snippet } from 'svelte';
   import type { StatsLayout } from './_stats_types';
+  import { t } from '../../i18n/i18n.svelte';
 
   let {
     headingLabel,
@@ -47,6 +48,7 @@ JSON.stringified back to db.charts.data.
 
   let chart = $state<ChartRecord | null>(null);
   let layout = $state<StatsLayout | null>(null);
+  const hasGap = $derived((layout?.series ?? []).some((s) => (s.values ?? []).includes(null)));
   // The histogram generator uses this marker to find and refresh its saved bar chart.
   let disableAnimation = $derived(chart?.kind === 'bar' && hasHistogramSource(chart.config));
 
@@ -220,6 +222,7 @@ JSON.stringified back to db.charts.data.
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">
       {#if layout}
         <StatsChart {layout} height={380} {disableAnimation} />
+        <p class="text-xs text-amber-300 mt-2" role="status">{#if hasGap}{t('chart.gap')}{/if}</p>
       {:else}
         <p class="text-sm text-slate-500 text-center py-12" role="status" aria-live="polite">Loading chart...</p>
       {/if}

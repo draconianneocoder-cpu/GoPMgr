@@ -12,7 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface SeriesDef {
     name: string;
-    values: number[];
+    values: (number | null)[];
     color?: string;
   }
   interface BarDoc {

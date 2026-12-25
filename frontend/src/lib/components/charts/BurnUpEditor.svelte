@@ -10,19 +10,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // have the same length; the editor enforces this when adding rows.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { nextRowNumber } from './_stats_types';
 
   interface BurnUpDoc {
     title?: string;
     y_label?: string;
-    days: number[];
-    completed: number[];
-    scope: number[];
+    days: (number | null)[];
+    completed: (number | null)[];
+    scope: (number | null)[];
   }
 
   let doc = $state<BurnUpDoc>({ title: '', y_label: 'Story points', days: [], completed: [], scope: [] });
 
   function addRow() {
-    const nextDay = doc.days.length === 0 ? 1 : doc.days[doc.days.length - 1] + 1;
+    const nextDay = nextRowNumber(doc.days, 1);
     doc.days.push(nextDay);
     doc.completed.push(0);
     doc.scope.push(doc.scope.length > 0 ? doc.scope[doc.scope.length - 1] : 0);

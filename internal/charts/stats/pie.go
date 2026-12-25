@@ -10,9 +10,9 @@ import "encoding/json"
 type PieDocument struct {
 	Title  string `json:"title,omitempty"`
 	Slices []struct {
-		Label string  `json:"label"`
-		Value float64 `json:"value"`
-		Color string  `json:"color,omitempty"`
+		Label string `json:"label"`
+		Value Number `json:"value"`
+		Color string `json:"color,omitempty"`
 	} `json:"slices"`
 }
 
@@ -34,27 +34,29 @@ func ParsePie(raw string) (PieDocument, error) {
 // total. Drawn anyway, it made the percentages run past 100% (10 and -5
 // read 200% and -100%), while the screen drew its size as positive and the
 // PDF swept the wedges backwards. The stored document keeps the value; the
-// editor says which slices are left out.
+// editor says which slices are left out. A slice without a value is left
+// out as well: it is not a part of 0.
 func LayoutPie(doc PieDocument) StatsLayout {
 	var total float64
 	for _, s := range doc.Slices {
 		if s.Value > 0 {
-			total += s.Value
+			total += float64(s.Value)
 		}
 	}
 
 	slices := make([]PieSlice, 0, len(doc.Slices))
 	for _, s := range doc.Slices {
-		if s.Value < 0 {
+		value := float64(s.Value)
+		if empty(value) || value < 0 {
 			continue
 		}
 		var pct float64
 		if total > 0 {
-			pct = (s.Value / total) * 100
+			pct = (value / total) * 100
 		}
 		slices = append(slices, PieSlice{
 			Label: s.Label,
-			Value: s.Value,
+			Value: value,
 			Pct:   pct,
 			Color: s.Color,
 		})
