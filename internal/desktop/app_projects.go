@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -96,7 +97,8 @@ func (a *App) encryptionReadiness(username string) error {
 
 // ListProjects returns every project file (.gopmgr, or legacy .pmforge) under the current user's
 // projects/ folder, each with the name stored in it. A file that cannot be
-// read is listed under its folder's name.
+// read is listed under its folder's name. Projects that share a name are
+// listed with their folder after it.
 func (a *App) ListProjects() ([]ProjectFile, error) {
 	s := a.currentSession()
 	if s.user == nil {
@@ -108,18 +110,52 @@ func (a *App) ListProjects() ([]ProjectFile, error) {
 	}
 	defer zeroBytes(dek)
 	dir := filepath.Join(s.user.DataDir, "projects")
-	entries, err := enumerateProjects(dir)
+	entries, err := namedProjects(dir, dek)
 	if err != nil {
 		return nil, err
 	}
+	uses := map[string]int{}
+	for _, e := range entries {
+		uses[e.Name]++
+	}
 	out := make([]ProjectFile, 0, len(entries))
 	for _, e := range entries {
-		if name := storedProjectName(e.Path, dek); name != "" {
-			e.Name = name
+		if uses[e.Name] > 1 {
+			own := filepath.Base(e.Path) // legacy flat
+			if parent := filepath.Dir(e.Path); parent != filepath.Clean(dir) {
+				own = filepath.Base(parent)
+			}
+			e.Name += " (" + own + ")"
 		}
 		out = append(out, ProjectFile(e))
 	}
 	return out, nil
+}
+
+// namedProjects is enumerateProjects with the name stored in each project,
+// where it can be read.
+func namedProjects(dir string, dek []byte) ([]projectEntry, error) {
+	entries, err := enumerateProjects(dir)
+	if err != nil {
+		return nil, err
+	}
+	for i := range entries {
+		if name := storedProjectName(entries[i].Path, dek); name != "" {
+			entries[i].Name = name
+		}
+	}
+	return entries, nil
+}
+
+// unusedCloneName returns "<name> copy", or "<name> copy 2" and so on when
+// projects already have the earlier ones.
+func unusedCloneName(name string, projects []projectEntry) string {
+	base := name + " copy"
+	candidate := base
+	for n := 2; slices.ContainsFunc(projects, func(e projectEntry) bool { return e.Name == candidate }); n++ {
+		candidate = fmt.Sprintf("%s %d", base, n)
+	}
+	return candidate
 }
 
 // storedProjectName reads the name in the project database at path without
@@ -779,7 +815,11 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	default:
 		srcName = projectDisplayName(filepath.Base(filepath.Dir(clean))) // subfolder
 	}
-	cloneName := strings.TrimSpace(srcName) + " copy"
+	existing, err := namedProjects(projectsDir, dek)
+	if err != nil {
+		return ProjectFile{}, err
+	}
+	cloneName := unusedCloneName(strings.TrimSpace(srcName), existing)
 	dest, err := newProjectPath(projectsDir, sanitizeFilename(cloneName))
 	if err != nil {
 		return ProjectFile{}, err

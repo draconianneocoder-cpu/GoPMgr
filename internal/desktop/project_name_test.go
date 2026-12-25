@@ -144,3 +144,52 @@ func TestListAndCloneUseTheStoredProjectName(t *testing.T) {
 		}
 	}
 }
+
+// Projects can store the same name: a person may type it twice, and a clone
+// made by an earlier version kept its source's name. The list must still tell
+// them apart, because it is where one is chosen for deletion.
+func TestListTellsProjectsWithTheSameNameApart(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("user1", "User One", "a-strong-password-123", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	first := mustOpenProject(t, app, "Plan")
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	second := mustOpenProject(t, app, "Plan")
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	other := mustOpenProject(t, app, "Budget")
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"Plan copy", "Plan copy 2", "Plan copy 3"} {
+		clone, err := app.CloneProject(first)
+		if err != nil {
+			t.Fatalf("clone %d: %v", i+1, err)
+		}
+		if clone.Name != want {
+			t.Errorf("clone %d is named %q, want %q", i+1, clone.Name, want)
+		}
+	}
+
+	list, err := app.ListProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, p := range list {
+		names[p.Path] = p.Name
+	}
+	for _, path := range []string{first, second} {
+		if want := "Plan (" + filepath.Base(filepath.Dir(path)) + ")"; names[path] != want {
+			t.Errorf("ListProjects names %s %q, want %q", path, names[path], want)
+		}
+	}
+	if names[other] != "Budget" {
+		t.Errorf("a name used once is listed as %q", names[other])
+	}
+}

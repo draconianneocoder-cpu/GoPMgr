@@ -1245,7 +1245,8 @@ export function ListProjectDeletions(): $CancellablePromise<$models.ProjectDelet
 /**
  * ListProjects returns every project file (.gopmgr, or legacy .pmforge) under the current user's
  * projects/ folder, each with the name stored in it. A file that cannot be
- * read is listed under its folder's name.
+ * read is listed under its folder's name. Projects that share a name are
+ * listed with their folder after it.
  */
 export function ListProjects(): $CancellablePromise<$models.ProjectFile[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListProjects");
