@@ -8,7 +8,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 **Review date:** 2026-11-14. **Baseline:** `main` at
 `44d9f6de883af21c6fef6e981cef0010c33a1d1c`.
 This repair addresses generation width, not the whole Slice C contract.
-Collision-safe creation followed on 2026-11-18 (see the last section).
+Collision-safe creation followed on 2026-11-18. Since 2026-12-24 new IDs are
+version 7 UUIDs; the last section describes them and governs where the older
+text differs.
 
 ## Contract and compatibility
 
@@ -130,3 +132,54 @@ including created-at preservation, and cross-project isolation.
 
 Still open in Slice C: imported-source identity, replay, backup and restore,
 and revision history. This repair does not complete Slice C.
+
+## Version 7 UUIDs and repeated chart items (2026-12-24)
+
+By [owner decision](../review/uuid-v7-owner-decision-2026-12-24.md), a new ID
+is its prefix, an underscore and a version 7 UUID as 32 lowercase hexadecimal
+digits: 48 bits of Unix milliseconds, 74 random bits and the 6 fixed bits of
+the version and variant. Existing IDs are not rewritten. The collision policy
+above is unchanged.
+
+**Generators.** There are two, checked against the same known answers:
+
+- `internal/recordid` replaces the separate generators of `internal/db`,
+  `internal/agile`, `internal/catalog` and `internal/deletionlog`. It does not
+  use Go's `uuid.NewV7`, which ends the program when the system has no random
+  bytes; here the caller gets the error and saves nothing.
+- `frontend/src/lib/item-id.ts` makes the IDs of items added in the chart
+  editors. Those had 4 to 7 characters from `Math.random`. The Gantt editor
+  counted (`task-3`) and gave a new task the ID of a deleted one, so the new
+  task was compared with the deleted task's baseline.
+
+**Repeated IDs.** Layouts, links and task maps find an item by its ID. A
+repeated one was reported as a dependency cycle, or one of the two items was
+drawn wrongly or left out of earned value and reports.
+
+- A layered chart, WBS, cause-and-effect diagram, workflow, activity diagram,
+  RACI matrix or stakeholder map that repeats an ID is refused, with both items
+  named. So are the JSON of a scenario copy and an MSPDI file that repeats a
+  task UID. The Risk Matrix already reported it.
+- A stored chart that repeats an ID opens with every item. The later item gets
+  its own ID, the chart is stored, and a message names the item. Links cannot
+  be told apart, so they stay with the first item and the user is asked to
+  check them. In a RACI matrix both tasks keep the assignments they shared.
+- Until it is opened, such a chart is left out of or marked in combined
+  reports, and the Timeline stops with a message that names the chart.
+- A stored baseline is not repaired. Comparing with one that repeats an ID is
+  refused; take a new baseline.
+
+**Tests.**
+
+| Test | Failure detected |
+| --- | --- |
+| `recordid.TestNewIsPrefixedUUIDv7`, `item-id.test.ts` | A wrong version, variant, clock or encoding, against literals worked out from RFC 9562 |
+| `recordid.TestNewReturnsNoIDWithoutFullEntropy` | An ID made from incomplete entropy |
+| `db.TestProjectIDIsUUIDv7AndRequiresFullEntropy`, `agile.TestWorkItemIDIsUUIDv7AndRequiresFullEntropy` | A generator that is not wired in; partial persistence. They replace the two width tests above |
+| `TestGeneratedIDCollisionIsRefused` in `db` and `agile` | As above, with the clock held still by `testing/synctest` |
+| `item-ids.test.ts` | An editor that does not use the generator, or that loses, hides or does not store a repaired item |
+| `charts.TestLayout_RefusesARepeatedItemID` and one test each for the task map, the import, the scenario copy and the Timeline | A path that accepts a repeated ID |
+
+62 faults were seeded one at a time. One survived: giving two RACI tasks the
+same assignments object. It changes nothing, because Svelte keeps separate
+state for each of the two places.
