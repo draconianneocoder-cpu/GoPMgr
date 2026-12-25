@@ -98,7 +98,7 @@ if [ "$os" = darwin ]; then
 	cp "$stage/Info.plist" "$app/Contents/Info.plist"
 	cp "$stage/iconfile.icns" "$app/Contents/Resources/iconfile.icns"
 	xattr -cr "$app"
-	codesign --force --deep --sign - "$app"
+	codesign --force --sign - "$app"
 	codesign --verify --deep --strict "$app"
 	# Both outputs are retained for the existing DMG/PKG and tarball consumers.
 	rm -rf build/bin/gopmgr.app

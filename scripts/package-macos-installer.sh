@@ -107,7 +107,7 @@ if command -v xattr >/dev/null 2>&1; then
 fi
 find "$staged_app" -name '._*' -delete
 if command -v codesign >/dev/null 2>&1; then
-	codesign --force --deep --sign - "$staged_app"
+	codesign --force --sign - "$staged_app"
 	codesign --verify --deep --strict --verbose=2 "$staged_app"
 fi
 

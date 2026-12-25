@@ -98,11 +98,13 @@ create_fancy_dmg() {
 }
 
 # Notices change the resource seal; sign the final staged bundle before imaging.
+# Not --deep: it would sign programs inside the app again, which changes their
+# digests and drops their entitlements. They must be signed before this step.
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
 	echo "package-macos: codesigning $staged_app ..."
-	codesign --deep --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$staged_app"
+	codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$staged_app"
 else
-	codesign --deep --force --sign - "$staged_app"
+	codesign --force --sign - "$staged_app"
 fi
 codesign --verify --deep --strict --verbose=2 "$staged_app"
 
