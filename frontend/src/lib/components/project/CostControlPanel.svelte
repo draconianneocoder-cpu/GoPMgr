@@ -326,7 +326,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <section aria-labelledby="ledger-entry-heading" class="border-t border-slate-800 pt-3 space-y-3">
       <div><h3 id="ledger-entry-heading" class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Ledger entries</h3><p id="ledger-entry-help" class="mt-1 text-[10px] text-slate-500">Search existing entries, then add a project-local snapshot. Required fields are marked by the browser.</p></div>
       <form class="flex flex-wrap items-end gap-2" onsubmit={(event) => { event.preventDefault(); void runSearch(); }}>
-        <label class="min-w-[16rem] flex-1 text-xs text-slate-400">Search ledger<input bind:value={searchQuery} aria-describedby="ledger-entry-help" class="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100" placeholder="Item, SKU, supplier, invoice reference, or description" /></label>
+        <label class="min-w-[16rem] flex-1 text-xs text-slate-400">Search ledger<input bind:value={searchQuery} autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="ledger-entry-help" class="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-100" placeholder="Item, SKU, supplier, invoice reference, or description" /></label>
         <button disabled={searching} class="rounded border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-50">{searching ? 'Searching…' : 'Search'}</button>
       </form>
     <form inert={saving} class="grid grid-cols-1 gap-2 md:grid-cols-5" onsubmit={(event) => { event.preventDefault(); void save(); }}>
@@ -338,7 +338,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <fieldset class="md:col-span-5 rounded border border-slate-800 bg-slate-950/40 p-3"><legend class="px-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">Catalog assistance (optional)</legend><p id="procurement-help" class="mb-2 text-[10px] text-slate-500">Copy reusable catalog values into editable project fields. Supplier contact details and catalog identity are never copied into this ledger entry.</p>
       <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
-          <label class="text-xs text-slate-400">Find catalog item<input disabled={mutationDisabled} bind:value={catalogItemQuery} aria-describedby="procurement-help" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="Item name or SKU" /></label>
+          <label class="text-xs text-slate-400">Find catalog item<input disabled={mutationDisabled} bind:value={catalogItemQuery} autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="procurement-help" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="Item name or SKU" /></label>
           <button type="button" onclick={() => void findCatalogItems()} disabled={mutationDisabled || (catalogItemSearching && catalogItemInFlightQuery === catalogItemQuery.trim())} class="rounded border border-slate-700 hover:bg-slate-800 disabled:opacity-50 px-3 py-2 text-xs font-bold text-slate-200">{catalogItemSearching && catalogItemInFlightQuery === catalogItemQuery.trim() ? 'Searching…' : 'Find catalog item'}</button>
           <label class="col-span-2 text-xs text-slate-400">Copy catalog item defaults<select disabled={mutationDisabled || catalogItemOptions.length === 0} aria-describedby="procurement-help" bind:value={selectedCatalogItemID} onchange={copyCatalogItemDefaults} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100"><option value="">Select an item to copy</option>{#each catalogItemOptions as option (option.id)}<option value={option.id}>{option.name}{option.sku ? ` · ${option.sku}` : ''}{option.default_unit ? ` · ${option.default_unit}` : ''}</option>{/each}</select></label>
           <p class="col-span-2 text-[10px] text-slate-500">Copies item name, SKU, and default unit into editable project fields.</p>
@@ -354,12 +354,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
       </fieldset>
       <label class="text-xs text-slate-400">Item name<input disabled={mutationDisabled} bind:value={itemName} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
-      <label class="text-xs text-slate-400">SKU<input disabled={mutationDisabled} bind:value={sku} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
+      <label class="text-xs text-slate-400">SKU<input disabled={mutationDisabled} bind:value={sku} autocapitalize="none" autocorrect="off" spellcheck="false" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
       <label class="text-xs text-slate-400">Supplier<input disabled={mutationDisabled} bind:value={supplierName} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
-      <label class="text-xs text-slate-400">Invoice reference<input disabled={mutationDisabled} bind:value={invoiceReference} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
+      <label class="text-xs text-slate-400">Invoice reference<input disabled={mutationDisabled} bind:value={invoiceReference} autocapitalize="none" autocorrect="off" spellcheck="false" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" /></label>
       <div class="grid grid-cols-2 gap-2">
         <label class="text-xs text-slate-400">Quantity<input disabled={mutationDisabled} bind:value={quantity} inputmode="decimal" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="0.000" /></label>
-        <label class="text-xs text-slate-400">Unit<input disabled={mutationDisabled} bind:value={unit} class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="each, kg, hr" /></label>
+        <label class="text-xs text-slate-400">Unit<input disabled={mutationDisabled} bind:value={unit} autocapitalize="none" autocorrect="off" spellcheck="false" class="block mt-1 w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-100" placeholder="each, kg, hr" /></label>
       </div>
       <button disabled={saving || mutationDisabled || !typeID} class="md:col-span-5 rounded bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 p-2 text-xs font-bold text-white">{saving ? 'Saving…' : 'Add ledger entry'}</button>
     </form>

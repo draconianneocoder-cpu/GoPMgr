@@ -4,6 +4,7 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CostControlPanel from './CostControlPanel.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { autosave } from '../../autosave.svelte';
 import {
   cancelNavigation,
@@ -58,6 +59,19 @@ function installApp({ baselines = [], types = [{ id: 'labor', project_id: 'p', c
 }
 
 describe('CostControlPanel', () => {
+  it('keeps codes, units and searches for them as typed', async () => {
+    installApp();
+    const { findByLabelText, getByLabelText } = render(CostControlPanel);
+
+    expectExactText(
+      await findByLabelText('SKU'),
+      getByLabelText('Invoice reference'),
+      getByLabelText('Unit'),
+      getByLabelText('Search ledger'),
+      getByLabelText('Find catalog item'),
+    );
+  });
+
   it('separates the legacy Budget rollup and omits unsupported funding labels', async () => {
     installApp();
     const { findByText, queryByText } = render(CostControlPanel);
