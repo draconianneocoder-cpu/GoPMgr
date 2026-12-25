@@ -4,6 +4,7 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ProcurementCatalog from './ProcurementCatalog.svelte';
+import { expectExactText } from '../__test_harness__/exact-text';
 import { autosave } from '../../autosave.svelte';
 import {
   cancelNavigation,
@@ -31,6 +32,18 @@ function installApp() {
 }
 
 describe('ProcurementCatalog', () => {
+  it('keeps SKUs, units and the search as typed', async () => {
+    installApp();
+    const ui = render(ProcurementCatalog);
+    await fireEvent.click(await ui.findByRole('button', { name: 'New item' }));
+
+    expectExactText(
+      ui.getByLabelText('SKU'),
+      ui.getByLabelText('Default unit'),
+      ui.getByLabelText('Search suppliers, contacts, items, or SKU'),
+    );
+  });
+
   it('searches the reusable supplier and item library and saves all supplier contact fields', async () => {
     const app = installApp();
     const ui = render(ProcurementCatalog);
