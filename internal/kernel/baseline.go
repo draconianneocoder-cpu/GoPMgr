@@ -8,6 +8,7 @@ package kernel
 // is LATER than the baseline (a slip), negative means earlier.
 type ScheduleVariance struct {
 	TaskID         string  `json:"task_id"`
+	TaskTitle      string  `json:"task_title,omitempty"`
 	BaselineStart  string  `json:"baseline_start,omitempty"`
 	BaselineFinish string  `json:"baseline_finish,omitempty"`
 	StartVarDays   float64 `json:"start_var_days"`
@@ -28,6 +29,7 @@ func CompareSchedules(current, baseline map[string]*Task) map[string]ScheduleVar
 		}
 		out[id] = ScheduleVariance{
 			TaskID:         id,
+			TaskTitle:      cur.Title,
 			BaselineStart:  base.StartDate,
 			BaselineFinish: base.FinishDate,
 			StartVarDays:   cur.ES - base.ES,

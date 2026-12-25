@@ -36,11 +36,14 @@ export interface Limit {
 }
 
 /**
- * LinkRef names one precedence relationship.
+ * LinkRef names one precedence relationship. A title is empty when the task
+ * has none or, for a predecessor, is not in the schedule.
  */
 export interface LinkRef {
     "pred": string;
+    "pred_title"?: string;
     "succ": string;
+    "succ_title"?: string;
     "type": kernel$0.LinkType;
     "lag": number;
 }

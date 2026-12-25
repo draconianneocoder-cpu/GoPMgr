@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"gopmgr/internal/money"
+	"gopmgr/internal/recordid"
 )
 
 // Project is the canonical metadata for an in-progress effort.
@@ -127,7 +128,7 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 	// such a create must not update an existing record (BL-2).
 	generated := p.ID == ""
 	if generated {
-		id, err := newID("prj")
+		id, err := recordid.New("prj")
 		if err != nil {
 			return Project{}, fmt.Errorf("generate project id: %w", err)
 		}

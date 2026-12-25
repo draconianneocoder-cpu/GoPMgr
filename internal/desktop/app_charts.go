@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1248,7 +1249,12 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 	}
 
 	var doc dagDoc
+	names := make(map[string]string, len(imported.Tasks))
 	for _, t := range imported.Tasks {
+		if first, taken := names[t.UID]; taken {
+			return preparedMSPDIImport{}, fmt.Errorf("this file was not imported: %q and %q have the same task UID", cmp.Or(first, t.UID), cmp.Or(t.Name, t.UID))
+		}
+		names[t.UID] = t.Name
 		var duration *float64
 		if !t.NoDuration {
 			duration = &t.DurationDays

@@ -1,5 +1,5 @@
 {
-  "next_id": 284,
+  "next_id": 285,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2682,6 +2682,14 @@
     },
     {
       "id": "DOC-0283",
+      "path": "docs/review/uuid-v7-owner-decision-2026-12-24.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/uuid-v7-owner-decision-2026-12-24.md",
+      "summary": "Owner decision, 2026-12-24: version 7 UUIDs for new records and chart items"
+    },
+    {
+      "id": "DOC-0284",
       "path": "docs/review/owner-decisions-2026-12-25.md",
       "kind": "decision",
       "status": "accepted",

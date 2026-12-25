@@ -1114,7 +1114,7 @@ describe('what-if scenarios', () => {
       ListScheduleBaselines: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
       SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
       BranchScenarioChart: vi.fn(async () => copy),
-      CompareScenarioChart: vi.fn(async () => ({ pour: { task_id: 'pour', start_var_days: 2, finish_var_days: 3 } })),
+      CompareScenarioChart: vi.fn(async () => ({ n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 } })),
       PromoteScenarioChartToBaseline: vi.fn(async () => ({ id: 'base-2', chart_id: 'chart-1', name: 'Recovery plan' })),
     });
     const { container, findByLabelText, findByText, findByRole, getByLabelText, getByRole } = render(ProjectSettings);
@@ -1132,7 +1132,7 @@ describe('what-if scenarios', () => {
     expect(app.BranchScenarioChart).toHaveBeenCalledWith('scenario-1', 'chart-1', 'base-1');
 
     await fireEvent.click(getByRole('button', { name: 'Compare to baseline' }));
-    expect(await findByText('pour')).toBeInTheDocument();
+    expect(await findByText('Pour slab')).toBeInTheDocument();
     expect(app.CompareScenarioChart).toHaveBeenCalledWith('copy-1');
 
     await fireEvent.input(getByLabelText('Promoted baseline name'), { target: { value: 'Recovery plan' } });

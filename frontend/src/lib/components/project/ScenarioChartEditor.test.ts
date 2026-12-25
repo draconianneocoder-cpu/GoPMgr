@@ -180,6 +180,21 @@ describe('ScenarioChartEditor unsaved changes', () => {
   });
 });
 
+describe('ScenarioChartEditor baseline comparison', () => {
+  it('lists each task by title, and an untitled task by ID', async () => {
+    app.CompareScenarioChart = vi.fn(async () => ({
+      n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 },
+      n_2: { task_id: 'n_2', start_var_days: 0, finish_var_days: 1 },
+    }));
+    const utils = render(ScenarioChartEditor);
+    await utils.findByLabelText(/Scenario chart data JSON/i);
+    await fireEvent.click(utils.getAllByRole('button', { name: 'Compare to baseline' })[0]);
+    await utils.findByText('Pour slab');
+    expect(utils.queryByText('n_1')).toBeNull();
+    expect(utils.getByText('n_2')).toBeInTheDocument();
+  });
+});
+
 // Compare and Promote read the stored chart, so they wait while the editor
 // shows unsaved edits (owner decision 2026-11-24, "Disable until saved").
 describe('ScenarioChartEditor compare and promote with unsaved edits', () => {

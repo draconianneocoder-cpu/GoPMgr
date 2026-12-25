@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"uuid"
 )
 
 func testDEK(fill byte) []byte {
@@ -36,6 +38,14 @@ func TestVendorAndItemCatalogRoundTrip(t *testing.T) {
 	item, err := store.SaveItem(Item{Name: "Concrete mix", SKU: "CM-42", Kind: "material", DefaultUnit: "bag", Description: "Ready-mix concrete"})
 	if err != nil {
 		t.Fatalf("SaveItem: %v", err)
+	}
+
+	// Both generated IDs are the prefix and a version 7 UUID.
+	for prefix, id := range map[string]string{"vendor_": vendor.ID, "item_": item.ID} {
+		body, ok := strings.CutPrefix(id, prefix)
+		if u, err := uuid.Parse(body); !ok || err != nil || u[6]>>4 != 7 {
+			t.Fatalf("generated ID = %q, want %s and a version 7 UUID", id, prefix)
+		}
 	}
 
 	vendors, err := store.ListVendors("Dana", false)

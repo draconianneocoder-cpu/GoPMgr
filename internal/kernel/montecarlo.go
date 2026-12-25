@@ -69,6 +69,7 @@ type ProbabilityPoint struct {
 // tornado chart rendering.
 type TornadoDriver struct {
 	TaskID            string  `json:"task_id"`
+	TaskTitle         string  `json:"task_title,omitempty"`
 	CriticalFrequency float64 `json:"critical_frequency"`
 	P50Duration       float64 `json:"p50_duration"`
 	P80Duration       float64 `json:"p80_duration"`
@@ -186,6 +187,9 @@ func RunMonteCarlo(tasks map[string]*Task, iterations int, workers int) SimResul
 		}
 	}
 	result.TornadoDrivers = tornadoDrivers(taskIDs, result.CriticalPathFrequency, result.DurationPercentiles)
+	for i := range result.TornadoDrivers {
+		result.TornadoDrivers[i].TaskTitle = tasks[result.TornadoDrivers[i].TaskID].Title
+	}
 	result.Valid = true
 	return result
 }

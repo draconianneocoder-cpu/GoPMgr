@@ -129,19 +129,43 @@ func TestGenerateMonteCarloRiskReportWithoutNamesOrDrivers(t *testing.T) {
 	}
 }
 
-// Drivers that all score zero still draw (each with the minimum bar), and
-// a long task ID is cut to 16 characters.
-func TestGenerateMonteCarloRiskReportWithZeroScoreDrivers(t *testing.T) {
+// Generated task IDs made close together begin with the same characters, so
+// the report names each driver by its title, in the chart and the narrative.
+func TestGenerateMonteCarloRiskReportNamesDriversByTitle(t *testing.T) {
 	out, err := GenerateMonteCarloRiskReport(MonteCarloRiskReportSpec{ProjectName: "P", ChartTitle: "C", Result: kernel.SimResult{
 		Valid: true, Iterations: 200, P50: 10, P80: 11, P90: 12,
-		TornadoDrivers: []kernel.TornadoDriver{{TaskID: "Commissioning and handover", Score: 0}},
+		TornadoDrivers: []kernel.TornadoDriver{
+			{TaskID: "n_019b5a0c7a1b7000", TaskTitle: "Foundation pour, north", Score: 2},
+			{TaskID: "n_019b5a0c7a1b7001", TaskTitle: "Foundation pour, south", Score: 1},
+		},
 	}})
 	if err != nil {
 		t.Fatalf("GenerateMonteCarloRiskReport: %v", err)
 	}
 	text := monteCarloText(out)
-	if !strings.Contains(text, "Commissioning a…") || !strings.Contains(text, "score 0.00") {
-		t.Errorf("report does not list the zero-score driver, cut to 16 characters: %q", text)
+	for _, want := range []string{"Foundation pour, south", "The leading tornado driver is Foundation pour, north."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("report is missing %q: %q", want, text)
+		}
+	}
+	if strings.Contains(text, "n_019b5a0c") {
+		t.Errorf("report prints a generated task ID: %q", text)
+	}
+}
+
+// Drivers that all score zero still draw (each with the minimum bar), and
+// an untitled task is named by its ID, cut to 28 characters.
+func TestGenerateMonteCarloRiskReportWithZeroScoreDrivers(t *testing.T) {
+	out, err := GenerateMonteCarloRiskReport(MonteCarloRiskReportSpec{ProjectName: "P", ChartTitle: "C", Result: kernel.SimResult{
+		Valid: true, Iterations: 200, P50: 10, P80: 11, P90: 12,
+		TornadoDrivers: []kernel.TornadoDriver{{TaskID: "Commissioning and handover to operations", Score: 0}},
+	}})
+	if err != nil {
+		t.Fatalf("GenerateMonteCarloRiskReport: %v", err)
+	}
+	text := monteCarloText(out)
+	if !strings.Contains(text, "Commissioning and handover …") || !strings.Contains(text, "score 0.00") {
+		t.Errorf("report does not list the zero-score driver, cut to 28 characters: %q", text)
 	}
 }
 

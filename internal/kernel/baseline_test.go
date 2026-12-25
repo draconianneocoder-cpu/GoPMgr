@@ -38,14 +38,19 @@ func TestCompareSchedules(t *testing.T) {
 	}
 }
 
-func TestCompareSchedulesCarriesBaselineDates(t *testing.T) {
+// The title is the current one: a task renamed since the baseline is listed
+// under the name the schedule shows now.
+func TestCompareSchedulesCarriesTitleAndBaselineDates(t *testing.T) {
 	baseline := map[string]*Task{
-		"A": {ID: "A", Duration: 1, StartDate: "2026-06-01", FinishDate: "2026-06-01"},
+		"A": {ID: "A", Title: "Dig", Duration: 1, StartDate: "2026-06-01", FinishDate: "2026-06-01"},
 	}
 	current := map[string]*Task{
-		"A": {ID: "A", Duration: 1, ES: 2, EF: 3},
+		"A": {ID: "A", Title: "Excavate", Duration: 1, ES: 2, EF: 3},
 	}
 	vars := CompareSchedules(current, baseline)
+	if vars["A"].TaskTitle != "Excavate" {
+		t.Errorf("TaskTitle = %q, want Excavate", vars["A"].TaskTitle)
+	}
 	if vars["A"].BaselineStart != "2026-06-01" {
 		t.Errorf("BaselineStart = %q, want 2026-06-01", vars["A"].BaselineStart)
 	}

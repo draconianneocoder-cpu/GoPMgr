@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sort"
 
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/kernel"
 )
 
@@ -188,6 +189,9 @@ func ParseLayered(raw string) (LayeredDocument, error) {
 	}
 	var doc LayeredDocument
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return LayeredDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Nodes, func(n LayeredNode) (string, string) { return n.ID, n.Label }); err != nil {
 		return LayeredDocument{}, err
 	}
 	return doc, nil

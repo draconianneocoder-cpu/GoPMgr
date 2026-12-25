@@ -91,6 +91,9 @@ type LayoutOptions struct {
 	SwimlaneHeaderH float64
 }
 
+// describeNode is a node's ID and name for itemid.RequireUnique.
+func describeNode(n Node) (id, name string) { return n.ID, n.Label }
+
 // DefaultOptions returns the spacing the GUI uses by default.
 func DefaultOptions() LayoutOptions {
 	return LayoutOptions{
