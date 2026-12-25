@@ -188,7 +188,10 @@ func TestNativeFileSelectionAndQuitRetry(t *testing.T) {
 			cmd := exec.CommandContext(ctx, executable)
 			cmd.Env = append(os.Environ(), "GOPMGR_NATIVE_WIRE_CHILD=1", "GOPMGR_NATIVE_WIRE_ROOT="+root,
 				"GOPMGR_NATIVE_FILE_MODE="+mode, "GOPMGR_NATIVE_ABOUT_MODE=", "HOME="+root,
-				"CFFIXED_USER_HOME="+root, "XDG_CONFIG_HOME="+root, "XDG_DATA_HOME="+root, "XDG_CACHE_HOME="+root)
+				"CFFIXED_USER_HOME="+root, "XDG_CONFIG_HOME="+root, "XDG_DATA_HOME="+root, "XDG_CACHE_HOME="+root,
+				// Where a desktop portal is installed GTK lets it draw the dialog, in
+				// another process. The driver acts only on this process's windows.
+				"GDK_DEBUG=no-portals")
 			logPath := filepath.Join(root, "native.log")
 			log, err := os.Create(logPath)
 			if err != nil {
@@ -263,8 +266,9 @@ func acceptNativeFile(ctx context.Context, mode string, pid int) ([]byte, error)
 	driverCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	if runtime.GOOS == "linux" {
-		// These coordinates were inspected in the pinned GTK4 private-Xvfb
-		// fixture. Different layouts fail explicitly rather than clicking blindly.
+		// The buttons keep their distance from the bottom right corner; the size
+		// of the dialog differs between GTK versions. A click that misses selects
+		// nothing, and the fixture then never confirms a path.
 		script := `import re
 import subprocess
 import sys
@@ -301,20 +305,21 @@ def inspect():
     if run(tool, "getwindowname", window).strip() != title:
         raise RuntimeError("dialog title changed")
     geometry = dict(line.split("=", 1) for line in run(tool, "getwindowgeometry", "--shell", window).splitlines())
-    expected = ("821", "326" if mode == "open" else "360")
-    if (geometry["WIDTH"], geometry["HEIGHT"]) != expected:
+    width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
+    if width < 600 or height < 250:
         raise RuntimeError(f"unqualified file-dialog geometry: {geometry}")
-    print(f"native-file X11 before action: mode={mode} geometry={expected}\n{props}", flush=True)
+    print(f"native-file X11 before action: mode={mode} geometry={width}x{height}\n{props}", flush=True)
+    return width, height
 inspect()
 run(tool, "windowfocus", window)
 if mode == "open":
     # The owned directory contains exactly the inspected literal input row.
     inspect()
     run(tool, "mousemove", "--window", window, "300", "87", "click", "1")
-inspect()
-y = "303" if mode == "open" else "337"
-run(tool, "mousemove", "--window", window, "780", y, "click", "1")
-print(f"native-file: clicked owned {mode.title()} at dialog-relative 780,{y}", flush=True)
+width, height = inspect()
+x, y = str(width - 41), str(height - 23)
+run(tool, "mousemove", "--window", window, x, y, "click", "1")
+print(f"native-file: clicked owned {mode.title()} at dialog-relative {x},{y}", flush=True)
 `
 		return exec.CommandContext(driverCtx, "python3", "-c", script, os.Getenv("GOPMGR_NATIVE_X11_TOOL"), fmt.Sprint(pid), mode).CombinedOutput()
 	}
