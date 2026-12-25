@@ -105,6 +105,7 @@ not routed directly.
     nodeContent,
     toolbarExtra,
     asideExtra,
+    onLaidOut,
   }: {
     chartKind: string; // 'network' | 'pert' | 'cpm'
     headingLabel: string;
@@ -114,6 +115,8 @@ not routed directly.
     toolbarExtra?: Snippet<[]>;
     /** Optional chart-level panel at the bottom of the aside (e.g. CPM's EVM card). */
     asideExtra?: Snippet<[]>;
+    /** Called after a new layout of the stored chart is shown. */
+    onLaidOut?: () => void;
   } = $props();
 
   // State
@@ -326,6 +329,7 @@ not routed directly.
       } else {
         layout = body;
       }
+      onLaidOut?.();
     } catch (err: any) {
       if (current()) layoutError = String(err?.message ?? err);
     }

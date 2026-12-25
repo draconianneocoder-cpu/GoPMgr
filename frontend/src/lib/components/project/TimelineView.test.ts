@@ -352,3 +352,14 @@ describe('holidays that cannot be listed', () => {
     expect(await findByRole('alert')).toHaveTextContent('Could not load holidays: more than 200 years');
   });
 });
+
+describe('a timeline that cannot be loaded', () => {
+  it('shows only the error, not that the project has no dated events', async () => {
+    app.BuildTimeline = vi.fn(async () => { throw new Error('two tasks have the same ID'); });
+    const { findByRole, queryByText } = render(TimelineView);
+    expect(await findByRole('alert')).toHaveTextContent('Could not load timeline: Error: two tasks have the same ID');
+    await waitFor(() => expect(queryByText('Loading timeline…')).toBeNull());
+    expect(queryByText(/No dated events yet/)).toBeNull();
+    expect(queryByText('0 events')).toBeNull();
+  });
+});

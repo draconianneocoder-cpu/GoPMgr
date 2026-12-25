@@ -193,3 +193,13 @@ drawn wrongly or left out of earned value and reports.
 73 faults were seeded one at a time. One survived: giving two RACI tasks the
 same assignments object. It changes nothing, because Svelte keeps separate
 state for each of the two places.
+
+**Native window (2026-12-25, macOS 27.3).** On test data that the version before
+this change had written, a CPM and a Gantt chart with a repeated ID opened with
+every task, named the changed one once and were stored, and items added in a
+Gantt and a cause-and-effect chart got version 7 UUIDs. The baselines were
+unchanged. The earlier version read and saved the same charts afterwards, in a
+test that calls its App methods, not in an installed copy. This check also found
+what the component tests had missed: the CPM editor asked for the baseline
+comparison before the repair was stored, was refused, and showed no baseline
+until the chart was opened again. It now asks again after each layout (KRN-13).

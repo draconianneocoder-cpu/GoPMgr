@@ -21,6 +21,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let holidays = $state<HolidayEvent[]>([]);
   let loading = $state(true);
   let error = $state('');
+  // Set when the entries could not be read, so the view does not say there are none.
+  let loadFailed = $state(false);
   let holidayError = $state('');
   let exporting = $state(false);
   let exportStatus = $state('');
@@ -55,9 +57,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (showLoading) loading = true;
     try {
       entries = ((await desktopApi.BuildTimeline()) ?? []).map((entry) => ({ ...entry, end_date: entry.end_date ?? undefined }));
+      loadFailed = false;
       await refreshHolidays(entries);
     } catch (err: any) {
       error = `Could not load timeline: ${err}`;
+      loadFailed = true;
     } finally {
       if (showLoading) loading = false;
     }
@@ -292,7 +296,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         &larr; Dashboard
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Timeline</h1>
-      <span class="text-xs text-slate-500">{entries.length} events</span>
+      {#if !loadFailed}
+        <span class="text-xs text-slate-500">{entries.length} events</span>
+      {/if}
     </div>
     <div class="flex gap-2">
       <button
@@ -329,9 +335,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if loading}
       <p class="text-sm text-slate-500">Loading timeline…</p>
     {:else if entries.length === 0}
-      <p class="text-sm text-slate-500 text-center py-12">
-        No dated events yet. Set project start/end dates, plan a sprint, or record a deployment to populate this view.
-      </p>
+      {#if !loadFailed}
+        <p class="text-sm text-slate-500 text-center py-12">
+          No dated events yet. Set project start/end dates, plan a sprint, or record a deployment to populate this view.
+        </p>
+      {/if}
     {:else}
       <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded p-3">
         <svg
