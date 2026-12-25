@@ -25,7 +25,7 @@ import (
 func mustOpenProject(t *testing.T, app *App, name string) string {
 	t.Helper()
 	acceptNoRecoveryCodes(t, app)
-	pf, err := app.CreateProject(name, "")
+	pf, err := app.CreateProject(name, "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

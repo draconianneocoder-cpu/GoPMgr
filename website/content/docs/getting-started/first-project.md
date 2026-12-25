@@ -42,7 +42,7 @@ The new test project appears in the Portfolio and opens into a workspace for its
 
 ## Prefer a blank project?
 
-**Start with a blank project** on the first Launchpad step skips the wizard and asks for a name and description. The canonical guide says this creates an empty project with the US business calendar; review and change that policy in Project Settings when needed.
+**Start with a blank project** on the first Launchpad step skips the wizard and asks for a name and description. The canonical guide says this creates an empty project with the calendar and time zone named on that screen, which start with your computer's time zone when GoPMgr offers it; review and change them in Project Settings when needed.
 
 ## If something looks different
 

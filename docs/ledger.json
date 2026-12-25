@@ -1,5 +1,5 @@
 {
-  "next_id": 283,
+  "next_id": 284,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2679,6 +2679,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/macos-27-window-check-2026-12-24.md",
       "summary": "macOS 27 window check, 2026-12-24"
+    },
+    {
+      "id": "DOC-0283",
+      "path": "docs/review/owner-decisions-2026-12-25.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/owner-decisions-2026-12-25.md",
+      "summary": "Owner decisions, 2026-12-25: time zone of a new project, capitals in usernames, and Mac signing next in G1"
     }
   ],
   "planned": [

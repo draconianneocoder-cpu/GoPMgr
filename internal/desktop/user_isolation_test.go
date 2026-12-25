@@ -25,7 +25,7 @@ func TestProjectsAreIsolatedPerUser(t *testing.T) {
 		t.Fatalf("CreateAccount alice: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	if _, err := app.CreateProject("Alice Secret", "only alice"); err != nil {
+	if _, err := app.CreateProject("Alice Secret", "only alice", "", ""); err != nil {
 		t.Fatalf("alice CreateProject: %v", err)
 	}
 	aliceList, err := app.ListProjects()
@@ -87,7 +87,7 @@ func TestRecreatedUsernameDoesNotInheritDeletedAccountsFolder(t *testing.T) {
 		t.Fatalf("Login bob: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	project, err := app.CreateProject("Bob Private", "")
+	project, err := app.CreateProject("Bob Private", "", "", "")
 	if err != nil {
 		t.Fatalf("bob CreateProject: %v", err)
 	}

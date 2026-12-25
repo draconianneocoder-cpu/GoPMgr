@@ -355,7 +355,7 @@ func runSession(cohort ps00.Cohort, n int, op, digest string, perSession int) er
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		return fmt.Errorf("AcceptEncryptionWithoutRecoveryCodes: %w", err)
 	}
-	file, err := app.CreateProject("PS-00 baseline", "Disposable synthetic project")
+	file, err := app.CreateProject("PS-00 baseline", "Disposable synthetic project", "", "")
 	if err != nil {
 		return fmt.Errorf("CreateProject: %w", err)
 	}

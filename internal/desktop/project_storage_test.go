@@ -363,7 +363,7 @@ func TestCreateProjectUsesUniqueSubfolder(t *testing.T) {
 	}
 
 	acceptNoRecoveryCodes(t, app)
-	pf, err := app.CreateProject("My Plan", "")
+	pf, err := app.CreateProject("My Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

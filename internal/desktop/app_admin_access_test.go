@@ -31,7 +31,7 @@ func adminAccessApp(t *testing.T) (*App, string) {
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
 	}
-	project, err := app.CreateProject("Plan", "bob's plan")
+	project, err := app.CreateProject("Plan", "bob's plan", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestAdminViewIsConfinedToTheTargetsProjects(t *testing.T) {
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		t.Fatalf("AcceptEncryptionWithoutRecoveryCodes: %v", err)
 	}
-	own, err := app.CreateProject("Mine", "")
+	own, err := app.CreateProject("Mine", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(alice): %v", err)
 	}

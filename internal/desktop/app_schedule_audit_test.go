@@ -75,7 +75,7 @@ func TestAuditScheduleLeavesTheEncryptedProjectUnchanged(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Audit Plan", "")
+	file, err := app.CreateProject("Audit Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

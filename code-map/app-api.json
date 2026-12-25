@@ -304,7 +304,7 @@
     {
       "method": "BranchScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 415,
+      "line": 421,
       "params": "scenarioID string, chartID string, baselineID string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -314,7 +314,7 @@
     {
       "method": "BuildTimeline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 559,
+      "line": 565,
       "params": "",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": []
@@ -333,7 +333,7 @@
     {
       "method": "CheckLatestVersion",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1099,
+      "line": 1105,
       "params": "",
       "returns": "update.Status, error",
       "uses_internal_packages": [
@@ -351,7 +351,7 @@
     {
       "method": "ChooseCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1137,
+      "line": 1143,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -359,7 +359,7 @@
     {
       "method": "ChooseTSARootCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1160,
+      "line": 1166,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -367,7 +367,7 @@
     {
       "method": "CloneProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 729,
+      "line": 736,
       "params": "path string",
       "returns": "ProjectFile, error",
       "uses_internal_packages": []
@@ -375,7 +375,7 @@
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1448,
+      "line": 1455,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -385,7 +385,7 @@
     {
       "method": "CompareScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 520,
+      "line": 526,
       "params": "scenarioChartID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -425,7 +425,7 @@
     {
       "method": "ComputeBudget",
       "file": "internal/desktop/app_foundation.go",
-      "line": 834,
+      "line": 840,
       "params": "",
       "returns": "BudgetSummaryWire, error",
       "uses_internal_packages": [
@@ -505,8 +505,8 @@
     {
       "method": "CreateProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 119,
-      "params": "name string, description string",
+      "line": 120,
+      "params": "name string, description string, countryCode string, timeZone string",
       "returns": "ProjectFile, error",
       "uses_internal_packages": [
         "gopmgr/internal/db"
@@ -515,11 +515,10 @@
     {
       "method": "CreateProjectFromLaunchpad",
       "file": "internal/desktop/app_foundation.go",
-      "line": 76,
+      "line": 93,
       "params": "name string, description string, industry string, subCategory string, methodology string, countryCode string, timeZone string, seeds []string",
       "returns": "LaunchpadResult, error",
       "uses_internal_packages": [
-        "gopmgr/internal/calendar",
         "gopmgr/internal/db"
       ]
     },
@@ -580,7 +579,7 @@
     {
       "method": "DeleteProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 504,
+      "line": 511,
       "params": "path string",
       "returns": "error",
       "uses_internal_packages": []
@@ -588,7 +587,7 @@
     {
       "method": "DeleteResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 324,
+      "line": 330,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -598,7 +597,7 @@
     {
       "method": "DeleteScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 394,
+      "line": 400,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -626,7 +625,7 @@
     {
       "method": "DeleteStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 258,
+      "line": 264,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -662,7 +661,7 @@
     {
       "method": "DownloadAndInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1114,
+      "line": 1120,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -680,7 +679,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1414,
+      "line": 1421,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -909,7 +908,7 @@
     {
       "method": "GenerateBugReport",
       "file": "internal/desktop/app_projects.go",
-      "line": 1227,
+      "line": 1234,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -934,7 +933,7 @@
     {
       "method": "GetAppInfo",
       "file": "internal/desktop/app_projects.go",
-      "line": 1165,
+      "line": 1172,
       "params": "",
       "returns": "AppInfo, error",
       "uses_internal_packages": [
@@ -982,7 +981,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1485,
+      "line": 1492,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -990,7 +989,7 @@
     {
       "method": "GetScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 358,
+      "line": 364,
       "params": "id string",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1000,7 +999,7 @@
     {
       "method": "GetScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 457,
+      "line": 463,
       "params": "id string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1038,7 +1037,7 @@
     {
       "method": "ImportDatasetForAnalysis",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1066,
+      "line": 1072,
       "params": "",
       "returns": "analytics.Dataset, error",
       "uses_internal_packages": [
@@ -1066,7 +1065,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1402,
+      "line": 1409,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1238,7 +1237,7 @@
     {
       "method": "ListHolidays",
       "file": "internal/desktop/app_foundation.go",
-      "line": 811,
+      "line": 817,
       "params": "fromISO string, toISO string",
       "returns": "[]calendar.HolidayEvent, error",
       "uses_internal_packages": [
@@ -1248,7 +1247,7 @@
     {
       "method": "ListProjectDeletions",
       "file": "internal/desktop/app_projects.go",
-      "line": 703,
+      "line": 710,
       "params": "",
       "returns": "[]ProjectDeletionWire, error",
       "uses_internal_packages": []
@@ -1274,7 +1273,7 @@
     {
       "method": "ListResourceCalendars",
       "file": "internal/desktop/app_foundation.go",
-      "line": 291,
+      "line": 297,
       "params": "",
       "returns": "[]db.ResourceCalendar, error",
       "uses_internal_packages": []
@@ -1282,7 +1281,7 @@
     {
       "method": "ListScenarioCharts",
       "file": "internal/desktop/app_foundation.go",
-      "line": 436,
+      "line": 442,
       "params": "scenarioID string",
       "returns": "[]db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1292,7 +1291,7 @@
     {
       "method": "ListScenarios",
       "file": "internal/desktop/app_foundation.go",
-      "line": 345,
+      "line": 351,
       "params": "",
       "returns": "[]db.Scenario, error",
       "uses_internal_packages": []
@@ -1316,7 +1315,7 @@
     {
       "method": "ListStakeholders",
       "file": "internal/desktop/app_foundation.go",
-      "line": 226,
+      "line": 232,
       "params": "category string",
       "returns": "[]db.Stakeholder, error",
       "uses_internal_packages": []
@@ -1359,7 +1358,7 @@
     {
       "method": "MoveTimelineEntry",
       "file": "internal/desktop/app_foundation.go",
-      "line": 571,
+      "line": 577,
       "params": "kind string, sourceID string, dateISO string",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": [
@@ -1409,7 +1408,7 @@
     {
       "method": "OpenLogsFolder",
       "file": "internal/desktop/app_projects.go",
-      "line": 1213,
+      "line": 1220,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -1419,7 +1418,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1322,
+      "line": 1329,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -1474,7 +1473,7 @@
     {
       "method": "ProjectsOverview",
       "file": "internal/desktop/app_projects.go",
-      "line": 1042,
+      "line": 1049,
       "params": "",
       "returns": "[]ProjectSummary, error",
       "uses_internal_packages": [
@@ -1484,7 +1483,7 @@
     {
       "method": "PromoteScenarioChartToBaseline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 499,
+      "line": 505,
       "params": "scenarioChartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -1494,7 +1493,7 @@
     {
       "method": "QuitToInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1130,
+      "line": 1136,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1525,7 +1524,7 @@
     {
       "method": "ResetAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1200,
+      "line": 1207,
       "params": "",
       "returns": "AppSettings, error",
       "uses_internal_packages": []
@@ -1565,7 +1564,7 @@
     {
       "method": "RestoreProjectArchive",
       "file": "internal/desktop/app_projects.go",
-      "line": 176,
+      "line": 183,
       "params": "",
       "returns": "ProjectFile, error",
       "uses_internal_packages": []
@@ -1585,7 +1584,7 @@
     {
       "method": "RunPortfolioAnalytics",
       "file": "internal/desktop/app_foundation.go",
-      "line": 869,
+      "line": 875,
       "params": "",
       "returns": "PortfolioSummaryWire, error",
       "uses_internal_packages": [
@@ -1597,7 +1596,7 @@
     {
       "method": "SaveAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1183,
+      "line": 1190,
       "params": "s AppSettings",
       "returns": "error",
       "uses_internal_packages": []
@@ -1705,7 +1704,7 @@
     {
       "method": "SaveResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 305,
+      "line": 311,
       "params": "c db.ResourceCalendar",
       "returns": "db.ResourceCalendar, error",
       "uses_internal_packages": [
@@ -1715,7 +1714,7 @@
     {
       "method": "SaveScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 380,
+      "line": 386,
       "params": "s db.Scenario",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1725,7 +1724,7 @@
     {
       "method": "SaveScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 478,
+      "line": 484,
       "params": "c db.ScenarioChart",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1756,7 +1755,7 @@
     {
       "method": "SaveStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 239,
+      "line": 245,
       "params": "s db.Stakeholder",
       "returns": "db.Stakeholder, error",
       "uses_internal_packages": [
@@ -2051,7 +2050,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1498,
+      "line": 1505,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [

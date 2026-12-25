@@ -81,14 +81,17 @@ be reviewed before advancing. The final step summarizes the project blueprint
 and asks for a business-calendar policy plus an IANA time zone. The policy
 controls holidays and working days; the time zone controls schedule boundaries
 and time-series chart dates. Initial policies cover the United States, Canada,
-Western Europe, Japan, and Australia.
+Western Europe, Japan, and Australia. Both start with this computer's time zone
+and the country it belongs to. If GoPMgr does not offer that time zone, they
+start with the United States and America/New_York.
 
 The suggested starter artifacts come from the embedded Launchpad rule set.
 The user can deselect any suggestion before creating the project.
 
 **Start with a blank project** on the first step skips the wizard: it asks
-only for a name and description and creates an empty project with the US
-business calendar, which can be changed in Project Settings.
+only for a name and description and creates an empty project. It starts with
+the same calendar and time zone as the wizard and names them on the screen;
+both can be changed in Project Settings.
 
 ## Portfolio and Dashboard
 

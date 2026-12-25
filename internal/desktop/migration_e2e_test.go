@@ -56,7 +56,7 @@ func TestPreRenameInstallIsUsableAfterMigration(t *testing.T) {
 		t.Fatalf("Login (pre-migration): %v", err)
 	}
 	acceptNoRecoveryCodes(t, oldApp)
-	project, err := oldApp.CreateProject("Pre-Rename Plan", "")
+	project, err := oldApp.CreateProject("Pre-Rename Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

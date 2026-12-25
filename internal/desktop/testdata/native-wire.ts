@@ -24,7 +24,7 @@ async function exercise() {
   require(await App.CurrentUser() === null, 'logout null');
   await App.Login('nativewire', 'correct horse battery staple');
   await App.AcceptEncryptionWithoutRecoveryCodes();
-  const file = await App.CreateProject('Native Wire', 'disposable qualification');
+  const file = await App.CreateProject('Native Wire', 'disposable qualification', '', '');
   const project = await App.OpenProject(file.path);
   require(project.budget === '0.00', 'explicit zero money');
   const money = '90071992547409.93';

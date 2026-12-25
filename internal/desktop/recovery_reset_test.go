@@ -19,7 +19,7 @@ func newResetTestApp(t *testing.T) (app *App, projectPath string, codes []string
 	t.Helper()
 	// alice with working recovery codes, from the account template.
 	app, codes = appFromTemplate(t, accountTemplates.withCodes)
-	file, err := app.CreateProject("Secret Plan", "")
+	file, err := app.CreateProject("Secret Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

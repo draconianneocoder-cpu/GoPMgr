@@ -122,7 +122,7 @@ func standardUserApp(t *testing.T) (*App, string) {
 	if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 		t.Fatalf("AcceptEncryptionWithoutRecoveryCodes(carol): %v", err)
 	}
-	project, err := app.CreateProject("Carol's plan", "")
+	project, err := app.CreateProject("Carol's plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(carol): %v", err)
 	}
@@ -328,7 +328,7 @@ func buildSubordinateAdminFixture(t *testing.T) subordinateAdminFixture {
 				if err := app.AcceptEncryptionWithoutRecoveryCodes(); err != nil {
 					t.Fatalf("AcceptEncryptionWithoutRecoveryCodes(carol): %v", err)
 				}
-				proj, err := app.CreateProject("Carol's plan", "")
+				proj, err := app.CreateProject("Carol's plan", "", "", "")
 				if err != nil {
 					t.Fatalf("CreateProject(carol): %v", err)
 				}

@@ -27,7 +27,7 @@ func newReadinessApp(t *testing.T) *App {
 func encryptingPaths() map[string]func(*testing.T, *App) error {
 	return map[string]func(*testing.T, *App) error{
 		"CreateProject": func(_ *testing.T, app *App) error {
-			_, err := app.CreateProject("Plan", "")
+			_, err := app.CreateProject("Plan", "", "", "")
 			return err
 		},
 		"CreateProjectFromLaunchpad": func(_ *testing.T, app *App) error {
@@ -181,7 +181,7 @@ func TestAcceptanceLastsOnlyForTheSessionThatGaveIt(t *testing.T) {
 		if _, err := app.Login(who.name, who.password); err != nil {
 			t.Fatalf("Login %s: %v", who.name, err)
 		}
-		if _, err := app.CreateProject("After sign-in", ""); !errors.Is(err, ErrRecoveryCodesMissing) {
+		if _, err := app.CreateProject("After sign-in", "", "", ""); !errors.Is(err, ErrRecoveryCodesMissing) {
 			t.Fatalf("CreateProject as %s after an earlier session accepted: err = %v, want ErrRecoveryCodesMissing", who.name, err)
 		}
 		if status().EncryptionReady {

@@ -50,7 +50,7 @@ func TestCreateProjectEncryptsAndReopensWithSessionDEK(t *testing.T) {
 	}
 
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Secret Plan", "keep private")
+	file, err := app.CreateProject("Secret Plan", "keep private", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestCreateProjectAcceptsLongMultibyteName(t *testing.T) {
 	}
 	name := strings.Repeat("工程", 14)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject(name, "")
+	file, err := app.CreateProject(name, "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(%d-byte multibyte name): %v", len(name), err)
 	}
@@ -432,7 +432,7 @@ func TestOpenProjectRejectsDifferentUsersDEK(t *testing.T) {
 		t.Fatalf("CreateAccount alice: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Alice Only", "")
+	file, err := app.CreateProject("Alice Only", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -491,7 +491,7 @@ func TestOpenProjectComplianceModeRejectsTamperedAuditChain(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Compliance Project", "")
+	file, err := app.CreateProject("Compliance Project", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -523,10 +523,10 @@ func TestOpenProjectComplianceModeRejectsTamperedAuditChain(t *testing.T) {
 	}
 }
 
-// A blank project from CreateProject gets the same calendar policy as a
-// Launchpad project created with the defaults (db.UpsertProject fills in
-// both), so the Launchpad's blank-project option schedules the same way.
-func TestCreateProjectUsesTheLaunchpadCalendarDefaults(t *testing.T) {
+// A blank project keeps the calendar and time zone it is given, gets the same
+// ones as a Launchpad project when it is given none, and is not created with a
+// pair that contradicts itself.
+func TestCreateProjectUsesTheLaunchpadCalendarRules(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
 	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
@@ -534,22 +534,47 @@ func TestCreateProjectUsesTheLaunchpadCalendarDefaults(t *testing.T) {
 	}
 	acceptNoRecoveryCodes(t, app)
 
-	blank, err := app.CreateProject("Blank Plan", "")
-	if err != nil {
-		t.Fatalf("CreateProject: %v", err)
+	for _, tc := range []struct{ country, zone, wantCountry, wantZone string }{
+		{"", "", "US", "America/New_York"},
+		{"JP", "", "JP", "Asia/Tokyo"},
+		{"US", "America/Chicago", "US", "America/Chicago"},
+		{" gb ", " Europe/London ", "GB", "Europe/London"},
+	} {
+		blank, err := app.CreateProject("Blank Plan", "", tc.country, tc.zone)
+		if err != nil {
+			t.Fatalf("CreateProject(%q, %q): %v", tc.country, tc.zone, err)
+		}
+		meta, err := app.OpenProject(blank.Path)
+		if err != nil {
+			t.Fatalf("OpenProject: %v", err)
+		}
+		if meta.CountryCode != tc.wantCountry || meta.TimeZone != tc.wantZone {
+			t.Errorf("blank project for %q/%q has %q/%q, want %q/%q",
+				tc.country, tc.zone, meta.CountryCode, meta.TimeZone, tc.wantCountry, tc.wantZone)
+		}
+		wizard, err := app.CreateProjectFromLaunchpad("Wizard Plan", "", "custom", "", "", tc.country, tc.zone, nil)
+		if err != nil {
+			t.Fatalf("CreateProjectFromLaunchpad(%q, %q): %v", tc.country, tc.zone, err)
+		}
+		if wizard.Project.CountryCode != tc.wantCountry || wizard.Project.TimeZone != tc.wantZone {
+			t.Errorf("Launchpad project for %q/%q has %q/%q, want %q/%q",
+				tc.country, tc.zone, wizard.Project.CountryCode, wizard.Project.TimeZone, tc.wantCountry, tc.wantZone)
+		}
 	}
-	blankMeta, err := app.OpenProject(blank.Path)
+
+	before, err := app.ListProjects()
 	if err != nil {
-		t.Fatalf("OpenProject: %v", err)
+		t.Fatalf("ListProjects: %v", err)
 	}
-	wizard, err := app.CreateProjectFromLaunchpad("Wizard Plan", "", "custom", "", "", "", "", nil)
+	if _, err := app.CreateProject("Mismatch", "", "US", "Asia/Tokyo"); err == nil || !strings.Contains(err.Error(), "not supported by the US") {
+		t.Fatalf("CreateProject with a US calendar and a Tokyo time zone: %v, want a refusal", err)
+	}
+	after, err := app.ListProjects()
 	if err != nil {
-		t.Fatalf("CreateProjectFromLaunchpad: %v", err)
+		t.Fatalf("ListProjects: %v", err)
 	}
-	if blankMeta.CountryCode == "" || blankMeta.TimeZone == "" ||
-		blankMeta.CountryCode != wizard.Project.CountryCode || blankMeta.TimeZone != wizard.Project.TimeZone {
-		t.Fatalf("blank project calendar = %q/%q, Launchpad default = %q/%q; want the same, non-empty",
-			blankMeta.CountryCode, blankMeta.TimeZone, wizard.Project.CountryCode, wizard.Project.TimeZone)
+	if len(after) != len(before) {
+		t.Fatalf("a refused project left a file: %d projects, had %d", len(after), len(before))
 	}
 }
 
@@ -560,7 +585,7 @@ func TestProjectsOverviewLeavesACurrentWALProjectUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	project, err := app.CreateProject("Current", "")
+	project, err := app.CreateProject("Current", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +638,7 @@ func TestReadPathsDoNotUpgradeAProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	project, err := app.CreateProject("Legacy Name", "")
+	project, err := app.CreateProject("Legacy Name", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -828,7 +853,7 @@ func TestOpenProjectFailureLeavesTheOpenProjectOpen(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Still Open", "")
+	file, err := app.CreateProject("Still Open", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

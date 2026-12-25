@@ -73,6 +73,23 @@ func (a *App) ListCalendarPolicies() []calendar.Policy {
 	return calendar.SupportedPolicies()
 }
 
+// newProjectCalendar cleans up the calendar and time zone sent for a new
+// project and fills in what is empty: the United States, and the country's
+// first time zone. The Wails boundary is checked even though the Launchpad
+// offers fixed choices, so that no client can store a time zone that
+// contradicts the business-calendar policy.
+func newProjectCalendar(countryCode, timeZone string) (country, zone string, err error) {
+	country = countryCodeOrDefault(strings.ToUpper(strings.TrimSpace(countryCode)))
+	zone = strings.TrimSpace(timeZone)
+	if zone == "" {
+		zone = calendar.DefaultTimeZone(country)
+	}
+	if !calendar.ValidTimeZone(country, zone) {
+		return "", "", fmt.Errorf("time zone %q is not supported by the %s business-calendar policy", zone, country)
+	}
+	return country, zone, nil
+}
+
 func (a *App) CreateProjectFromLaunchpad(
 	name, description, industry, subCategory, methodology, countryCode string,
 	timeZone string,
@@ -90,20 +107,9 @@ func (a *App) CreateProjectFromLaunchpad(
 	if safe == "" {
 		return LaunchpadResult{}, errors.New("invalid project name")
 	}
-	countryCode = countryCodeOrDefault(strings.ToUpper(strings.TrimSpace(countryCode)))
-	timeZone = strings.TrimSpace(timeZone)
-	if timeZone == "" {
-		timeZone = calendar.DefaultTimeZone(countryCode)
-	}
-	// The Wails boundary is intentionally validated even though the Launchpad
-	// presents constrained selects. This prevents stale or hand-crafted clients
-	// from persisting a time zone that contradicts the business-calendar policy.
-	if !calendar.ValidTimeZone(countryCode, timeZone) {
-		return LaunchpadResult{}, fmt.Errorf(
-			"time zone %q is not supported by the %s business-calendar policy",
-			timeZone,
-			countryCode,
-		)
+	countryCode, timeZone, err := newProjectCalendar(countryCode, timeZone)
+	if err != nil {
+		return LaunchpadResult{}, err
 	}
 	dir := filepath.Join(user.DataDir, "projects")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -155,7 +161,7 @@ func (a *App) CreateProjectFromLaunchpad(
 	// without requiring a separate OpenProject call from the frontend.
 	if _, openErr := a.OpenProject(path); openErr != nil {
 		return LaunchpadResult{Project: projectMetaWire(proj), Seeds: receipts, Path: path},
-			fmt.Errorf("project created but could not activate: %w", openErr)
+			fmt.Errorf("project created but it could not be opened: %w", openErr)
 	}
 
 	// Even on seedErr we keep the project — the user can fix it
@@ -163,7 +169,7 @@ func (a *App) CreateProjectFromLaunchpad(
 	// notice.
 	if seedErr != nil {
 		return LaunchpadResult{Project: projectMetaWire(proj), Seeds: receipts, Path: path},
-			fmt.Errorf("project created but seeding partial: %w", seedErr)
+			fmt.Errorf("project created but some starter artifacts were not added: %w", seedErr)
 	}
 	return LaunchpadResult{Project: projectMetaWire(proj), Seeds: receipts, Path: path}, nil
 }
