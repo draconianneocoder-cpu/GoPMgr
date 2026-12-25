@@ -33,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const next = nextRowNumber(doc.days, 1);
     doc.days = [...doc.days, next];
     for (const name of doc.state_order) {
-      doc.states[name] = [...(doc.states[name] ?? []), 0];
+      doc.states[name] = [...(doc.states[name] ?? []), null];
     }
     doc.states = { ...doc.states };
   }
@@ -48,7 +48,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const name = newStateName.trim();
     if (!name || doc.state_order.includes(name)) return;
     doc.state_order = [...doc.state_order, name];
-    doc.states[name] = new Array(doc.days.length).fill(0);
+    doc.states[name] = new Array(doc.days.length).fill(null);
     doc.states = { ...doc.states };
     newStateName = '';
   }

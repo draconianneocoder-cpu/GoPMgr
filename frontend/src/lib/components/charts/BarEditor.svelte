@@ -33,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addCategory() {
     doc.categories = [...doc.categories, ''];
-    for (const s of doc.series) s.values.push(0);
+    for (const s of doc.series) s.values.push(null);
   }
   function removeCategory(i: number) {
     doc.categories = doc.categories.filter((_, idx) => idx !== i);
@@ -41,7 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function addSeries() {
     const n = doc.categories.length;
-    doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), values: new Array(n).fill(0) }];
+    doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), values: new Array(n).fill(null) }];
   }
   function removeSeries(i: number) {
     doc.series = doc.series.filter((_, idx) => idx !== i);

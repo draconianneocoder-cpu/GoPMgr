@@ -35,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addRow() {
     const next = nextRowNumber(doc.x, 1);
     doc.x = [...doc.x, next];
-    doc.y = [...doc.y, 0];
+    doc.y = [...doc.y, null];
   }
   function removeRow(i: number) {
     doc.x = doc.x.filter((_, idx) => idx !== i);

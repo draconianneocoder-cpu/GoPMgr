@@ -319,15 +319,29 @@ describe('empty number boxes', () => {
     expect(await stored()).toMatchObject({ states: { todo: [0] } });
   });
 
+  // A new row waits for its measurement. It used to start at 0, which moved a
+  // control chart's limits as soon as the row was added. Remaining work and
+  // scope carry over from the row above, as they did.
   it.each([
-    ['BurnDownEditor', 'burndown', '+ Day', { days: [1, 2, null], remaining: [9, 8, 7] }, 'days'],
-    ['BurnUpEditor', 'burnup', '+ Day', { days: [1, 2, null], completed: [1, 2, 3], scope: [9, 9, 9] }, 'days'],
-    ['ControlChartEditor', 'control', '+ Sample', { x: [1, 2, null], y: [5, 5, 5] }, 'x'],
-    ['CumulativeFlowEditor', 'cumulative_flow', '+ Day', { days: [1, 2, null], states: { a: [1, 1, 1] }, state_order: ['a'] }, 'days'],
-  ])('%s numbers a new row after an empty one', async (name, kind, button, doc, key) => {
+    ['BurnDownEditor', 'burndown', '+ Day', { days: [1, 2, null], remaining: [9, 8, 7] }, { days: [1, 2, null, 4], remaining: [9, 8, 7, 7] }],
+    ['BurnUpEditor', 'burnup', '+ Day', { days: [1, 2, null], completed: [1, 2, 3], scope: [9, 9, 9] }, { days: [1, 2, null, 4], completed: [1, 2, 3, null], scope: [9, 9, 9, 9] }],
+    ['ControlChartEditor', 'control', '+ Sample', { x: [1, 2, null], y: [5, 5, 5] }, { x: [1, 2, null, 4], y: [5, 5, 5, null] }],
+    ['CumulativeFlowEditor', 'cumulative_flow', '+ Day', { days: [1, 2, null], states: { a: [1, 1, 1] }, state_order: ['a'] }, { days: [1, 2, null, 4], states: { a: [1, 1, 1, null] } }],
+    ['LineEditor', 'line', '+ x point', { x_str: ['Jan'], series: [{ name: 'S', y: [5] }] }, { series: [{ name: 'S', y: [5, null] }] }],
+    ['LineEditor', 'line', '+ Series', { x_str: ['Jan'], series: [] }, { series: [{ y: [null] }] }],
+    ['BarEditor', 'bar', '+ category', { categories: ['Jan'], series: [{ name: 'S', values: [5] }] }, { series: [{ name: 'S', values: [5, null] }] }],
+    ['BarEditor', 'bar', '+ Series', { categories: ['Jan'], series: [] }, { series: [{ values: [null] }] }],
+  ])('%s (%s): "%s" counts the rows on and leaves the new numbers empty', async (name, kind, button, doc, want) => {
     const { ui, stored } = await openEditor(name, kind, doc);
     await fireEvent.click(await ui.findByRole('button', { name: button }));
-    expect((await stored())[key]).toEqual([1, 2, null, 4]);
+    expect(await stored()).toMatchObject(want);
+  });
+
+  it('leaves the numbers of a new cumulative flow state empty', async () => {
+    const { ui, stored } = await openEditor('CumulativeFlowEditor', 'cumulative_flow', { days: [1], states: { a: [3] }, state_order: ['a'] });
+    await fireEvent.input(await ui.findByRole('textbox', { name: /state/i }), { target: { value: 'b' } });
+    await fireEvent.click(ui.getByRole('button', { name: /^(\+ |add )?state$/i }));
+    expect(await stored()).toMatchObject({ states: { a: [3], b: [null] } });
   });
 
   it.each([

@@ -25,7 +25,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addRow() {
     const nextDay = nextRowNumber(doc.days, 1);
     doc.days.push(nextDay);
-    doc.completed.push(0);
+    doc.completed.push(null);
     doc.scope.push(doc.scope.length > 0 ? doc.scope[doc.scope.length - 1] : 0);
     doc.days = [...doc.days];
     doc.completed = [...doc.completed];

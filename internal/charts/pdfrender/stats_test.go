@@ -806,7 +806,16 @@ func TestRenderChartToPDF_EmptyNumberIsAGap(t *testing.T) {
 		render("burnup", `{"days":`+y+`,"completed":`+y+`,"scope":`+y+`}`)
 		render("burndown", `{"days":`+y+`,"remaining":`+y+`}`)
 		render("cumulative_flow", `{"days":`+y+`,"states":{"a":`+y+`,"b":[1,1,1]}}`)
-		render("bar", `{"categories":["a","b","c"],"series":[{"name":"S","values":`+y+`,"type":"line","y_axis":"right"}]}`)
+	}
+
+	// A line on the right-hand axis has a drawing routine of its own.
+	right := func(y string) (markers, lines int) {
+		out := render("bar", `{"categories":["a","b","c","d","e"],"series":[{"name":"S","values":`+y+`,"type":"line","y_axis":"right"}]}`)
+		return countBareOp(out, "f"), len(segments(out))
+	}
+	_, rightGrid := right(`[]`)
+	if markers, lines := right(`[null,2,null,4,5]`); markers != 3 || lines-rightGrid != 1 {
+		t.Errorf("right axis: %d markers and %d line segments, want 3 and 1", markers, lines-rightGrid)
 	}
 }
 
