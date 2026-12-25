@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -23,6 +24,7 @@ type wailsRuntime struct {
 	// clipboard clears copied recovery codes (clipboard_guard.go); its
 	// clipboard is set with app and window in Main.
 	clipboard clipboardGuard
+	aboutOpen atomic.Bool
 }
 
 func newWailsRuntime() *wailsRuntime { return &wailsRuntime{life: runtimehost.New()} }
@@ -119,11 +121,36 @@ func (r *wailsRuntime) withDismissibleUI(show func(func())) error {
 	return nil
 }
 
+// withAboutUI shows About unless it is already open: macOS queues a second
+// copy of the dialog behind the first.
+func (r *wailsRuntime) withAboutUI(show func(func())) error {
+	if !r.aboutOpen.CompareAndSwap(false, true) {
+		return nil
+	}
+	closed := sync.OnceFunc(func() { r.aboutOpen.Store(false) })
+	launched := false
+	defer func() {
+		if !launched {
+			closed()
+		}
+	}()
+	if err := r.withDismissibleUI(func(done func()) {
+		show(func() {
+			closed()
+			done()
+		})
+	}); err != nil {
+		return err
+	}
+	launched = true
+	return nil
+}
+
 func (r *wailsRuntime) showAbout(message string) {
 	if !r.ready() {
 		return
 	}
-	if err := r.withDismissibleUI(func(done func()) {
+	if err := r.withAboutUI(func(done func()) {
 		dialog := r.app.Dialog.Info().SetTitle("About GoPMgr").SetMessage(message).AttachToWindow(r.window)
 		dialog.AddButton("OK").SetAsDefault().OnClick(done)
 		dialog.AddButton("Cancel").SetAsCancel().OnClick(done)
