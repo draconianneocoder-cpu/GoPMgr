@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // ActivityEditor renders a UML 2.5 activity diagram with horizontal
@@ -24,6 +25,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { insertAt, once, refuseUndo, restoreNode } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -100,15 +102,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
-      doc = storedObject<AcDoc>(loaded.data, { swimlanes: [], nodes: [], edges: [] });
+      const stored = storedObject<AcDoc>(loaded.data, { swimlanes: [], nodes: [], edges: [] });
+      const lanes = separateRepeatedIDs(stored.swimlanes, 'sw', (lane) => lane.name, { linked: true });
+      const nodes = separateRepeatedIDs(stored.nodes, 'ac', (node) => node.label, { linked: true });
+      repaired = lanes || nodes;
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -136,15 +144,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 
   // Swimlane CRUD
-  function newSwimID(): string {
-    return 'sw_' + Math.random().toString(36).slice(2, 6);
-  }
-  function newNodeID(): string {
-    return 'ac_' + Math.random().toString(36).slice(2, 8);
-  }
-
   function addSwimlane() {
-    doc.swimlanes.push({ id: newSwimID(), name: 'New role' });
+    doc.swimlanes.push({ id: newItemID('sw'), name: 'New role' });
     doc.swimlanes = [...doc.swimlanes];
     void refreshLayout();
   }
@@ -180,7 +181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addNode(shape: string) {
     // Default to the selected swimlane, or the first one if none.
     const defaultLane = selectedSwimlane()?.id ?? doc.swimlanes[0]?.id ?? '';
-    const id = newNodeID();
+    const id = newItemID('ac');
     doc.nodes.push({
       id,
       label: defaultLabel(shape),

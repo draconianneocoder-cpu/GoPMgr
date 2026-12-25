@@ -4,8 +4,11 @@
 package desktop
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/db"
 )
 
@@ -271,6 +274,16 @@ func TestScenarioChartAppMethodsSaveIsolatedCopy(t *testing.T) {
 		t.Fatalf("saved scenario chart mismatch: %+v", saved)
 	}
 
+	// The copy is edited as JSON, where an ID is easily repeated.
+	repeated := saved
+	repeated.Data = `{"nodes":[{"id":"a","label":"Dig","duration":5},{"id":"a","label":"Pour","duration":1}],"edges":[]}`
+	if _, err := app.SaveScenarioChart(repeated); !errors.Is(err, itemid.ErrRepeated) {
+		t.Fatalf("saving a repeated task ID: %v, want itemid.ErrRepeated", err)
+	}
+	if kept, err := app.GetScenarioChart(saved.ID); err != nil || kept.Data != copied.Data {
+		t.Fatalf("stored copy after the refusal = %q, %v; want the last good edit", kept.Data, err)
+	}
+
 	live, err := app.GetChart(chart.ID)
 	if err != nil {
 		t.Fatalf("GetChart live: %v", err)
@@ -315,5 +328,40 @@ func TestScenarioChartAppMethodsGetScenarioChartScopesToOpenProject(t *testing.T
 	mustOpenProject(t, app, "Scenario Editor Scope B")
 	if _, err := app.GetScenarioChart(copied.ID); err == nil {
 		t.Fatal("GetScenarioChart returned a scenario chart outside the open project")
+	}
+}
+
+// No editor repairs a scenario's copy, so a chart that repeats a task ID is
+// repaired before it is copied.
+func TestBranchScenarioChartRefusesARepeatedTaskID(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Scenario Repeat Plan")
+	project, err := app.requireDB().GetProject()
+	if err != nil {
+		t.Fatalf("GetProject: %v", err)
+	}
+	// Stored below the App, as an earlier version could.
+	chart, err := app.requireDB().SaveChart(db.Chart{ProjectID: project.ID, Kind: "cpm", Title: "Delivery plan",
+		Data: `{"nodes":[{"id":"a","label":"Dig","duration":2},{"id":"a","label":"Pour","duration":1}],"edges":[]}`})
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	const want = `"Dig" and "Pour" have the same internal ID; open the chart to give each its own`
+	if _, err := loadCurrentProjectSchedule(app.requireDB(), project.ID); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("loadCurrentProjectSchedule error = %v, want suffix %q", err, want)
+	}
+	scenario, err := app.SaveScenario(db.Scenario{Name: "What if", IsActive: true})
+	if err != nil {
+		t.Fatalf("SaveScenario: %v", err)
+	}
+	if _, err := app.BranchScenarioChart(scenario.ID, chart.ID, ""); err == nil || err.Error() != `chart "Delivery plan": `+want {
+		t.Fatalf("BranchScenarioChart error = %v, want %q", err, want)
+	}
+	if copies, err := app.ListScenarioCharts(scenario.ID); err != nil || len(copies) != 0 {
+		t.Fatalf("copies = %v, %v; want none", copies, err)
 	}
 }

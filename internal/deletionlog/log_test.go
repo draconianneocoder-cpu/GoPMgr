@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"uuid"
 )
 
 func testDEK(fill byte) []byte {
@@ -34,6 +35,11 @@ func TestDeletionLogRecordsRequestAndOutcomeAcrossReopen(t *testing.T) {
 	first, err := l.Requested(req)
 	if err != nil {
 		t.Fatalf("Requested: %v", err)
+	}
+	// The ID is the prefix and a version 7 UUID.
+	body, ok := strings.CutPrefix(first, "deletion_")
+	if u, err := uuid.Parse(body); !ok || err != nil || u[6]>>4 != 7 {
+		t.Fatalf("deletion ID = %q, want deletion_ and a version 7 UUID", first)
 	}
 	if err := l.Deleted(first); err != nil {
 		t.Fatalf("Deleted: %v", err)

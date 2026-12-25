@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
+  import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
   import { createChartWriter } from './chart-document';
   // WorkflowEditor renders a classic process flowchart with six node
@@ -28,6 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreNode } from './undo-restore';
   import Button from '../Button.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -89,15 +91,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     if (!session.editingId) return;
+    let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
-      doc = storedObject<WfDoc>(loaded.data, { nodes: [], edges: [] });
+      const stored = storedObject<WfDoc>(loaded.data, { nodes: [], edges: [] });
+      repaired = separateRepeatedIDs(stored.nodes, 'wf', (node) => node.label, { linked: true });
+      doc = stored;
       chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    // Empty for a repaired chart, so the refresh stores it.
+    cleanDocument = repaired ? '' : JSON.stringify(doc);
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
@@ -124,12 +130,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
 
-  function newID(): string {
-    return 'wf_' + Math.random().toString(36).slice(2, 8);
-  }
-
   function addNode(shape: string) {
-    const id = newID();
+    const id = newItemID('wf');
     doc.nodes.push({
       id,
       label: defaultLabel(shape),

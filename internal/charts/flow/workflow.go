@@ -6,6 +6,8 @@ package flow
 import (
 	"encoding/json"
 	"errors"
+
+	"gopmgr/internal/charts/itemid"
 )
 
 // Workflow shapes — kept as string constants so the JSON wire format
@@ -39,6 +41,9 @@ func ParseWorkflow(raw string) (WorkflowDocument, error) {
 	}
 	var doc WorkflowDocument
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return WorkflowDocument{}, err
+	}
+	if err := itemid.RequireUnique(doc.Nodes, describeNode); err != nil {
 		return WorkflowDocument{}, err
 	}
 	return doc, nil

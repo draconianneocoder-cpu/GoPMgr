@@ -1,5 +1,5 @@
 {
-  "next_id": 283,
+  "next_id": 284,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2679,6 +2679,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/macos-27-window-check-2026-12-24.md",
       "summary": "macOS 27 window check, 2026-12-24"
+    },
+    {
+      "id": "DOC-0283",
+      "path": "docs/review/uuid-v7-owner-decision-2026-12-24.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/uuid-v7-owner-decision-2026-12-24.md",
+      "summary": "Owner decision, 2026-12-24: version 7 UUIDs for new records and chart items"
     }
   ],
   "planned": [

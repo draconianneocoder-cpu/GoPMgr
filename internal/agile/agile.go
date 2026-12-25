@@ -11,11 +11,10 @@
 package agile
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"io"
 	"sync/atomic"
 	"time"
+
+	"gopmgr/internal/recordid"
 )
 
 // PackEnabled is the in-memory toggle. app_settings.go/app_agile.go
@@ -150,25 +149,15 @@ type Deployment struct {
 
 // ----- ID generation -----
 
-// newID returns a URL-safe identifier with the same prefix_ encoding as
-// db.newID: 128 random bits represented by 32 lowercase hexadecimal characters.
-func newID(prefix string) (string, error) {
-	var buf [16]byte
-	if _, err := io.ReadFull(rand.Reader, buf[:]); err != nil {
-		return "", err
-	}
-	return prefix + "_" + hex.EncodeToString(buf[:]), nil
-}
-
 // NewBoardID, NewColumnID, etc. are sugar so call sites read clearly.
-func NewBoardID() (string, error)      { return newID("board") }
-func NewColumnID() (string, error)     { return newID("col") }
-func NewWorkItemID() (string, error)   { return newID("wi") }
-func NewSprintID() (string, error)     { return newID("sprint") }
-func NewDeploymentID() (string, error) { return newID("deploy") }
+func NewBoardID() (string, error)      { return recordid.New("board") }
+func NewColumnID() (string, error)     { return recordid.New("col") }
+func NewWorkItemID() (string, error)   { return recordid.New("wi") }
+func NewSprintID() (string, error)     { return recordid.New("sprint") }
+func NewDeploymentID() (string, error) { return recordid.New("deploy") }
 
 // DefaultColumns returns the columns GoPMgr seeds a brand-new
-// board with. The IDs are stable strings (rather than newID() calls)
+// board with. The IDs are stable strings (rather than generated ones)
 // so saved work-item states render correctly even before the user
 // has a board open.
 func DefaultColumns(boardID string) []Column {

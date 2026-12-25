@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"gopmgr/internal/recordid"
 )
 
 // Scenario is a project-local what-if branch descriptor. The first
@@ -64,7 +66,7 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 	// such a create must not update an existing record (BL-2).
 	generated := s.ID == ""
 	if generated {
-		id, err := newID("scn")
+		id, err := recordid.New("scn")
 		if err != nil {
 			return Scenario{}, fmt.Errorf("generate scenario id: %w", err)
 		}
@@ -285,7 +287,7 @@ func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) 
 		}
 		baselineData = baseline.Data
 	}
-	id, err := newID("schart")
+	id, err := recordid.New("schart")
 	if err != nil {
 		return ScenarioChart{}, fmt.Errorf("generate scenario chart id: %w", err)
 	}

@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"gopmgr/internal/calendar"
 	"gopmgr/internal/charts"
 	"gopmgr/internal/charts/dag"
+	"gopmgr/internal/charts/itemid"
 	"gopmgr/internal/charts/matrix"
 	"gopmgr/internal/crypto"
 	"gopmgr/internal/db"
@@ -1073,7 +1075,7 @@ func loadCurrentProjectSchedule(d *db.Database, projectID string) (map[string]*k
 			// A malformed current chart must not silently fall back to a
 			// potentially stale V1 schedule: reports should fail explicitly
 			// rather than present internally consistent but incorrect metrics.
-			return nil, fmt.Errorf("parse current CPM chart %q: %w", chs[0].Title, err)
+			return nil, fmt.Errorf("parse current CPM chart %q: %w%s", chs[0].Title, err, repairHint(err))
 		}
 		if len(tasks) > 0 {
 			return tasks, nil
@@ -1127,6 +1129,9 @@ func cpmChartDataToKernelTasks(dataJSON string) (map[string]*kernel.Task, error)
 
 	tasks := make(map[string]*kernel.Task, len(doc.Nodes))
 	for _, n := range doc.Nodes {
+		if first, taken := tasks[n.ID]; taken {
+			return nil, fmt.Errorf("%q and %q %w", cmp.Or(first.Title, n.ID), cmp.Or(n.Label, n.ID), itemid.ErrRepeated)
+		}
 		t := &kernel.Task{
 			ID:                     n.ID,
 			Title:                  n.Label,
