@@ -48,6 +48,20 @@ describe('modalFocus', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  // Close comes first in a form's title bar. A name typed at once went to it,
+  // and its first space closed the form.
+  it('opens a form on its first box and a question on its first button', async () => {
+    const { dialog } = setup('<button id="close">×</button><input id="name"><button id="save">Save</button>');
+    const form = modalFocus(dialog);
+    await tick();
+    expect(document.activeElement?.id).toBe('name');
+    form.destroy();
+    dialog.innerHTML = '<button id="cancel">Cancel</button><button id="delete">Delete</button>';
+    modalFocus(dialog);
+    await tick();
+    expect(document.activeElement?.id).toBe('cancel');
+  });
+
   it('holds focus on the dialog when it has no enabled control', async () => {
     const { dialog } = setup('<button disabled>Saving…</button>');
     modalFocus(dialog);

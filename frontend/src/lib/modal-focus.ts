@@ -27,7 +27,8 @@ const focusableSelector =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const dateBoxes = 'input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])';
-const textBoxes = 'textarea, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"], [type="range"], [type="color"])';
+export const textBoxes =
+  'textarea, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="file"], [type="range"], [type="color"])';
 
 export function modalFocus(node: HTMLElement, options: ModalFocusOptions = {}) {
   let current = options;
@@ -53,7 +54,10 @@ export function modalFocus(node: HTMLElement, options: ModalFocusOptions = {}) {
   let open = true;
   openDialogs.push(node);
   void tick().then(() => {
-    if (open && !node.contains(document.activeElement)) focusNext(-1, 1);
+    if (!open || node.contains(document.activeElement)) return;
+    // A form opens on its first box, not on the Close button before it.
+    const box = focusable().findIndex((control) => control.matches('input, select, textarea'));
+    focusNext(Math.max(box, 0) - 1, 1);
   });
 
   // Listens on the document, because a control that is disabled while it has
