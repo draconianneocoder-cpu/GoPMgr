@@ -4,12 +4,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 
-import { modalFocus } from './modal-focus';
+import { modalFocus as attach } from './modal-focus';
 
 // The keyboard contract of every custom modal that uses modalFocus; each
 // dialog's own test checks only that it uses it.
 describe('modalFocus', () => {
+  const attached: ReturnType<typeof attach>[] = [];
+  const modalFocus: typeof attach = (node, options) => {
+    const action = attach(node, options);
+    attached.push(action);
+    return action;
+  };
   afterEach(() => {
+    for (const action of attached.splice(0)) action.destroy();
     document.body.innerHTML = '';
   });
 
@@ -78,5 +85,79 @@ describe('modalFocus', () => {
     opener.disabled = true;
     action.destroy();
     expect(document.activeElement).not.toBe(opener);
+  });
+
+  // macOS WebKit leaves buttons out of the Tab order, so Tab from the last
+  // text box went past them and out of the dialog.
+  it('moves through every control itself, buttons included, and selects the text of the next box', () => {
+    const { dialog } = setup('<input id="name"><button id="save">Save</button><input id="note" value="old">');
+    modalFocus(dialog);
+    const name = document.getElementById('name') as HTMLInputElement;
+    name.focus();
+    tab(name);
+    expect(document.activeElement?.id).toBe('save');
+    tab(document.activeElement as HTMLElement);
+    const note = document.getElementById('note') as HTMLInputElement;
+    expect(document.activeElement).toBe(note);
+    expect([note.selectionStart, note.selectionEnd]).toEqual([0, 3]);
+  });
+
+  // Tab also goes from month to day to year inside a date box.
+  it('leaves Tab in a date box to the browser only while a text box follows', () => {
+    const { dialog } = setup('<input id="start" type="date"><input id="note"><input id="end" type="date"><button id="save">Save</button>');
+    modalFocus(dialog);
+    const press = (id: string) => {
+      const box = document.getElementById(id) as HTMLElement;
+      box.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      box.dispatchEvent(event);
+      return [event.defaultPrevented, document.activeElement?.id];
+    };
+    expect(press('start')).toEqual([false, 'start']);
+    expect(press('end')).toEqual([true, 'save']);
+  });
+
+  it('passes over a control that cannot take focus', () => {
+    const { dialog } = setup('<input id="name"><fieldset disabled><input id="locked"></fieldset><button id="save">Save</button>');
+    modalFocus(dialog);
+    const name = document.getElementById('name') as HTMLInputElement;
+    name.focus();
+    tab(name);
+    expect(document.activeElement?.id).toBe('save');
+  });
+
+  // A control disabled while it has the focus, as during a save, leaves the
+  // focus on the page. Tab and Escape then did nothing.
+  it('still answers Tab and Escape after the focus was lost', () => {
+    const { dialog } = setup('<input id="name"><button id="save">Save</button>');
+    const onEscape = vi.fn();
+    const action = modalFocus(dialog, { onEscape });
+    (document.activeElement as HTMLElement).blur();
+    tab(document.body);
+    expect(document.activeElement?.id).toBe('name');
+    (document.activeElement as HTMLElement).blur();
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
+    expect(onEscape).toHaveBeenCalledOnce();
+    action.destroy();
+    escape();
+    expect(onEscape).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the keys to the dialog opened last', () => {
+    const { dialog } = setup('<input id="name">');
+    document.body.insertAdjacentHTML('beforeend', '<div id="prompt" tabindex="-1"><button id="stay">Stay</button></div>');
+    const under = vi.fn();
+    const over = vi.fn();
+    modalFocus(dialog, { onEscape: under });
+    const prompt = modalFocus(document.getElementById('prompt') as HTMLElement, { onEscape: over });
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
+    tab(document.body);
+    expect(document.activeElement?.id).toBe('stay');
+    expect([under.mock.calls.length, over.mock.calls.length]).toEqual([0, 1]);
+    prompt.destroy();
+    escape();
+    expect(under).toHaveBeenCalledOnce();
   });
 });

@@ -85,6 +85,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopDirtyGuard = null;
     editing = null;
     original = null;
+    error = '';
   }
 
   function openEditor(next: AgileSprint) {
@@ -303,7 +304,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if status}
       <p class="text-xs text-cyan-400">{status}</p>
     {/if}
-    {#if error}
+    {#if error && !editing}
       <p class="text-xs text-red-400" role="alert">{error}</p>
     {/if}
 
@@ -366,16 +367,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <!-- Inline editor modal (lightweight; sprints have few fields) -->
 {#if editing}
+  <!-- Escape does what a click outside the panel does (modalFocus). -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-6"
     role="dialog"
     aria-modal="true"
     aria-label="Edit sprint"
-    use:modalFocus
+    use:modalFocus={{ onEscape: requestClose }}
     onclick={(e) => {
       if ((e.target as HTMLElement).dataset?.role === 'backdrop') requestClose();
     }}
-    onkeydown={(e) => { if (e.key === 'Escape') requestClose(); }}
     tabindex="-1"
   >
     <div data-role="backdrop" class="absolute inset-0"></div>
@@ -441,6 +443,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           />
         </label>
       </div>
+      {#if error}
+        <p class="px-5 pb-3 text-xs text-red-400" role="alert">{error}</p>
+      {/if}
       <footer class="px-5 py-3 border-t border-slate-800 flex justify-end gap-2">
         <button
           onclick={requestClose}

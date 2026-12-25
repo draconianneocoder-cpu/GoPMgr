@@ -274,6 +274,7 @@ export const en = {
   'chart.autosaveHint': 'Charts save automatically as you edit',
   'scenarioChart.saveFirst': 'Save your edits first. Compare and Promote use the saved chart.',
   'chart.saved': 'Saved',
+  'catalog.saveFailed': 'Save failed: {error}',
   'chart.saveFailed': 'Save failed: {error}',
   'chart.layoutFailed': 'Layout failed: {error}',
   'chart.baselineSet': 'Baseline set',

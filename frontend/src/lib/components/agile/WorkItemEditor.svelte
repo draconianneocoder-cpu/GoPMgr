@@ -227,9 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      requestClose();
-    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       void save();
     }
   }
@@ -253,7 +251,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     aria-modal="true"
     aria-label={t('workItem.title.edit')}
     tabindex="-1"
-    use:modalFocus
+    use:modalFocus={{ onEscape: requestClose }}
   >
     <div class="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden">
       <header class="px-6 py-3 border-b border-slate-800 flex items-center justify-between">
@@ -271,10 +269,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </header>
 
       <main class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
-        {#if error}
-          <p class="text-xs text-red-400" role="alert">{error}</p>
-        {/if}
-
         <label class="block">
           <span class="text-xs text-slate-500 uppercase">{t('workItem.field.title')}</span>
           <input
@@ -380,6 +374,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
       </main>
 
+      {#if error}
+        <p class="px-6 pb-3 text-xs text-red-400" role="alert">{error}</p>
+      {/if}
       <footer class="px-6 py-3 border-t border-slate-800 flex items-center justify-between">
         <button
           onclick={requestDelete}
