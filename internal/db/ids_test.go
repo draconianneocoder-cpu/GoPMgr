@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 type failingIDReader struct{}
@@ -18,47 +19,51 @@ func (failingIDReader) Read([]byte) (int, error) {
 	return 0, errors.New("entropy unavailable")
 }
 
-func TestProjectIDRequiresFull128BitEntropy(t *testing.T) {
+// A synctest clock starts at 2000-01-01T00:00:00Z, so the whole ID is fixed;
+// internal/recordid explains the expected value.
+func TestProjectIDIsUUIDv7AndRequiresFullEntropy(t *testing.T) {
 	for _, partial := range []bool{false, true} {
 		name := "full entropy"
 		if partial {
 			name = "partial entropy leaves no project or audit event"
 		}
 		t.Run(name, func(t *testing.T) {
-			d := newBackupTestDB(t)
-			// The second block supplies the independent audit-event ID.
-			entropy := "0123456789abcdef0123456789abcdef"
-			if partial {
-				entropy = "0123456789abcde"
-			}
-			t.Cleanup(replaceRandReader(t, strings.NewReader(entropy)))
-			project, err := d.UpsertProject(Project{Name: "ID contract"})
-			if partial {
-				if !errors.Is(err, io.ErrUnexpectedEOF) || project.ID != "" {
-					t.Fatalf("UpsertProject = %+v, %v; want no ID and incomplete entropy error", project, err)
+			synctest.Test(t, func(t *testing.T) {
+				d := newBackupTestDB(t)
+				// The second block supplies the independent audit-event ID.
+				entropy := "0123456789abcdef0123456789abcdef"
+				if partial {
+					entropy = "0123456789abcde"
 				}
-				for _, query := range []string{"SELECT COUNT(*) FROM project", "SELECT COUNT(*) FROM audit_events"} {
-					var count int
-					if err := d.Conn.QueryRow(query).Scan(&count); err != nil {
-						t.Fatal(err)
+				t.Cleanup(replaceRandReader(t, strings.NewReader(entropy)))
+				project, err := d.UpsertProject(Project{Name: "ID contract"})
+				if partial {
+					if !errors.Is(err, io.ErrUnexpectedEOF) || project.ID != "" {
+						t.Fatalf("UpsertProject = %+v, %v; want no ID and incomplete entropy error", project, err)
 					}
-					if count != 0 {
-						t.Fatalf("%s = %d, want 0", query, count)
+					for _, query := range []string{"SELECT COUNT(*) FROM project", "SELECT COUNT(*) FROM audit_events"} {
+						var count int
+						if err := d.Conn.QueryRow(query).Scan(&count); err != nil {
+							t.Fatal(err)
+						}
+						if count != 0 {
+							t.Fatalf("%s = %d, want 0", query, count)
+						}
 					}
+					return
 				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("UpsertProject: %v", err)
-			}
-			const want = "prj_30313233343536373839616263646566"
-			if project.ID != want {
-				t.Fatalf("project ID = %q, want %q", project.ID, want)
-			}
-			persisted, err := d.GetProject()
-			if err != nil || persisted.ID != want {
-				t.Fatalf("GetProject = %+v, %v; want ID %q", persisted, err, want)
-			}
+				if err != nil {
+					t.Fatalf("UpsertProject: %v", err)
+				}
+				const want = "prj_00dc6acfac007637b839616263646566"
+				if project.ID != want {
+					t.Fatalf("project ID = %q, want %q", project.ID, want)
+				}
+				persisted, err := d.GetProject()
+				if err != nil || persisted.ID != want {
+					t.Fatalf("GetProject = %+v, %v; want ID %q", persisted, err, want)
+				}
+			})
 		})
 	}
 }

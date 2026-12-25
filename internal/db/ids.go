@@ -4,30 +4,17 @@
 package db
 
 import (
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 )
 
 // ErrGeneratedIDCollision means a newly generated ID already names a stored
 // record. The create is refused and nothing is written, so the existing record,
-// its references and its audit history stay as they were. With 128 random
-// bits this points to a broken entropy source, so it is not retried.
+// its references and its audit history stay as they were. With 74 random bits
+// for each millisecond (internal/recordid) this points to a broken entropy
+// source, so it is not retried.
 var ErrGeneratedIDCollision = errors.New("generated ID is already in use; nothing was saved")
-
-// newID returns a URL-safe identifier: prefix, an underscore, and 128 random
-// bits encoded as 32 lowercase hexadecimal characters. Existing stored IDs
-// remain opaque strings; this changes only newly generated identifiers.
-func newID(prefix string) (string, error) {
-	var buf [16]byte
-	if _, err := io.ReadFull(rand.Reader, buf[:]); err != nil {
-		return "", err
-	}
-	return prefix + "_" + hex.EncodeToString(buf[:]), nil
-}
 
 // refuseTakenIDTx returns ErrGeneratedIDCollision when countQuery, a constant
 // "SELECT COUNT(*) FROM <table> WHERE id = ?", finds id inside tx. Saves whose

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"gopmgr/internal/recordid"
 )
 
 // Baseline is one snapshot of a CPM chart's scheduled task map.
@@ -135,7 +137,7 @@ func (db *Database) DeleteBaseline(id string) error {
 
 func saveBaselineTx(tx *sql.Tx, b Baseline) (Baseline, string, error) {
 	if b.ID == "" {
-		id, err := newID("baseline")
+		id, err := recordid.New("baseline")
 		if err != nil {
 			return Baseline{}, "", fmt.Errorf("generate baseline id: %w", err)
 		}

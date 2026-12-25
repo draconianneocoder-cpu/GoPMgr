@@ -10,19 +10,17 @@ package deletionlog
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	appcrypto "gopmgr/internal/crypto"
+	"gopmgr/internal/recordid"
 	"gopmgr/internal/sqlitedriver"
 )
 
@@ -209,7 +207,7 @@ func (l *Log) migrate() error {
 // Requested records that a deletion is about to happen and returns its ID.
 // Callers must not remove anything unless this returns without error.
 func (l *Log) Requested(r Request) (string, error) {
-	id, err := newID()
+	id, err := recordid.New("deletion")
 	if err != nil {
 		return "", err
 	}
@@ -286,14 +284,6 @@ func (l *Log) List() ([]Deletion, error) {
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
-
-func newID() (string, error) {
-	b := make([]byte, 16)
-	if _, err := io.ReadFull(rand.Reader, b); err != nil {
-		return "", err
-	}
-	return "deletion_" + hex.EncodeToString(b), nil
-}
 
 func boolInt(v bool) int {
 	if v {

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"gopmgr/internal/recordid"
 )
 
 // ResourceCalendar is a named project-level capacity calendar for one
@@ -39,7 +41,7 @@ func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, 
 	// such a create must not update an existing record (BL-2).
 	generated := c.ID == ""
 	if generated {
-		id, err := newID("rcal")
+		id, err := recordid.New("rcal")
 		if err != nil {
 			return ResourceCalendar{}, fmt.Errorf("generate resource calendar id: %w", err)
 		}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"gopmgr/internal/money"
+	"gopmgr/internal/recordid"
 )
 
 // StakeholderCategory enumerates the role a stakeholder plays in the
@@ -65,7 +66,7 @@ func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
 	// such a create must not update an existing record (BL-2).
 	generated := s.ID == ""
 	if generated {
-		id, err := newID("stk")
+		id, err := recordid.New("stk")
 		if err != nil {
 			return Stakeholder{}, fmt.Errorf("generate stakeholder id: %w", err)
 		}

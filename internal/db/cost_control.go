@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gopmgr/internal/money"
+	"gopmgr/internal/recordid"
 )
 
 // CostType classifies a cost along independent accounting dimensions.
@@ -133,7 +134,7 @@ func (db *Database) EnsureCostTypes(projectID string) error {
 		return err
 	}
 	for _, seed := range seeds {
-		id, idErr := newID("ctype")
+		id, idErr := recordid.New("ctype")
 		if idErr != nil {
 			err = idErr
 			return err
@@ -209,7 +210,7 @@ func (db *Database) SaveCostEntry(entry CostEntry) (CostEntry, error) {
 		return CostEntry{}, errors.New("cost entry: cost type is archived")
 	}
 	if entry.ID == "" {
-		entry.ID, err = newID("cost")
+		entry.ID, err = recordid.New("cost")
 		if err != nil {
 			return CostEntry{}, err
 		}
@@ -436,7 +437,7 @@ func (db *Database) SaveCostReserve(r CostReserve) (CostReserve, error) {
 		r.ID = existingID
 	case sql.ErrNoRows:
 		if r.ID == "" {
-			r.ID, err = newID("reserve")
+			r.ID, err = recordid.New("reserve")
 			if err != nil {
 				return CostReserve{}, err
 			}
@@ -544,7 +545,7 @@ func (db *Database) ApproveCostBaseline(projectID, actor, note string) (CostBase
 	if err = tx.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM cost_baseline_snapshots WHERE project_id=?`, projectID).Scan(&version); err != nil {
 		return CostBaselineSnapshot{}, err
 	}
-	id, err := newID("costbase")
+	id, err := recordid.New("costbase")
 	if err != nil {
 		return CostBaselineSnapshot{}, err
 	}
