@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import AppHeader from './AppHeader.svelte';
 import { session } from '../session.svelte';
 
-// These cases do not call the backend. Unexpected calls must fail.
-vi.mock('../desktop-api', () => ({ desktopApi: {} }));
+// Only sign-out calls the backend. Other calls must fail.
+const app = vi.hoisted(() => ({ Logout: vi.fn() }));
+vi.mock('../desktop-api', () => ({ desktopApi: app }));
 
 afterEach(() => {
   cleanup();
@@ -57,6 +58,19 @@ describe('AppHeader', () => {
   // rather than a fourth exempt branch. Only asserts the rendered class;
   // `logout` itself routes through `requestNavigation`'s guard machinery,
   // which is session.test.ts's territory, not this component's.
+  it('locks the page while signing out', async () => {
+    session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };
+    session.view = 'portfolio';
+    let finish!: () => void;
+    app.Logout.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { getByText } = render(AppHeader, { props: { active: 'portfolio' } });
+    await fireEvent.click(getByText('Sign out'));
+    expect(document.body.inert).toBe(true);
+    finish();
+    await waitFor(() => expect(session.view).toBe('login'));
+    expect(document.body.inert).toBe(false);
+  });
+
   it('renders "Sign out" as Button variant="nav" class="underline"', () => {
     session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };
     const { getByText } = render(AppHeader, { props: { active: 'portfolio' } });

@@ -6,6 +6,7 @@ import { autosave } from './autosave.svelte';
 import {
   cancelNavigation,
   discardAndContinueNavigation,
+  leaveProject,
   navigation,
   requestNavigation,
   saveAndContinueNavigation,
@@ -49,5 +50,75 @@ describe('guarded navigation', () => {
     await discardAndContinueNavigation();
     expect(session.view).toBe('dashboard');
     unregister();
+  });
+
+  it('asks again about discarded text when the user could not leave', async () => {
+    vi.useFakeTimers();
+    let value = 'saved';
+    const save = vi.fn(() => true);
+    const unregister = autosave.register(() => value, save);
+    autosave.setInterval(1);
+    try {
+      value = 'edited';
+      session.view = 'cpm';
+      requestNavigation('portfolio', null, async () => false);
+      await discardAndContinueNavigation();
+      expect(session.view).toBe('cpm');
+
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(save).not.toHaveBeenCalled(); // the user chose not to keep it
+      requestNavigation('dashboard');
+      expect(navigation.pending?.view).toBe('dashboard');
+    } finally {
+      unregister();
+      autosave.setInterval(0);
+      vi.useRealTimers();
+    }
+  });
+
+  // File > Application Settings while that page is open does not reload it.
+  it('asks again about discarded text when the page asked for is already open', async () => {
+    let value = 'saved';
+    const unregister = autosave.register(() => value, () => true);
+    value = 'edited';
+    session.view = 'app_settings';
+    session.editingId = null;
+    requestNavigation('app_settings');
+    await discardAndContinueNavigation();
+    requestNavigation('portfolio');
+    expect(navigation.pending?.view).toBe('portfolio');
+    unregister();
+  });
+});
+
+// Closing a project or signing out takes a moment. Text typed, or a view
+// opened, in that moment would be dropped without the prompt. jsdom does not
+// enforce `inert`, so these check the property.
+describe('leaving a project', () => {
+  it('locks the page and refuses other navigation until the work ends', async () => {
+    let finish!: (left: boolean) => void;
+    session.view = 'dashboard';
+    leaveProject('portfolio', () => new Promise((resolve) => { finish = resolve; }));
+    expect(document.body.inert).toBe(true);
+    requestNavigation('app_settings');
+    expect(session.view).toBe('dashboard');
+
+    finish(true);
+    await vi.waitFor(() => expect(session.view).toBe('portfolio'));
+    expect(document.body.inert).toBe(false);
+    requestNavigation('app_settings');
+    expect(session.view).toBe('app_settings');
+  });
+
+  it('gives the page and its focus back when the work fails', async () => {
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    session.view = 'dashboard';
+    leaveProject('portfolio', async () => false);
+    field.blur(); // as a browser does for an inert field
+    await vi.waitFor(() => expect(document.body.inert).toBe(false));
+    expect(session.view).toBe('dashboard');
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 });

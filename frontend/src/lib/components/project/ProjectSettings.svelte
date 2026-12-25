@@ -18,7 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { t, tParts } from '../../i18n/i18n.svelte';
-  import { autosave } from '../../autosave.svelte';
+  import { autosave, STILL_SAVING } from '../../autosave.svelte';
   import { METHODOLOGIES } from '../../methodologies';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
@@ -316,8 +316,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // never converge. Excluded here, not compared elsewhere.
     stopDirtyGuard = autosave.register(
       () => JSON.stringify(draft && { ...draft, updated_at: '' }),
-      () => save(),
+      () => {
+        if (busy) throw new Error(STILL_SAVING);
+        return save();
+      },
       false,
+      () => JSON.stringify(original && { ...original, updated_at: '' }),
     );
   });
 

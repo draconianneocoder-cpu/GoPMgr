@@ -45,6 +45,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => (showForm ? formFields() : blankForm),
     () => recordDeployment(),
     () => error,
+    () => recording,
   );
   onDestroy(() => draftGuard.close());
 

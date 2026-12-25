@@ -524,6 +524,23 @@ describe('CostControlPanel unsaved drafts', () => {
     navigation.error = '';
   });
 
+  // The error used to replace the whole panel, so the text that was not
+  // saved could not be seen or corrected.
+  it('keeps the typed entry on screen when saving it fails', async () => {
+    const app = installApp();
+    app.SaveCostEntry.mockRejectedValueOnce(new Error('database is locked'));
+    const ui = render(CostControlPanel);
+    const input = await ui.findByRole('textbox', { name: 'Amount' });
+    await fireEvent.input(input, { target: { value: '125.00' } });
+    await fireEvent.submit(input.closest('form') as HTMLFormElement);
+
+    expect(await ui.findByRole('alert')).toHaveTextContent('database is locked');
+    expect(ui.getByRole('textbox', { name: 'Amount' })).toHaveValue('125.00');
+    await fireEvent.submit(ui.getByRole('textbox', { name: 'Amount' }).closest('form') as HTMLFormElement);
+    await waitFor(() => expect(app.SaveCostEntry).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(ui.queryByRole('alert')).toBeNull());
+  });
+
   it('asks before leaving with a typed cost entry, then saves it', async () => {
     const app = installApp();
     const ui = render(CostControlPanel);
@@ -567,6 +584,11 @@ describe('CostControlPanel unsaved drafts', () => {
     expect(form.inert).toBeFalsy();
     await fireEvent.submit(form);
     expect(form.inert).toBe(true);
+    requestNavigation('portfolio');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/still being saved/i);
+    cancelNavigation();
+    expect(app[save]).toHaveBeenCalledOnce();
     finish();
     await waitFor(() => expect((ui.getByRole('textbox', { name: field }).closest('form') as HTMLFormElement).inert).toBeFalsy());
     expect(ui.getByRole('textbox', { name: field })).toHaveValue('');

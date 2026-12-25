@@ -593,6 +593,17 @@ describe('Dashboard project close', () => {
     expect(session.view).toBe('portfolio');
   });
 
+  it('locks the page while the project closes', async () => {
+    let finish!: () => void;
+    const { getByRole } = await renderLoaded();
+    app.CloseProject.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    await fireEvent.click(getByRole('button', { name: /close project/i }));
+    expect(document.body.inert).toBe(true);
+    finish();
+    await waitFor(() => expect(session.view).toBe('portfolio'));
+    expect(document.body.inert).toBe(false);
+  });
+
   // DASH-01: the Cost Control panel on this view guards its typed drafts.
   // Closing the project before the guard ran left the leave prompt offering
   // to save a draft into a project that was already closed.

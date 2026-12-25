@@ -98,14 +98,37 @@ export const session = $state<{
 type PendingNavigation = {
   view: typeof session.view;
   editingId: string | null;
+  // Reports whether the user leaves the page. Closing a form within its page
+  // does not: other editors on that page keep their text.
   beforeCommit?: () => Promise<boolean>;
 };
 
 export const navigation = $state<{
   pending: PendingNavigation | null;
   saving: boolean;
+  // True while leaveProject's work runs.
+  leaving: boolean;
   error: string;
-}>({ pending: null, saving: false, error: '' });
+}>({ pending: null, saving: false, leaving: false, error: '' });
+
+// The window close and leaveProject can both hold the page, so it is given
+// back only when neither does.
+let pageLocks = 0;
+
+// lockPage takes the page away from the user until the returned function is
+// called.
+export function lockPage(): () => void {
+  pageLocks += 1;
+  document.body.inert = true;
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    pageLocks -= 1;
+    document.body.inert = pageLocks > 0;
+  };
+}
 
 function commit(target: PendingNavigation): void {
   session.view = target.view;
@@ -113,7 +136,13 @@ function commit(target: PendingNavigation): void {
 }
 
 async function finish(target: PendingNavigation): Promise<void> {
-  if (target.beforeCommit && !(await target.beforeCommit())) return;
+  const left = target.beforeCommit
+    ? await target.beforeCommit()
+    : target.view !== session.view || target.editingId !== session.editingId;
+  if (!left) {
+    autosave.stay();
+    return;
+  }
   commit(target);
 }
 
@@ -122,7 +151,7 @@ export function requestNavigation(
   editingId: string | null = null,
   beforeCommit?: () => Promise<boolean>,
 ): void {
-  if (navigation.pending || navigation.saving) return;
+  if (navigation.pending || navigation.saving || navigation.leaving) return;
   const target = { view, editingId, beforeCommit };
   if (autosave.hasDirty()) {
     navigation.pending = target;
@@ -130,6 +159,27 @@ export function requestNavigation(
     return;
   }
   void finish(target);
+}
+
+// leaveProject goes to `view` once `work`, which closes the project or signs
+// out, reports success. The prompt has asked about unsaved text by then, so
+// the page is locked while `work` runs: text typed, or a view opened,
+// meanwhile would be dropped without asking.
+export function leaveProject(view: typeof session.view, work: () => Promise<boolean>): void {
+  requestNavigation(view, null, async () => {
+    const focused = document.activeElement;
+    navigation.leaving = true;
+    const unlock = lockPage();
+    let left = false;
+    try {
+      left = await work();
+    } finally {
+      unlock();
+      navigation.leaving = false;
+      if (!left && focused instanceof HTMLElement) focused.focus();
+    }
+    return left;
+  });
 }
 
 export function goto(view: typeof session.view, editingId: string | null = null): void {

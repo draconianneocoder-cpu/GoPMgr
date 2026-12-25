@@ -130,6 +130,46 @@ describe('autosave persistence contract', () => {
     expect(await autosave.saveRegistered(snapshot)).toBe(false);
   });
 
+  it('says that a save is still running instead of reporting a failure', async () => {
+    let value = 'original';
+    const snapshot = () => value;
+    let finish!: () => void;
+    const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const unregister = autosave.register(snapshot, save, false);
+    try {
+      value = 'edited';
+      const timed = autosave.saveRegistered(snapshot);
+      expect(await autosave.saveAll()).toBe(false);
+      expect(autosave.lastError).toMatch(/still being saved/i);
+      finish();
+      expect(await timed).toBe(true);
+      expect(await autosave.saveAll()).toBe(true);
+      expect(save).toHaveBeenCalledOnce();
+    } finally {
+      unregister();
+    }
+  });
+
+  // An editor's own Save button and its layout refresh store the document
+  // without going through this registry.
+  it('compares with what the editor says is stored', async () => {
+    let value = 'original';
+    let stored = value;
+    const unregister = autosave.register(() => value, () => undefined, false, () => stored);
+    try {
+      value = stored = 'edited';
+      expect(autosave.hasDirty()).toBe(false);
+      value = 'original';
+      expect(autosave.hasDirty()).toBe(true);
+      autosave.discardAll();
+      expect(autosave.hasDirty()).toBe(false);
+      value = 'another edit';
+      expect(autosave.hasDirty()).toBe(true);
+    } finally {
+      unregister();
+    }
+  });
+
   it('refuses ambiguous snapshot registrations without writing either editor', async () => {
     const snapshot = () => 'same';
     const save = vi.fn();

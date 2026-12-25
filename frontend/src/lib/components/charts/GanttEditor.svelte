@@ -353,6 +353,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
+      true,
+      () => cleanDocument,
     );
   });
   onDestroy(() => {
@@ -463,7 +465,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   />
                 </td>
                 <td class="text-center">
-                  <input type="checkbox" bind:checked={n.milestone} onchange={onEdit} aria-label={t('a11y.fieldFor', { field: t('chart.milestone'), item: n.label || t('chart.task') })} class="accent-cyan-500" />
+                  <!-- One-way plus onchange: bind:checked writes false into a task saved without the field, so opening the chart changed it. -->
+                  <input type="checkbox" checked={n.milestone ?? false} onchange={(e) => { n.milestone = e.currentTarget.checked; onEdit(); }} aria-label={t('a11y.fieldFor', { field: t('chart.milestone'), item: n.label || t('chart.task') })} class="accent-cyan-500" />
                 </td>
                 <td class="text-center">
                   <button onclick={() => deleteTask(r.id)} class="text-slate-500 hover:text-red-400" title={t('chart.deleteTask')} aria-label={t('chart.deleteTask')}>✕</button>

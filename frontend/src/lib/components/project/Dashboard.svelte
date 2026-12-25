@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { methodologyName } from '../../methodologies';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
-import { session, goto, requestNavigation } from '../../session.svelte';
+import { session, goto, leaveProject } from '../../session.svelte';
 import { showToast } from '../../toast.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import SignCertificateModal from '../SignCertificateModal.svelte';
@@ -346,7 +346,7 @@ import Button from '../Button.svelte';
   // unsaved-changes guard, so the project closes only after the guard has
   // saved or discarded them, as the menu's Close Project does.
   function close() {
-    requestNavigation('portfolio', null, async () => {
+    leaveProject('portfolio', async () => {
       try {
         await desktopApi.CloseProject();
       } catch (err: any) {

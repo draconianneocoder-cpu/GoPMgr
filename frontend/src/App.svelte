@@ -12,7 +12,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import {
     session,
     goto,
-    requestNavigation,
+    leaveProject,
+    lockPage,
     cancelNavigation,
   } from './lib/session.svelte';
   import { NativeCloseController, installNativeCloseGuard } from './lib/native-close';
@@ -130,6 +131,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let routeToken = 0;
   let nativeClose: NativeCloseController | null = null;
   let nativeCloseLocked = $state(false);
+  let unlockPage: (() => void) | null = null;
 
   function cancelPendingNavigation(): void {
     if (nativeClose) {
@@ -141,10 +143,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function setNativeCloseInteractionLocked(locked: boolean): void {
     nativeCloseLocked = locked;
-    document.body.inert = locked;
-    if (locked && document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    unlockPage?.();
+    unlockPage = locked ? lockPage() : null;
   }
 
   // Human-readable names for each view, used by the screen-reader route
@@ -269,7 +269,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }));
     stopEvents.push(rt.EventsOn('menu:close-project', async () => {
       if (!session.project) return;
-      requestNavigation('portfolio', null, async () => {
+      leaveProject('portfolio', async () => {
         try {
           await desktopApi.CloseProject();
           session.project = null;

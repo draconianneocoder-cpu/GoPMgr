@@ -47,6 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => JSON.stringify(rows),
     () => save(),
     () => error,
+    () => busy,
   );
   onMount(() => {
     rows = toRows(columns);

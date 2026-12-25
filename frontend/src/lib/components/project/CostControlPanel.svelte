@@ -18,6 +18,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let summary = $state<CostSummary | null>(null);
   let classifications = $state<CostClassificationSummary | null>(null);
   let error = $state('');
+  // Set when the figures could not be read; only then is the panel replaced.
+  let loadError = $state('');
   let loading = $state(true);
   let saving = $state(false);
   let typeID = $state('');
@@ -67,7 +69,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 	const mutationDisabled = $derived(Boolean(summary?.mutation_disabled_reason));
 
   async function load() {
-    loading = true; error = '';
+    loading = true; error = ''; loadError = '';
     const query = searchQuery;
     try {
       // ListCostTypes seeds a new project's taxonomy transactionally. Finish
@@ -83,7 +85,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ]);
       appliedSearchQuery = query.trim();
       if (!activeTypes.some((type) => type.id === typeID)) typeID = activeTypes[0]?.id ?? '';
-    } catch (err) { error = String(err); }
+    } catch (err) { loadError = String(err); }
     finally { loading = false; }
   }
 
@@ -140,7 +142,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Typed drafts are protected by the unsaved-changes guard: leaving the
   // view or closing the window asks before discarding them. Pickers with
   // defaults (type, kind, date) are not drafts on their own.
-  const notSaved = () => error || summary?.mutation_disabled_reason || '';
+  const notSaved = () => error || loadError || summary?.mutation_disabled_reason || '';
   // The prompt saves every draft at once, but entry and reserve saves share
   // the saving flag, so they run one after the other.
   let promptSaves: Promise<unknown> = Promise.resolve();
@@ -153,11 +155,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => JSON.stringify([amount, description, quantity, unit, itemName, sku, supplierName, invoiceReference]),
     () => oneAtATime(save),
     () => notSaved() || (typeID ? '' : 'Choose a cost type for the entry.'),
+    () => saving,
   );
   const reserveGuard = createDraftGuard(
     () => JSON.stringify([reserveAmount, reserveDescription]),
     () => oneAtATime(saveReserve),
     notSaved,
+    () => saving,
   );
   // Saving the note approves the baseline, which needs its own
   // confirmation, so the leave prompt never does it.
@@ -165,6 +169,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => approvalNote,
     async () => false,
     () => 'Approve the cost baseline in Cost Control, or discard the note.',
+    () => saving,
   );
   const guards = [entryGuard, reserveGuard, approvalGuard];
   onMount(() => {
@@ -294,8 +299,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <p class="text-xs text-slate-500 mt-1">Ledger entries are separate from the legacy budget estimate. Amounts use {summary?.currency_code ?? 'USD'}.</p>
   </div>
   {#if loading}<Spinner label="Loading cost control…" class="py-2" />
-  {:else if error}<div class="space-y-2"><p class="text-xs text-red-400 break-words" role="alert">{error}</p><button onclick={() => void load()} class="rounded border border-red-700/70 px-3 py-2 text-xs font-bold text-red-200 hover:bg-red-950/40">Retry Cost Control</button></div>
+  {:else if loadError}<div class="space-y-2"><p class="text-xs text-red-400 break-words" role="alert">{loadError}</p><button onclick={() => void load()} class="rounded border border-red-700/70 px-3 py-2 text-xs font-bold text-red-200 hover:bg-red-950/40">Retry Cost Control</button></div>
   {:else if summary && classifications}
+	{#if error}<p class="sticky top-0 z-10 rounded border border-red-700/70 bg-red-950 px-3 py-2 text-xs text-red-200 break-words" role="alert">{error}</p>{/if}
 	{#if mutationDisabled}<p class="border-l-2 border-amber-500 bg-amber-950/20 px-3 py-2 text-xs text-amber-100" role="alert">{summary.mutation_disabled_reason}</p>{/if}
     <section aria-labelledby="legacy-budget-heading" class="border-l-2 border-slate-700 bg-slate-950/50 px-3 py-2">
       <h3 id="legacy-budget-heading" class="text-xs font-semibold text-slate-300">Legacy budget rollup</h3>

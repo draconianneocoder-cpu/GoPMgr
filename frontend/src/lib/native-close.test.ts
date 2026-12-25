@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { autosave } from './autosave.svelte';
 import {
   discardAndContinueNavigation,
+  leaveProject,
   navigation,
   requestNavigation,
   session,
@@ -200,6 +201,19 @@ describe('native close guard', () => {
     expect(setInteractionLocked).toHaveBeenCalledWith(true);
     expect(setInteractionLocked.mock.invocationCallOrder[0]).toBeLessThan(app.CompleteNativeClose.mock.invocationCallOrder[0]);
     expect(setInteractionLocked).not.toHaveBeenCalledWith(false);
+  });
+
+  it('can still close the window after a project close that was running fails', async () => {
+    let finish!: (left: boolean) => void;
+    leaveProject('portfolio', () => new Promise((resolve) => { finish = resolve; }));
+    const { app, controller } = controllerWith();
+    controller.request();
+    expect(app.CompleteNativeClose).not.toHaveBeenCalled();
+
+    finish(false);
+    await vi.waitFor(() => expect(navigation.leaving).toBe(false));
+    controller.request();
+    await vi.waitFor(() => expect(app.CompleteNativeClose).toHaveBeenCalledOnce());
   });
 
   it('lets a canceled native close prompt again', () => {

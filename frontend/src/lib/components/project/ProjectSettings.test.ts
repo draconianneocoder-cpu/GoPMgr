@@ -693,6 +693,28 @@ describe('General Save recovery', () => {
     expect(view.getByLabelText(/^description$/i)).toHaveValue('Confirmed edit');
   });
 
+  // "Save details" does not go through the guard, which used to go on
+  // comparing with the text from before that save: typing the old text back
+  // looked saved, and leaving dropped it without asking.
+  it('asks about text typed back after "Save details", and not right after saving', async () => {
+    app.UpdateProjectMeta = vi.fn(async (p: unknown) => ({
+      ...(p as Record<string, unknown>), updated_at: '2026-01-01T00:00:05Z',
+    }));
+    const { findByLabelText, findByRole, findByText } = await readySettings();
+    const description = (await findByLabelText(/description/i)) as HTMLTextAreaElement;
+    const before = description.value;
+
+    await fireEvent.input(description, { target: { value: 'Changed' } });
+    await fireEvent.click(await findByRole('button', { name: /^save details$/i }));
+    await findByText('Saved.');
+    expect(autosave.hasDirty()).toBe(false);
+
+    await fireEvent.input(description, { target: { value: before } });
+    requestNavigation('dashboard');
+    expect(navigation.pending?.view).toBe('dashboard');
+    expect(session.view).toBe('project_settings');
+  });
+
   it('refuses a guarded save while a manual write is in flight', async () => {
     const pending = pendingProjectSave();
     app.UpdateProjectMeta = vi.fn(() => pending.promise);
@@ -707,7 +729,7 @@ describe('General Save recovery', () => {
       await continuing;
       expect(session.view).toBe('project_settings');
       expect(navigation.pending?.view).toBe('dashboard');
-      expect(navigation.error).not.toBe('');
+      expect(navigation.error).toMatch(/still being saved/i);
       expect(view.getByRole('button', { name: /saving details/i })).toBeDisabled();
       pending.resolve(projectMeta({ description: 'Single in-flight write' }));
       await view.findByText('Saved.');

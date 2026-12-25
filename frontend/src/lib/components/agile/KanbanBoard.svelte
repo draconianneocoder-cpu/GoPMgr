@@ -15,7 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // count > limit > 0 the badge tints red.
 
   import { onMount } from 'svelte';
-  import { session, goto } from '../../session.svelte';
+  import { session, goto, requestNavigation } from '../../session.svelte';
   import Button from '../Button.svelte';
   import WorkItemEditor from './WorkItemEditor.svelte';
   import ColumnManager from './ColumnManager.svelte';
@@ -33,6 +33,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Editor modal state.
   let editing = $state<AgileWorkItem | null>(null);
   let managingColumns = $state(false);
+
+  // Closing the panel drops its rows, so the unsaved-changes prompt asks
+  // about edited ones first, as it does for the other editors on a view.
+  function closeColumns() {
+    requestNavigation(session.view, session.editingId, async () => {
+      managingColumns = false;
+      return false; // stays on this view
+    });
+  }
 
   // Items per column, for the column manager's delete guard.
   const itemCounts = $derived(
@@ -224,7 +233,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
     <div class="flex gap-2">
       <button
-        onclick={() => (managingColumns = !managingColumns)}
+        onclick={() => (managingColumns ? closeColumns() : (managingColumns = true))}
         disabled={!board}
         aria-expanded={managingColumns}
         class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded"
@@ -256,7 +265,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         columns = cols;
         void refreshAfterChange();
       }}
-      onclose={() => (managingColumns = false)}
+      onclose={closeColumns}
     />
   {/if}
 

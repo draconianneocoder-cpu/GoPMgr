@@ -49,6 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     () => JSON.stringify(vendor ?? item),
     () => (vendor ? saveVendor() : saveItem()),
     () => error || (vendor ? 'Supplier name is required.' : 'Item name is required.'),
+    () => saving,
   );
   onDestroy(() => draftGuard.close());
   // A save closes the dialog when it ends, so no other may open meanwhile.

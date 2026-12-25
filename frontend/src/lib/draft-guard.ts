@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { autosave } from './autosave.svelte';
+import { autosave, STILL_SAVING } from './autosave.svelte';
 
 // A form draft protected by the shared unsaved-changes guard: leaving the
 // view, closing the project or closing the window asks to save or discard
@@ -28,6 +28,8 @@ export function createDraftGuard(
   save: () => Promise<boolean>,
   // Why the draft was not saved, shown by the leave prompt.
   reason: () => string,
+  // Whether the form is busy with a change of its own.
+  busy: () => boolean,
 ): DraftGuard {
   let stop: (() => void) | null = null;
   let closed = false;
@@ -46,6 +48,7 @@ export function createDraftGuard(
     },
   };
   async function saveFromPrompt(): Promise<boolean> {
+    if (busy()) throw new Error(STILL_SAVING);
     if (!(await save())) throw new Error(reason() || 'The form was not saved.');
     // A save that cleared or closed the form leaves nothing to protect.
     if (stop) guard.arm();

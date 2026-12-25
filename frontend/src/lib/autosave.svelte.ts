@@ -14,11 +14,24 @@
 
 import { untrack } from 'svelte';
 
+// Shown when the leave prompt asks an editor to save while it is still storing
+// a change: a save, a deleted column or an approved baseline. That may well
+// succeed, so the prompt must not say that saving failed.
+export const STILL_SAVING = 'A change is still being saved. Try again when that is done.';
+
 interface Entry {
   snapshot: () => string;
   save: () => unknown | Promise<unknown>;
   last: string;
   automatic: boolean;
+  // What the editor knows is stored, when it also saves without going
+  // through this registry; it replaces `last`.
+  stored?: () => string;
+  // The snapshot the user chose to discard. The timer never stores it.
+  discarded?: string;
+  // Set when the user is still on the page after that choice: the discarded
+  // text is then unsaved again.
+  stayed?: boolean;
   // True while a save is in flight, so a slow save can never overlap the
   // next interval's save for the same editor (overlapping whole-doc writes
   // could land out of order and persist the older snapshot last).
@@ -41,6 +54,12 @@ function safeSnapshot(fn: () => string): string {
   }
 }
 
+function isDirty(e: Entry): boolean {
+  const now = safeSnapshot(e.snapshot);
+  if (now === e.discarded && !e.stayed) return false;
+  return now !== (e.stored ? safeSnapshot(e.stored) : e.last);
+}
+
 function saveEntry(e: Entry): Promise<boolean> {
   if (e.saving) return Promise.resolve(false);
   const run = runSave(e);
@@ -59,6 +78,7 @@ async function runSave(e: Entry): Promise<boolean> {
     if (result === false) throw new Error('The editor reported that the save failed.');
     if (entries.has(e)) {
       e.last = savedSnapshot;
+      e.discarded = undefined;
       lastError = '';
     }
     return true;
@@ -80,7 +100,7 @@ async function saveAfterInflight(snapshot: () => string, onlyIfDirty: boolean): 
   if (matches.length !== 1) return false;
   const e = matches[0];
   while (e.inflight) await e.inflight;
-  if (onlyIfDirty && safeSnapshot(e.snapshot) === e.last) return true;
+  if (onlyIfDirty && !isDirty(e)) return true;
   return saveEntry(e);
 }
 
@@ -91,8 +111,7 @@ function tick(): void {
   for (const e of entries) {
     if (!e.automatic) continue;
     if (e.saving) continue; // previous save still in flight
-    const snap = safeSnapshot(e.snapshot);
-    if (snap === e.last) continue; // no changes since last save
+    if (!isDirty(e) || safeSnapshot(e.snapshot) === e.discarded) continue; // nothing to store
     void saveEntry(e);
   }
 }
@@ -119,7 +138,7 @@ export const autosave = {
     return lastError;
   },
   hasDirty(): boolean {
-    return [...entries].some((e) => e.saving || safeSnapshot(e.snapshot) !== e.last);
+    return [...entries].some((e) => e.saving || isDirty(e));
   },
   /**
    * Save one registered editor only when it has changes its last save did
@@ -154,8 +173,10 @@ export const autosave = {
     return results.every(Boolean);
   },
   async saveAll(): Promise<boolean> {
-    const dirty = [...entries].filter((e) => safeSnapshot(e.snapshot) !== e.last);
+    const dirty = [...entries].filter(isDirty);
+    const busy = dirty.some((e) => e.saving);
     const results = await Promise.all(dirty.map(saveEntry));
+    if (busy) lastError = STILL_SAVING;
     if (!results.every(Boolean)) return false;
     if (this.hasDirty()) {
       lastError = 'Changes were made while saving. Save again before continuing.';
@@ -164,8 +185,15 @@ export const autosave = {
     return true;
   },
   discardAll(): void {
-    for (const e of entries) e.last = safeSnapshot(e.snapshot);
+    for (const e of entries) {
+      e.discarded = safeSnapshot(e.snapshot);
+      e.stayed = false;
+    }
     lastError = '';
+  },
+  /** Call when a discard did not end in leaving, so leaving asks again. */
+  stay(): void {
+    for (const e of entries) e.stayed = true;
   },
   /** Set the interval (seconds); 0 disables auto-save. */
   setInterval(seconds: number): void {
@@ -176,14 +204,17 @@ export const autosave = {
   /**
    * Register an editor for auto-save. `snapshot` returns a string that
    * changes when the editor's working content changes; `save` persists it.
+   * An editor that also saves on its own passes `stored`, the snapshot of
+   * what is stored, or its next edit would be compared with older text.
    * Returns an unregister function — call it in onDestroy.
    */
   register(
     snapshot: () => string,
     save: () => unknown | Promise<unknown>,
     automatic = true,
+    stored?: () => string,
   ): () => void {
-    const entry: Entry = { snapshot, save, last: safeSnapshot(snapshot), automatic };
+    const entry: Entry = { snapshot, save, last: safeSnapshot(snapshot), automatic, stored };
     entries.add(entry);
     updateHeartbeat();
     return () => {

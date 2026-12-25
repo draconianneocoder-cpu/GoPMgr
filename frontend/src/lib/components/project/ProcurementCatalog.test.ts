@@ -97,6 +97,11 @@ describe('ProcurementCatalog unsaved dialog', () => {
     const form = dialog.querySelector('form') as HTMLFormElement;
     await fireEvent.submit(form);
     expect(form.inert).toBe(true);
+    requestNavigation('portfolio');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/still being saved/i);
+    cancelNavigation();
+    expect(app[save]).toHaveBeenCalledOnce();
     await fireEvent.keyDown(dialog, { key: 'Escape' });
     await fireEvent.click(ui.getByRole('button', { name: kind === 'item' ? 'New supplier' : 'New item' }));
     expect(ui.getByRole('dialog')).toBe(dialog);

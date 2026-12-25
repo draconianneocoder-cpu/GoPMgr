@@ -157,6 +157,11 @@ describe('ColumnManager while its columns are being saved', () => {
     expect(panel.inert).toBeFalsy();
     await fireEvent.click(utils.getByRole('button', { name: /save columns/i }));
     expect(panel.inert).toBe(true);
+    requestNavigation('portfolio');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toMatch(/still being saved/i);
+    cancelNavigation();
+    expect(app.SaveColumn).toHaveBeenCalledOnce();
     finish();
     await waitFor(() => expect(panel.inert).toBe(false));
   });
