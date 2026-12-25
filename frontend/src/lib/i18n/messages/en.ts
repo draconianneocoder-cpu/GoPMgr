@@ -275,7 +275,7 @@ export const en = {
   'chart.repeatedID': '{name} had the same internal ID as another item, so it was given its own.',
   'chart.repeatedIDs': 'These items had the same internal ID as another item, so each was given its own: {names}.',
   'chart.repeatedIDs.more': 'These items had the same internal ID as another item, so each was given its own: {names} and {count} more.',
-  'chart.repeatedID.links': 'What was linked to that ID stays with the first item that had it. Check the links.',
+  'chart.repeatedID.links': 'What was linked to that ID stays with the last item that had it. Check the links.',
   'chart.undo.conflict': "Can't undo: something added since uses the same ID.",
   'chart.undo.parentGone': "Can't undo: the item it belonged to has been deleted.",
   'importLimits.heading': 'Large schedule imports',

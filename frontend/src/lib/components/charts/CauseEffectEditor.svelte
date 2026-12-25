@@ -84,6 +84,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const stored = storedObject<CausalDoc>(loaded.data, { effect: '', root: { id: 'r', label: 'Root cause', children: [] } });
       repaired = separateRepeatedIDs(withDescendants(stored.root), 'c', (cause) => cause.label);
       doc = stored;
+      selectedId = stored.root?.id ?? null;
       chart = loaded;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;

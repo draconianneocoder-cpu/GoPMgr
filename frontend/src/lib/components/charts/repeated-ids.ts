@@ -12,14 +12,17 @@ export function withDescendants<T extends { children?: (T | null)[] }>(item: T |
   return item ? [item, ...(item.children ?? []).flatMap((child) => withDescendants<T>(child))] : [];
 }
 
-// separateRepeatedIDs gives every item whose ID an earlier item in the list
-// has an ID of its own, and tells the user which. The backend refuses a chart
-// that repeats an ID, and a keyed list cannot show one, so an editor calls
-// this on a stored chart before showing it. It returns true when it changed
-// an item: the editor must then store the chart before asking for its layout.
+// separateRepeatedIDs gives every item whose ID a later item in the list has
+// an ID of its own, and tells the user which. The last one keeps the ID,
+// because the backend kept the last one in a baseline, in calculations and
+// in the swimlanes: the baseline then still belongs to its task. The backend
+// refuses a chart that repeats an ID, and a keyed list cannot show one, so an
+// editor calls this on a stored chart before showing it. It returns true when
+// it changed an item: the editor must then store the chart before asking for
+// its layout.
 //
 // `linked` says that other parts of the chart name these items by ID. They
-// cannot be told apart, so they stay with the first item, and the user is
+// cannot be told apart, so they stay with the last item, and the user is
 // asked to check them. `onChange` moves what an item keeps under its old ID.
 export function separateRepeatedIDs<T extends { id: string }>(
   items: T[],
@@ -29,12 +32,12 @@ export function separateRepeatedIDs<T extends { id: string }>(
 ): boolean {
   const seen = new Set<string>();
   const changed: string[] = [];
-  for (const item of items) {
+  for (const item of [...items].reverse()) {
     const oldID = item.id ?? ''; // the backend reads a missing ID as an empty one
     if (seen.has(oldID)) {
       item.id = newItemID(prefix);
       onChange?.(item, oldID);
-      changed.push(name(item) || oldID);
+      changed.unshift(name(item) || oldID);
     }
     seen.add(oldID);
   }

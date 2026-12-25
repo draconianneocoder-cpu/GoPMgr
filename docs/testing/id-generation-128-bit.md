@@ -160,19 +160,24 @@ drawn wrongly or left out of earned value and reports.
   RACI matrix or stakeholder map that repeats an ID is refused, with both items
   named. So are the JSON of a scenario copy and an MSPDI file that repeats a
   task UID. The Risk Matrix already reported it.
-- A stored chart that repeats an ID opens with every item. The later item gets
-  its own ID, the chart is stored, and a message names the item. Links cannot
-  be told apart, so they stay with the first item and the user is asked to
-  check them. In a RACI matrix both tasks keep the assignments they shared.
+- A stored chart that repeats an ID opens with every item. The last item keeps
+  the ID, each earlier one gets its own, the chart is stored, and a message
+  names the changed items. The last one keeps it because a baseline is stored
+  by ID and kept the last task, checked on the code before this change: the
+  baseline then still belongs to its task. Links cannot be told apart, so they
+  stay with the last item and the user is asked to check them. In a RACI
+  matrix both tasks keep the assignments they shared.
 - If the repair cannot be stored, the editor says so and keeps later edits as
   unsaved. The chart then has no layout until a save succeeds.
 - Until it is opened, a combined report shows a placeholder for the chart and
   leaves out its earned value, and the administrator view says that its data
   could not be read. The Timeline, the project's earned value and a scenario
   copy of it stop with a message that names the chart and says to open it.
-- A baseline or scenario comparison data taken from such a chart is not
-  repaired. It kept only one of the tasks with the shared ID, so one is missing
-  and the other can be compared with the wrong dates. Take a new baseline.
+- A baseline taken from such a chart, or copied into a scenario, lacks the
+  tasks that got an ID of their own, so a comparison leaves them out. A new
+  baseline has them all. If the baseline was taken before the second task got
+  the ID, it holds the earlier task, and the last one is compared with its
+  dates, as before this change. Nothing stored tells the two cases apart.
 
 **Tests.**
 
@@ -182,9 +187,9 @@ drawn wrongly or left out of earned value and reports.
 | `recordid.TestNewReturnsNoIDWithoutFullEntropy` | An ID made from incomplete entropy |
 | `db.TestProjectIDIsUUIDv7AndRequiresFullEntropy`, `agile.TestWorkItemIDIsUUIDv7AndRequiresFullEntropy` | A generator that is not wired in; partial persistence. They replace the two width tests above |
 | `TestGeneratedIDCollisionIsRefused` in `db` and `agile` | As above, with the clock held still by `testing/synctest` |
-| `item-ids.test.ts` | An editor that does not use the generator, that loses, hides or does not store a repaired item, or that takes an edit made during the repair for a stored one |
+| `item-ids.test.ts` | An editor that does not use the generator, that loses, hides or does not store a repaired item, that renames the item a baseline holds, or that takes an edit made during the repair for a stored one |
 | `charts.TestLayout_RefusesARepeatedItemID` and one test each for the task map, the import, the scenario copy (saving and branching) and the Timeline | A path that accepts a repeated ID |
 
-68 faults were seeded one at a time. One survived: giving two RACI tasks the
+73 faults were seeded one at a time. One survived: giving two RACI tasks the
 same assignments object. It changes nothing, because Svelte keeps separate
 state for each of the two places.

@@ -509,7 +509,7 @@ func (a *App) SaveScenarioChart(c db.ScenarioChart) (db.ScenarioChart, error) {
 }
 
 // repairHint says where a stored chart that repeats an item ID is repaired:
-// its editor gives the later item its own ID on opening.
+// its editor gives each earlier item its own ID on opening.
 func repairHint(err error) string {
 	if errors.Is(err, itemid.ErrRepeated) {
 		return "; open the chart to give each its own"
