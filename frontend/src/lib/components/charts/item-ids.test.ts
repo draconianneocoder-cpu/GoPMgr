@@ -36,18 +36,24 @@ const tree = (item: Item): Item[] => [item, ...(item.children ?? []).flatMap(tre
 
 // open shows a stored chart. LayoutChart refuses a chart that repeats an ID,
 // as the backend does, so an editor that does not store the repair fails.
-async function open(Editor: Component, doc: unknown, items: (doc: any) => Item[]) {
+async function open(Editor: Component, doc: unknown, items: (doc: any) => Item[], beforeSave = async () => {}, waits = false) {
   const stored = { id: 'c', project_id: 'p', kind: 'k', title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const read = () => items(JSON.parse(stored.data));
   const layoutErrors: string[] = [];
+  const layouts: string[] = [];
   backend.current = new Proxy({
     GetChart: async () => ({ ...stored }),
-    SaveChart: async (next: typeof stored) => ({ ...Object.assign(stored, next, { version: stored.version + 1 }) }),
+    SaveChart: async (next: typeof stored) => {
+      const sent = { ...next };
+      await beforeSave();
+      return { ...Object.assign(stored, sent, { version: stored.version + 1 }) };
+    },
     LayoutChart: async () => {
-      if (new Set(read().map((i) => i.id)).size !== read().length) {
+      if (new Set(read().map((i) => i.id ?? '')).size !== read().length) {
         layoutErrors.push('repeated ID');
         throw new Error('repeated ID');
       }
+      layouts.push(stored.data);
       const empty = { nodes: [], edges: [], rows: [], deps: [], swimlanes: [], roles: [], tasks: [], points: [], quadrants: [], critical_path: [], horizon: 0, anchored: false, width: 1, height: 1, validation: { error_count: 0 } };
       return { body: { ...empty, layout: empty } };
     },
@@ -55,8 +61,8 @@ async function open(Editor: Component, doc: unknown, items: (doc: any) => Item[]
   session.editingId = 'c';
   const register = vi.spyOn(autosave, 'register');
   const ui = render(Editor);
-  await waitFor(() => expect(register).toHaveBeenCalled());
-  return { ui, stored, read, layoutErrors };
+  if (!waits) await waitFor(() => expect(register).toHaveBeenCalled());
+  return { ui, stored, read, layoutErrors, layouts };
 }
 
 const layered = { nodes: [], edges: [] };
@@ -98,18 +104,20 @@ describe('a stored chart that repeats an ID', () => {
     ['activity node', ActivityEditor, { swimlanes: [], ...twoTasks }, nodes, true],
     ['swimlane', ActivityEditor, { swimlanes: [{ id: 'a', name: 'Dig' }, { id: 'a', name: 'Pour' }], nodes: [{ id: 'x', label: 'X', swimlane_id: 'a' }], edges: [] }, (d: any) => d.swimlanes, true],
     ['stakeholder', StakeholderEditor, { stakeholders: [{ id: 'a', name: 'Dig', power: 'low', interest: 'low' }, { id: 'a', name: 'Pour', power: 'high', interest: 'low' }] }, (d: any) => d.stakeholders, false],
+    ['no ID at all', StakeholderEditor, { stakeholders: [{ id: '', name: 'Dig', power: 'low', interest: 'low' }, { name: 'Pour', power: 'high', interest: 'low' }] }, (d: any) => d.stakeholders, false],
     ['raci', RACIEditor, { roles: ['PM'], tasks: [{ id: 'a', title: 'Dig' }, { id: 'a', title: 'Pour' }], assignments: { a: { PM: 'R' } } }, (d: any) => d.tasks, false],
     ['wbs', WBSEditor, { root: { id: 'r', title: 'Site', children: [{ id: 'a', title: 'Dig', children: [] }, { id: 'a', title: 'Pour', children: [] }] } }, (d: any) => tree(d.root), false],
     ['cause', CauseEffectEditor, { effect: '', root: { id: 'r', label: 'Root', children: [{ id: 'a', label: 'Dig', children: [] }, { id: 'a', label: 'Pour', children: [] }] } }, (d: any) => tree(d.root), false],
   ] as [string, Component, any, (d: any) => Item[], boolean][])('opens with every item kept, the later one under its own ID: %s', async (kind, Editor, doc, items, linked) => {
     const before = items(doc);
-    const { stored, read, layoutErrors } = await open(Editor, doc, items);
+    const { stored, read, layoutErrors, layouts } = await open(Editor, doc, items);
     await waitFor(() => expect(new Set(read().map((i) => i.id)).size).toBe(before.length));
 
     const name = (i: Item) => i.label ?? i.name ?? i.title;
     expect(read().map(name)).toEqual(before.map(name));
     expect(read().slice(0, -1).map((i) => i.id)).toEqual(before.slice(0, -1).map((i) => i.id));
     expect(layoutErrors).toEqual([]);
+    await waitFor(() => expect(layouts.at(-1)).toBe(stored.data));
     const after = JSON.parse(stored.data);
     if (doc.edges) expect(after.edges).toEqual(doc.edges);
     if (kind === 'swimlane') expect(after.nodes[0].swimlane_id).toBe('a');
@@ -119,5 +127,39 @@ describe('a stored chart that repeats an ID', () => {
       'Pour had the same internal ID as another item, so it was given its own.' +
         (linked ? ' What was linked to that ID stays with the first item that had it. Check the links.' : ''),
     ]);
+  });
+
+  const adding = [
+    ['network', NetworkEditor, twoTasks, nodes, '+ Node'],
+    ['gantt', GanttEditor, twoTasks, nodes, '+ Task'],
+    ['workflow', WorkflowEditor, twoTasks, nodes, 'Subprocess'],
+    ['activity', ActivityEditor, { swimlanes: [], ...twoTasks }, nodes, 'Activity'],
+    ['wbs', WBSEditor, { root: { id: 'r', title: 'Site', children: [{ id: 'a', title: 'Dig', children: [] }, { id: 'a', title: 'Pour', children: [] }] } }, (d: any) => tree(d.root), '+ Child'],
+    ['cause', CauseEffectEditor, { effect: '', root: { id: 'r', label: 'Root', children: [{ id: 'a', label: 'Dig', children: [] }, { id: 'a', label: 'Pour', children: [] }] } }, (d: any) => tree(d.root), '+ Child cause'],
+  ] as [string, Component, any, (d: any) => Item[], string][];
+
+  // The editor is usable while the repair is being stored. An edit made then
+  // must not be taken for the stored chart, or leaving would lose it.
+  it.each(adding)('keeps an edit made while the repair is stored: %s', async (_name, Editor, doc, items, add) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const beforeSave = vi.fn(() => held);
+    const { ui, read } = await open(Editor, doc, items, beforeSave, true);
+    await waitFor(() => expect(beforeSave).toHaveBeenCalled());
+    await fireEvent.click(ui.getAllByText(add, { selector: 'button' })[0]);
+    release();
+    // Leaving saves what still counts as unsaved.
+    await waitFor(async () => {
+      await autosave.saveAll();
+      expect(read()).toHaveLength(items(doc).length + 1);
+    });
+  });
+
+  it.each(adding)('says so when the repair cannot be stored, and keeps later edits as unsaved: %s', async (_name, Editor, doc, items, add) => {
+    const { ui, stored } = await open(Editor, doc, items, () => Promise.reject(new Error('disk full')));
+    await waitFor(() => expect(ui.container.textContent).toContain('disk full'));
+    await fireEvent.click(ui.getAllByText(add, { selector: 'button' })[0]);
+    expect(autosave.hasDirty()).toBe(true);
+    expect(stored.data).toBe(JSON.stringify(doc));
   });
 });

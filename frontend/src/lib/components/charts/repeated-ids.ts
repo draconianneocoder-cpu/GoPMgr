@@ -30,13 +30,13 @@ export function separateRepeatedIDs<T extends { id: string }>(
   const seen = new Set<string>();
   const changed: string[] = [];
   for (const item of items) {
-    const oldID = item.id;
+    const oldID = item.id ?? ''; // the backend reads a missing ID as an empty one
     if (seen.has(oldID)) {
       item.id = newItemID(prefix);
       onChange?.(item, oldID);
       changed.push(name(item) || oldID);
     }
-    seen.add(item.id);
+    seen.add(oldID);
   }
   if (changed.length === 0) return false;
   const names = changed.slice(0, NAMES_SHOWN).join(', ');

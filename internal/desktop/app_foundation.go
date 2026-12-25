@@ -430,6 +430,14 @@ func (a *App) BranchScenarioChart(scenarioID, chartID, baselineID string) (db.Sc
 	if s.ProjectID != p.ID {
 		return db.ScenarioChart{}, db.ErrNoScenario
 	}
+	c, err := chartForProject(d, p.ID, chartID)
+	if err != nil {
+		return db.ScenarioChart{}, err
+	}
+	// No editor repairs a copy, so the chart is repaired before it is copied.
+	if _, err := dag.ParseLayered(c.Data); errors.Is(err, itemid.ErrRepeated) {
+		return db.ScenarioChart{}, fmt.Errorf("chart %q: %w%s", c.Title, err, repairHint(err))
+	}
 	return d.BranchScenarioChart(scenarioID, chartID, baselineID)
 }
 

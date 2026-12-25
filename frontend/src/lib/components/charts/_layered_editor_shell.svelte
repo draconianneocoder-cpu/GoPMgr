@@ -144,18 +144,19 @@ not routed directly.
   }
 
   // Load
-  async function loadChart() {
-    if (!session.editingId) return;
-    let repaired = false;
+  // loadChart shows the chart and its layout. When it repaired repeated IDs it
+  // returns true without a layout: the backend refuses to lay out the stored
+  // chart until the repair is stored, which needs the auto-save entry.
+  async function loadChart(): Promise<boolean> {
+    if (!session.editingId) return false;
     try {
-      repaired = showChart(await desktopApi.GetChart(session.editingId));
+      if (showChart(await desktopApi.GetChart(session.editingId))) return true;
     } catch (err: any) {
       loadError = `Could not load this chart: ${err?.message ?? err}`;
-      return;
+      return false;
     }
-    // The layout reads the stored chart, and refuses one that repeats an ID.
-    if (repaired && !(await writeChart())) return;
     await refreshLayout();
+    return false;
   }
 
   // showChart makes `loaded` the chart this editor holds and shows. It
@@ -221,11 +222,13 @@ not routed directly.
   const snapshotDoc = () => JSON.stringify(storedDoc());
 
   onMount(async () => {
-    await loadChart();
+    const repaired = await loadChart();
     if (loadError) return; // failed load: no editor to auto-save
     // Register after load so the baseline snapshot is the saved doc and
     // auto-save only fires on real edits.
     stopAutosave = autosave.register(snapshotDoc, () => writeChart());
+    // Through auto-save, so an edit made meanwhile still counts as unsaved.
+    if (repaired && (await autosave.saveRegisteredNow(snapshotDoc))) await refreshLayout();
   });
 
   // levelling is set while runLevelling runs. The editing controls are

@@ -164,10 +164,15 @@ drawn wrongly or left out of earned value and reports.
   its own ID, the chart is stored, and a message names the item. Links cannot
   be told apart, so they stay with the first item and the user is asked to
   check them. In a RACI matrix both tasks keep the assignments they shared.
-- Until it is opened, such a chart is left out of or marked in combined
-  reports, and the Timeline stops with a message that names the chart.
-- A stored baseline is not repaired. Comparing with one that repeats an ID is
-  refused; take a new baseline.
+- If the repair cannot be stored, the editor says so and keeps later edits as
+  unsaved. The chart then has no layout until a save succeeds.
+- Until it is opened, a combined report shows a placeholder for the chart and
+  leaves out its earned value, and the administrator view says that its data
+  could not be read. The Timeline, the project's earned value and a scenario
+  copy of it stop with a message that names the chart and says to open it.
+- A baseline or scenario comparison data taken from such a chart is not
+  repaired. It kept only one of the tasks with the shared ID, so one is missing
+  and the other can be compared with the wrong dates. Take a new baseline.
 
 **Tests.**
 
@@ -177,9 +182,9 @@ drawn wrongly or left out of earned value and reports.
 | `recordid.TestNewReturnsNoIDWithoutFullEntropy` | An ID made from incomplete entropy |
 | `db.TestProjectIDIsUUIDv7AndRequiresFullEntropy`, `agile.TestWorkItemIDIsUUIDv7AndRequiresFullEntropy` | A generator that is not wired in; partial persistence. They replace the two width tests above |
 | `TestGeneratedIDCollisionIsRefused` in `db` and `agile` | As above, with the clock held still by `testing/synctest` |
-| `item-ids.test.ts` | An editor that does not use the generator, or that loses, hides or does not store a repaired item |
-| `charts.TestLayout_RefusesARepeatedItemID` and one test each for the task map, the import, the scenario copy and the Timeline | A path that accepts a repeated ID |
+| `item-ids.test.ts` | An editor that does not use the generator, that loses, hides or does not store a repaired item, or that takes an edit made during the repair for a stored one |
+| `charts.TestLayout_RefusesARepeatedItemID` and one test each for the task map, the import, the scenario copy (saving and branching) and the Timeline | A path that accepts a repeated ID |
 
-62 faults were seeded one at a time. One survived: giving two RACI tasks the
+68 faults were seeded one at a time. One survived: giving two RACI tasks the
 same assignments object. It changes nothing, because Svelte keeps separate
 state for each of the two places.

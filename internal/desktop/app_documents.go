@@ -1075,7 +1075,7 @@ func loadCurrentProjectSchedule(d *db.Database, projectID string) (map[string]*k
 			// A malformed current chart must not silently fall back to a
 			// potentially stale V1 schedule: reports should fail explicitly
 			// rather than present internally consistent but incorrect metrics.
-			return nil, fmt.Errorf("parse current CPM chart %q: %w", chs[0].Title, err)
+			return nil, fmt.Errorf("parse current CPM chart %q: %w%s", chs[0].Title, err, repairHint(err))
 		}
 		if len(tasks) > 0 {
 			return tasks, nil
