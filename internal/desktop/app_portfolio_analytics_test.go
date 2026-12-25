@@ -20,11 +20,11 @@ func TestRunPortfolioAnalyticsRequiresOneReportingCurrency(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	if _, err := app.CreateProject("USD project", ""); err != nil {
+	if _, err := app.CreateProject("USD project", "", "", ""); err != nil {
 		t.Fatalf("CreateProject(USD): %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	eur, err := app.CreateProject("EUR project", "")
+	eur, err := app.CreateProject("EUR project", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(EUR): %v", err)
 	}
@@ -56,7 +56,7 @@ func TestRunPortfolioAnalyticsDoesNotUpgradeAProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	project, err := app.CreateProject("Legacy Portfolio", "")
+	project, err := app.CreateProject("Legacy Portfolio", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

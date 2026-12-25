@@ -5,11 +5,11 @@ weight = 40
 [params]
 status = "development"
 applies_to = "Development snapshot 6090c342c049; manual review 4f4ab0c7572a, 49f0fe5d727f, f54b26428f70"
-last_reviewed = "2026-12-04"
+last_reviewed = "2026-12-25"
 claim_ids = ["page.docs.getting-started.first-project"]
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/c9a8b86fd9b907b61a484cf48955a42474b690e4/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/7e82f58aeb74ceed7c4543c88d297c7d1d274c2b/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
@@ -42,7 +42,7 @@ The new test project appears in the Portfolio and opens into a workspace for its
 
 ## Prefer a blank project?
 
-**Start with a blank project** on the first Launchpad step skips the wizard and asks for a name and description. The canonical guide says this creates an empty project with the US business calendar; review and change that policy in Project Settings when needed.
+**Start with a blank project** on the first Launchpad step skips the wizard and asks for a name and description. The canonical guide says this creates an empty project with the calendar and time zone named on that screen, which start with your computer's time zone when GoPMgr offers it; review and change them in Project Settings when needed.
 
 ## If something looks different
 

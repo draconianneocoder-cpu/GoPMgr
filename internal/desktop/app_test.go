@@ -247,7 +247,7 @@ func TestSecureArchive_CapturesReportForBugReport(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Secure Archive Test", "")
+	file, err := app.CreateProject("Secure Archive Test", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

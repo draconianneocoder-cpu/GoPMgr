@@ -42,7 +42,7 @@ func TestDeleteProjectLeavesDurableRecord(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Bridge Retrofit", "")
+	file, err := app.CreateProject("Bridge Retrofit", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestDeleteProjectRecordsTamperedAuditChain(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Tampered", "")
+	file, err := app.CreateProject("Tampered", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestDeleteProjectKeepsProjectWhenLogUnavailable(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Kept", "")
+	file, err := app.CreateProject("Kept", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestDeleteProjectKeepsProjectWhenRequestCannotBeRecorded(t *testing.T) {
 	requireSerial(t)
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Kept too", "")
+	file, err := app.CreateProject("Kept too", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestConcurrentDeletesOfOneProjectRecordOnce(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Raced", "")
+	file, err := app.CreateProject("Raced", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -266,11 +266,11 @@ func TestDeleteProjectKeepsBackupsAndAnotherProjectInItsFolder(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	beta, err := app.CreateProject("Beta", "")
+	beta, err := app.CreateProject("Beta", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(Beta): %v", err)
 	}
-	alpha, err := app.CreateProject("Alpha", "")
+	alpha, err := app.CreateProject("Alpha", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(Alpha): %v", err)
 	}
@@ -321,7 +321,7 @@ func TestDeleteProjectRecordsFailedRemoval(t *testing.T) {
 	t.Parallel()
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Locked", "")
+	file, err := app.CreateProject("Locked", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestDeleteProjectSucceedsWhenOutcomeCannotBeRecorded(t *testing.T) {
 	requireSerial(t)
 	app := newDeletionTestApp(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Outcome lost", "")
+	file, err := app.CreateProject("Outcome lost", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

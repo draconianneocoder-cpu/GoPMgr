@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 
 import ProjectLaunchpad from './ProjectLaunchpad.svelte';
@@ -27,7 +27,19 @@ const policies = [
 
 let app: Record<string, ReturnType<typeof vi.fn>>;
 
+// The screen reads the computer's zone from Intl; without this the results
+// would depend on where the tests run.
+const intlOptions = new Intl.DateTimeFormat('en-US').resolvedOptions();
+function setComputerZone(timeZone: string) {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...intlOptions, timeZone });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
+  setComputerZone('America/New_York');
   app = {
     ListCalendarPolicies: vi.fn(async () => policies),
     LaunchpadEvaluate: vi.fn(async () => ['charter']),
@@ -109,6 +121,49 @@ describe('project launchpad', () => {
       expect.objectContaining({ id: 'project-1', name: 'Tokyo Delivery' }),
       '/tmp/Tokyo Delivery.gopmgr',
     );
+  });
+
+  it.each([
+    ['America/Chicago', 'US', 'America/Chicago'],
+    ['Asia/Tokyo', 'JP', 'Asia/Tokyo'],
+    ['Pacific/Auckland', 'US', 'America/New_York'],
+  ])('on a computer set to %s, starts with the %s calendar and %s', async (computer, country, zone) => {
+    setComputerZone(computer);
+    const utils = await reachSetup();
+
+    await waitFor(() => expect(utils.getByLabelText(/business calendar policy/i)).toHaveValue(country));
+    expect(utils.getByLabelText(/schedule and chart time zone/i)).toHaveValue(zone);
+  });
+
+  it("returns to the computer's zone when its country is chosen again", async () => {
+    setComputerZone('America/Chicago');
+    const utils = await reachSetup();
+    const country = utils.getByLabelText(/business calendar policy/i);
+    const zone = utils.getByLabelText(/schedule and chart time zone/i);
+    await waitFor(() => expect(zone).toHaveValue('America/Chicago'));
+
+    await fireEvent.change(country, { target: { value: 'JP' } });
+    expect(zone).toHaveValue('Asia/Tokyo');
+    await fireEvent.change(country, { target: { value: 'US' } });
+    expect(zone).toHaveValue('America/Chicago');
+  });
+});
+
+describe('project launchpad project that is only partly set up', () => {
+  it('reports the created project and does not offer to create it again', async () => {
+    app.CreateProjectFromLaunchpad = vi.fn(async () => {
+      throw new Error('project created but some starter artifacts were not added: disk full');
+    });
+    const onCreated = vi.fn();
+    const utils = await reachSetup(onCreated);
+    await fireEvent.input(utils.getByLabelText(/project name/i), { target: { value: 'Tokyo Delivery' } });
+    await fireEvent.click(utils.getByRole('button', { name: /create project/i }));
+
+    expect(await utils.findByRole('alert')).toHaveTextContent(
+      'Project created, but some starter artifacts were not added: disk full. Open it from the project list.',
+    );
+    expect(utils.getByRole('button', { name: /create project/i })).toBeDisabled();
+    expect(onCreated).not.toHaveBeenCalled();
   });
 });
 
@@ -206,9 +261,34 @@ describe('ProjectLaunchpad blank project', () => {
     await fireEvent.input(utils.getByLabelText('Project name'), { target: { value: '  Blank  ' } });
     await fireEvent.click(create);
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 'project-9', name: 'Blank' }, '/p/Blank.gopmgr'));
-    expect(app.CreateProject).toHaveBeenCalledWith('Blank', '');
+    expect(app.CreateProject).toHaveBeenCalledWith('Blank', '', 'US', 'America/New_York');
     expect(app.OpenProject).toHaveBeenCalledWith('/p/Blank.gopmgr');
     expect(app.CreateProjectFromLaunchpad).not.toHaveBeenCalled();
+  });
+
+  it("names and uses the calendar and time zone of the computer", async () => {
+    setComputerZone('Asia/Tokyo');
+    const { utils } = await openBlank();
+    expect(await utils.findByText(/uses the Japan business calendar and the Asia\/Tokyo time zone/)).toBeInTheDocument();
+    await fireEvent.input(utils.getByLabelText('Project name'), { target: { value: 'Blank' } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Create blank project' }));
+    await waitFor(() => expect(app.CreateProject).toHaveBeenCalledWith('Blank', '', 'JP', 'Asia/Tokyo'));
+  });
+
+  it('waits for the calendars before creating, and falls back to the US calendar without them', async () => {
+    let fail: (reason: unknown) => void = () => {};
+    app.ListCalendarPolicies = vi.fn(() => new Promise((_, reject) => { fail = reject; }));
+    setComputerZone('Asia/Tokyo');
+    const { utils } = await openBlank();
+    await fireEvent.input(utils.getByLabelText('Project name'), { target: { value: 'Blank' } });
+    const create = utils.getByRole('button', { name: 'Create blank project' });
+    expect(create).toBeDisabled();
+
+    fail('unavailable');
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(utils.getByText(/uses the US business calendar and the America\/New_York time zone/)).toBeInTheDocument();
+    await fireEvent.click(create);
+    await waitFor(() => expect(app.CreateProject).toHaveBeenCalledWith('Blank', '', 'US', 'America/New_York'));
   });
 
   it('asks for a way back in before creating when there are no recovery codes', async () => {

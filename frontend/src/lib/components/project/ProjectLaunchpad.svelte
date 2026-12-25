@@ -65,9 +65,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let methodology = $state('');
   let name = $state('');
   let description = $state('');
+  // Used as they are when the policies cannot be loaded, so they must be a
+  // pair the backend accepts.
   let countryCode = $state('US');
   let timeZone = $state('America/New_York');
   let calendarPolicies = $state<CalendarPolicy[]>([]);
+  let calendarsChecked = $state(false);
+  const computerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   // Seed picker state
   let suggestedSeeds = $state<string[]>([]);
@@ -76,8 +80,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let busy = $state(false);
   let error = $state('');
   // "Start with a blank project" skips the wizard: name and description
-  // only, created by CreateProject with the default calendar policy, and no
-  // starter artifacts.
+  // only, created by CreateProject with the calendar and time zone below, and
+  // no starter artifacts.
   let blank = $state(false);
   let created = $state(false);
   // Set when creating needs recovery codes (or acceptance) first.
@@ -111,17 +115,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onMount(async () => {
     try {
       calendarPolicies = ((await desktopApi.ListCalendarPolicies()) ?? []).map((policy) => ({ ...policy, time_zones: policy.time_zones ?? [] }));
-      const current = calendarPolicies.find((policy) => policy.country_code === countryCode);
-      if (current) {
-        timeZone = current.time_zones[0] ?? 'UTC';
-      } else if (calendarPolicies.length > 0) {
-        countryCode = calendarPolicies[0].country_code;
-        timeZone = calendarPolicies[0].time_zones[0] ?? 'UTC';
+      // A time zone belongs to one country's policy, so the computer's zone
+      // chooses the calendar too.
+      const start =
+        calendarPolicies.find((policy) => policy.time_zones.includes(computerZone)) ??
+        calendarPolicies.find((policy) => policy.country_code === countryCode) ??
+        calendarPolicies[0];
+      if (start) {
+        countryCode = start.country_code;
+        timeZone = startingZone(start.time_zones);
       } else {
         calendarError = 'No business-calendar policies are available.';
       }
     } catch (err: any) {
       calendarError = `Could not load business-calendar policies: ${err}`;
+    } finally {
+      calendarsChecked = true;
     }
   });
 
@@ -129,11 +138,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return calendarPolicies.find((policy) => policy.country_code === country)?.time_zones ?? [];
   }
 
+  // The computer's own zone when the country offers it, otherwise the
+  // policy's first zone, which is also its documented default.
+  function startingZone(zones: string[]): string {
+    return zones.includes(computerZone) ? computerZone : (zones[0] ?? '');
+  }
+
   function updateCalendarPolicy() {
     const allowed = timeZonesFor(countryCode);
-    // Preserve an explicit choice when it remains valid; otherwise use the
-    // backend policy's first zone, which is also its documented default.
-    if (!allowed.includes(timeZone)) timeZone = allowed[0] ?? '';
+    // Preserve an explicit choice when it remains valid.
+    if (!allowed.includes(timeZone)) timeZone = startingZone(allowed);
+  }
+
+  function calendarName(): string {
+    return calendarPolicies.find((policy) => policy.country_code === countryCode)?.name ?? countryCode;
   }
 
   // When the user finishes step 3, ask the backend (zen-go) for the
@@ -177,6 +195,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       );
       onCreated(res.project, res.path);
     } catch (err: any) {
+      // The backend can fail after it made the project. A retry would then
+      // make a second copy.
+      const made = /project created but (.*)/s.exec(String(err?.message ?? err));
+      if (made) {
+        created = true;
+        error = `Project created, but ${made[1]}. Open it from the project list.`;
+        return;
+      }
       // The backend refuses when codes changed since the check; ask again.
       gate = await recoveryGateNeeded();
       if (!gate) error = `Create failed: ${err}`;
@@ -201,7 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     let file: ProjectFile;
     try {
-      file = await desktopApi.CreateProject(name.trim(), description);
+      file = await desktopApi.CreateProject(name.trim(), description, countryCode, timeZone);
     } catch (err: any) {
       // The backend refuses when codes changed since the check; ask again.
       gate = await recoveryGateNeeded();
@@ -306,14 +332,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if blank}
       <h2 bind:this={headingEl} tabindex="-1" class="text-lg font-bold mb-2 outline-none">Start with a blank project</h2>
       <p class="text-xs text-slate-400 mb-6">
-        No starter charts or documents. It uses the US business calendar; you can change
-        the calendar, industry, and method later in Project Settings.
+        No starter charts or documents.
+        {#if calendarsChecked}
+          It uses the {calendarName()} business calendar and the {timeZone} time zone.
+        {/if}
+        You can change the calendar, time zone, industry, and method later in Project Settings.
       </p>
       <form
         class="max-w-xl space-y-4"
         onsubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && !busy && !created) void createBlank();
+          if (name.trim() && !busy && !created && calendarsChecked) void createBlank();
         }}
       >
         <label class="block">
@@ -336,7 +365,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <Button variant="nav" onclick={() => (blank = false)}>← Back to the guided setup</Button>
           <button
             type="submit"
-            disabled={busy || created || !name.trim()}
+            disabled={busy || created || !calendarsChecked || !name.trim()}
             class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
           >{busy ? 'Creating…' : 'Create blank project'}</button>
         </div>
@@ -501,7 +530,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </Button>
         <button
           onclick={create}
-          disabled={busy || !name || !countryCode || !timeZone}
+          disabled={busy || created || !name || !countryCode || !timeZone}
           class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
         >
           {busy ? 'Creating…' : 'Create project'}

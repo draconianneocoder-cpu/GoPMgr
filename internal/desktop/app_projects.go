@@ -115,8 +115,9 @@ func (a *App) ListProjects() ([]ProjectFile, error) {
 
 // CreateProject creates a new .gopmgr project file under the user's
 // projects/ folder, initialises the project row, and returns its
-// ProjectFile representation.
-func (a *App) CreateProject(name, description string) (ProjectFile, error) {
+// ProjectFile representation. An empty country code or time zone gets the
+// Launchpad's default.
+func (a *App) CreateProject(name, description, countryCode, timeZone string) (ProjectFile, error) {
 	s := a.currentSession()
 	user := s.user
 	if user == nil {
@@ -128,6 +129,10 @@ func (a *App) CreateProject(name, description string) (ProjectFile, error) {
 	safe := sanitizeFilename(name)
 	if safe == "" {
 		return ProjectFile{}, errors.New("invalid project name")
+	}
+	countryCode, timeZone, err := newProjectCalendar(countryCode, timeZone)
+	if err != nil {
+		return ProjectFile{}, err
 	}
 	dir := filepath.Join(user.DataDir, "projects")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -156,6 +161,8 @@ func (a *App) CreateProject(name, description string) (ProjectFile, error) {
 		Status:      "planning",
 		Phase:       "initiation",
 		Owner:       user.Username,
+		CountryCode: countryCode,
+		TimeZone:    timeZone,
 	}); err != nil {
 		_ = d.Close()
 		return ProjectFile{}, err

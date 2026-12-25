@@ -210,7 +210,7 @@ func TestAViewedProjectBelongsToItsSession(t *testing.T) {
 	app := aliceAndBob(t)
 	switchUser(t, app, "bob")
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Bob's plan", "")
+	file, err := app.CreateProject("Bob's plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestEncryptingAcrossASessionSwitchLeavesTheProjectAlone(t *testing.T) {
 func TestOpeningAcrossASessionSwitchOpensNothing(t *testing.T) {
 	app := aliceAndBob(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Plan", "")
+	file, err := app.CreateProject("Plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,13 +366,13 @@ func TestASecurityBackupAcrossASessionSwitchWritesNothing(t *testing.T) {
 	app := aliceAndBob(t)
 	switchUser(t, app, "bob")
 	acceptNoRecoveryCodes(t, app)
-	bobs, err := app.CreateProject("Bob's plan", "")
+	bobs, err := app.CreateProject("Bob's plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	switchUser(t, app, "alice")
 	acceptNoRecoveryCodes(t, app)
-	alices, err := app.CreateProject("Alice's plan", "")
+	alices, err := app.CreateProject("Alice's plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestASecurityBackupAcrossASessionSwitchWritesNothing(t *testing.T) {
 func TestADeletionAcrossASessionSwitchDeletesNothing(t *testing.T) {
 	app := aliceAndBob(t)
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Plan", "")
+	file, err := app.CreateProject("Plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +438,7 @@ func TestAViewFromAnEarlierSessionIsNotAttached(t *testing.T) {
 	app := aliceAndBob(t)
 	switchUser(t, app, "bob")
 	acceptNoRecoveryCodes(t, app)
-	file, err := app.CreateProject("Bob's plan", "")
+	file, err := app.CreateProject("Bob's plan", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

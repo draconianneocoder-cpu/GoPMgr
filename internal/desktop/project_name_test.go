@@ -25,7 +25,7 @@ func TestCreateProjectAcceptsAHashInItsName(t *testing.T) {
 	}
 	acceptNoRecoveryCodes(t, app)
 
-	pf, err := app.CreateProject("Phase #2", "")
+	pf, err := app.CreateProject("Phase #2", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject(%q): %v", "Phase #2", err)
 	}
@@ -59,7 +59,7 @@ func TestCreateProjectRemovesTheFolderItCouldNotUse(t *testing.T) {
 	}
 	acceptNoRecoveryCodes(t, app)
 
-	if _, err := app.CreateProject("Plan", ""); err == nil {
+	if _, err := app.CreateProject("Plan", "", "", ""); err == nil {
 		t.Fatal("CreateProject succeeded under a data folder the database refuses")
 	}
 	projects := filepath.Join(app.currentSession().user.DataDir, "projects")

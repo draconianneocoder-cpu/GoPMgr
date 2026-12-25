@@ -577,10 +577,11 @@ export function CreateAccount(username: string, displayName: string, password: s
 /**
  * CreateProject creates a new .gopmgr project file under the user's
  * projects/ folder, initialises the project row, and returns its
- * ProjectFile representation.
+ * ProjectFile representation. An empty country code or time zone gets the
+ * Launchpad's default.
  */
-export function CreateProject(name: string, description: string): $CancellablePromise<$models.ProjectFile> {
-    return $Call.ByName("gopmgr/internal/desktop.App.CreateProject", name, description);
+export function CreateProject(name: string, description: string, countryCode: string, timeZone: string): $CancellablePromise<$models.ProjectFile> {
+    return $Call.ByName("gopmgr/internal/desktop.App.CreateProject", name, description, countryCode, timeZone);
 }
 
 export function CreateProjectFromLaunchpad(name: string, description: string, industry: string, subCategory: string, methodology: string, countryCode: string, timeZone: string, seeds: string[] | null): $CancellablePromise<$models.LaunchpadResult> {

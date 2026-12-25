@@ -207,7 +207,7 @@ func TestPathTakingIPCMethodsRefuseSymlinkedProjectFile(t *testing.T) {
 	// A real project encrypted under this user's key, so the only thing
 	// that can refuse it is the regular-file check, not a failed decrypt.
 	acceptNoRecoveryCodes(t, app)
-	created, err := app.CreateProject("Moved outside", "")
+	created, err := app.CreateProject("Moved outside", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -288,7 +288,7 @@ func TestPathTakingIPCMethodsRefuseSymlinkedProjectFolder(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	created, err := app.CreateProject("Folder moved outside", "")
+	created, err := app.CreateProject("Folder moved outside", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -322,7 +322,7 @@ func TestProjectFolderNamedWithReplacementCharacterOpens(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	created, err := app.CreateProject("Literal replacement", "")
+	created, err := app.CreateProject("Literal replacement", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestProjectWithInvalidUTF8FolderIsReachableFromWirePath(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	created, err := app.CreateProject("Pre-fix project", "")
+	created, err := app.CreateProject("Pre-fix project", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -443,7 +443,7 @@ func TestListedProjectsAndOnlyThoseOpen(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	created, err := app.CreateProject("Wrapped", "")
+	created, err := app.CreateProject("Wrapped", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -534,11 +534,11 @@ func TestSecureArchiveRejectsAProjectThatIsNotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	open, err := app.CreateProject("Open Project", "")
+	open, err := app.CreateProject("Open Project", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := app.CreateProject("Other Project", "")
+	other, err := app.CreateProject("Other Project", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

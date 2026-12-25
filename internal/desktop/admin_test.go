@@ -393,7 +393,7 @@ func TestChangePassword_KeepsSessionAndEncryptedProjects(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	acceptNoRecoveryCodes(t, app)
-	project, err := app.CreateProject("Encrypted Plan", "")
+	project, err := app.CreateProject("Encrypted Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

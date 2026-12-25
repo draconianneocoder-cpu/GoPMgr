@@ -325,7 +325,7 @@ func TestAccountTemplateMatchesAFreshSetup(t *testing.T) {
 
 	// The copied codes are real: one resets the password and still opens
 	// a project encrypted before the reset.
-	file, err := copied.CreateProject("Plan", "")
+	file, err := copied.CreateProject("Plan", "", "", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
