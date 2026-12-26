@@ -338,6 +338,64 @@ until the owner confirms them.
 | Residual | Arrow's per-column and per-chunk set-up is bounded, not removed. Honest files whose footer would cost more than 128 MiB to parse (about 6,900 row groups of 10 columns, or 700 of 100, with statistics) are refused, though a preview reads only their first groups. The estimate is measured for the shapes tried (forged lists, declared children, deep and wide schemas, long writer names, honest files), not proved for every footer; it counts heap allocation only, and a 12,000-deep schema also grows the goroutine stack by about 4 MB. CPU is not bounded separately: a writer name near the limit (about 6 MB) took Arrow 0.2 s to parse. The footer walk and its estimate track arrow-go v18.9.0: an upgrade that changes the footer's list fields, its struct sizes or its parse cost fails `TestFooterLayoutMatchesArrowDecoder` or `TestFooterCostBoundsArrow`, and `footerLayout` or the cost terms must then be updated. JSON decoding allocates about six short-lived copies of each value. Parquet codec allocations (H5) remain unverified. |
 | Prohibited effects | No silent cap: an oversized or costly file is refused with an error naming its rows, columns, row groups or metadata size, never truncated. Forged row counts are refused as malformed. |
 
+### Bar chart value table (KRN-05, 2026-12-26)
+
+Shows part of a large bar chart's value table at a time, under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+KRN-05 stays open: the chart still draws every resource-day.
+
+The records of December 2026 measured only the chart. The editor under it
+also built a number box for every value, and in a large chart those boxes
+needed more memory than the chart did. That was not measured before.
+
+| Item | Record |
+| --- | --- |
+| Path and phase | Existing host path: `App.GenerateResourceHistogram`, then the bar editor in the web view; MR-0 inventory entry. |
+| MEM IDs | MEM-02 in part (the web view is measured below; SQLite and the bridge are not), MEM-12 in part (the stored chart and every value are the same as before). MEM-01, 03, 04 and 05 are not met: nothing is estimated, admitted or refused. |
+| Owners | Repair of a recorded finding. Plan reviewed by a separate model. No independent human review. |
+| Input and output bounds | Unchanged: the number of resources and days has no limit here. The table shows 50 categories and 20 series at a time, so at most 1,000 values. Those are display sizes, not a memory budget. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Peak and estimate | Memory of the web view's page process, macOS 27.3.1 arm64 (Apple M4), in the table below. No estimate is made. |
+| Go allocation | Generating 128 resources × 720 days allocates about 11.8 MB a call, 13.4 MB before, three runs each. Each profile was copied once into the document and is now used as it is. |
+| Admission, queue, cancellation | None, as before. |
+| Cleanup and retry | Unchanged. |
+| Identity and durability | Demand and capacity profiles are made with one value for every day (`kernel.ResourceUsage`, `kernel.ResourceCapacityProfiles`), so using them without a copy stores the same document. Moving between parts of the table stores nothing. An edit on a later page changes that value only. |
+| Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: a value on the second page of days and of series was changed, saved, and was there after the chart was closed and opened again. The application was not restarted in between. The page process peaked at 489 MB. Other platforms, and typing speed in a large chart: NOT RUN. |
+| MEM-T results | MEM-T02 and T12 NOT RUN as qualification cases. |
+| Residual | Memory still grows with resources × days, and drawing time grows faster than the number of resources: at 720 days, twice the resources took about 3.5 times as long. At 128 resources the legend lists more names than fit, and single lines cannot be told apart. The line chart editor has the same kind of table; nothing in the application generates a large line chart, so it was left as it is. |
+| Prohibited effects | No value is left out, rounded or combined, and no limit is applied. |
+
+| Resources × days | Before, MiB | After, MiB | Chart alone, MiB | Before, s | After, s | Chart alone, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 × 90 | 298 | 170 | 91 | 0.4 | 0.2 | 0.1 |
+| 64 × 250 | 1,207 | 407 | 359 | 2.1 | 0.3 | 0.2 |
+| 128 × 250 | 2,368 | 484 | 403 | 5.5 | 1.1 | 0.7 |
+| 128 × 720 | over 3,500 | 617 | 439 | not finished | 2.7 | 1.7 |
+| 256 × 720 | not measured | 1,073 | 584 | not measured | 9.6 | 5.9 |
+| 400 × 250 | not measured | 677 | 529 | not measured | 7.4 | 4.6 |
+| 128 × 2,500 | not measured | 1,687 | 776 | not measured | 9.7 | 5.7 |
+| 512 × 720 | not measured | not finished | over 1,255 | not measured | not finished | 22.3 |
+
+Each figure is the highest of at least two readings. The exceptions, with one
+reading, are 128 × 720 before and 512 × 720 after. The time is from the start of the
+page to the drawn chart. The reading at 128 × 720 before was stopped when it
+passed 3,500 MiB, and was taken without the application's styles. At
+512 × 720 the harness's time limit ended the readings: the chart alone had
+been drawn, and the editor had not, at 1,460 MiB.
+
+What the editor needs beyond its chart still grows with the number of values:
+about 910 MiB at 128 × 2,500. Most of it is how the editor notices changes.
+The editor writes the whole document out after each edit, and Svelte then
+follows every value on its own. In a copy of the editor without that
+tracking, which cannot be edited, 128 × 2,500 peaked at 1,057 MiB in two
+readings and 256 × 720 at 724 MiB in one. The drawing time did not change.
+This part is not repaired yet.
+
+The page was the real editor, shell and chart, built with the application's
+Vite settings and opened in a `WKWebView`, with the generated chart and its
+layout answered from files instead of the Go backend. The harness is not in
+the repository.
+
 ### Monte Carlo memory and stopping (MR-1 pilot, first part, 2026-12-25)
 
 Bounds the samples a simulation keeps, runs one simulation at a time and lets

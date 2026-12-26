@@ -959,17 +959,15 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		YLabel:     "Units",
 		Categories: categories,
 	}
+	// Every profile covers the shared horizon, so the document uses them as
+	// they are. A copy would hold each profile twice (KRN-05).
 	for _, r := range resources {
-		values := make([]float64, horizon)
-		copy(values, usage[r])
-		barDoc.Series = append(barDoc.Series, chartstats.BarSeries{Name: r, Values: values})
+		barDoc.Series = append(barDoc.Series, chartstats.BarSeries{Name: r, Values: usage[r]})
 	}
 	for _, r := range resources {
-		values := make([]float64, horizon)
-		copy(values, capacityProfiles[r])
 		barDoc.Series = append(barDoc.Series, chartstats.BarSeries{
 			Name:   r + " capacity",
-			Values: values,
+			Values: capacityProfiles[r],
 			Type:   "line",
 			Color:  "#f59e0b",
 			Dashed: true,

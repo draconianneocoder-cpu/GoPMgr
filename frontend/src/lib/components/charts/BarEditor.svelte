@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // (categories + named series of values).
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
     name: string;
@@ -31,9 +32,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
     series: [],
   });
 
+  // The table shows part of a large chart at a time. A resource histogram has
+  // a value for each resource and day, and a box for every one of them took
+  // more memory than the rest of the editor together (KRN-05).
+  const CATEGORIES_SHOWN = 50;
+  const SERIES_SHOWN = 20;
+  let categoryPage = $state(0);
+  let seriesPage = $state(0);
+  // The page can lie past the end after a removal; then the last one is shown.
+  const lastPage = (count: number, size: number) => Math.max(Math.ceil(count / size) - 1, 0);
+  const shownCategoryPage = $derived(Math.min(categoryPage, lastPage(doc.categories.length, CATEGORIES_SHOWN)));
+  const shownSeriesPage = $derived(Math.min(seriesPage, lastPage(doc.series.length, SERIES_SHOWN)));
+  const indexes = (page: number, size: number, count: number) =>
+    Array.from({ length: Math.min(size, count - page * size) }, (_, i) => page * size + i);
+  const shownCategories = $derived(indexes(shownCategoryPage, CATEGORIES_SHOWN, doc.categories.length));
+  const shownSeries = $derived(indexes(shownSeriesPage, SERIES_SHOWN, doc.series.length));
+
   function addCategory() {
     doc.categories = [...doc.categories, ''];
     for (const s of doc.series) s.values.push(null);
+    categoryPage = lastPage(doc.categories.length, CATEGORIES_SHOWN);
   }
   function removeCategory(i: number) {
     doc.categories = doc.categories.filter((_, idx) => idx !== i);
@@ -42,6 +60,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addSeries() {
     const n = doc.categories.length;
     doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), values: new Array(n).fill(null) }];
+    seriesPage = lastPage(doc.series.length, SERIES_SHOWN);
   }
   function removeSeries(i: number) {
     doc.series = doc.series.filter((_, idx) => idx !== i);
@@ -69,6 +88,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </label>
     </div>
 
+    <div class="flex flex-wrap gap-x-6 gap-y-2 mb-2">
+      <TablePager
+        bind:page={() => shownCategoryPage, (p) => (categoryPage = p)}
+        size={CATEGORIES_SHOWN}
+        names={doc.categories}
+        shown={t('table.categories.shown')}
+        previous={t('table.categories.previous')}
+        next={t('table.categories.next')}
+      />
+      <TablePager
+        bind:page={() => shownSeriesPage, (p) => (seriesPage = p)}
+        size={SERIES_SHOWN}
+        names={doc.series.map((s) => s.name)}
+        shown={t('table.series.shown')}
+        previous={t('table.series.previous')}
+        next={t('table.series.next')}
+      />
+    </div>
     <div class="overflow-x-auto">
       <table class="text-sm border border-slate-800">
         <thead class="bg-slate-950">
@@ -76,7 +113,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <th class="p-2 text-left text-[10px] text-slate-500 uppercase border-b border-slate-800">
               Category \ series
             </th>
-            {#each doc.series as _, i (i)}
+            {#each shownSeries as i (i)}
               <th class="p-2 border-b border-l border-slate-800 min-w-[140px]">
                 <div class="flex items-center gap-1">
                   <input bind:value={doc.series[i].name} aria-label={t('a11y.seriesName', { n: i + 1 })} class="flex-1 bg-transparent text-xs px-1 py-1 focus:bg-slate-800 rounded" />
@@ -90,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </tr>
         </thead>
         <tbody>
-          {#each doc.categories as _, ci}
+          {#each shownCategories as ci (ci)}
             <tr>
               <td class="p-1 border-b border-slate-800 bg-slate-950">
                 <div class="flex items-center gap-1">
@@ -98,7 +135,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <Button variant="remove" class="text-xs" onclick={() => removeCategory(ci)} aria-label="Remove category" title="Remove category">×</Button>
                 </div>
               </td>
-              {#each doc.series as _, si}
+              {#each shownSeries as si (si)}
                 <td class="p-1 border-b border-l border-slate-800">
                   <input
                     type="number"
