@@ -62,6 +62,17 @@ describe('chart writer versions', () => {
     expect(SaveChart.mock.calls.map(([c]) => c.version)).toEqual([1, 2]);
   });
 
+  it('bases a save on the version of its own chart', async () => {
+    const SaveChart = backend(8);
+    const writer = createChartWriter();
+    await writer.saveChart(() => chart(8, '{"a":1}'));
+    backend(2);
+    const other = { ...chart(2, '{"a":1}'), id: 'c2' };
+    await writer.refresh({ chart: () => other, data: () => other.data });
+    expect(SaveChart.mock.lastCall?.[0].version).toBe(8);
+    expect(desktopApiMock.current.SaveChart.mock.calls.map(([c]) => [c.id, c.version])).toEqual([['c2', 2]]);
+  });
+
   // A refused save stores nothing, so the writer does not advance past it.
   // It opens the reload-or-overwrite prompt, and until the user chooses, the
   // writer's saves of that chart do not reach the backend.
@@ -76,7 +87,8 @@ describe('chart writer versions', () => {
 });
 
 // An edit can be made, taken back, saved or refreshed at any moment of a save
-// or a layout. Every order of six steps is tried on the real writer.
+// or a layout. The real writer is given each of the 4,802 orders of six steps
+// that begin with an edit and a refresh or a save.
 describe('what the writer says is stored', () => {
   const steps = ['type 0', 'type 1', 'refresh', 'save', 'saved', 'refused', 'laid out'] as const;
   type Step = (typeof steps)[number];
@@ -120,7 +132,10 @@ describe('what the writer says is stored', () => {
       else now?.done();
     };
     let refreshed = false;
+    const check = (when: string) =>
+      expect(writer.storedText() === typed, when).toBe(saving === null && disk === typed);
     for (const step of order) {
+      const when = `${step} in ${order.join(', ')}`;
       if (step.startsWith('type')) {
         typed = step.slice(-1);
         refreshed = false;
@@ -136,8 +151,10 @@ describe('what the writer says is stored', () => {
         if (saving && step === 'refused') refreshed = false;
         reply(step === 'refused');
       }
+      // The page has not heard a reply yet.
+      if (step !== 'saved' && step !== 'refused') check(`at once after ${when}`);
       await settle();
-      expect(writer.storedText() === typed, `${step} in ${order.join(', ')}`).toBe(saving === null && disk === typed);
+      check(`after ${when}`);
     }
     while (saving || layouts.length > 0) {
       reply();

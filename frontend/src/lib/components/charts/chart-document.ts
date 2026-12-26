@@ -96,9 +96,11 @@ export function createChartWriter(): ChartWriter {
   // The editor that owns this writer was opened in this epoch; its saves are
   // dropped once it is replaced (chart-conflict.svelte.ts).
   const epoch = currentEpoch();
+  // An editor can stay mounted while another chart is opened.
+  const known = (id: string) => (stored?.chart.id === id ? stored : null);
   // Runs inside `write` only, so at most one save is running.
   const send = async (chart: ChartRecord): Promise<ChartRecord> => {
-    const newest = stored?.chart.version ?? 0;
+    const newest = known(chart.id)?.chart.version ?? 0;
     saving = true;
     try {
       const saved = await saveVersionedChart(newest > chart.version ? { ...chart, version: newest } : chart, epoch);
@@ -122,7 +124,8 @@ export function createChartWriter(): ChartWriter {
     write(async () => {
       const chart = read.chart();
       const data = read.data();
-      if (!read.force && data === stored?.text) return { chart: stored.chart, wrote: false };
+      const last = known(chart.id);
+      if (!read.force && data === last?.text) return { chart: last.chart, wrote: false };
       return { chart: await send({ ...chart, data }), wrote: true };
     });
   return {
