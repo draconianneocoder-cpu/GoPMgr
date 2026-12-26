@@ -52,18 +52,31 @@ windows-aarch64)
 	;;
 esac
 mvn_file=apache-maven-3.9.11-bin.tar.gz
-mvn_url="https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/$mvn_file"
+# Maven Central's CDN serves the same release archive without archive.apache.org's
+# connection limits on shared runner IPs; keep archive.apache.org as a fallback
+# when a busy runner IP hits Maven Central's HTTP 429 limit. Either source must
+# match the publisher SHA-512 below.
+mvn_urls=(
+	"https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/$mvn_file"
+	"https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/$mvn_file"
+)
 mvn_sha512=bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978
 
 fetch() {
-	local url="$1" out="$2" i
+	local out="$1" i url
+	shift
 	for i in 1 2 3 4; do
-		if curl -fsSL -o "$out" "$url"; then
-			return 0
-		fi
+		for url in "$@"; do
+			rm -f "$out.part"
+			if curl -fsSL --connect-timeout 15 -o "$out.part" "$url"; then
+				mv -f "$out.part" "$out"
+				return 0
+			fi
+		done
 		sleep $((i * 5))
 	done
-	echo "toolchain: could not download $url" >&2
+	rm -f "$out.part"
+	echo "toolchain: could not download $out ($*)" >&2
 	return 1
 }
 
@@ -83,9 +96,9 @@ verify() {
 
 mkdir -p "$dest"
 cd "$dest"
-fetch "$jdk_base/$jdk_file" "$jdk_file"
+fetch "$jdk_file" "$jdk_base/$jdk_file"
 verify 256 "$jdk_sha256" "$jdk_file"
-fetch "$mvn_url" "$mvn_file"
+fetch "$mvn_file" "${mvn_urls[@]}"
 verify 512 "$mvn_sha512" "$mvn_file"
 
 case "$jdk_file" in
