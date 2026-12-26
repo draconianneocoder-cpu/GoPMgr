@@ -131,6 +131,18 @@ describe('DORADashboard', () => {
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   });
 
+  // The error is on the page, which the dialog would cover.
+  it('closes the delete dialog when deleting fails and shows why', async () => {
+    const app = installApp([makeDeployment()]);
+    app.DeleteDeployment.mockRejectedValueOnce(new Error('database is locked'));
+    const { container, findByRole, findByText, queryByRole } = await mountLoaded(app);
+    await fireEvent.click(await waitFor(() => container.querySelector('[aria-label="Delete deployment"]') as HTMLButtonElement));
+    const dialog = await findByRole('alertdialog');
+    await fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!);
+    expect(await findByText(/Delete failed: Error: database is locked/)).toBeInTheDocument();
+    await waitFor(() => expect(queryByRole('alertdialog')).toBeNull());
+  });
+
   it('keeps the deployment when the dialog is cancelled', async () => {
     const app = installApp([makeDeployment()]);
     const { container } = await mountLoaded(app);

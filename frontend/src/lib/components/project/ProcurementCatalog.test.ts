@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ProcurementCatalog from './ProcurementCatalog.svelte';
 import { expectExactText } from '../__test_harness__/exact-text';
@@ -158,6 +158,25 @@ describe('ProcurementCatalog unsaved dialog', () => {
 // control that opened it when it closes (modalFocus, owned by
 // modal-focus.test.ts; 2026-11-24 dialog focus audit).
 describe('ProcurementCatalog dialog focus', () => {
+  it.each([
+    ['supplier', 'New supplier', 'Save supplier', 'SaveCatalogVendor'],
+    ['item', 'New item', 'Save item', 'SaveCatalogItem'],
+  ] as const)('shows a failed %s save in the dialog, not on the page behind it, and forgets it when the dialog closes', async (_kind, open, save, method) => {
+    const app = installApp();
+    app[method].mockRejectedValueOnce(new Error('database is locked'));
+    const ui = render(ProcurementCatalog);
+    await fireEvent.click(await ui.findByRole('button', { name: open }));
+    const dialog = ui.getByRole('dialog');
+    await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Northwind' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: save }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Save failed: Error: database is locked');
+    expect(ui.getAllByRole('alert')).toHaveLength(1);
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(ui.queryByRole('dialog')).toBeNull();
+    expect(ui.queryByRole('alert')).toBeNull();
+  });
+
   it('names the dialog, takes focus, closes on Escape and returns focus to New supplier', async () => {
     installApp();
     const ui = render(ProcurementCatalog);

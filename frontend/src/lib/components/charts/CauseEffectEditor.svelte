@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   // CauseEffectEditor is the generic cause-tree editor. Unlike Fishbone
   // (which has a fixed effect + categories + causes structure), this
   // chart represents an arbitrary tree of nested causes — useful for
@@ -20,6 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // from the effect (internal/charts/dag/causal_tree.go).
 
   import { onMount, onDestroy, untrack } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
@@ -66,6 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let layout = $state<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
   let selectedId = $state<string | null>('r');
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -113,7 +116,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as Layout;
-    if (r.error) status = `Layout failed: ${r.error}`;
+    failure = refreshFailure(r);
   }
 
 
@@ -184,6 +187,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
@@ -191,9 +195,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
+      if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -270,9 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   <div class="flex-1 flex">
     <main class="flex-1 overflow-auto p-6">
-      {#if status}
-        <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
-      {/if}
+      <ChartMessages {status} {failure} />
       <label class="block mb-4 max-w-md">
         <span class="text-xs text-slate-500 uppercase">Effect (final outcome)</span>
         <input

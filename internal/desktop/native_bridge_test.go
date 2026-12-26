@@ -397,11 +397,12 @@ if mode == "close":
         x11.XCloseDisplay(display)
 elif mode in ("ok", "cancel"):
     geometry = dict(line.split("=", 1) for line in run(tool, "getwindowgeometry", "--shell", window).splitlines())
-    # Verified pinned GTK4 fixture at scale 1: 24px margins, centered 54px OK
-    # and 80px Cancel buttons, 8px spacing. Fail on a different layout.
-    if (geometry["WIDTH"], geometry["HEIGHT"]) != ("300", "214"):
+    # GTK4 at scale 1: 24px margins, centered 54px OK and 80px Cancel buttons,
+    # 8px spacing, 41px above the bottom edge. The text above them sets the
+    # height, which differs between fonts and GTK versions; the width does not.
+    if geometry["WIDTH"] != "300" or int(geometry["HEIGHT"]) < 150:
         raise RuntimeError(f"unqualified About button geometry: {geometry}")
-    x, y = (106 if mode == "ok" else 181), 173
+    x, y = (106 if mode == "ok" else 181), int(geometry["HEIGHT"]) - 41
     run(tool, "mousemove", "--window", window, str(x), str(y), "click", "1")
     print(f"native-about: clicked {mode} at dialog-relative {x},{y}", flush=True)
 elif mode in ("return", "escape"):

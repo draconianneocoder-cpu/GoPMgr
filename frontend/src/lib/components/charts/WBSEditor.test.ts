@@ -176,7 +176,7 @@ describe('WBS registered writer ordering', () => {
     f.app.SaveChart.mockRejectedValueOnce(new Error('write unavailable'));
     await fireEvent.input(f.getByLabelText('Title'), { target: { value: 'edited' } });
     await vi.advanceTimersByTimeAsync(300);
-    expect(f.getByRole('status')).toHaveTextContent('write unavailable');
+    expect(f.getByRole('alert')).toHaveTextContent('write unavailable');
     expect(f.read()).toBe('Project');
     expect(autosave.hasDirty()).toBe(true);
     expect(await autosave.saveAll()).toBe(true);
@@ -191,7 +191,7 @@ describe('WBS registered writer ordering', () => {
     await tick();
     expect(f.read()).toBe('edited');
     expect(autosave.hasDirty()).toBe(false);
-    expect(f.getByRole('status')).toHaveTextContent('layout unavailable');
+    expect(f.getByRole('alert')).toHaveTextContent('layout unavailable');
   });
 
   it('does not submit a coalesced preview after destruction', async () => {

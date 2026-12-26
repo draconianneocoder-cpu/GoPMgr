@@ -97,6 +97,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stopDirtyGuard = null;
     editing = null;
     original = null;
+    error = '';
   }
 
   function openEditor(next: Stakeholder) {
@@ -252,13 +253,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!deletingStakeholder) return;
     const s = deletingStakeholder;
     deleteBusy = true;
+    error = '';
     try {
       await desktopApi.DeleteStakeholder(s.id);
-      deletingStakeholder = null;
       await refresh();
     } catch (err: any) {
       error = `Delete failed: ${err}`;
     } finally {
+      // Also after a failure: the dialog would cover the error.
+      deletingStakeholder = null;
       deleteBusy = false;
     }
   }
@@ -303,7 +306,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 max-w-4xl mx-auto">
-    {#if error}
+    {#if error && !editing}
       <p class="text-xs text-red-400 mb-3" role="alert">{error}</p>
     {/if}
     {#if loadError}
@@ -362,9 +365,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     role="dialog"
     aria-modal="true"
     aria-labelledby="stakeholder-dialog-title"
-    onkeydown={(e) => e.key === 'Escape' && requestClose()}
     tabindex="-1"
-    use:modalFocus
+    use:modalFocus={{ onEscape: requestClose }}
   >
     <div class="w-full max-w-xl bg-slate-900 border border-slate-700 rounded-xl shadow-2xl">
       <header class="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
@@ -438,6 +440,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <Textarea bind:value={editing.notes} disabled={busy} rows={3} />
         </label>
       </div>
+      {#if error}
+        <p class="px-5 pb-3 text-xs text-red-400" role="alert">{error}</p>
+      {/if}
       <footer class="px-5 py-3 border-t border-slate-800 flex justify-end gap-2">
         <Button variant="secondary" size="sm" onclick={requestClose} disabled={busy}>Cancel</Button>
         <Button variant="primary" size="sm" onclick={save} disabled={busy || !editing.name.trim()}>

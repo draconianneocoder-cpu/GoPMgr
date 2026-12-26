@@ -73,7 +73,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       aria-describedby="unsaved-description"
       tabindex="-1"
       use:rememberCoveredModal
-      use:modalFocus={{ cycleTab: true, onEscape: () => { if (!navigation.saving) onCancel(); } }}
+      use:modalFocus={{ onEscape: () => { if (!navigation.saving) onCancel(); } }}
     >
       <h2 id="unsaved-title" class="text-base font-bold text-slate-100">{t('unsaved.title')}</h2>
       <p id="unsaved-description" class="mt-2 text-sm text-slate-400">{t('unsaved.description')}</p>

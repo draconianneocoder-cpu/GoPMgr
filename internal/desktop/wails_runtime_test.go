@@ -39,6 +39,40 @@ func TestMessageDialogLeaseSurvivesAsynchronousShow(t *testing.T) {
 	}
 }
 
+// On macOS each About request made while the dialog was open queued one more
+// copy of it, shown after the first was closed.
+func TestAboutOpensOnceAtATime(t *testing.T) {
+	t.Parallel()
+	r := newWailsRuntime()
+	var dismiss []func()
+	show := func(done func()) { dismiss = append(dismiss, done) }
+	request := func(want int) {
+		t.Helper()
+		if err := r.withAboutUI(show); err != nil {
+			t.Fatal(err)
+		}
+		if len(dismiss) != want {
+			t.Fatalf("shown %d times, want %d", len(dismiss), want)
+		}
+	}
+	request(1)
+	request(1)
+	dismiss[0]()
+	if r.life.UIBusy() {
+		t.Fatal("the ignored request still holds native UI")
+	}
+	request(2)
+	dismiss[0]() // A repeated notification must not admit a second dialog.
+	request(2)
+	dismiss[1]()
+
+	func() {
+		defer func() { _ = recover() }()
+		_ = r.withAboutUI(func(func()) { panic("launch failure") })
+	}()
+	request(3)
+}
+
 func TestMessageDialogLaunchPanicReleasesLease(t *testing.T) {
 	t.Parallel()
 	r := newWailsRuntime()

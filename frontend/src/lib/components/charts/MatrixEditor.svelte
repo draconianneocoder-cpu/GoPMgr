@@ -22,6 +22,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   //   }
 
   import { onMount, onDestroy } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { insertAt, matchByLabel, once } from './undo-restore';
@@ -47,6 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cells: [],
   });
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -114,10 +117,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       chart = stored.chart;
       cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
+      failure = '';
       // Layout response is just the normalised shape; we already
       // hold an equivalent, so no need to re-bind.
     } catch (err: any) {
-      status = `Layout failed: ${err}`;
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
     }
   }
 
@@ -193,6 +197,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       normalize();
       const data = JSON.stringify(doc);
@@ -203,7 +208,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -246,9 +251,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 space-y-6">
-    {#if status}
-      <p class="text-xs text-cyan-400" role="status" aria-live="polite">{status}</p>
-    {/if}
+    <ChartMessages {status} {failure} />
 
     <!-- Meta fields -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4">

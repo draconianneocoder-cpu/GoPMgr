@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, fireEvent, waitFor } from '@testing-library/svelte';
+import { cleanup, render, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 import StakeholderManager from './StakeholderManager.svelte';
 import { expectExactText } from '../__test_harness__/exact-text';
@@ -310,6 +310,22 @@ describe('StakeholderManager close guard', () => {
     expect(document.querySelector('input')).toBeNull();
     expect(navigation.pending).toBeNull();
     expect(session.view).toBe('dashboard');
+  });
+
+  it('shows a failed save in the dialog, not on the page behind it, and forgets it when the dialog closes', async () => {
+    app.SaveStakeholder.mockRejectedValueOnce(new Error('database is locked'));
+    const utils = render(StakeholderManager);
+    await openNewEditor();
+    const dialog = utils.getByRole('dialog');
+    await fireEvent.input(dialog.querySelector('input')!, { target: { value: 'Ada' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Save failed: Error: database is locked');
+    expect(utils.getAllByRole('alert')).toHaveLength(1);
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await discardAndContinueNavigation();
+    await waitFor(() => expect(utils.queryByRole('dialog')).toBeNull());
+    expect(utils.queryByRole('alert')).toBeNull();
   });
 
   it('keeps native close pending after a failed save and completes it after retry', async () => {
@@ -801,6 +817,16 @@ describe('StakeholderManager delete', () => {
 
     await waitFor(() => expect(app.DeleteStakeholder).toHaveBeenCalledWith('sh-1'));
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  });
+
+  // The error is on the page, which the dialog would cover.
+  it('closes the delete dialog when deleting fails and shows why', async () => {
+    app.DeleteStakeholder.mockRejectedValueOnce(new Error('database is locked'));
+    const utils = render(StakeholderManager);
+    await fireEvent.click(await utils.findByLabelText('Delete stakeholder'));
+    await fireEvent.click(within(await utils.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await utils.findByRole('alert')).toHaveTextContent('Delete failed: Error: database is locked');
+    await waitFor(() => expect(utils.queryByRole('alertdialog')).toBeNull());
   });
 
   it('keeps the stakeholder when the dialog is cancelled', async () => {

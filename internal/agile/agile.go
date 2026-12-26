@@ -79,7 +79,7 @@ type WorkItem struct {
 	OrderIdx    int          `json:"order_idx"` // position within its column / backlog
 	CreatedAt   time.Time    `json:"created_at"`
 	UpdatedAt   time.Time    `json:"updated_at"`
-	ClosedAt    time.Time    `json:"closed_at,omitempty"`
+	ClosedAt    time.Time    `json:"closed_at,omitzero"`
 }
 
 // Column is one Kanban column. The column's ID is also the state

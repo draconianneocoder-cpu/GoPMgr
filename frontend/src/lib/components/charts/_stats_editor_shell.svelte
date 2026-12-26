@@ -23,9 +23,10 @@ JSON.stringified back to db.charts.data.
 <script lang="ts" generics="TDoc extends object">
   import { desktopApi } from '../../desktop-api';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { onMount, onDestroy } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -71,7 +72,7 @@ JSON.stringified back to db.charts.data.
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
   let status = $state('');
-  let layoutError = $state('');
+  let failure = $state('');
 
   function initialDocValue() {
     return initialDoc;
@@ -119,7 +120,7 @@ JSON.stringified back to db.charts.data.
 
   async function refreshLayout() {
     if (!chart) return;
-    layoutError = '';
+    failure = '';
     const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
     if (r.stored) {
       chart = r.stored.chart;
@@ -127,7 +128,7 @@ JSON.stringified back to db.charts.data.
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as StatsLayout;
-    if (r.error) layoutError = r.error instanceof Error ? r.error.message : String(r.error);
+    failure = refreshFailure(r);
   }
 
 
@@ -135,6 +136,7 @@ JSON.stringified back to db.charts.data.
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
@@ -142,9 +144,10 @@ JSON.stringified back to db.charts.data.
       cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
+      if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -211,12 +214,7 @@ JSON.stringified back to db.charts.data.
   </header>
 
   <main class="p-6 space-y-6">
-    {#if status}
-      <p class="text-xs text-cyan-400" role="status" aria-live="polite">{status}</p>
-    {/if}
-    {#if layoutError}
-      <p class="text-xs text-red-400" role="alert">Layout error: {layoutError}</p>
-    {/if}
+    <ChartMessages {status} {failure} />
 
     <!-- Chart preview -->
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">

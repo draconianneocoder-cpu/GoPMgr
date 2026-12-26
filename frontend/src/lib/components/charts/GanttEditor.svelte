@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter, LevelledChartUnreadable } from './chart-document';
+  import { createChartWriter, LevelledChartUnreadable, refreshFailure } from './chart-document';
   // GanttEditor: the first-class Gantt chart kind. Shares the
   // layered/CPM data model ({nodes, edges}); the backend computes the
   // full schedule (typed links + lag, constraints, overallocation,
@@ -54,6 +54,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let staleDismissed = $state(false);
   const baseline = createScheduleBaseline(() => session.editingId);
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -108,10 +109,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
-    if (r.error) {
-      status = r.error instanceof Error ? r.error.message : String(r.error);
-      return false;
-    }
+    failure = refreshFailure(r);
+    if (failure) return false;
     if (r.layout) {
       const body = r.layout.body as { layout: GanttLayout; doc?: { levelling_stale?: boolean } };
       layout = body.layout;
@@ -126,7 +125,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     const saved = await refreshLayout();
     saving = false;
-    if (!status) {
+    if (saved && !failure) {
       status = t('chart.saved');
       clearStatusAfter(2000);
     }
@@ -135,13 +134,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function setBaseline() {
     if (!session.editingId) return;
+    failure = '';
     try {
       await desktopApi.SetScheduleBaseline(session.editingId, '');
       await baseline.load();
       status = t('chart.baselineSet');
       clearStatusAfter(2000);
     } catch (err: any) {
-      status = String(err?.message ?? err);
+      failure = String(err?.message ?? err);
     }
   }
 
@@ -152,12 +152,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!session.editingId || saving) return;
     saving = true;
     status = '';
+    failure = '';
     try {
       const p = await desktopApi.PreviewSplitLeveling(session.editingId);
       status = splitPreviewMessage(p).msg;
       clearStatusAfter(4000);
     } catch (err: any) {
-      status = String(err?.message ?? err);
+      failure = String(err?.message ?? err);
     } finally {
       saving = false;
     }
@@ -181,6 +182,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     saving = true;
     levelling = true;
     status = '';
+    failure = '';
     levelNote = '';
     // Stays set when the levelled chart cannot be read back: this editor
     // would then save its older chart over the levelling, so it stays frozen
@@ -189,7 +191,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       // Store this editor's edits first, so levelling reads them.
       if (!(await refreshLayout())) {
-        status ||= t('cpm.level.saveFirst');
+        failure ||= t('cpm.level.saveFirst');
         return;
       }
       const id = chart.id;
@@ -223,7 +225,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch (err: any) {
       // The editor stays frozen when unreadable; say why until it is reopened.
       if (err instanceof LevelledChartUnreadable) levelNote = err.message;
-      else status = String(err?.message ?? err);
+      else failure = String(err?.message ?? err);
     } finally {
       saving = false;
       levelling = unreadable;
@@ -377,6 +379,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {t('chart.dashboard')}
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('gantt.title')}</h1>
+      {#if failure}<span class="text-xs text-red-400" role="alert">{failure}</span>{/if}
       {#if status}<span class="text-xs text-cyan-300" role="status" aria-live="polite">{status}</span>{/if}
       {#if levelNote}
         <span class="flex items-center gap-2 text-xs text-amber-300" role="status">

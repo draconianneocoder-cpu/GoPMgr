@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { newItemID } from '../../item-id';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   // RACIEditor renders a Roles × Tasks grid with R/A/C/I dropdowns
   // per cell. The backend's LayoutRACI runs validation (each task
@@ -24,6 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   //   }
 
   import { onMount, onDestroy } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
@@ -70,6 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let doc = $state<RACIDoc>({ roles: [], tasks: [], assignments: {} });
   let layout = $state<RACILayout>({ roles: [], tasks: [], cells: [], validation: { error_count: 0 } });
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -129,7 +131,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as RACILayout;
-    if (r.error) status = t('raci.layoutFailed', { error: String(r.error) });
+    failure = refreshFailure(r);
   }
 
 
@@ -232,6 +234,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
@@ -239,9 +242,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       cleanDocument = data;
       lastSavedAt = new Date();
       status = t('raci.savedAt', { time: formatTime(new Date()) });
+      if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, t('raci.saveFailed', { error: String(err) }));
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -289,9 +293,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 space-y-6">
-    {#if status}
-      <p class="text-xs text-cyan-400" role="status" aria-live="polite">{status}</p>
-    {/if}
+    <ChartMessages {status} {failure} />
 
     <!-- Add controls -->
     <section class="grid grid-cols-1 md:grid-cols-2 gap-4">

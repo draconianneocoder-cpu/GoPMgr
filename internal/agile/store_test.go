@@ -5,6 +5,7 @@ package agile
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -1145,6 +1146,31 @@ func TestSaveRejectsUnsupportedEnumValues(t *testing.T) {
 	for _, status := range []SprintStatus{SprintPlanning, SprintActive, SprintComplete} {
 		if _, err := store.SaveSprint(Sprint{Name: "ok", Status: status}); err != nil {
 			t.Errorf("SaveSprint(%s) = %v, want success", status, err)
+		}
+	}
+}
+
+// omitempty never leaves out a time.Time, so an item that was never closed was
+// sent as closed at 0001-01-01, and its editor showed that date.
+func TestWorkItemJSONLeavesOutAnUnsetClosedDate(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		closed time.Time
+		want   any
+	}{
+		"never closed": {want: nil},
+		"closed":       {closed: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), want: "2026-01-02T03:04:05Z"},
+	} {
+		raw, err := json.Marshal(WorkItem{ClosedAt: tc.closed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["closed_at"] != tc.want {
+			t.Errorf("%s: closed_at = %v, want %v", name, got["closed_at"], tc.want)
 		}
 	}
 }

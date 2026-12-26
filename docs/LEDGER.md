@@ -354,6 +354,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0206 | [`native-editor-discard-failure-2026-10-16.md`](testing/native-editor-discard-failure-2026-10-16.md) | evidence | historical | Native editor Discard and failed-save recovery, 2026-10-16 |
 | DOC-0207 | [`native-new-record-quit-2026-10-18.md`](testing/native-new-record-quit-2026-10-18.md) | evidence | historical | Native new-record quit evidence, 2026-10-18 |
 | DOC-0208 | [`native-new-record-retry-2026-10-18.md`](testing/native-new-record-retry-2026-10-18.md) | evidence | historical | Native new-record failed-save/retry evidence, 2026-10-18 |
+| DOC-0285 | [`native-qualification-2026-12-25.md`](testing/native-qualification-2026-12-25.md) | evidence | historical | Native qualification on macOS 27 and Ubuntu 26.04, 2026-12-25 |
 | DOC-0209 | [`native-sprint-recovery-2026-10-18.md`](testing/native-sprint-recovery-2026-10-18.md) | evidence | historical | Native new-sprint quit recovery, 2026-10-18 |
 | DOC-0210 | [`native-sprint-update-2026-10-19.md`](testing/native-sprint-update-2026-10-19.md) | evidence | historical | Saved-sprint native update recovery, 2026-10-19 |
 | DOC-0211 | [`ps04-own10-qualification-plan.md`](testing/ps04-own10-qualification-plan.md) | strategy | current | PS-04 performance qualification plan (OWN-10) |

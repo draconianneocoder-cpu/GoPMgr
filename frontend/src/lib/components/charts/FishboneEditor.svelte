@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '../../i18n/i18n.svelte';
   import { desktopApi } from '../../desktop-api';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   // FishboneEditor edits an Ishikawa diagram: one central Effect plus
   // N Categories, each containing a list of Causes.
   //
@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // re-layout, similar to the WBSEditor pattern.
 
   import { onMount, onDestroy } from 'svelte';
+  import ChartMessages from './ChartMessages.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { insertAt, once, refuseUndo } from './undo-restore';
@@ -64,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
   let layout = $state<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -106,7 +108,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as FishboneLayout;
-    if (r.error) status = `Layout failed: ${r.error}`;
+    failure = refreshFailure(r);
   }
 
 
@@ -205,6 +207,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return false;
     saving = true;
     status = '';
+    failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
@@ -212,9 +215,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
+      if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err}`);
+      failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
       return false;
     } finally {
       saving = false;
@@ -293,9 +297,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div class="flex-1 flex">
     <!-- Diagram -->
     <main class="flex-1 overflow-auto p-6">
-      {#if status}
-        <p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>
-      {/if}
+      <ChartMessages {status} {failure} />
       {#if doc.categories.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Use the <strong>6 Ms preset</strong> or click <strong>+ Category</strong>.

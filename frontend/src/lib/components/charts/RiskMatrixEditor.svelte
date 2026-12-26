@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { unlessChartChanged } from '../../chart-conflict.svelte';
+  import ChartMessages from './ChartMessages.svelte';
   import { desktopApi } from '../../desktop-api';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter } from './chart-document';
+  import { createChartWriter, refreshFailure } from './chart-document';
   // The editor keeps the complete risk/issue/opportunity record in chart data;
   // the backend is authoritative for validation, score bands, and cell order.
   // Keeping scoring out of the component prevents screen, PDF, and report
@@ -50,6 +50,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // being corrected.
   let selectedIndex = $state<number | null>(null);
   let status = $state('');
+  let failure = $state('');
   let saving = $state(false);
   let loadError = $state('');
   let lastSavedAt = $state<Date | null>(null);
@@ -75,46 +76,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const writer = createChartWriter();
 
-  async function persistAndLayout(showSavedStatus = false) {
-    if (!chart) return;
+  async function refreshLayout(explicitSave = false): Promise<boolean> {
+    if (!chart) return false;
+    status = '';
     const r = await writer.refresh({
       chart: () => chart!,
       data: () => JSON.stringify(doc),
       clean: () => cleanDocument,
-      force: showSavedStatus,
+      force: explicitSave,
     });
     if (r.stored) {
       chart = r.stored.chart;
       cleanDocument = r.stored.clean;
       if (r.stored.wrote) {
         lastSavedAt = new Date();
-        if (showSavedStatus) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
+        if (explicitSave) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
       }
     }
-    if (r.error) throw r.error;
+    failure = refreshFailure(r);
     if (r.layout) layout = r.layout.body as RiskLayout;
-  }
-
-
-  async function refreshLayout() {
-    try {
-      await persistAndLayout();
-      status = '';
-    } catch (err: any) {
-      status = `Layout failed: ${err?.message ?? err}`;
-    }
+    return !!r.stored;
   }
 
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     try {
-      await persistAndLayout(true);
-      return true;
-    } catch (err: any) {
-      status = unlessChartChanged(err, `Save failed: ${err?.message ?? err}`);
-      return false;
+      return await refreshLayout(true);
     } finally {
       saving = false;
     }
@@ -255,7 +243,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </aside>
 
       <main class="flex-1 p-6 overflow-auto">
-        {#if status}<p class="text-xs text-cyan-400 mb-2" role="status" aria-live="polite">{status}</p>{/if}
+        <ChartMessages {status} {failure} />
         {#if layout.validation.error_count > 0}
           <div class="mb-4 rounded border border-amber-700 bg-amber-950/40 p-3" role="alert">
             <p class="text-xs font-bold text-amber-300">Correct {layout.validation.error_count} register issue(s)</p>
