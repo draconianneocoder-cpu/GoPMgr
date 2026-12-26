@@ -1087,7 +1087,7 @@ and releases its buffer. Only the session tests use a real pipe.
 | --- | --- | --- |
 | `internal/interop/registry/registry_test.go` | Manifest bytes of two unrelated workers and the host's policy for each release | A worker offers only what it claims and what the host tested for that release, direction, format and family; the evidence and limits of another worker or version do not count. A release that is not listed or has no stage offers nothing, and is called off rather than incompatible even when it is both and its manifest is readable, and "inspect only" offers no import. No stage offers a write or an unknown operation, and an unknown stage offers nothing. Writing native MPP is never offered. No stage offers any write yet, so no test can fail for the separate rule on native MPP alone. An unknown schema, protocol major, minor, record schema, platform or transport disables that worker alone. A malformed manifest or a repeated ID is an error, and so are invalid host versions. |
 
-## `internal/interop/supervisor` — 93.2%
+## `internal/interop/supervisor` — 93.4%
 
 | Test | Boundary | Critical evidence |
 | --- | --- | --- |
