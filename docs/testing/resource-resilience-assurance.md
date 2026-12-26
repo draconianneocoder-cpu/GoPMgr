@@ -49,6 +49,9 @@ These specifications add no executed evidence or implementation authorization.
 
 ## Slice records
 
+The [memory inventory](memory-inventory.md) lists every path, with these records
+where they exist.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts
