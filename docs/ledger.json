@@ -1,5 +1,5 @@
 {
-  "next_id": 286,
+  "next_id": 287,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2703,6 +2703,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/native-qualification-2026-12-25.md",
       "summary": "Native qualification on macOS 27 and Ubuntu 26.04, 2026-12-25"
+    },
+    {
+      "id": "DOC-0286",
+      "path": "docs/review/worker-cancel-owner-decisions-2026-12-25.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/worker-cancel-owner-decisions-2026-12-25.md",
+      "summary": "Owner decisions, 2026-12-25: the host stays connected after a cancel command, and a completed job lifts the deadline"
     }
   ],
   "planned": [
