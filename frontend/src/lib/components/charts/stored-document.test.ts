@@ -23,6 +23,7 @@ const backend = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../../desktop-api', () => ({ get desktopApi() { return backend.current; } }));
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
   autosave.discardAll();
@@ -55,7 +56,8 @@ async function open(kind: string, Editor: Component, doc: unknown, select?: RegE
     points: [{ id: 's', name: 'Before', x: 0, y: 0 }], cells: [{ probability: 1, impact: 1, score: 1, band: 'low', items: [risk] }],
     categories: [], critical_path: [], layout: { rows: [{ id: 'A', label: 'Before', es: 0, ef: 2, percent_complete: 0 }], deps: [], horizon: 0, anchored: false }, x: [], series: [], width: 100, height: 100, validation: { error_count: 0 },
   };
-  backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart: vi.fn(async () => ({ body })) } as Record<string, unknown>, {
+  const LayoutChart = vi.fn(async () => ({ body }));
+  backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart } as Record<string, unknown>, {
     get: (target, name: string) => target[name] ?? vi.fn(async () => []),
   });
   session.editingId = 'c';
@@ -65,7 +67,7 @@ async function open(kind: string, Editor: Component, doc: unknown, select?: RegE
   expect(autosave.hasDirty()).toBe(false); // or the timer would store an untouched chart
   if (select) await fireEvent.click((await ui.findAllByText(select))[0]);
   const field = await ui.findByDisplayValue('Before');
-  return { ui, field, SaveChart, stored: chart.data };
+  return { ui, field, SaveChart, LayoutChart, stored: chart.data };
 }
 
 // Every editor must tell the unsaved-changes guard what its own Save button
@@ -109,4 +111,19 @@ it.each(editors)('%s: an edit taken back while it is being saved is stored', asy
   await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toBe(stored));
   await waitFor(() => expect(autosave.hasDirty()).toBe(false));
   expect(ui.queryByRole('alert')).toBeNull();
+});
+
+// The shared editor of the statistics charts also watched the chart, which each
+// refresh replaces, and so refreshed again every 350 ms after an edit.
+it.each(editors)('%s: an edit is laid out once', async (kind, Editor, doc, select) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { field, SaveChart, LayoutChart } = await open(kind, Editor, doc, select);
+  await vi.advanceTimersByTimeAsync(1000);
+  LayoutChart.mockClear();
+  await fireEvent.input(field, { target: { value: 'After' } });
+  await fireEvent.change(field);
+  await fireEvent.blur(field);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(SaveChart).toHaveBeenCalledTimes(1);
+  expect(LayoutChart).toHaveBeenCalledTimes(kind === 'matrix' ? 0 : 1); // a matrix draws itself
 });
