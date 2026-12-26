@@ -32,6 +32,8 @@ JSON.stringified back to db.charts.data.
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import StatsChart from './StatsChart.svelte';
+  import ResourceChoice from './ResourceChoice.svelte';
+  import { DRAWN_WHOLE, histogramResources, onlyChosen, startingChoice, type ResourceChoice as Choice } from './histogram-resources';
   import type { Snippet } from 'svelte';
   import type { StatsLayout } from './_stats_types';
   import { t } from '../../i18n/i18n.svelte';
@@ -50,9 +52,22 @@ JSON.stringified back to db.charts.data.
 
   let chart = $state<ChartRecord | null>(null);
   let layout = $state.raw<StatsLayout | null>(null);
-  const hasGap = $derived((layout?.series ?? []).some((s) => (s.values ?? []).includes(null)));
   // The histogram generator uses this marker to find and refresh its saved bar chart.
-  let disableAnimation = $derived(chart?.kind === 'bar' && hasHistogramSource(chart.config));
+  const isHistogram = $derived(chart?.kind === 'bar' && hasHistogramSource(chart.config));
+
+  // A very large histogram draws only the resources that the user chooses
+  // (KRN-05). The choice is not stored: the config is how the generator finds
+  // the chart, and generating it again replaces the document.
+  const resources = $derived(isHistogram && layout ? histogramResources(layout.series ?? []) : []);
+  let choice = $state.raw<Choice | null>(null);
+  const chosen = $derived.by(() => {
+    if (resources.length <= DRAWN_WHOLE) return null;
+    // Every chosen resource may have been renamed or removed since.
+    if (choice && (choice.size === 0 || resources.some((r) => choice!.has(r.name)))) return choice;
+    return startingChoice(resources);
+  });
+  const drawn = $derived(layout && chosen ? onlyChosen(layout, resources, chosen) : layout);
+  const hasGap = $derived((drawn?.series ?? []).some((s) => (s.values ?? []).includes(null)));
 
   function hasHistogramSource(rawConfig: string): boolean {
     if (!rawConfig) return false;
@@ -128,7 +143,11 @@ JSON.stringified back to db.charts.data.
       cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
-    if (r.layout) layout = r.layout.body as StatsLayout;
+    if (r.layout) {
+      layout = r.layout.body as StatsLayout;
+      // Kept from here on, so that an edit does not change what is drawn.
+      if (chosen) choice = chosen;
+    }
     failure = refreshFailure(r);
   }
 
@@ -215,8 +234,15 @@ JSON.stringified back to db.charts.data.
 
     <!-- Chart preview -->
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">
-      {#if layout}
-        <StatsChart {layout} height={380} {disableAnimation} />
+      {#if drawn}
+        {#if chosen}
+          <ResourceChoice {resources} bind:chosen={() => chosen, (c) => (choice = c)} />
+        {/if}
+        {#if chosen?.size === 0}
+          <p class="text-sm text-slate-400 text-center py-12">{t('histogram.noneChosen')}</p>
+        {:else}
+          <StatsChart layout={drawn} height={380} disableAnimation={isHistogram} />
+        {/if}
         <p class="text-xs text-amber-300 mt-2" role="status">{#if hasGap}{t('chart.gap')}{/if}</p>
       {:else}
         <p class="text-sm text-slate-500 text-center py-12" role="status" aria-live="polite">Loading chart...</p>

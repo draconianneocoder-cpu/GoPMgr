@@ -203,6 +203,36 @@ describe('buildStatsChartConfig', () => {
     ]);
   });
 
+  // Chart.js puts the dataset with the lowest order on top. A capacity line
+  // went behind the bar on exactly the days when the bar rose above it.
+  it.each(['bar', 'pareto'] as const)('draws lines over bars in a %s chart, and lists the series as stored', (kind) => {
+    const config = buildStatsChartConfig({
+      kind, title: 'Usage', x_axis: {}, y_axis: {}, categories: ['Mon', 'Tue'],
+      series: [
+        { name: 'Welder', values: [2, 1], type: 'bar' },
+        { name: 'Welder capacity', values: [1, 0], type: 'line', dashed: true },
+      ],
+    }, DEFAULT_STATS_CHART_THEME);
+    const [bar, line] = config.data.datasets;
+    expect(line.order).toBeLessThan(bar.order!);
+    const items = [{ datasetIndex: 1 }, { datasetIndex: 0 }] as never[];
+    const plugins = config.options!.plugins!;
+    expect([...items].sort((a, b) => plugins.legend!.labels!.sort!(a, b, config.data)).map((i: { datasetIndex: number }) => i.datasetIndex)).toEqual([0, 1]);
+    expect([...items].sort((a, b) => plugins.tooltip!.itemSort!(a, b, config.data)).map((i: { datasetIndex: number }) => i.datasetIndex)).toEqual([0, 1]);
+    // A curve between the values would show a capacity that nobody has.
+    expect(line).toMatchObject({ tension: 0 });
+  });
+
+  // Marks 8 pixels wide run together into a band that covers the bars.
+  it('draws a long dashed line without the wide marks of a short one', () => {
+    const line = (days: number) => buildStatsChartConfig({
+      kind: 'bar', title: 'Usage', x_axis: {}, y_axis: {}, categories: Array(days).fill('d'),
+      series: [{ name: 'Welder capacity', values: Array(days).fill(1), type: 'line', dashed: true }],
+    }, DEFAULT_STATS_CHART_THEME).data.datasets[0];
+    expect(line(5)).toMatchObject({ pointRadius: 4 });
+    expect(line(250)).toMatchObject({ pointRadius: 1 });
+  });
+
   it('draws Pareto annotations against the configured percentage axis', () => {
     const leftPixel = vi.fn(() => 12);
     const rightPixel = vi.fn(() => 34);

@@ -376,6 +376,21 @@ export const en = {
   'table.series.shown': 'Series shown',
   'table.series.previous': 'Previous series',
   'table.series.next': 'Next series',
+  // A resource histogram too large to draw whole.
+  'histogram.drawn': '{drawn} of {total} resources drawn.',
+  'histogram.overLeftOut': {
+    one: '{count} resource not drawn is above capacity on some day.',
+    other: '{count} resources not drawn are above capacity on some day.',
+  },
+  'histogram.choose': 'Choose resources',
+  'histogram.find': 'Find a resource',
+  'histogram.notFound': 'No resource has this in its name.',
+  'histogram.clear': 'Clear choice',
+  'histogram.over': 'above capacity',
+  'histogram.noneChosen': 'Choose at least one resource to draw.',
+  'histogram.list.shown': 'Resources listed',
+  'histogram.list.previous': 'Previous resources',
+  'histogram.list.next': 'Next resources',
   // A part-to-whole chart has no negative parts; the layout leaves them out.
   // {labels} is a list of the rows' labels (or row numbers).
   // Shown in place of an empty chart canvas.

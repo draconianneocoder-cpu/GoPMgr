@@ -12,6 +12,9 @@ export interface StatsSeries {
   color?: string;
   y_axis?: '' | 'left' | 'right';
   dashed?: boolean;
+  // Its colour when it names none, in place of one by position. Set only for
+  // a chart that draws part of its series, so that their colours stay put.
+  slot?: number;
 }
 
 export interface AxisConfig {
