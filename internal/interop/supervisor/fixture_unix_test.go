@@ -114,6 +114,9 @@ func duplicateWriter(writer *os.File) (*os.File, error) {
 	return os.NewFile(uintptr(fd), "held diagnostic fixture"), nil
 }
 
+// heldScratchCause is what the system says about a directory that holdScratch holds.
+const heldScratchCause = unix.EACCES
+
 // holdScratch makes the directory impossible to delete until released.
 func holdScratch(t *testing.T, dir string) func() {
 	t.Helper()

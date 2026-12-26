@@ -95,7 +95,9 @@ type worker struct {
 	settled           bool  // The host has the job's final result.
 	enforced          error // Why the owner ended the worker; see enforce.
 	exceeded          Resource
-	leftOverMemory    bool // It left by itself after passing its memory limit.
+	leftOverMemory    bool  // It left by itself after passing its memory limit.
+	deleteErr         error // Why the last attempt to delete scratch failed.
+	scratchErr        error // Set if scratch was still there at the deadline.
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
@@ -483,6 +485,9 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 		deadline = soonest
 	}
 	scratchHeld := !closedBy(deleted, deadline)
+	if scratchHeld {
+		w.noteScratchHeld()
+	}
 	w.finish(lost || outputHeld || scratchHeld)
 	// Whatever still holds the output outlived containment. The caller has its
 	// result; this owner stays to end the quarantine once the output has closed

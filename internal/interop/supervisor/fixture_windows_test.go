@@ -105,6 +105,9 @@ func duplicateWriter(writer *os.File) (*os.File, error) {
 	return os.NewFile(uintptr(duplicate), "held diagnostic fixture"), nil
 }
 
+// heldScratchCause is what the system says about a file that holdScratch holds.
+const heldScratchCause = windows.ERROR_SHARING_VIOLATION
+
 // holdScratch keeps a file open without sharing it, as a scanner may.
 func holdScratch(t *testing.T, dir string) func() {
 	t.Helper()
