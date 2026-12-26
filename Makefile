@@ -380,6 +380,7 @@ package-macos-installer: macos-installer-tests ## Build a local macOS .pkg insta
 package-linux-nfpm: ## Build .deb and .rpm via nfpm on a Linux host (distinct from package-linux, which builds a tarball).
 	@bash scripts/package-version-lib_test.sh
 	@bash scripts/package-linux_test.sh
+	@$(MAKE) build
 	@bash scripts/package-linux.sh
 
 check-release: ## Run the full release gate (versions, REUSE, engine advisories (online), memory-safety, race, frontend, build, encrypted DB, PDF/A, PAdES).

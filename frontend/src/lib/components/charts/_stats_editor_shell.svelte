@@ -27,6 +27,7 @@ JSON.stringified back to db.charts.data.
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { onMount, onDestroy } from 'svelte';
   import ChartMessages from './ChartMessages.svelte';
+  import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
@@ -198,11 +199,7 @@ JSON.stringified back to db.charts.data.
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{headingLabel}</h1>
     </div>
     <div class="flex items-center gap-3">
-      {#if lastSavedAt}
-        <span class="text-[10px] text-slate-500 tabular-nums" title="Charts save automatically as you edit">
-          Saved {lastSavedAt.toLocaleTimeString()}
-        </span>
-      {/if}
+      <SavedAt at={lastSavedAt} />
       <button
         onclick={save}
         disabled={saving}

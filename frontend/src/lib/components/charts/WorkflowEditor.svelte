@@ -28,6 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   import { onMount, onDestroy } from 'svelte';
   import ChartMessages from './ChartMessages.svelte';
+  import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
@@ -277,11 +278,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Workflow Diagram</h1>
     </div>
     <div class="flex items-center gap-2">
-      {#if lastSavedAt}
-        <span class="text-[10px] text-slate-500 tabular-nums" title="Charts save automatically as you edit">
-          Saved {lastSavedAt.toLocaleTimeString()}
-        </span>
-      {/if}
+      <SavedAt at={lastSavedAt} />
       <details class="relative">
         <summary class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded cursor-pointer list-none">
           + Node

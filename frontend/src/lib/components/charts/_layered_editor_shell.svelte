@@ -22,6 +22,7 @@ not routed directly.
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
+  import SavedAt from './SavedAt.svelte';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
@@ -552,11 +553,7 @@ not routed directly.
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{headingLabel}</h1>
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2">
-      {#if lastSavedAt}
-        <span class="text-[10px] text-slate-500 tabular-nums" title="Charts save automatically as you edit">
-          Saved {lastSavedAt.toLocaleTimeString()}
-        </span>
-      {/if}
+      <SavedAt at={lastSavedAt} />
       {#if toolbarExtra}
         {@render toolbarExtra()}
       {/if}

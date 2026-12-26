@@ -26,7 +26,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { createScheduleBaseline } from './schedule-baseline.svelte';
   import { GANTT_ROW_H as rowH, type GanttLayout, type GanttRow } from './gantt_geometry';
   import { splitLevelStatus, splitPreviewMessage } from './leveling_messages';
-  import { formatList, formatTime, t } from '../../i18n/i18n.svelte';
+  import { formatList, t } from '../../i18n/i18n.svelte';
+  import SavedAt from './SavedAt.svelte';
 
   // Link-label syntax samples. They are input syntax, not text to translate.
   const LINK_TYPE_EXAMPLE = 'FS';
@@ -398,11 +399,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
     </div>
     <div class="flex items-center gap-2">
-      {#if lastSavedAt}
-        <span class="text-[10px] text-slate-500 tabular-nums" title={t('chart.autosaveHint')}>
-          {t('chart.savedAt', { time: formatTime(lastSavedAt) })}
-        </span>
-      {/if}
+      <SavedAt at={lastSavedAt} />
       <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
       <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>

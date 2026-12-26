@@ -117,9 +117,10 @@ and compared, and `PRAGMA integrity_check` was run each time.
    clicked, WebKit corrects the word and moves the cursor back, so the next
    words land in the first box. Leaving with Tab is not affected.
 10. Form dialogs open without a text box ready for typing.
-11. The packaging scripts do not rebuild the program. Run after a commit without
-    `make build`, they put the new version on an old program. One Linux package
-    of this pass was made that way and its results were thrown away.
+11. `make package-linux-nfpm` did not rebuild the program. Run after a commit
+    without `make build`, it put the new version on an old program. One Linux
+    package of this pass was made that way and its results were thrown away. The
+    macOS packages and the tarballs rebuild first.
 12. In a chart editor, "Saved" appears in the toolbar after the first save and
     pushes the buttons aside. "Delete node" then stands where Save was, so a
     double-click on Save could delete the selected task. The move was seen; the
@@ -129,7 +130,7 @@ Defects 1 to 10 are fixed on this branch. For 5, a change whose save failed is
 kept and is drawn after the next good save. For 9, automatic correction and
 capitals are turned off in every text box; the first attempt, which moved the
 cursor on the mouse press, failed in the real window and was reverted. Defects
-11 and 12 are open.
+11 and 12 were fixed afterwards and are not in the packages below.
 
 ## Second pass: the fixed build
 

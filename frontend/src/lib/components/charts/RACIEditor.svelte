@@ -32,6 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import { formatTime, t } from '../../i18n/i18n.svelte';
+  import SavedAt from './SavedAt.svelte';
 
   interface RACITask {
     id: string;
@@ -277,11 +278,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
     </div>
     <div class="flex items-center gap-3">
-      {#if lastSavedAt}
-        <span class="text-[10px] text-slate-500 tabular-nums" title={t('chart.autosaveHint')}>
-          {t('chart.savedAt', { time: formatTime(lastSavedAt) })}
-        </span>
-      {/if}
+      <SavedAt at={lastSavedAt} />
       <button
         onclick={save}
         disabled={saving}
