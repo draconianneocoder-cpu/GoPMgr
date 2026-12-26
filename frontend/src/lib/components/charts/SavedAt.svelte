@@ -7,12 +7,14 @@ toolbar moved after the first save, "Delete node" would stand where Save was,
 and the second click of a double-click would hit it.
 -->
 <script lang="ts">
+  import { formatTime, t } from '../../i18n/i18n.svelte';
+
   let { at }: { at: Date | null } = $props();
 </script>
 
 <span
   class="inline-block min-w-28 whitespace-nowrap text-right text-[10px] text-slate-500 tabular-nums"
-  title="Charts save automatically as you edit"
+  title={t('chart.autosaveHint')}
 >
-  {#if at}Saved {at.toLocaleTimeString()}{/if}
+  {#if at}{t('chart.savedAt', { time: formatTime(at) })}{/if}
 </span>
