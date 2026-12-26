@@ -144,11 +144,13 @@ func TestSupervisorQuarantinesHeldDiagnosticStream(t *testing.T) {
 				requireBlockedStart(time.Now(), workerHandshakeExpired)
 			}
 			if test.callerCanceled {
+				// Scratch that a second attempt deletes is not why.
+				time.AfterFunc(300*time.Millisecond, holdScratch(t, run.scratch))
 				ctx, cancel := context.WithCancel(t.Context())
 				cancel()
 				err := run.serveSession(ctx, time.Now().Add(time.Minute), "fixture-job", nil, nil)
-				if !errors.Is(err, context.Canceled) {
-					t.Fatalf("canceled session = %v, want the cancel too", err)
+				if !errors.Is(err, context.Canceled) || errors.Is(err, errScratchHeld) {
+					t.Fatalf("canceled session = %v, want the cancel too and no word of scratch", err)
 				}
 				requireFailure(t, err, Failure{Kind: FailureUnhealthy, ExitCode: -1})
 			}

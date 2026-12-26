@@ -84,23 +84,31 @@ func (w *worker) deleteScratch() <-chan struct{} {
 			if err == nil {
 				return
 			}
-			w.noteScratchHeld(err)
+			w.noteDeleteFailure(err)
 			time.Sleep(scratchDeleteRetry)
 		}
 	}()
 	return deleted
 }
 
-// noteScratchHeld keeps the system's latest reason. It leaves out the name of
-// the file, which the worker chose and which can hold project text.
-func (w *worker) noteScratchHeld(err error) {
+// noteDeleteFailure keeps the system's latest reason. It leaves out the name
+// of the file, which the worker chose and which can hold project text.
+func (w *worker) noteDeleteFailure(err error) {
 	var located *fs.PathError
 	if errors.As(err, &located) {
 		err = fmt.Errorf("%s: %w", located.Op, located.Err)
 	}
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
-	w.scratchErr = fmt.Errorf("%w: %w", errScratchHeld, err)
+	w.deleteErr = err
+}
+
+// noteScratchHeld records why the plugin is quarantined. The first attempt to
+// delete can still be under way, and then the system has given no reason.
+func (w *worker) noteScratchHeld() {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	w.scratchErr = errors.Join(errScratchHeld, w.deleteErr)
 }
 
 // limitWatch counts the measurements that failed in a row, for each resource
