@@ -373,6 +373,8 @@ MR-1 stays partial.
 | --- | --- |
 | Path and phase | The two host paths of the first part, above. |
 | MEM IDs | MEM-01 in part (installed memory, and what is free where the system says; not a container's limit or other running copies of GoPMgr), MEM-03 in part (estimated before the chart is loaded, and only one simulation runs at a time, so two cannot count on the same memory; imports, reports and other heavy work do not count against the limit), MEM-04 in part (a refusal says why and what to do), MEM-11 in part (a refusal is shown; that fewer workers were used is in the result and is not shown), MEM-12 in part (results do not change). |
+| Owners | The owner decided the rule and the values. Plan and result reviewed by a separate model. No independent human review. |
+| Input and output bounds | Unchanged from the first part. The limit adds a bound on workers and refuses a schedule that is too large; it sets no fixed number of tasks. |
 | Rule | [Owner decision, 2026-12-26](../review/simulation-memory-owner-decision-2026-12-26.md): fewer workers first, then a refusal if one does not fit; a cautious fixed limit where memory cannot be read. |
 | Profile and ceiling | 25% of installed memory, at most 50% of what the system says is free where it does (Linux), and 1 GiB where memory cannot be read (Windows, or a failed reading). Approved by the owner on 2026-12-26 ([decision](../review/simulation-memory-owner-decision-2026-12-26.md)). They are not a hardware profile (DEC-HARDWARE, OWN-10). |
 | Estimate | Bytes: 1,800 for each task and 8 for each byte of stored chart, for loading, decoding and scheduling; the samples (at most 16 MiB) and 32 for each iteration; and, for each worker, 568 for each task and 80 for each link. A worker's part is taken from the sizes of the types it copies, and a test compares it with what the runtime counts. |
@@ -380,6 +382,8 @@ MR-1 stays partial.
 | What it allows | Tasks with three links, one worker: about 248,000 on 8 GB, 499,000 on 16 GB and 123,000 where memory cannot be read. At 100,000 tasks there is room for 16, 43 and 3 workers. |
 | Admission | In `simulateChart`, after the simulation has its turn, from one reading of the computer's memory. Before the chart is loaded, SQLite counts its tasks and links, unless its size alone is over the limit; that took 0.3 s for 37 MB. After it is decoded, the workers are set from the tasks and links that were loaded, because SQLite and Go do not read every chart alike. |
 | Cleanup and retry | A refusal holds nothing and gives up its turn. Repeating it gives the same answer unless more memory is free. |
+| Identity and durability | Not changed: nothing is stored, and a refused report writes no file. |
+| Built application | NOT RUN. The panel shows a refusal as it shows any other error; that was not looked at in the window. |
 | MEM-T results | MEM-T01, T03, T04, T11 and T12 NOT RUN as qualification cases. |
 | Residual | An estimate, not a hard boundary: memory can be taken by other programs after the reading. A chart whose lists SQLite does not see, or one that grew between the count and the load, is refused only after it was decoded. On macOS and where memory cannot be read, what is free is not known. |
 | Prohibited effects | No fewer iterations, no approximate result, no limit that is not reported when it refuses, and no unlimited fallback. |
