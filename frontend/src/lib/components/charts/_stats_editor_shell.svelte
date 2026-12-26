@@ -25,7 +25,7 @@ JSON.stringified back to db.charts.data.
   import { storedObject } from '../../stored-object';
   import { createChartWriter, refreshFailure } from './chart-document';
   import { unlessChartChanged } from '../../chart-conflict.svelte';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
@@ -179,7 +179,8 @@ JSON.stringified back to db.charts.data.
   let serialised = $derived(JSON.stringify(doc));
   $effect(() => {
     serialised;
-    if (!chart) return;
+    // Only the document counts here: a save puts a new chart in place.
+    if (!untrack(() => chart)) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => void refreshLayout(), 350);
   });
