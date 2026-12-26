@@ -129,6 +129,28 @@ describe('bar chart value table', () => {
     expect(saved[0]).toEqual(bars(50, 20));
   });
 
+  it('stores what is typed in every kind of box, each noticed by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const view = await open(bars(3, 2));
+    const want = bars(3, 2);
+    const boxes: [string, string, string, (d: Doc) => void][] = [
+      ['textbox', 'Title', 'Cranes', (d) => (d.title = 'Cranes')],
+      ['textbox', 'X-axis label', 'Date', (d) => (d.x_label = 'Date')],
+      ['textbox', 'Y-axis label', 'Hours', (d) => (d.y_label = 'Hours')],
+      ['textbox', 'Category 2 name', 'Tue', (d) => (d.categories[1] = 'Tue')],
+      ['textbox', 'Series 2 name', 'Ann', (d) => (d.series[1].name = 'Ann')],
+      ['spinbutton', 'Ann, Tue', '2.5', (d) => (d.series[1].values[1] = 2.5)],
+      ['spinbutton', 'Ann, day 3', '', (d) => (d.series[1].values[2] = null)],
+    ];
+    for (const [i, [role, name, value, change]] of boxes.entries()) {
+      await fireEvent.input(view.getByRole(role, { name }), { target: { value } });
+      await vi.advanceTimersByTimeAsync(1000);
+      await waitFor(() => expect(saved).toHaveLength(i + 1));
+      change(want);
+      expect(saved[i]).toEqual(want);
+    }
+  });
+
   it('shows a category or series that was just added', async () => {
     const view = await open(bars(50, 20));
     expect(view.queryByRole('combobox')).toBeNull();
