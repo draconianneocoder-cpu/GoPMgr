@@ -25,15 +25,16 @@ detailed record of each path that already has one.
 - Files that GoPMgr imports have size limits. Charts, documents, lists and the
   audit history have none of their own.
 - Saving is the largest of the steps a user depends on: a schedule of 50,000
-  tasks (10.8 MB) took up to 333 MB and 6.2 s to save on the minimum computer.
-  Exporting the audit evidence of that project after six saves took 1,367 MB.
+  tasks (10.8 MB) took up to 465 MB and 6.6 s to save on the minimum computer, and the
+  schedule editors save after each pause of 0.3 s in editing. Exporting the
+  audit evidence of that project after six saves took 1,367 MB.
 - Memory grew about in line with the schedule, from 10,000 to 50,000 tasks. The
   copies of whole project files stayed under 10 MB at every size.
 - Nothing stops heavy paths from running together, except two simulations, and
   an import with a capacity measurement.
 - A backup of a project larger than 1 GiB is reported as made and cannot be
-  restored ([MI-1](#findings)). A schedule of 10,000 tasks reached that size
-  after 64 saves.
+  restored ([MI-1](#findings)). A project with a schedule of 10,000 tasks
+  was larger than that after 64 saves.
 
 ## Paths
 
@@ -46,7 +47,7 @@ grows with the size of that text.
 | P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
 | P2 Chart write: save, baseline, scenario | The new text, the stored one, and both again as JSON for the audit entry, which is decoded, encoded and hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 5 s |
 | P3 Levelling and histogram | The schedule two or three times; for a histogram a demand and a capacity value for each resource and day | Go, web view | None ([KRN-05](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)) | None |
-| P4 Schedule audit | The schedule and its latest baseline | Go | None | Stops when the call is cancelled |
+| P4 Schedule audit | The schedule and every saved baseline of it | Go | None | Stops when the call is cancelled |
 | P5 Timeline and calendar file | Every chart of the project, then a full layout of each CPM and Gantt chart in turn | Go, C | None | None |
 | P6 Simulation | The schedule, at most 16 MiB of samples, and a copy of the tasks for each worker | Go | 100,000 runs, 128 workers | [Estimated and limited](resource-resilience-assurance.md#monte-carlo-memory-limit-mr-1-pilot-second-part-2026-12-26) before loading; one at a time; can be stopped |
 | P7 Schedule import (MSPDI) | The file, the parsed schedule, the chart, a layout and the save | Go, C | 64 MiB; 100,000 tasks unless the user raises it; links and assignments follow | Not while the capacity measurement runs; several imports may run together |
@@ -71,15 +72,17 @@ grows with the size of that text.
 Each cell gives the highest Go heap and the growth of the whole process, in
 MB (10⁶ bytes), above the level just before the step. The process is the
 physical footprint on the Mac and the resident set on Ubuntu, which leaves out
-the web view. The time is for 50,000 tasks. Every figure is the higher of two
-runs, each in a new process.
+the web view. The time is for 50,000 tasks. Every figure is the highest of at
+least two runs, each in a new process. "Save a chart" includes the copies that
+Wails v3.1.0 makes of the request and the answer; a save of 100,000 tasks, tried
+on Ubuntu only, took 677 / 919 MB and 14.2 s.
 
 | Path | Mac, 10,000 | Mac, 50,000 | Mac time | Ubuntu, 10,000 | Ubuntu, 50,000 | Ubuntu time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Open one chart | 12 / 11 | 50 / 59 | 0.1 s | 12 / 10 | 50 / 61 | 0.3 s |
 | List the charts (one in the project) | 10 / 19 | 50 / 101 | 0.1 s | 12 / 12 | 50 / 61 | 0.3 s |
 | Lay out a chart | 41 / 45 | 211 / 276 | 1.1 s | 40 / 50 | 221 / 260 | 2.9 s |
-| Save a chart | 41 / 72 | 210 / 296 | 2.0 s | 39 / 64 | 196 / 333 | 6.2 s |
+| Save a chart | 64 / 87 | 329 / 409 | 2.1 s | 58 / 95 | 314 / 465 | 6.6 s |
 | Save a baseline | 41 / 74 | 196 / 337 | 0.9 s | 48 / 64 | 238 / 313 | 4.0 s |
 | Level resources | 65 / 103 | 295 / 483 | 2.3 s | 62 / 87 | 275 / 419 | 7.4 s |
 | Make a histogram | 38 / 59 | 116 / 131 | 0.4 s | 43 / 52 | 116 / 130 | 2.2 s |
@@ -119,19 +122,26 @@ Figures for the simulation, the tabular import, the histogram in the web view
 and the import by size are in the [acceptance contract](resource-resilience-assurance.md#slice-records)
 and the [import record](mspdi-import-limits.md).
 
-**How it was measured.** Fixture cohort S0-v2 (the approved cohort 1), 2.1 MB at
-10,000 tasks and 10.8 MB at 50,000, as the only chart of an encrypted project
-that had saved it six times, with a project start date and one schedule
-document. The steps called the methods of `App` in a test program built from
-`eac1215b` with Go 1.27.5; chart and list answers were also encoded twice, as
-Wails does. Mac: Apple M4, 32 GB, macOS 27. Ubuntu: the 4-processor, 30 GB
-computer that DEC-HARDWARE names as the minimum, Ubuntu 26.04. The Go heap was
-sampled every millisecond and the process about every 5 ms, so a shorter peak
-can be missed. The program is not in the repository.
+**How it was measured.** Fixture cohort S0-v2 (the approved cohort 1), 2.1 MB
+at 10,000 tasks and 10.8 MB at 50,000, as the only chart of an encrypted
+project that had saved it six times, with a project start date and one schedule
+document. It had no baseline, so opening and auditing a schedule cost more in a
+project that has them. The steps called the methods of `App` in a test program
+built from `eac1215b` with Go 1.27.5. The answers of opening, listing, laying
+out, levelling, the histogram and the timeline were also encoded twice, as
+Wails does; for a save the whole call was imitated, from the parts of the
+request to the encoded answer. Other steps leave the call out. The import and
+the attachment began with their file in memory. Mac: Apple M4, 32 GB, macOS 27.
+Ubuntu: the 4-processor, 30 GB computer that DEC-HARDWARE names as the minimum,
+Ubuntu 26.04. The Go heap was sampled every millisecond and the process about
+every 5 ms, so a shorter peak can be missed. On the Mac, the system often still
+counted the 64 MB that signing in had used and given back. Readings that began
+at more than 62 MB (95 MB for saves) were discarded, because the growth after
+such a start is too small. The program is not in the repository.
 
 **Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline);
 Windows; several charts, long histories or several heavy steps at once; 100,000
-tasks and more; an 8 GB computer.
+tasks, except saving; an 8 GB computer.
 
 ## What can run together
 
@@ -141,9 +151,7 @@ goroutine. Only these wait or refuse:
 - two simulations: the second waits;
 - a schedule import and the capacity measurement: the later one is refused;
 - two writes to one project: the second waits up to 5 s, then fails with
-  "database is locked". On the minimum computer, a save of 50,000 tasks held a
-  second save for 1.6 s; that a schedule large enough would pass 5 s is
-  likely and was not tried;
+  "database is locked" ([MI-8](#findings));
 - one editor's automatic saves: the next one waits for the last.
 
 So a report, a layout, an import and a simulation can hold their memory at the
@@ -154,7 +162,7 @@ of GoPMgr counts nothing of the first.
 
 | State | What it means today |
 | --- | --- |
-| Edited | Only in the window's memory. Nothing is written to disk as a draft. Automatic saving is on by default every 60 s, and 0 turns it off, so a crash can lose the edits since the last save that finished |
+| Edited | Only in the window's memory. Nothing is written to disk as a draft. The schedule and statistics editors save about 0.3 s after an edit. Other editors save every 60 s by default, and 0 turns that off, so a crash can lose the edits since the last save that finished |
 | Waiting | A simulation waiting for its turn is in memory only and is lost when GoPMgr closes. No other work is queued |
 | Saved | The save returned, and the data and its audit entry were committed together. It survives a crash of GoPMgr. After a power loss, the project file is whole but the last commits can be missing, except audit entries for signed files, which reach the disk first |
 | Issued | Reports and exports are written to a temporary file, synced and then named, so a file under its final name is whole |
@@ -177,13 +185,14 @@ numbers below are approved, the contract keeps MR-0 open.
 
 | ID | Finding | Severity | State |
 | --- | --- | --- | --- |
-| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, so an ordinary schedule gets there: 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save and passed 1 GiB at save 64. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Open: the fix needs an owner decision (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
+| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, and the schedule editors save after each pause in editing. 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save, and the project was 1,101 MB after 64 saves. At that rate 1,000 such tasks would pass 1 GiB after about 640 edits. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Open: the fix needs an owner decision (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
 | MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Open |
 | MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Open |
 | MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open, not reproduced |
 | MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Open, read in the code |
 | MI-7 | The problem report reads the whole log of the day to show its last 200 lines | Low | Open, read in the code |
+| MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Open, the failure was not reproduced |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.
@@ -198,8 +207,8 @@ None of these is made here.
    ([decision](../review/simulation-memory-owner-decision-2026-12-26.md)). That
    sets nothing for other work.
 3. **How heavy work shares it:** one at a time, or several within one total.
-4. **The reserve for saving.** A save of 50,000 tasks took 333 MB on the minimum
-   computer; its size follows the largest chart GoPMgr promises to save.
+4. **The reserve for saving.** A save of 50,000 tasks took 465 MB on the minimum
+   computer, and one of 100,000 tasks 919 MB; its size follows the largest chart GoPMgr promises to save.
 5. **The largest chart** GoPMgr accepts, so that whatever opens can be saved.
 
 ## Every method
