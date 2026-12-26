@@ -340,14 +340,14 @@ func referencePercentile(values []float64, q float64) float64 {
 	if len(sorted) == 1 {
 		return sorted[0]
 	}
-	position := q * float64(len(sorted)-1)
+	position := float64(q * float64(len(sorted)-1)) // each product rounded, as in sortedPercentile
 	lower := int(math.Floor(position))
 	upper := int(math.Ceil(position))
 	if lower == upper {
 		return sorted[lower]
 	}
 	weight := position - float64(lower)
-	return sorted[lower]*(1-weight) + sorted[upper]*weight
+	return float64(sorted[lower]*(1-weight)) + float64(sorted[upper]*weight)
 }
 
 func referenceFinishCDF(finishes []float64) []ProbabilityPoint {

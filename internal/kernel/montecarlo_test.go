@@ -3,7 +3,13 @@
 
 package kernel
 
-import "testing"
+import (
+	"maps"
+	"math/rand/v2"
+	"runtime"
+	"slices"
+	"testing"
+)
 
 func TestRunMonteCarloUsesDeterministicDurations(t *testing.T) {
 	tasks := map[string]*Task{}
@@ -298,5 +304,71 @@ func TestRunMonteCarloClampsWorkers(t *testing.T) {
 	}
 	if result.Workers > maxMonteCarloWorkers {
 		t.Fatalf("workers = %d, want <= %d", result.Workers, maxMonteCarloWorkers)
+	}
+}
+
+// TestRunMonteCarloMemoryDoesNotGrowWithTheSamples holds the simulation to a
+// fixed amount of sample memory (MR-1, docs/design/resource-resilience.md).
+// Keeping every sampled duration would take 80 MB here, and 4 GB for 50,000
+// tasks at the editor's 10,000 runs.
+func TestRunMonteCarloMemoryDoesNotGrowWithTheSamples(t *testing.T) {
+	const (
+		tasks      = 1000
+		iterations = 10_000
+		limit      = 40 << 20
+	)
+	network := benchmarkMonteCarloSchedule(tasks)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	result := RunMonteCarlo(network, iterations, 4)
+	runtime.ReadMemStats(&after)
+	if !result.Valid {
+		t.Fatalf("simulation refused: %s", result.Error)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > limit {
+		t.Fatalf("simulating %d tasks %d times allocated %d bytes, want at most %d", tasks, iterations, allocated, limit)
+	}
+}
+
+// TestRunMonteCarloPercentilesAreExactPastOneBatch compares each task's
+// duration percentiles with ones taken from every sample at once, on a
+// simulation whose samples do not fit in one batch. The network mixes every
+// distribution with fixed durations, which draw no random numbers.
+func TestRunMonteCarloPercentilesAreExactPastOneBatch(t *testing.T) {
+	t.Parallel()
+	const iterations = maxMonteCarloIterations
+	network := equivalenceNetwork(31, 120)
+	result := RunMonteCarlo(network, iterations, 0)
+	if !result.Valid {
+		t.Fatalf("simulation refused: %s", result.Error)
+	}
+
+	ids := slices.Sorted(maps.Keys(network))
+	varying := 0
+	samples := make([][]float64, len(ids))
+	for k, id := range ids {
+		samples[k] = make([]float64, iterations)
+		if !network[id].DurationEstimate.Empty() {
+			varying++
+		}
+	}
+	if varying < 45 {
+		t.Fatalf("only %d of %d tasks have an estimate; the samples may fit in one batch", varying, len(ids))
+	}
+	for i := range iterations {
+		src := rand.NewPCG(monteCarloSeedA+uint64(i)*0x9e3779b97f4a7c15, monteCarloSeedB^uint64(i))
+		for k, id := range ids {
+			samples[k][i] = sampleDuration(network[id], src)
+		}
+	}
+	for k, id := range ids {
+		want := [3]float64{
+			referencePercentile(samples[k], 0.50),
+			referencePercentile(samples[k], 0.80),
+			referencePercentile(samples[k], 0.90),
+		}
+		if got := result.DurationPercentiles[id]; got != want {
+			t.Errorf("task %s: percentiles = %v, want %v", id, got, want)
+		}
 	}
 }

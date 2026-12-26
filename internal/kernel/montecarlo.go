@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"gonum.org/v1/gonum/stat/distuv"
 )
@@ -24,13 +25,19 @@ const (
 	monteCarloSeedA uint64 = 0x504d466f72676531
 	monteCarloSeedB uint64 = 0x6b65726e656c4d43
 
-	// maxMonteCarloIterations bounds a single simulation. Memory is
-	// O(iterations x tasks) — finishes plus per-task duration samples are
-	// preallocated with `iterations` capacity — so an unbounded value from a
-	// caller would OOM or panic in makeslice. The GUI already clamps to
-	// 10,000; this backend ceiling is the real guard for any caller (CLI, a
-	// compromised webview) that does not.
+	// maxMonteCarloIterations bounds a single simulation. The finish and the
+	// generator state of every run are kept, and time grows with the number
+	// of runs, so an unbounded value from a caller would exhaust memory or
+	// never end. The GUI already clamps to 10,000; this backend ceiling is
+	// the real guard for any caller (a compromised webview) that does not.
 	maxMonteCarloIterations = 100_000
+
+	// monteCarloBatchSamples is how many sampled durations are held at once
+	// (16 MiB). Every sample of every task would take 8 bytes x tasks x
+	// iterations: 4 GB for 50,000 tasks run 10,000 times. A batch is a block
+	// size, not a limit: a larger simulation takes more batches and gives
+	// the same results.
+	monteCarloBatchSamples = 2 << 20
 
 	// maxMonteCarloWorkers caps the goroutine fan-out. Results are
 	// deterministic per iteration index regardless of worker count, so
@@ -133,58 +140,65 @@ func RunMonteCarlo(tasks map[string]*Task, iterations int, workers int) SimResul
 		return result
 	}
 
-	// Each iteration writes only its own slot in finishes and samples, so
-	// workers share them without locking. Critical-path counts are kept per
+	// Only a task whose estimate varies needs its samples kept; any other
+	// takes the same duration in every run and draws no random numbers.
+	var varying []int
+	for k, id := range taskIDs {
+		if durationVaries(tasks[id]) {
+			varying = append(varying, k)
+		}
+	}
+	batch := newMonteCarloBatch(tasks, taskIDs, varying, iterations)
+
+	// Each iteration writes only its own slots, so workers share finishes
+	// and the batch without locking. Critical-path counts are kept per
 	// worker and summed after every worker has finished.
 	finishes := make([]float64, iterations)
-	samples := make([][]float64, len(taskIDs))
-	for k := range samples {
-		samples[k] = make([]float64, iterations)
-	}
-	criticalCounts := make([][]int, workers)
 	sims := make([]*monteCarloWorker, workers)
-	for w := range sims {
-		sims[w] = newMonteCarloWorker(tasks, taskIDs)
+	sims[0] = newMonteCarloWorker(tasks, taskIDs)
+	for w := range sims[1:] {
+		sims[w+1] = sims[0].clone()
 	}
-	// Before any run: the first worker's copy still has the planned
-	// durations.
-	splits := monteCarloSplits(sims[0])
-	jobs := make(chan int)
-	var wg sync.WaitGroup
-	for w, sim := range sims {
-		sim.splits = splits
-		criticalCounts[w] = sim.criticalCounts
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for iteration := range jobs {
-				finishes[iteration] = sim.run(iteration, samples)
-			}
-		}()
-	}
-	for iteration := 0; iteration < iterations; iteration++ {
-		jobs <- iteration
-	}
-	close(jobs)
-	wg.Wait()
+	forEachOnWorkers(workers, iterations, func(w, iteration int) {
+		finishes[iteration] = sims[w].run(iteration, batch)
+	})
 
 	sort.Float64s(finishes)
 	result.P50 = sortedPercentile(finishes, 0.50)
 	result.P80 = sortedPercentile(finishes, 0.80)
 	result.P90 = sortedPercentile(finishes, 0.90)
 	result.FinishCDF = finishCDF(finishes)
+	fixed := map[float64][3]float64{} // percentiles by duration
 	for k, id := range taskIDs {
 		critical := 0
-		for _, counts := range criticalCounts {
-			critical += counts[k]
+		for _, sim := range sims {
+			critical += sim.criticalCounts[k]
 		}
 		result.CriticalPathFrequency[id] = float64(critical) / float64(iterations)
-		sort.Float64s(samples[k])
-		result.DurationPercentiles[id] = [3]float64{
-			sortedPercentile(samples[k], 0.50),
-			sortedPercentile(samples[k], 0.80),
-			sortedPercentile(samples[k], 0.90),
+		if !durationVaries(tasks[id]) {
+			duration := sampleDuration(tasks[id], nil)
+			if _, ok := fixed[duration]; !ok {
+				// Taken from samples like any other task's, so that they
+				// are interpolated and rounded alike.
+				fixed[duration] = durationPercentiles(slices.Repeat([]float64{duration}, iterations))
+			}
+			result.DurationPercentiles[id] = fixed[duration]
 		}
+	}
+	// The main pass filled the first batch; each later one is drawn again.
+	for {
+		percentiles := make([][3]float64, len(batch.samples))
+		forEachOnWorkers(workers, len(batch.samples), func(_, i int) {
+			sort.Float64s(batch.samples[i])
+			percentiles[i] = durationPercentiles(batch.samples[i])
+		})
+		for i, k := range batch.tasks() {
+			result.DurationPercentiles[taskIDs[k]] = percentiles[i]
+		}
+		if !batch.next() {
+			break
+		}
+		forEachOnWorkers(workers, iterations, func(_, iteration int) { batch.draw(iteration) })
 	}
 	result.TornadoDrivers = tornadoDrivers(taskIDs, result.CriticalPathFrequency, result.DurationPercentiles)
 	for i := range result.TornadoDrivers {
@@ -250,12 +264,81 @@ func validateDurationEstimate(task *Task) error {
 	return nil
 }
 
+// forEachOnWorkers calls fn(w, i) once for every i below n, on goroutines
+// numbered w below workers, and returns when every call has.
+func forEachOnWorkers(workers, n int, fn func(w, i int)) {
+	var (
+		next atomic.Int64
+		wg   sync.WaitGroup
+	)
+	for w := range min(workers, n) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				fn(w, i)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// monteCarloBatch holds the sampled durations of as many varying tasks as
+// monteCarloBatchSamples allows, and moves through the rest a batch at a
+// time. An iteration draws its tasks in order from one generator, so its
+// saved generator state is all that is needed to go on drawing where the
+// batch before it stopped, with the values the simulation used.
+type monteCarloBatch struct {
+	originals []*Task     // by taskIDs index
+	varying   []int       // taskIDs indexes of every varying task, ascending
+	first     int         // the batch is varying[first : first+len(samples)]
+	samples   [][]float64 // by position in the batch, then iteration
+	states    []rand.PCG  // by iteration, after its last draw; nil if one batch holds all
+}
+
+func newMonteCarloBatch(tasks map[string]*Task, taskIDs []string, varying []int, iterations int) *monteCarloBatch {
+	b := &monteCarloBatch{originals: make([]*Task, len(taskIDs)), varying: varying}
+	for k, id := range taskIDs {
+		b.originals[k] = tasks[id]
+	}
+	size := min(len(varying), max(1, monteCarloBatchSamples/iterations))
+	b.samples = make([][]float64, size)
+	for i := range b.samples {
+		b.samples[i] = make([]float64, iterations)
+	}
+	if size < len(varying) {
+		b.states = make([]rand.PCG, iterations)
+	}
+	return b
+}
+
+// tasks gives the taskIDs indexes of the tasks in the batch.
+func (b *monteCarloBatch) tasks() []int {
+	return b.varying[b.first : b.first+len(b.samples)]
+}
+
+// next moves to the tasks after the batch, whose samples must then be
+// drawn, and reports whether there are any.
+func (b *monteCarloBatch) next() bool {
+	b.first += len(b.samples)
+	b.samples = b.samples[:min(len(b.samples), len(b.varying)-b.first)]
+	return len(b.samples) > 0
+}
+
+// draw fills one iteration's samples from where its generator stopped.
+func (b *monteCarloBatch) draw(iteration int) {
+	src := b.states[iteration]
+	for i, k := range b.tasks() {
+		b.samples[i][iteration] = sampleDuration(b.originals[k], &src)
+	}
+	b.states[iteration] = src
+}
+
 // monteCarloWorker reruns the schedule pass on its own copy of the
 // network. The copy and its plan are built once; each iteration only sets
 // new durations, because the pass recomputes every output from them.
 type monteCarloWorker struct {
 	originals      []*Task // by taskIDs index, for sampling
 	clones         []*Task // by taskIDs index, scheduled each iteration
+	positions      []int   // by taskIDs index, the clone's place in plan.order
 	plan           *cpmPlan
 	criticalCounts []int // by taskIDs index
 	splits         []monteCarloSplit
@@ -316,32 +399,63 @@ func newMonteCarloWorker(tasks map[string]*Task, taskIDs []string) *monteCarloWo
 	sim := &monteCarloWorker{
 		originals:      make([]*Task, len(taskIDs)),
 		clones:         make([]*Task, len(taskIDs)),
+		positions:      make([]int, len(taskIDs)),
 		criticalCounts: make([]int, len(taskIDs)),
 	}
 	network := make(map[string]*Task, len(taskIDs))
+	index := make(map[string]int, len(taskIDs))
 	for k, id := range taskIDs {
 		sim.originals[k] = tasks[id]
 		sim.clones[k] = cloneTaskForSimulation(tasks[id])
 		network[id] = sim.clones[k]
+		index[id] = k
 	}
 	// validateMonteCarloInputs has already rejected a cyclic network.
 	sim.plan, _ = newCPMPlan(network)
+	for i, t := range sim.plan.order {
+		sim.positions[index[t.ID]] = i
+	}
+	sim.splits = monteCarloSplits(sim) // needs the planned durations
+	// A task that does not vary takes the same duration in every run.
+	for k, original := range sim.originals {
+		if !durationVaries(original) {
+			sim.clones[k].Duration = sampleDuration(original, nil)
+		}
+	}
 	return sim
 }
 
-// run samples and schedules one iteration, records each task's sampled
-// duration in samples[k][iteration], counts critical tasks, and returns
-// the project finish. Sampling depends only on the iteration index, so the
+// clone returns a worker with its own copy of the network and its own
+// counts, sharing what no run changes. sim must not have counted a run.
+func (sim *monteCarloWorker) clone() *monteCarloWorker {
+	out := *sim
+	out.plan = sim.plan.clone()
+	out.clones = make([]*Task, len(sim.clones))
+	for k, i := range sim.positions {
+		out.clones[k] = out.plan.order[i]
+	}
+	out.criticalCounts = make([]int, len(sim.criticalCounts))
+	return &out
+}
+
+// run samples and schedules one iteration, records the sampled durations
+// of the first batch's tasks, counts critical tasks, and returns the
+// project finish. Sampling depends only on the iteration index, so the
 // result does not depend on which worker runs it.
-func (sim *monteCarloWorker) run(iteration int, samples [][]float64) float64 {
+func (sim *monteCarloWorker) run(iteration int, batch *monteCarloBatch) float64 {
 	// #nosec G115 -- iteration is bounded [0, maxMonteCarloIterations] by
 	// validateMonteCarloInputs, so the int->uint64 conversion cannot
 	// overflow; and this seeds a statistical PRNG, not a security boundary.
 	src := rand.NewPCG(monteCarloSeedA+uint64(iteration)*0x9e3779b97f4a7c15, monteCarloSeedB^uint64(iteration))
-	for k, original := range sim.originals {
-		duration := sampleDuration(original, src)
+	for i, k := range batch.varying {
+		if i == len(batch.samples) {
+			batch.states[iteration] = *src
+		}
+		duration := sampleDuration(sim.originals[k], src)
 		sim.clones[k].Duration = duration
-		samples[k][iteration] = duration
+		if i < len(batch.samples) {
+			batch.samples[i][iteration] = duration
+		}
 	}
 	sim.plan.run()
 	for _, split := range sim.splits {
@@ -366,6 +480,13 @@ func cloneTaskForSimulation(original *Task) *Task {
 	task.Links = append([]Link(nil), original.Links...)
 	task.Assignments = append([]Assignment(nil), original.Assignments...)
 	return &task
+}
+
+// durationVaries reports whether sampleDuration draws a random number for
+// the task.
+func durationVaries(task *Task) bool {
+	e := task.DurationEstimate
+	return !e.Empty() && e.Optimistic != e.Pessimistic
 }
 
 func sampleDuration(task *Task, src rand.Source) float64 {
@@ -402,7 +523,10 @@ func normalizedDistribution(name DistributionName) DistributionName {
 }
 
 // sortedPercentile interpolates the q-quantile of values, which must be
-// sorted in ascending order.
+// sorted in ascending order. Each product is converted to float64 so that it
+// is rounded by itself: otherwise the compiler may fuse it with the sum on
+// some processors, differently in each place it inlines this, and equal
+// samples give percentiles that differ in the last digit.
 func sortedPercentile(sorted []float64, q float64) float64 {
 	if len(sorted) == 0 {
 		return 0
@@ -410,14 +534,23 @@ func sortedPercentile(sorted []float64, q float64) float64 {
 	if len(sorted) == 1 {
 		return sorted[0]
 	}
-	position := q * float64(len(sorted)-1)
+	position := float64(q * float64(len(sorted)-1))
 	lower := int(math.Floor(position))
 	upper := int(math.Ceil(position))
 	if lower == upper {
 		return sorted[lower]
 	}
 	weight := position - float64(lower)
-	return sorted[lower]*(1-weight) + sorted[upper]*weight
+	return float64(sorted[lower]*(1-weight)) + float64(sorted[upper]*weight)
+}
+
+// durationPercentiles gives the P50, P80 and P90 of sorted samples.
+func durationPercentiles(sorted []float64) [3]float64 {
+	return [3]float64{
+		sortedPercentile(sorted, 0.50),
+		sortedPercentile(sorted, 0.80),
+		sortedPercentile(sorted, 0.90),
+	}
 }
 
 // finishCDF expects finishes sorted in ascending order.

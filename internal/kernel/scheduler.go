@@ -429,8 +429,8 @@ type cpmLink struct {
 	task *Task
 	typ  LinkType
 	lag  float64
-	// idx is the predecessor's position in plan.order (set on preds
-	// only), for passes that keep per-task values in slices.
+	// idx is task's position in plan.order, for passes that keep per-task
+	// values in slices.
 	idx int
 }
 
@@ -462,13 +462,44 @@ func newCPMPlan(tasks map[string]*Task) (*cpmPlan, bool) {
 			}
 			// Topological order places every predecessor first.
 			plan.preds[i] = append(plan.preds[i], cpmLink{task: p, typ: l.Type, lag: l.Lag, idx: position[l.Pred]})
-			successors[l.Pred] = append(successors[l.Pred], cpmLink{task: t, typ: l.Type, lag: l.Lag})
+			successors[l.Pred] = append(successors[l.Pred], cpmLink{task: t, typ: l.Type, lag: l.Lag, idx: i})
 		}
 	}
 	for i, t := range plan.order {
 		plan.succs[i] = successors[t.ID]
 	}
 	return plan, true
+}
+
+// clone returns a plan that schedules its own copy of the tasks, for a
+// goroutine that reruns it beside others. The copies share the slices and
+// strings of the originals, which run only reads.
+func (plan *cpmPlan) clone() *cpmPlan {
+	tasks := make([]Task, len(plan.order))
+	out := &cpmPlan{order: make([]*Task, len(plan.order))}
+	for i, t := range plan.order {
+		tasks[i] = *t
+		out.order[i] = &tasks[i]
+	}
+	relink := func(lists [][]cpmLink) [][]cpmLink {
+		total := 0
+		for _, links := range lists {
+			total += len(links)
+		}
+		all := make([]cpmLink, 0, total)
+		copied := make([][]cpmLink, len(lists))
+		for i, links := range lists {
+			start := len(all)
+			for _, l := range links {
+				l.task = &tasks[l.idx]
+				all = append(all, l)
+			}
+			copied[i] = all[start:len(all):len(all)]
+		}
+		return copied
+	}
+	out.preds, out.succs = relink(plan.preds), relink(plan.succs)
+	return out
 }
 
 // run computes every task's dates, float and critical flag from its current
