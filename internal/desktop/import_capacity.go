@@ -379,7 +379,7 @@ func runCapacitySample(n int) (CapacitySampleWire, error) {
 }
 
 // capacityRun, capacityMemory and capacitySupported are the measurement's
-// seams for tests.
+// seams for tests. Simulations read memory through capacityMemory too.
 var (
 	capacityRun       = runCapacitySample
 	capacityMemory    = sysmem.Read

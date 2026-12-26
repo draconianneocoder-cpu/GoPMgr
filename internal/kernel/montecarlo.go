@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -142,6 +143,25 @@ func RunMonteCarlo(ctx context.Context, tasks map[string]*Task, iterations int, 
 		return refusedSimulation(iterations, workers, fmt.Errorf("monte carlo: stopped: %w", err))
 	}
 	return result
+}
+
+// MonteCarloMemory estimates the bytes RunMonteCarlo allocates to simulate a
+// network, above the network itself: what every worker shares, and what each
+// adds. It counts the samples, the random states and each worker's copy of
+// the network, not the results, which are kept for every task once.
+func MonteCarloMemory(tasks, links, iterations int) (shared, perWorker uint64) {
+	t := uint64(max(tasks, 0))
+	l := uint64(max(links, 0))
+	n := uint64(min(max(iterations, 0), maxMonteCarloIterations))
+	const float = 8
+	// Each iteration has a finish, a repeated fixed duration and a state.
+	shared = min(t*n, monteCarloBatchSamples)*float + n*(2*float+uint64(reflect.TypeFor[rand.PCG]().Size()))
+	// monteCarloWorker.clone and cpmPlan.clone: the task, a pointer to it in
+	// the plan's order and in clones, its count, its lists of links in and
+	// out, and each link in both.
+	perWorker = t*uint64(reflect.TypeFor[Task]().Size()+2*reflect.TypeFor[*Task]().Size()+reflect.TypeFor[int]().Size()+2*reflect.TypeFor[[]cpmLink]().Size()) +
+		l*uint64(2*reflect.TypeFor[cpmLink]().Size())
+	return shared, perWorker
 }
 
 func newSimResult(iterations, workers int) SimResult {

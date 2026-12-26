@@ -406,7 +406,7 @@ list from `ls internal/` and `code-map/package-dependencies.json` if it drifts.
 | `internal/applog` | Process-level diagnostic logging and fatal-startup handling for the Wails GUI |
 | `internal/cli` | GNU-style command-line flag parsing for the headless/CLI entry points |
 | `internal/printing` | Sends a short plain-text page (the administrator-key recovery code) to a printer through CUPS `lp` or PowerShell |
-| `internal/sysmem` | Reads the computer's physical memory for the MSPDI import-capacity measurement; reports `Supported` false on Windows |
+| `internal/sysmem` | Reads the computer's physical memory for the MSPDI import-capacity measurement and the memory limit of a Monte Carlo simulation (`internal/desktop/simulation_memory.go`); reports `Supported` false on Windows |
 | `internal/interop` | Namespace directory for the ADR-010 G1 worker-interop packages (`contract`, `ipc`, `job`, `registry`, `supervisor`); no worker is bundled yet |
 | `internal/update` | Fetches the signed release manifest over HTTPS and checks for a newer version (Ed25519-pinned); on request, downloads and SHA-256-verifies the matching artifact and hands it to the OS's own installer UX |
 

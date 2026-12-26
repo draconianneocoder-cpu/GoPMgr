@@ -453,9 +453,10 @@ type chartSimulation struct {
 	result  kernel.SimResult
 }
 
-// simulateChart loads the chart and simulates it. The caller has its turn
-// (simulationQueue), so that a waiting simulation holds no schedule. It
-// returns no result with an error.
+// simulateChart loads the chart and simulates it, on as many workers as the
+// computer has memory for. The caller has its turn (simulationQueue), so
+// that a waiting simulation holds no schedule and only one counts on that
+// memory. It returns no result with an error.
 func (a *App) simulateChart(ctx context.Context, chartID string, iterations int, workers int) (chartSimulation, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -463,6 +464,10 @@ func (a *App) simulateChart(ctx context.Context, chartID string, iterations int,
 	}
 	proj, err := d.GetProject()
 	if err != nil {
+		return chartSimulation{}, err
+	}
+	memory := simulationLimitFor(capacityMemory())
+	if err := memory.admit(d, chartID, iterations); err != nil {
 		return chartSimulation{}, err
 	}
 	c, err := chartForProject(d, proj.ID, chartID)
@@ -478,6 +483,14 @@ func (a *App) simulateChart(ctx context.Context, chartID string, iterations int,
 	}
 	if len(tasks) == 0 {
 		return chartSimulation{}, errors.New("chart has no tasks")
+	}
+	loaded := db.ChartExtent{Bytes: int64(len(c.Data)), Nodes: len(tasks)}
+	for _, t := range tasks {
+		loaded.Edges += len(t.Links) + len(t.Precedents)
+	}
+	workers, err = memory.workersFor(loaded, iterations, workers)
+	if err != nil {
+		return chartSimulation{}, err
 	}
 	// Each simulated run schedules as the chart does (owner decision
 	// 2026-11-21): date constraints and levelled starts are armed against
