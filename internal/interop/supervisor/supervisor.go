@@ -94,7 +94,8 @@ type worker struct {
 	settled           bool  // The host has the job's final result.
 	enforced          error // Why the owner ended the worker; see enforce.
 	exceeded          Resource
-	leftOverMemory    bool // It left by itself after passing its memory limit.
+	leftOverMemory    bool  // It left by itself after passing its memory limit.
+	scratchErr        error // Why the last attempt to delete scratch failed.
 
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState

@@ -34,6 +34,7 @@ var (
 	errNoWorkerLimits   = errors.New("worker has no resource limits")
 	errWorkerOverLimit  = errors.New("worker exceeded a resource limit")
 	errWorkerUnmeasured = errors.New("worker resource use cannot be measured")
+	errScratchHeld      = errors.New("worker scratch directory could not be deleted")
 )
 
 // checkLimits refuses a release whose policy leaves a limit out. All workers
@@ -78,11 +79,28 @@ func (w *worker) deleteScratch() <-chan struct{} {
 	deleted := make(chan struct{})
 	go func() {
 		defer close(deleted)
-		for os.RemoveAll(w.scratch) != nil {
+		for {
+			err := os.RemoveAll(w.scratch)
+			if err == nil {
+				return
+			}
+			w.noteScratchHeld(err)
 			time.Sleep(scratchDeleteRetry)
 		}
 	}()
 	return deleted
+}
+
+// noteScratchHeld keeps the system's latest reason. It leaves out the name of
+// the file, which the worker chose and which can hold project text.
+func (w *worker) noteScratchHeld(err error) {
+	var located *fs.PathError
+	if errors.As(err, &located) {
+		err = fmt.Errorf("%s: %w", located.Op, located.Err)
+	}
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	w.scratchErr = fmt.Errorf("%w: %w", errScratchHeld, err)
 }
 
 // limitWatch counts the measurements that failed in a row, for each resource

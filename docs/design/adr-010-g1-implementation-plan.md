@@ -607,7 +607,8 @@ The directory is deleted after the worker is reaped. If another program still
 holds a file in it, the job keeps its result, the plugin stays quarantined
 with its slot taken, and the host tries again until the directory is gone. The
 maintainer [approved this retry](../review/audit-owner-decisions-2026-12-24.md#1-scratch-directory-retry)
-on 2026-12-24.
+on 2026-12-24. If the job fails, its error includes the system's reason, without
+the name of the file, which can hold project text.
 
 This is a check at intervals, not containment:
 

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -243,6 +244,37 @@ func TestScratchThatCannotBeDeletedKeepsTheSlot(t *testing.T) {
 		t.Fatal("slot was not returned after the scratch could be deleted")
 	}
 	requireNoScratch(t, parent)
+}
+
+// A job that fails because its scratch is held says why, or nobody can find
+// what held it. A worker can put project text in a file name, so none is named.
+func TestQuarantineStatesWhyScratchRemains(t *testing.T) {
+	owner := supervisor{maxWorkers: 1}
+	run := startFixture(t, &owner, "worker-test-grpc-ends-waiting")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var release func()
+	err := serveFixtureJob(ctx, run, func(stream *jobStream) error {
+		release = holdScratch(t, run.scratch)
+		cancel()
+		return readUntilEnd(stream)
+	})
+	freed := owner.slotFreed()
+	release()
+	requireFailure(t, err, Failure{Kind: FailureUnhealthy, ExitCode: -1})
+	if !errors.Is(err, errScratchHeld) || !errors.Is(err, heldScratchCause) {
+		t.Errorf("quarantine = %v, want the reason %v: %v", err, errScratchHeld, heldScratchCause)
+	}
+	for _, name := range []string{filepath.Base(run.scratch), "held", "locked"} {
+		if strings.Contains(err.Error(), name) {
+			t.Errorf("quarantine names a file: %v", err)
+		}
+	}
+	select {
+	case <-freed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("slot was not returned after the scratch could be deleted")
+	}
 }
 
 func TestFailedLaunchLeavesNoScratch(t *testing.T) {

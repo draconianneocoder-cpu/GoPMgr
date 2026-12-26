@@ -254,6 +254,11 @@ func (w *worker) endSession(ctx context.Context, err error, startFailed bool, st
 	if err == nil {
 		return nil
 	}
+	w.supervisor.mu.Lock()
+	if w.unhealthy {
+		err = errors.Join(err, w.scratchErr)
+	}
+	w.supervisor.mu.Unlock()
 	if cause := context.Cause(ctx); stopped && cause != nil && !errors.Is(err, cause) {
 		err = errors.Join(cause, err)
 	}
