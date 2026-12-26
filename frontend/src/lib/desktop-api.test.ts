@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Call } from '@wailsio/runtime';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 // Only the generated bindings are replaced; the wrapper and the Wails
 // RuntimeError class are real.
@@ -22,6 +22,10 @@ import { BackendError, desktopApi } from './desktop-api';
 
 type Fake = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const api = desktopApi as unknown as Fake;
+
+// The real runtime polls once, 50 ms after its import, and needs the window
+// then. Without this wait a quick run ends first and reports an error.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 60)));
 
 describe('desktopApi', () => {
   it('reports a Go method error as its own message, keeping the original as cause', async () => {
