@@ -19,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	v1 "gopmgr/internal/interop/contract/interopv1"
 	"gopmgr/internal/interop/ipc"
 	"gopmgr/internal/interop/registry"
 )
@@ -541,6 +542,103 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 		}
 		fresh.finish(false)
 	})
+}
+
+// One timer runs from the cancel command. What happens next neither restarts it
+// nor adds to it. Only a completed job lifts it: the cancel came too late.
+func TestCancelCommandKeepsOneDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// next runs in its own goroutine, right after the command.
+		next func(run *worker, stream *jobStream, process *controlledProcess)
+		// answer is what the worker sends. next decides when the host reads it.
+		answer *v1.WorkerEvent
+		// blocked keeps the command itself in the transport.
+		blocked           bool
+		killed, abandoned time.Duration
+	}{
+		{name: "session goes on", killed: time.Second, abandoned: 2 * time.Second},
+		{name: "command is stuck", blocked: true, killed: time.Second, abandoned: 2 * time.Second},
+		{name: "session ends just before", killed: time.Second, abandoned: 2 * time.Second,
+			next: func(run *worker, _ *jobStream, _ *controlledProcess) {
+				time.Sleep(999 * time.Millisecond)
+				_ = run.shutdown()
+			}},
+		{name: "second command", killed: time.Second, abandoned: 2 * time.Second,
+			next: func(_ *worker, stream *jobStream, _ *controlledProcess) {
+				time.Sleep(900 * time.Millisecond)
+				_ = stream.sendNext(fixtureCancel())
+			}},
+		{name: "over the memory limit", killed: 500 * time.Millisecond, abandoned: 2 * time.Second,
+			next: func(_ *worker, _ *jobStream, process *controlledProcess) {
+				time.Sleep(450 * time.Millisecond)
+				process.memory.Store(fixtureLimits.Memory + 1)
+			}},
+		{name: "job fails", killed: time.Second, abandoned: 2 * time.Second,
+			answer: &v1.WorkerEvent{JobId: "job", Sequence: 3, Event: &v1.WorkerEvent_Failed{Failed: &v1.JobFailed{}}},
+			next:   func(_ *worker, stream *jobStream, _ *controlledProcess) { _, _ = stream.Recv() }},
+		{name: "job completes", killed: 4 * time.Second, abandoned: 5 * time.Second,
+			answer: &v1.WorkerEvent{JobId: "job", Sequence: 3, Event: &v1.WorkerEvent_Completed{Completed: &v1.JobCompleted{}}},
+			next: func(run *worker, stream *jobStream, _ *controlledProcess) {
+				_, _ = stream.Recv()
+				_ = stream.sendNext(fixtureCancel()) // There is nothing left to cancel.
+				time.Sleep(3 * time.Second)          // The host is busy with the result.
+				_ = run.shutdown()
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				owner := supervisor{maxWorkers: 1}
+				run, err := owner.reserve("fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				run.endpoint = &observedEndpoint{}
+				run.scratch, run.limits = t.TempDir(), fixtureLimits
+				process := &controlledProcess{exit: make(chan error, 1), reapPermit: make(chan struct{})}
+				release := make(chan struct{})
+				stream := &jobStream{jobID: "job", sent: 1, received: 2, state: jobRunning,
+					startGrace: run.startGrace, settle: run.settle,
+					stream: lifecycleTestStream{ctx: t.Context(),
+						send: func(*v1.HostCommand) error {
+							if tc.blocked {
+								<-release
+							}
+							return nil
+						},
+						recv: func() (*v1.WorkerEvent, error) { return tc.answer, nil },
+					}}
+				go run.own(process, false)
+
+				start := time.Now()
+				go func() {
+					if err := stream.sendNext(fixtureCancel()); err == nil && tc.next != nil {
+						tc.next(run, stream, process)
+					}
+				}()
+				for process.signals.Load() == 0 && time.Since(start) < 10*time.Second {
+					time.Sleep(time.Millisecond)
+					synctest.Wait()
+				}
+				if killed := time.Since(start); killed != tc.killed {
+					t.Errorf("worker was ended after %v, want %v", killed, tc.killed)
+				}
+				err = run.shutdown()
+				if abandoned := time.Since(start); !errors.Is(err, errWorkerUnhealthy) || abandoned != tc.abandoned {
+					t.Errorf("host stopped waiting after %v with %v, want %v", abandoned, err, tc.abandoned)
+				}
+				close(release)
+				process.exit <- nil
+				close(process.reapPermit)
+				<-run.done
+			})
+		})
+	}
+}
+
+func fixtureCancel() *v1.HostCommand {
+	return &v1.HostCommand{Command: &v1.HostCommand_Cancel{
+		Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}}
 }
 
 func TestSupervisorClosesAdmissionWithoutSignalingAfterLostOwnership(t *testing.T) {

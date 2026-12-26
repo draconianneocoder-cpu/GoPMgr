@@ -78,7 +78,9 @@ type jobStream struct {
 	stream   contract.SessionStream
 	jobID    string
 	rejected chan<- error // Nil until READY is confirmed.
-	settle   func()       // Called with the final result, before it is released.
+	// startGrace is called before a cancel command is sent, which can block.
+	startGrace func()
+	settle     func(completed bool) // Called with the final result, before it is released.
 	// disconnect closes the worker's connection, which releases a blocked send.
 	disconnect func()
 	maxMessage int    // The limit that the host stated. Zero means the transport's.
@@ -123,6 +125,9 @@ func (s *jobStream) Send(command *v1.HostCommand) error {
 	}
 	if cancel := command.GetCancel(); cancel != nil {
 		s.noteCancel(cancel.GetReason())
+		if s.startGrace != nil {
+			s.startGrace()
+		}
 	}
 	err := s.stream.Send(command)
 	if err != nil {
@@ -376,7 +381,7 @@ func (s *jobStream) acceptJobEvent(event *v1.WorkerEvent) error {
 			s.blame = blameNone // A send can fail before this result is read.
 		}
 		if s.settle != nil {
-			s.settle()
+			s.settle(event.GetCompleted() != nil)
 		}
 	}
 	if failed := event.GetFailed(); failed != nil {

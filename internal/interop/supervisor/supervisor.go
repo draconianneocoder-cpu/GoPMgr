@@ -85,6 +85,7 @@ type worker struct {
 
 	// Shutdown and bootstrap state are guarded by supervisor.mu.
 	deadline          time.Time
+	cancelDeadline    time.Time // Set by a cancel command; see startGrace.
 	unhealthy         bool
 	bootstrap         *[32]byte
 	bootstrapExpiry   time.Time
@@ -367,7 +368,30 @@ func (w *worker) requestShutdown() time.Time {
 	return w.deadline
 }
 
+// startGrace gives a worker that is told to cancel the usual time to leave.
+// The session goes on meanwhile, so that the worker can answer, and the
+// limits still apply. When the time is up, or the session ends earlier, the
+// shutdown keeps the deadline that was set here.
+func (w *worker) startGrace() {
+	w.supervisor.mu.Lock()
+	defer w.supervisor.mu.Unlock()
+	if w.settled || !w.deadline.IsZero() || !w.cancelDeadline.IsZero() {
+		return
+	}
+	w.cancelDeadline = time.Now().Add(shutdownBound)
+	time.AfterFunc(shutdownGrace, func() {
+		w.supervisor.mu.Lock()
+		defer w.supervisor.mu.Unlock()
+		if w.deadline.IsZero() && !w.cancelDeadline.IsZero() {
+			w.beginShutdownLocked(w.cancelDeadline)
+		}
+	})
+}
+
 func (w *worker) beginShutdownLocked(deadline time.Time) {
+	if !w.cancelDeadline.IsZero() && w.cancelDeadline.Before(deadline) {
+		deadline = w.cancelDeadline
+	}
 	w.retireBootstrapLocked()
 	w.deadline = deadline
 	close(w.stop)
