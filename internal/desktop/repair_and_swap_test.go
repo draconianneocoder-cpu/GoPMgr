@@ -314,7 +314,7 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 		}
 		return errors.New("swap: rename snapshot → live: disk full; rollback live: disk full")
 	})
-	sim, err := app.simulations.enter(nil)
+	sim, err := app.simulations.enter(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 	if app.requireDB() != nil {
 		t.Fatal("the project is still open on a handle after it could not be reopened")
 	}
-	if got := context.Cause(sim.ctx); got != errSimulationProjectClosed {
+	if got := context.Cause(sim.ctx); !errors.Is(got, errSimulationProjectClosed) {
 		t.Errorf("the project's simulation ended with %v, want %v", got, errSimulationProjectClosed)
 	}
 	if _, err := app.ListStakeholders(""); err == nil || !strings.Contains(err.Error(), "no project open") {

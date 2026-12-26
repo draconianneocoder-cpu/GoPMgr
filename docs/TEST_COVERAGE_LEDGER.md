@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 82.2%
+## `internal/desktop` — 82.4%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 through generated Wails v3 bindings in
@@ -1114,7 +1114,7 @@ and releases its buffer. Only the session tests use a real pipe.
 | `internal/interop/supervisor/process_windows_test.go` | Native Windows subprocesses, Job Objects and private pipes (Windows preview job only) | The job ends the leader and a descendant that outlived it, on termination and when the last job handle closes. The worker receives exact arguments, only three variables and no unrelated inheritable handle. A worker that cannot be assigned to a job is left suspended and then ended. A missing standard stream refuses the launch. A bootstrap written before the worker reads survives the host closing its end. |
 | `internal/interop/supervisor/fixture_windows_test.go` | Windows half of the shared fixtures | Dials the worker pipe and checks that the endpoint and the child process are gone, for the tests shared between platforms. Waits for the end of another process and counts a process's TCP sockets. A worker that Windows refuses memory leaves by itself, and its job still remembers more than the limit; in a session the user is told of the memory limit, whether the host or the worker ends it first. Until 2026-12-23 this needed the worker to leave before the host's next look and failed on a busy runner. |
 
-## `internal/kernel` — 96.5%
+## `internal/kernel` — 96.6%
 
 Scheduling math core: Critical Path Method, resource leveling, EVM, Monte Carlo simulation.
 

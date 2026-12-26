@@ -266,7 +266,7 @@ func TestStoppedMonteCarloGivesNoResultAndNoReport(t *testing.T) {
 
 	// Another simulation has the turn, so both calls wait for it until
 	// they are stopped.
-	other, err := app.simulations.enter(nil)
+	other, err := app.simulations.enter(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

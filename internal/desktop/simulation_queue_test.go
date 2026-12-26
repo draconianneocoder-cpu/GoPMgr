@@ -17,14 +17,14 @@ import (
 func TestSimulationsRunOneAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var q simulationQueue
-		first, err := q.enter(nil)
+		first, err := q.enter(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
 		next := make(chan *simulation, 2)
 		for range 2 {
 			go func() {
-				sim, err := q.enter(nil)
+				sim, err := q.enter(context.Background())
 				if err != nil {
 					t.Errorf("a waiting simulation was refused: %v", err)
 				}
@@ -52,28 +52,28 @@ func TestSimulationsRunOneAtATime(t *testing.T) {
 func TestStoppingEndsRunningAndWaitingSimulations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var q simulationQueue
-		running, err := q.enter(nil)
+		running, err := q.enter(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
 		waiting := make(chan error, 1)
 		go func() {
-			_, err := q.enter(nil)
+			_, err := q.enter(context.Background())
 			waiting <- err
 		}()
 		synctest.Wait()
 
 		reason := errors.New("why")
 		q.stop(reason)
-		if got := context.Cause(running.ctx); got != reason {
+		if got := context.Cause(running.ctx); !errors.Is(got, reason) {
 			t.Errorf("running simulation ended with %v, want %v", got, reason)
 		}
-		if got := <-waiting; got != reason {
+		if got := <-waiting; !errors.Is(got, reason) {
 			t.Errorf("waiting simulation got %v, want %v", got, reason)
 		}
 		running.leave()
 
-		next, err := q.enter(nil)
+		next, err := q.enter(context.Background())
 		if err != nil {
 			t.Fatalf("a simulation asked for after the stop was refused: %v", err)
 		}
@@ -128,7 +128,7 @@ func TestSimulationsStopWithTheirProjectSessionAndApplication(t *testing.T) {
 		}
 		select {
 		case <-sim.ctx.Done():
-			if got := context.Cause(sim.ctx); got != tc.want {
+			if got := context.Cause(sim.ctx); !errors.Is(got, tc.want) {
 				t.Errorf("%s: the simulation ended with %v, want %v", tc.name, got, tc.want)
 			}
 		case <-time.After(10 * time.Second):
