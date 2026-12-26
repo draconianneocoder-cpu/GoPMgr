@@ -171,10 +171,10 @@ JSON.stringified back to db.charts.data.
     }
   }
 
-  // Debounced refresh on any doc change. Editors mutate the bound `doc`
-  // object directly; we watch its serialised form ($derived below) so
-  // additions and removals at arbitrary depths trigger reactivity,
-  // since Svelte 5's $effect wouldn't otherwise see a deep mutation.
+  // Debounced refresh on any doc change. Most editors change the bound `doc`
+  // in place, so we watch its serialised form: that reads every value, which
+  // makes Svelte follow each one unless the editor keeps `doc` in `$state.raw`
+  // and replaces it, as the bar editor does.
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let serialised = $derived(JSON.stringify(doc));
   $effect(() => {

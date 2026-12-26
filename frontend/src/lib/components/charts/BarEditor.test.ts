@@ -143,21 +143,30 @@ describe('bar chart value table', () => {
       ['spinbutton', 'Ann, day 3', '', (d) => (d.series[1].values[2] = null)],
     ];
     for (const [i, [role, name, value, change]] of boxes.entries()) {
-      await fireEvent.input(view.getByRole(role, { name }), { target: { value } });
+      // Opening and saving each start the wait of 350 ms too, and its end
+      // would store an edit that the page did not notice.
       await vi.advanceTimersByTimeAsync(1000);
-      await waitFor(() => expect(saved).toHaveLength(i + 1));
+      await fireEvent.input(view.getByRole(role, { name }), { target: { value } });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(saved, name).toHaveLength(i + 1);
       change(want);
       expect(saved[i]).toEqual(want);
     }
   });
 
-  it('shows a category or series that was just added', async () => {
+  it('shows a category or series that was just added, with an empty value for each cell', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const view = await open(bars(50, 20));
     expect(view.queryByRole('combobox')).toBeNull();
     await click(view, '+ category');
     expect(view.getByRole('textbox', { name: 'Category 51 name' })).toBeTruthy();
     await click(view, '+ Series');
     expect(view.getByRole('textbox', { name: 'Series 21 name' })).toHaveProperty('value', 'Series 21');
+    await vi.advanceTimersByTimeAsync(400);
+    const stored = saved.at(-1);
+    expect(stored?.series.map((s) => s.values.length)).toEqual(new Array(21).fill(51));
+    expect(stored?.series[0].values[50]).toBeNull();
+    expect(stored?.series[20].values).toEqual(new Array(51).fill(null));
   });
 });
 
