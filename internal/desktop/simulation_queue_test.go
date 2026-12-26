@@ -6,6 +6,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,26 +21,29 @@ func TestSimulationsRunOneAtATime(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		entered := false
-		go func() {
-			second, err := q.enter(nil)
-			if err != nil {
-				t.Errorf("the waiting simulation was refused: %v", err)
-				return
-			}
-			entered = true
-			second.leave()
-		}()
+		next := make(chan *simulation, 2)
+		for range 2 {
+			go func() {
+				sim, err := q.enter(nil)
+				if err != nil {
+					t.Errorf("a waiting simulation was refused: %v", err)
+				}
+				next <- sim
+			}()
+		}
 		synctest.Wait()
-		if entered {
+		if len(next) != 0 {
 			t.Fatal("a second simulation started beside the first")
 		}
 		first.leave()
-		first.leave() // a second call must not free another simulation's turn
+		second := <-next
+		first.leave() // it has no turn to give up any more
 		synctest.Wait()
-		if !entered {
-			t.Fatal("the waiting simulation did not start when the first had ended")
+		if len(next) != 0 {
+			t.Fatal("leaving twice gave up another simulation's turn")
 		}
+		second.leave()
+		(<-next).leave()
 	})
 }
 
@@ -105,6 +109,7 @@ func TestSimulationsStopWithTheirProjectSessionAndApplication(t *testing.T) {
 	}{
 		{"stop", func() error { app.StopSimulations(); return nil }, errSimulationStopped},
 		{"another project opens", func() error { _, err := app.OpenProject(file.Path); return err }, errSimulationProjectClosed},
+		{"the project file is encrypted", func() error { return encryptOpenProject(app, file.Path) }, errSimulationProjectClosed},
 		{"the project closes", app.CloseProject, errSimulationProjectClosed},
 		{"sign-out", app.Logout, errSessionChanged},
 		{"the window closes", func() error { closeWindow(); return nil }, errSimulationStopped},
@@ -131,4 +136,14 @@ func TestSimulationsStopWithTheirProjectSessionAndApplication(t *testing.T) {
 		}
 		sim.leave()
 	}
+}
+
+// encryptOpenProject closes the project to encrypt its file. This file is
+// encrypted already, so the encryption itself is refused after that.
+func encryptOpenProject(app *App, path string) error {
+	_, err := app.EncryptProjectAtRest(path)
+	if app.requireDB() != nil {
+		return fmt.Errorf("the project is still open: %w", err)
+	}
+	return nil
 }

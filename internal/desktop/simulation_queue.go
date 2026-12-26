@@ -38,6 +38,9 @@ var (
 // stopped first. host is the application's context, which ends when the
 // window closes; nil outside the desktop application.
 func (q *simulationQueue) enter(host context.Context) (*simulation, error) {
+	if host != nil && host.Err() != nil {
+		return nil, errSimulationStopped
+	}
 	q.mu.Lock()
 	if q.turn == nil {
 		q.turn = make(chan struct{}, 1)

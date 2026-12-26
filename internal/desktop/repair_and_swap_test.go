@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -313,8 +314,13 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 		}
 		return errors.New("swap: rename snapshot → live: disk full; rollback live: disk full")
 	})
+	sim, err := app.simulations.enter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sim.leave()
 
-	_, err := app.RepairAndSwap()
+	_, err = app.RepairAndSwap()
 	if !errors.Is(err, ErrRepairClosedProject) {
 		t.Fatalf("RepairAndSwap = %v, want ErrRepairClosedProject", err)
 	}
@@ -324,6 +330,9 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 	}
 	if app.requireDB() != nil {
 		t.Fatal("the project is still open on a handle after it could not be reopened")
+	}
+	if got := context.Cause(sim.ctx); got != errSimulationProjectClosed {
+		t.Errorf("the project's simulation ended with %v, want %v", got, errSimulationProjectClosed)
 	}
 	if _, err := app.ListStakeholders(""); err == nil || !strings.Contains(err.Error(), "no project open") {
 		t.Fatalf("ListStakeholders after the project was closed = %v, want \"no project open\"", err)
