@@ -42,6 +42,9 @@ func endFixtureJob(stream v1.WorkerSession_ConnectClient, role string) int {
 		}
 		time.Sleep(30 * time.Second)
 		return 21
+	case "worker-test-grpc-ends-ignores":
+		time.Sleep(30 * time.Second) // Reads no command. Only the host ends it.
+		return 21
 	case "worker-test-grpc-ends-burst":
 		// Too fast for the host to see, and gone before it looks again.
 		holdFixtureMemory(fixtureMemoryBudget * 2)
@@ -197,6 +200,58 @@ func TestSessionFailureStatesWhoEndedTheJob(t *testing.T) {
 			requireFailure(t, err, tc.want)
 			if tc.cause != nil && !errors.Is(err, tc.cause) {
 				t.Fatalf("session result = %v, want cause %v", err, tc.cause)
+			}
+		})
+	}
+}
+
+// A worker gets the grace period from the cancel command on, not from the end
+// of the session. Until then the host stays connected to hear its answer.
+func TestCancelCommandStartsTheGracePeriod(t *testing.T) {
+	for _, tc := range []struct {
+		name, role string
+		reason     v1.CancelReason
+		answers    bool
+		want       FailureKind
+	}{
+		{"worker answers", "waiting", v1.CancelReason_CANCEL_REASON_REQUESTED, true, FailureCanceled},
+		{"worker ignores a cancel", "ignores", v1.CancelReason_CANCEL_REASON_REQUESTED, false, FailureCanceled},
+		{"worker ignores a deadline", "ignores", v1.CancelReason_CANCEL_REASON_DEADLINE, false, FailureDeadline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := supervisor{maxWorkers: 1}
+			run := startFixture(t, &owner, "worker-test-grpc-ends-"+tc.role)
+			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+			defer cancel()
+			var sent time.Time
+			var answer v1.JobError
+			err := serveFixtureJob(ctx, run, func(stream *jobStream) error {
+				sent = time.Now()
+				if err := stream.sendNext(&v1.HostCommand{Command: &v1.HostCommand_Cancel{
+					Cancel: &v1.CancelCommand{Reason: tc.reason}}}); err != nil {
+					return err
+				}
+				for {
+					event, err := stream.Recv()
+					if err != nil || event.GetFailed() != nil {
+						answer = event.GetFailed().GetCode()
+						return err
+					}
+				}
+			})
+			took := time.Since(sent)
+			requireFailure(t, err, Failure{Kind: tc.want, ExitCode: -1})
+			if tc.answers != (answer == v1.JobError_JOB_ERROR_CANCELLED) {
+				t.Errorf("worker's answer = %v, want an answer: %t", answer, tc.answers)
+			}
+			if run.escalated == tc.answers {
+				t.Errorf("escalated = %t although the worker answers = %t", run.escalated, tc.answers)
+			}
+			if !tc.answers && (took < shutdownGrace || took >= shutdownBound) {
+				t.Errorf("worker that ignores the cancel was gone after %v, want %v to %v", took, shutdownGrace, shutdownBound)
+			}
+			if len(owner.runs) != 0 {
+				t.Errorf("%d slots still taken", len(owner.runs))
 			}
 		})
 	}

@@ -87,11 +87,12 @@ func (w *worker) hostStop(ctx context.Context, stream *jobStream) (FailureKind, 
 			return FailureStart, true
 		}
 		return FailureDeadline, true
-	case ctx.Err() != nil || stopped:
+	case ctx.Err() != nil:
 		return FailureCanceled, true
+	// Before stopped: a cancel command can end in a shutdown of its own.
 	case stream != nil && stream.cancelSent == v1.CancelReason_CANCEL_REASON_DEADLINE:
 		return FailureDeadline, true
-	case stream != nil && stream.cancelSent != v1.CancelReason_CANCEL_REASON_UNSPECIFIED:
+	case stopped || (stream != nil && stream.cancelSent != v1.CancelReason_CANCEL_REASON_UNSPECIFIED):
 		return FailureCanceled, true
 	}
 	return 0, false
