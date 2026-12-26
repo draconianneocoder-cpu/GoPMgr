@@ -383,6 +383,7 @@ export const en = {
     other: '{count} resources not drawn are above capacity on some day.',
   },
   'histogram.choose': 'Choose resources',
+  'help.histogram.choose': 'A histogram of more than 20 resources draws only the ones you pick under “Choose resources”.',
   'histogram.find': 'Find a resource',
   'histogram.notFound': 'No resource has this in its name.',
   'histogram.clear': 'Clear choice',

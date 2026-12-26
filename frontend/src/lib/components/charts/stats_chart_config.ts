@@ -113,6 +113,8 @@ function baseDataset(
 ): ChartDataset<'line' | 'bar', (number | null)[]> {
   const color = seriesColor(theme, series.slot ?? index, series.color);
   const type = series.type || 'line';
+  // A dashed line over bars is a reference, such as a histogram's capacity.
+  const overBars = layout?.kind === 'bar' && !!series.dashed;
   const dataset: ChartDataset<'line' | 'bar', (number | null)[]> = {
     type: type === 'area' ? 'line' : type,
     label: series.name,
@@ -123,12 +125,11 @@ function baseDataset(
     pointBackgroundColor: pointColors(series.values, index, color, theme, layout),
     pointBorderColor: pointColors(series.values, index, color, theme, layout),
     // Not 0, so that a value between two gaps still shows.
-    pointRadius: series.dashed && series.values.length > 50 ? 1 : 4,
+    pointRadius: overBars && series.values.length > 50 ? 1 : 4,
     borderWidth: type === 'bar' ? 0 : 2,
     borderRadius: type === 'bar' ? 4 : 0,
     fill: type === 'area' && series.y_axis !== 'right',
-    // A dashed line is a reference, such as a capacity, so it runs straight.
-    tension: type !== 'bar' && !series.dashed ? 0.2 : 0,
+    tension: type !== 'bar' && !overBars ? 0.2 : 0,
     // The lowest order is drawn on top: a bar would hide the line it exceeds.
     order: type === 'bar' ? 1 : 0,
   };

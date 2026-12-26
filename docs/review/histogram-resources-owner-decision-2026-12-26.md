@@ -16,8 +16,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 **Not chosen:** refusing a histogram above a size, and combining days into
 weeks, which hides an overload of one day.
 
-The maintainer then asked for the highest quality solution and left the details
-to the implementer. These are the implementer's choices, not owner decisions:
+The maintainer then wrote "Pick the highest quality solution". The implementer
+read that as leaving the details open. These are the implementer's choices, not
+owner decisions:
 
 | Detail | Choice | Reason |
 | --- | --- | --- |

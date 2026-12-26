@@ -126,7 +126,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <p class="text-sm text-slate-400 mt-2">
               CPM can also generate a <span class="font-medium text-slate-100">Resource Histogram</span> —
               demand bars with dashed capacity lines from stakeholder availability and Project
-              Settings resource calendars.
+              Settings resource calendars. {t('help.histogram.choose')}
             </p>
           </section>
 
