@@ -969,7 +969,7 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 			Name:   r + " capacity",
 			Values: capacityProfiles[r],
 			Type:   "line",
-			Color:  "#f59e0b",
+			Color:  "#94a3b8", // neutral: every other colour is some resource's
 			Dashed: true,
 		})
 	}

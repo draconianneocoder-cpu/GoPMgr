@@ -364,7 +364,14 @@ availability and Project Settings Resource Capacity calendars. Generated
 histograms draw without animation so the complete chart appears sooner.
 When a bar chart has more than 50 categories or 20 series, the table under it
 shows part of them at a time; the lists and arrows above the table choose which
-part. The chart always shows all of them.
+part. The chart still shows all of them, except in a large histogram.
+A generated histogram of more than 20 resources draws only the resources you
+choose. It starts with the eight whose demand is furthest above capacity on
+some day. The line above the chart says how many are drawn, and how many of the
+others are above capacity on some day. Open **Choose resources** to find a
+resource by name and to tick those to draw. The choice is not saved, and it
+changes nothing else: the table, the saved chart and reports keep every
+resource.
 CPM and Gantt task over-allocation badges use the same Resource Capacity
 calendars when a project has a start date. A resource is overallocated when,
 at some moment, the tasks working then need more of it than it has. Two

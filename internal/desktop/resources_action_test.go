@@ -679,7 +679,7 @@ func TestGenerateResourceHistogram(t *testing.T) {
 		"categories": ["2026-06-01", "2026-06-02"],
 		"series": [
 			{"name": "alice", "values": [2, 2]},
-			{"name": "alice capacity", "values": [1, 1], "type": "line", "color": "#f59e0b", "dashed": true}
+			{"name": "alice capacity", "values": [1, 1], "type": "line", "color": "#94a3b8", "dashed": true}
 		]
 	}`), &want); err != nil {
 		t.Fatal(err)

@@ -111,8 +111,10 @@ function baseDataset(
   allowDualY: boolean,
   layout?: StatsLayout,
 ): ChartDataset<'line' | 'bar', (number | null)[]> {
-  const color = seriesColor(theme, index, series.color);
+  const color = seriesColor(theme, series.slot ?? index, series.color);
   const type = series.type || 'line';
+  // A dashed line over bars is a reference, such as a histogram's capacity.
+  const overBars = layout?.kind === 'bar' && !!series.dashed;
   const dataset: ChartDataset<'line' | 'bar', (number | null)[]> = {
     type: type === 'area' ? 'line' : type,
     label: series.name,
@@ -122,11 +124,14 @@ function baseDataset(
     borderDash: series.dashed ? [6, 4] : undefined,
     pointBackgroundColor: pointColors(series.values, index, color, theme, layout),
     pointBorderColor: pointColors(series.values, index, color, theme, layout),
-    pointRadius: 4,
+    // Not 0, so that a value between two gaps still shows.
+    pointRadius: overBars && series.values.length > 50 ? 1 : 4,
     borderWidth: type === 'bar' ? 0 : 2,
     borderRadius: type === 'bar' ? 4 : 0,
     fill: type === 'area' && series.y_axis !== 'right',
-    tension: type === 'line' || type === 'area' ? 0.2 : 0,
+    tension: type !== 'bar' && !overBars ? 0.2 : 0,
+    // The lowest order is drawn on top: a bar would hide the line it exceeds.
+    order: type === 'bar' ? 1 : 0,
   };
   if (allowDualY && series.y_axis === 'right') dataset.yAxisID = 'y1';
   return dataset;
@@ -147,11 +152,17 @@ function pointColors(
   });
 }
 
+function byDataset(a: { datasetIndex?: number }, b: { datasetIndex?: number }): number {
+  return (a.datasetIndex ?? 0) - (b.datasetIndex ?? 0);
+}
+
 function commonPlugins(l: StatsLayout, theme: StatsChartTheme) {
   return {
     title: { display: !!l.title, text: l.title ?? '', color: theme.text },
-    legend: { display: true, labels: { color: theme.text } },
+    // The drawing order would also reorder these two.
+    legend: { display: true, labels: { color: theme.text, sort: byDataset } },
     tooltip: {
+      itemSort: byDataset,
       callbacks: {
         afterLabel: (ctx: TooltipItem<ChartType>) => l.flags?.find(
           (flag) => flag.series === ctx.datasetIndex && flag.point === ctx.dataIndex,
