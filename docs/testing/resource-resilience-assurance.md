@@ -396,6 +396,42 @@ Vite settings and opened in a `WKWebView`, with the generated chart and its
 layout answered from files instead of the Go backend. The harness is not in
 the repository.
 
+### Choosing the resources of a histogram (KRN-05, 2026-12-26)
+
+Draws only the chosen resources of a large generated histogram, by
+[owner decision](../review/histogram-resources-owner-decision-2026-12-26.md),
+under the [development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+It follows the change above, whose figures are the "before" here. KRN-05 stays
+open.
+
+| Item | Record |
+| --- | --- |
+| Path and phase | Existing host path: the bar editor in the web view, for a chart that `App.GenerateResourceHistogram` made; MR-0 inventory entry. |
+| MEM IDs | MEM-02 in part (the web view is measured below; SQLite and the bridge are not), MEM-12 in part (the stored chart keeps every value; the screen says what it leaves out). MEM-01, 03, 04 and 05 are not met: nothing is estimated, admitted or refused. |
+| Owners | The owner decided what a large histogram draws. Plan and result reviewed by a separate model. No independent human review. |
+| Input and output bounds | Unchanged: the number of resources and days has no limit here. Above 20 resources the chart starts with eight; the user can choose any number, up to all. The list shows 50 names at a time. Those are display sizes, not a memory budget. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Peak and estimate | Memory of the web view's page process, macOS 27.3.1 arm64 (Apple M4), in the table below, with the eight resources drawn at first. No estimate is made. |
+| Admission, queue, cancellation | None, as before. |
+| Cleanup and retry | Unchanged. |
+| Identity and durability | The choice is kept in the open editor only. Choosing stores nothing; a later edit stores the whole document. Only the stored color of capacity lines changed: it is the neutral one for a histogram generated from now on. |
+| Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: it opened with 8 of 128 drawn. The choice was cleared and one resource found by name and drawn. A value of another resource was raised above capacity and saved, and the line above the chart then counted it. Generating again replaced the same chart, with neutral capacity lines. The page process peaked at 165 MB. Other platforms, a screen reader, and the keyboard alone: NOT RUN. |
+| MEM-T results | MEM-T02 and T12 NOT RUN as qualification cases. |
+| Residual | Memory still grows with resources × days: the document, its layout and what the editor keeps for noticing changes. Choosing all resources draws as much as before. Capacity lines are all neutral, so among several different ones the tooltip tells whose a line is. A histogram generated earlier keeps its orange lines until it is generated again. A report still draws every resource. |
+| Prohibited effects | No value is rounded, combined or removed from what is stored, and no limit is applied. |
+
+| Resources × days | Before, MiB | After, MiB | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: |
+| 128 × 250 | 484 | 170 | 1.1 | 0.2 |
+| 128 × 720 | 617 | 283 | 2.7 | 0.2 |
+| 256 × 720 | 1,073 | 398 | 9.6 | 0.3 |
+| 400 × 250 | 677 | 281 | 7.4 | 0.3 |
+| 128 × 2,500 | 1,687 | 644 | 9.7 | 0.5 |
+| 512 × 720 | not finished | 579 | not finished | 0.5 |
+
+Each figure is the higher of two readings, taken with the same harness and
+method as above.
+
 ### Monte Carlo memory and stopping (MR-1 pilot, first part, 2026-12-25)
 
 Bounds the samples a simulation keeps, runs one simulation at a time and lets

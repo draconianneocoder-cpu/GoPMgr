@@ -281,6 +281,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0020 | [`cornucopia-elicitation-2026-09-01.md`](review/cornucopia-elicitation-2026-09-01.md) | review | historical | OWASP Cornucopia security review |
 | DOC-0149 | [`evaluation-2026-11-10-response-plan.md`](review/evaluation-2026-11-10-response-plan.md) | review | historical | Response plan for the 2026-11-10 independent evaluation |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](review/evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |
+| DOC-0288 | [`histogram-resources-owner-decision-2026-12-26.md`](review/histogram-resources-owner-decision-2026-12-26.md) | decision | accepted | Owner decision, 2026-12-26: a large resource histogram draws only the resources that the user chooses |
 | DOC-0150 | [`independent-evaluation-2026-11-10.md`](review/independent-evaluation-2026-11-10.md) | review | historical | GoPMgr: Consolidated Architecture, Capability, and Outstanding-Issues Evaluation |
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](review/levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](review/macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |

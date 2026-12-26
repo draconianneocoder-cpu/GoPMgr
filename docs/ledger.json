@@ -1,5 +1,5 @@
 {
-  "next_id": 288,
+  "next_id": 289,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2719,6 +2719,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/simulation-memory-owner-decision-2026-12-26.md",
       "summary": "Owner decision, 2026-12-26: a simulation may use a quarter of installed memory, with fewer workers before a refusal"
+    },
+    {
+      "id": "DOC-0288",
+      "path": "docs/review/histogram-resources-owner-decision-2026-12-26.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/histogram-resources-owner-decision-2026-12-26.md",
+      "summary": "Owner decision, 2026-12-26: a large resource histogram draws only the resources that the user chooses"
     }
   ],
   "planned": [
