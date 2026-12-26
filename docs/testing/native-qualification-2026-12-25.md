@@ -142,11 +142,15 @@ cursor on the mouse press, failed in the real window and was reverted. Defects
 | Linux `.rpm` | `6d58cd990add27a6e6f95463286c9e3ae050832a4affcf0a91a120354dde946b` |
 | Linux executable | `f0e2f0d5ab849aa622ac345657d3cf91a9040a246ac6a09fa1c3377abd1f043e` |
 
-Rows marked with an earlier commit were not repeated on `8de7496f`.
+Rows marked with an earlier commit were not repeated on `8de7496f`. Between
+`b0015b98` and `8de7496f` only one test file changed; the Linux executables of
+the two are identical.
 
 | Check | macOS 27.3.1 | Ubuntu 26.04 |
 | --- | --- | --- |
-| Frontend tests (113 files, 1,346 tests), Go tests, race detector on the changed app packages | Verified | Verified |
+| Frontend tests (113 files, 1,346 tests) | Verified | Verified |
+| Go tests | Verified | Verified on `b0015b98` |
+| Race detector on `internal/desktop` and `internal/agile` | Verified on `b0015b98` | Verified on `b0015b98` |
 | `make verify`, lint, coverage drift | Verified | Not run |
 | Upgrade from the published alpha.2 | Verified: account signs in; project and stakeholder unchanged | Verified: package replaced, stored data unchanged |
 | Form opens on its first box (10) | Verified | Verified (X11) |
@@ -156,7 +160,7 @@ Rows marked with an earlier commit were not repeated on `8de7496f`.
 | Click from box to box after a misspelt word (9) | Verified on the first-run screen with a build of the same app code | Not affected |
 | Tab stays inside a dialog (7) | Verified on `4336341c` | Not affected |
 | Lens column, closed date, project names (2, 3, 6) | 3 and 6 verified on `bcef7484`; 2 by automated test | 6 verified on `bcef7484`; 2 by automated test; 3 not looked at |
-| Native test drivers (4) | Not run | One failure in 8 cases; see below |
+| Native test drivers (4) | Not run | On `b0015b98`: one failure in 8 cases; see below |
 
 In the Ubuntu native tests, the About test for Escape ended once with an abort
 inside GTK (`gdk_vulkan_context_surface_detach`) after the Vulkan graphics
