@@ -1,5 +1,5 @@
 {
-  "next_id": 287,
+  "next_id": 288,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2711,6 +2711,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/worker-cancel-owner-decisions-2026-12-25.md",
       "summary": "Owner decisions, 2026-12-25: the host stays connected after a cancel command, and a completed job lifts the deadline"
+    },
+    {
+      "id": "DOC-0287",
+      "path": "docs/review/simulation-memory-owner-decision-2026-12-26.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/simulation-memory-owner-decision-2026-12-26.md",
+      "summary": "Owner decision, 2026-12-26: a simulation may use a quarter of installed memory, with fewer workers before a refusal"
     }
   ],
   "planned": [

@@ -15,7 +15,7 @@ import (
 // A simulation may use a share of the computer's memory. Where that is too
 // little for every worker it runs with fewer, which takes longer and gives
 // the same results, and it is refused only if one does not fit (owner
-// decision 2026-12-26, docs/testing/resource-resilience-assurance.md).
+// decision, docs/review/simulation-memory-owner-decision-2026-12-26.md).
 const (
 	// simulationShare is the most of the installed memory a simulation may
 	// use, and simulationAvailShare the most of what the system says is
@@ -29,7 +29,7 @@ const (
 	// simulationBytesPerTask and simulationBytesPerDataByte are what loading,
 	// decoding and scheduling a chart takes, for each task and for each byte
 	// it is stored in. They cover the highest readings of the measurements in
-	// the record named above, and SQLite's own copies.
+	// docs/testing/resource-resilience-assurance.md, and SQLite's own copies.
 	simulationBytesPerTask     = 1800
 	simulationBytesPerDataByte = 8
 )
