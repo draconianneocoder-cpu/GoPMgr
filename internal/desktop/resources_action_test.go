@@ -668,12 +668,24 @@ func TestGenerateResourceHistogram(t *testing.T) {
 	if hist.Kind != "bar" {
 		t.Errorf("Kind = %s, want bar", hist.Kind)
 	}
-	if !strings.Contains(hist.Data, `"alice"`) {
-		t.Errorf("histogram missing alice series:\n%s", hist.Data)
+	// A and B both need alice full time on both days. The project has a start
+	// date, so the days are dates.
+	var got, want any
+	if err := json.Unmarshal([]byte(hist.Data), &got); err != nil {
+		t.Fatal(err)
 	}
-	// Anchored project: day labels are real dates.
-	if !strings.Contains(hist.Data, "2026-06-01") {
-		t.Errorf("histogram categories should be dates:\n%s", hist.Data)
+	if err := json.Unmarshal([]byte(`{
+		"title": "Resource usage — Schedule", "x_label": "Day", "y_label": "Units",
+		"categories": ["2026-06-01", "2026-06-02"],
+		"series": [
+			{"name": "alice", "values": [2, 2]},
+			{"name": "alice capacity", "values": [1, 1], "type": "line", "color": "#f59e0b", "dashed": true}
+		]
+	}`), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("histogram = %v\nwant %v", got, want)
 	}
 
 	// Renamed since (version 2), regenerating still replaces its data: a

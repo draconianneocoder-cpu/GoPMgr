@@ -366,6 +366,15 @@ export const en = {
   'a11y.categoryName': 'Category {n} name',
   'a11y.xPointName': 'X point {n} label',
   'a11y.removeRow': 'Remove {field} row {row}',
+  // A value table too long to show whole. {first} and {last} are the names of
+  // the first and last item of the part.
+  'table.range': '{from}–{to} of {total}: {first} to {last}',
+  'table.categories.shown': 'Categories shown',
+  'table.categories.previous': 'Previous categories',
+  'table.categories.next': 'Next categories',
+  'table.series.shown': 'Series shown',
+  'table.series.previous': 'Previous series',
+  'table.series.next': 'Next series',
   // A part-to-whole chart has no negative parts; the layout leaves them out.
   // {labels} is a list of the rows' labels (or row numbers).
   // Shown in place of an empty chart canvas.

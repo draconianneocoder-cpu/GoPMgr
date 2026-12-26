@@ -49,7 +49,7 @@ JSON.stringified back to db.charts.data.
   } = $props();
 
   let chart = $state<ChartRecord | null>(null);
-  let layout = $state<StatsLayout | null>(null);
+  let layout = $state.raw<StatsLayout | null>(null);
   const hasGap = $derived((layout?.series ?? []).some((s) => (s.values ?? []).includes(null)));
   // The histogram generator uses this marker to find and refresh its saved bar chart.
   let disableAnimation = $derived(chart?.kind === 'bar' && hasHistogramSource(chart.config));
