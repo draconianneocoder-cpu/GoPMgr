@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { NativeCloseController, installNativeCloseGuard } from './lib/native-close';
   import { applyTheme, readCachedTheme, rememberTheme } from './lib/theme';
   import { autosave } from './lib/autosave.svelte';
+  import { keepTypedText } from './lib/exact-typing';
   import { showToast } from './lib/toast.svelte';
   import { shouldAutoCheckForUpdates } from './lib/update-gate';
 
@@ -315,6 +316,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 </script>
+
+<svelte:document onfocusincapture={keepTypedText} />
 
 {#if routeError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
