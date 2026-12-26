@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"math"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/db"
 	"gopmgr/internal/kernel"
@@ -251,5 +253,72 @@ func TestRunChartMonteCarloRefusesAScheduleBeyondTheLimit(t *testing.T) {
 	}
 	if _, err := app.RunChartMonteCarlo(c.ID, 10, 1); !errors.Is(err, kernel.ErrScheduleTooLong) {
 		t.Fatalf("error = %v, want kernel.ErrScheduleTooLong", err)
+	}
+}
+
+// A stopped simulation or export reports that it was stopped, returns no
+// numbers and writes no file.
+func TestStoppedMonteCarloGivesNoResultAndNoReport(t *testing.T) {
+	t.Parallel()
+	app, _, chart := newMonteCarloTestApp(t)
+	exports := filepath.Join(app.user.DataDir, "exports")
+
+	// Another simulation has the turn, so both calls wait for it until
+	// they are stopped.
+	other, err := app.simulations.enter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.leave()
+	for name, call := range map[string]func() error{
+		"run": func() error {
+			result, err := app.RunChartMonteCarlo(chart.ID, 200, 1)
+			if result.Valid || result.P90 != 0 {
+				t.Errorf("a stopped run returned %+v", result)
+			}
+			return err
+		},
+		"export": func() error {
+			path, err := app.ExportChartMonteCarloRiskReport(chart.ID, 200, 1)
+			if path != "" {
+				t.Errorf("a stopped export returned the path %q", path)
+			}
+			return err
+		},
+	} {
+		done := make(chan error, 1)
+		go func() { done <- call() }()
+		// The call may not be waiting yet at the first stop.
+		deadline := time.After(30 * time.Second)
+		var got error
+		for waiting := true; waiting; {
+			app.StopSimulations()
+			select {
+			case got = <-done:
+				waiting = false
+			case <-time.After(time.Millisecond):
+			case <-deadline:
+				t.Fatalf("%s: not stopped", name)
+			}
+		}
+		if !errors.Is(got, errSimulationStopped) {
+			t.Errorf("%s: err = %v, want %v", name, got, errSimulationStopped)
+		}
+	}
+	if entries, err := os.ReadDir(exports); err == nil && len(entries) > 0 {
+		t.Errorf("a stopped export wrote %d files", len(entries))
+	}
+}
+
+// Closing the window ends the application's context while calls run. A
+// simulation must end with it (the kernel test stops one at every stage).
+func TestRunChartMonteCarloEndsWithTheApplication(t *testing.T) {
+	t.Parallel()
+	app, _, chart := newMonteCarloTestApp(t)
+	closed, closeWindow := context.WithCancel(context.Background())
+	closeWindow()
+	app.ctx = closed
+	if result, err := app.RunChartMonteCarlo(chart.ID, 200, 1); !errors.Is(err, errSimulationStopped) {
+		t.Fatalf("RunChartMonteCarlo after the window closed = %+v, %v; want %v", result, err, errSimulationStopped)
 	}
 }

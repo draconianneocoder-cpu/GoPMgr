@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -124,7 +125,7 @@ func TestRunMonteCarloMatchesReference(t *testing.T) {
 			t.Fatalf("seed %d: the reference simulation did not run (valid %v, error %q, P90 %v)", tc.seed, want.Valid, want.Error, want.P90)
 		}
 		for _, workers := range []int{1, 3, 0} {
-			got := RunMonteCarlo(cloneNetwork(network), tc.iterations, workers)
+			got := RunMonteCarlo(context.Background(), cloneNetwork(network), tc.iterations, workers)
 			got.Workers = want.Workers // the worker count is reported, not a result
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("seed %d, %d workers: RunMonteCarlo differs from the reference\n got  %+v\n want %+v", tc.seed, workers, got, want)
@@ -137,7 +138,7 @@ func TestRunMonteCarloLeavesInputTasksUnchanged(t *testing.T) {
 	t.Parallel()
 	network := equivalenceNetwork(21, 30)
 	before := cloneNetwork(network)
-	RunMonteCarlo(network, 200, 4)
+	RunMonteCarlo(context.Background(), network, 200, 4)
 	if !reflect.DeepEqual(network, before) {
 		t.Fatal("RunMonteCarlo changed the caller's tasks")
 	}

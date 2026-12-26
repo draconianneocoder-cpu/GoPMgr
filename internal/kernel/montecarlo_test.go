@@ -4,10 +4,13 @@
 package kernel
 
 import (
+	"context"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"testing"
 )
 
@@ -16,7 +19,7 @@ func TestRunMonteCarloUsesDeterministicDurations(t *testing.T) {
 	mkTask(tasks, "A", 2)
 	mkTask(tasks, "B", 3, "A")
 
-	result := RunMonteCarlo(tasks, 8, 2)
+	result := RunMonteCarlo(context.Background(), tasks, 8, 2)
 
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo returned invalid result: %s", result.Error)
@@ -64,8 +67,8 @@ func TestRunMonteCarloIsStableAcrossWorkerCounts(t *testing.T) {
 		},
 	}
 
-	serial := RunMonteCarlo(tasks, 250, 1)
-	parallel := RunMonteCarlo(tasks, 250, 4)
+	serial := RunMonteCarlo(context.Background(), tasks, 250, 1)
+	parallel := RunMonteCarlo(context.Background(), tasks, 250, 4)
 
 	if !serial.Valid {
 		t.Fatalf("serial RunMonteCarlo invalid: %s", serial.Error)
@@ -100,7 +103,7 @@ func TestRunMonteCarloFinishCDFIsMonotonic(t *testing.T) {
 		},
 	}
 
-	result := RunMonteCarlo(tasks, 200, 3)
+	result := RunMonteCarlo(context.Background(), tasks, 200, 3)
 
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo returned invalid result: %s", result.Error)
@@ -144,7 +147,7 @@ func TestRunMonteCarloRanksTornadoDriversByCriticalDurationSpread(t *testing.T) 
 		},
 	}
 
-	result := RunMonteCarlo(tasks, 500, 4)
+	result := RunMonteCarlo(context.Background(), tasks, 500, 4)
 
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo returned invalid result: %s", result.Error)
@@ -182,7 +185,7 @@ func TestRunMonteCarloTornadoDriversAreLimitedAndSorted(t *testing.T) {
 		}
 	}
 
-	result := RunMonteCarlo(tasks, 300, 3)
+	result := RunMonteCarlo(context.Background(), tasks, 300, 3)
 
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo returned invalid result: %s", result.Error)
@@ -214,7 +217,7 @@ func TestRunMonteCarloReportsBranchCriticalPathFrequency(t *testing.T) {
 		"Finish": {ID: "Finish", Precedents: []string{"A", "B"}},
 	}
 
-	result := RunMonteCarlo(tasks, 500, 3)
+	result := RunMonteCarlo(context.Background(), tasks, 500, 3)
 
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo returned invalid result: %s", result.Error)
@@ -279,7 +282,7 @@ func TestRunMonteCarloRejectsInvalidInputs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := RunMonteCarlo(tt.tasks, tt.iterations, 1)
+			result := RunMonteCarlo(context.Background(), tt.tasks, tt.iterations, 1)
 			if result.Valid {
 				t.Fatal("RunMonteCarlo returned valid result for invalid input")
 			}
@@ -298,7 +301,7 @@ func TestRunMonteCarloClampsWorkers(t *testing.T) {
 		"A": {ID: "A", Duration: 2},
 		"B": {ID: "B", Duration: 3, Precedents: []string{"A"}},
 	}
-	result := RunMonteCarlo(tasks, 500, 1_000_000)
+	result := RunMonteCarlo(context.Background(), tasks, 500, 1_000_000)
 	if !result.Valid {
 		t.Fatalf("RunMonteCarlo failed: %s", result.Error)
 	}
@@ -320,7 +323,7 @@ func TestRunMonteCarloMemoryDoesNotGrowWithTheSamples(t *testing.T) {
 	network := benchmarkMonteCarloSchedule(tasks)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	result := RunMonteCarlo(network, iterations, 4)
+	result := RunMonteCarlo(context.Background(), network, iterations, 4)
 	runtime.ReadMemStats(&after)
 	if !result.Valid {
 		t.Fatalf("simulation refused: %s", result.Error)
@@ -338,7 +341,7 @@ func TestRunMonteCarloPercentilesAreExactPastOneBatch(t *testing.T) {
 	t.Parallel()
 	const iterations = maxMonteCarloIterations
 	network := equivalenceNetwork(31, 120)
-	result := RunMonteCarlo(network, iterations, 0)
+	result := RunMonteCarlo(context.Background(), network, iterations, 0)
 	if !result.Valid {
 		t.Fatalf("simulation refused: %s", result.Error)
 	}
@@ -369,6 +372,55 @@ func TestRunMonteCarloPercentilesAreExactPastOneBatch(t *testing.T) {
 		}
 		if got := result.DurationPercentiles[id]; got != want {
 			t.Errorf("task %s: percentiles = %v, want %v", id, got, want)
+		}
+	}
+}
+
+// stopAtCheck is a context that ends when it has been asked n times whether
+// it has, so a test can stop a simulation at a chosen point.
+type stopAtCheck struct {
+	context.Context
+	n, checks atomic.Int64
+}
+
+func (c *stopAtCheck) Err() error {
+	if c.checks.Add(1) > c.n.Load() {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestRunMonteCarloStopsWhereverItIs(t *testing.T) {
+	t.Parallel()
+	// 30 varying tasks at this many iterations take two batches, so the
+	// simulation goes through every one of its stages.
+	const iterations = maxMonteCarloIterations
+	network := benchmarkMonteCarloSchedule(30)
+	run := func(n int64, workers int) (SimResult, int64) {
+		ctx := &stopAtCheck{Context: context.Background()}
+		ctx.n.Store(n)
+		return RunMonteCarlo(ctx, network, iterations, workers), ctx.checks.Load()
+	}
+	full, total := run(math.MaxInt64, 1)
+	if !full.Valid {
+		t.Fatalf("simulation refused: %s", full.Error)
+	}
+	if total < 2*iterations {
+		t.Fatalf("the simulation asked %d times whether to stop, want at least once an iteration in both passes", total)
+	}
+	for _, n := range []int64{0, 1, iterations / 2, iterations + 10, iterations + iterations/2, total - 1} {
+		for _, workers := range []int{1, 4} {
+			got, checks := run(n, workers)
+			if got.Valid || got.Error == "" {
+				t.Errorf("stopped at check %d with %d workers: valid = %v, error = %q; want a refusal", n, workers, got.Valid, got.Error)
+			}
+			if len(got.FinishCDF)+len(got.CriticalPathFrequency)+len(got.DurationPercentiles)+len(got.TornadoDrivers) != 0 || got.P50 != 0 {
+				t.Errorf("stopped at check %d with %d workers: got part of a result: %+v", n, workers, got)
+			}
+			// Each worker asks once more and leaves; the caller asks once.
+			if late := checks - n; late > int64(workers)+1 {
+				t.Errorf("stopped at check %d with %d workers: %d more checks followed", n, workers, late)
+			}
 		}
 	}
 }

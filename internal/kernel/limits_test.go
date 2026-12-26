@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"context"
 	"errors"
 	"math"
 	"strings"
@@ -146,7 +147,7 @@ func TestMonteCarloRefusesAnOverlongEstimate(t *testing.T) {
 	t.Parallel()
 	tasks := map[string]*Task{"A": {ID: "A", Duration: 1, DurationEstimate: DurationEstimate{
 		Optimistic: 1, MostLikely: 2, Pessimistic: 1e9, Distribution: MonteCarloTriangular}}}
-	res := RunMonteCarlo(tasks, 10, 1)
+	res := RunMonteCarlo(context.Background(), tasks, 10, 1)
 	if res.Valid || !strings.Contains(res.Error, ErrScheduleTooLong.Error()) {
 		t.Fatalf("RunMonteCarlo = valid %v, error %q; want the schedule-length refusal", res.Valid, res.Error)
 	}

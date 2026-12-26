@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -110,12 +111,10 @@ type SimResult struct {
 // frequency. A task whose levelled split the schedule uses works its split
 // days in each run (splitFinish). Sampling is deterministic by iteration index, so results
 // are stable regardless of worker count.
-func RunMonteCarlo(tasks map[string]*Task, iterations int, workers int) SimResult {
-	result := SimResult{
-		Iterations:            iterations,
-		CriticalPathFrequency: map[string]float64{},
-		DurationPercentiles:   map[string][3]float64{},
-	}
+//
+// When ctx ends, every worker finishes the iteration it is on and the
+// result is refused: a simulation gives all of its results or none.
+func RunMonteCarlo(ctx context.Context, tasks map[string]*Task, iterations int, workers int) SimResult {
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
@@ -128,18 +127,43 @@ func RunMonteCarlo(tasks map[string]*Task, iterations int, workers int) SimResul
 	if workers > maxMonteCarloWorkers {
 		workers = maxMonteCarloWorkers
 	}
-	result.Workers = workers
 
 	taskIDs, err := validateMonteCarloInputs(tasks, iterations)
 	if err != nil {
-		result.Error = err.Error()
-		return result
+		return refusedSimulation(iterations, workers, err)
 	}
 	if len(taskIDs) == 0 {
+		result := newSimResult(iterations, workers)
 		result.Valid = true
 		return result
 	}
+	result, err := simulate(ctx, tasks, taskIDs, iterations, workers)
+	if err != nil {
+		return refusedSimulation(iterations, workers, fmt.Errorf("monte carlo: stopped: %w", err))
+	}
+	return result
+}
 
+func newSimResult(iterations, workers int) SimResult {
+	return SimResult{
+		Iterations:            iterations,
+		Workers:               workers,
+		CriticalPathFrequency: map[string]float64{},
+		DurationPercentiles:   map[string][3]float64{},
+	}
+}
+
+func refusedSimulation(iterations, workers int, reason error) SimResult {
+	result := newSimResult(iterations, workers)
+	result.Error = reason.Error()
+	return result
+}
+
+// simulate runs a simulation of checked inputs, or returns ctx's error.
+func simulate(ctx context.Context, tasks map[string]*Task, taskIDs []string, iterations, workers int) (SimResult, error) {
+	if err := ctx.Err(); err != nil {
+		return SimResult{}, err
+	}
 	// Only a task whose estimate varies needs its samples kept; any other
 	// takes the same duration in every run and draws no random numbers.
 	var varying []int
@@ -157,55 +181,76 @@ func RunMonteCarlo(tasks map[string]*Task, iterations int, workers int) SimResul
 	sims := make([]*monteCarloWorker, workers)
 	sims[0] = newMonteCarloWorker(tasks, taskIDs)
 	for w := range sims[1:] {
+		if err := ctx.Err(); err != nil {
+			return SimResult{}, err
+		}
 		sims[w+1] = sims[0].clone()
 	}
-	forEachOnWorkers(workers, iterations, func(w, iteration int) {
+	if err := forEachOnWorkers(ctx, workers, iterations, func(w, iteration int) {
 		finishes[iteration] = sims[w].run(iteration, batch)
-	})
+	}); err != nil {
+		return SimResult{}, err
+	}
 
+	result := newSimResult(iterations, workers)
 	sort.Float64s(finishes)
 	result.P50 = sortedPercentile(finishes, 0.50)
 	result.P80 = sortedPercentile(finishes, 0.80)
 	result.P90 = sortedPercentile(finishes, 0.90)
 	result.FinishCDF = finishCDF(finishes)
-	fixed := map[float64][3]float64{} // percentiles by duration
 	for k, id := range taskIDs {
 		critical := 0
 		for _, sim := range sims {
 			critical += sim.criticalCounts[k]
 		}
 		result.CriticalPathFrequency[id] = float64(critical) / float64(iterations)
-		if !durationVaries(tasks[id]) {
-			duration := sampleDuration(tasks[id], nil)
-			if _, ok := fixed[duration]; !ok {
-				// Taken from samples like any other task's, so that they
-				// are interpolated and rounded alike.
-				fixed[duration] = durationPercentiles(slices.Repeat([]float64{duration}, iterations))
-			}
-			result.DurationPercentiles[id] = fixed[duration]
-		}
 	}
+
+	// A fixed duration's percentiles are taken from samples like any other
+	// task's, so that they are interpolated and rounded alike.
+	fixed := map[float64][3]float64{}
+	same := make([]float64, iterations)
+	for _, id := range taskIDs {
+		if durationVaries(tasks[id]) {
+			continue
+		}
+		duration := sampleDuration(tasks[id], nil)
+		percentiles, ok := fixed[duration]
+		if !ok {
+			for i := range same {
+				same[i] = duration
+			}
+			percentiles = durationPercentiles(same)
+			fixed[duration] = percentiles
+		}
+		result.DurationPercentiles[id] = percentiles
+	}
+
 	// The main pass filled the first batch; each later one is drawn again.
 	for {
 		percentiles := make([][3]float64, len(batch.samples))
-		forEachOnWorkers(workers, len(batch.samples), func(_, i int) {
+		if err := forEachOnWorkers(ctx, workers, len(batch.samples), func(_, i int) {
 			sort.Float64s(batch.samples[i])
 			percentiles[i] = durationPercentiles(batch.samples[i])
-		})
+		}); err != nil {
+			return SimResult{}, err
+		}
 		for i, k := range batch.tasks() {
 			result.DurationPercentiles[taskIDs[k]] = percentiles[i]
 		}
 		if !batch.next() {
 			break
 		}
-		forEachOnWorkers(workers, iterations, func(_, iteration int) { batch.draw(iteration) })
+		if err := forEachOnWorkers(ctx, workers, iterations, func(_, iteration int) { batch.draw(iteration) }); err != nil {
+			return SimResult{}, err
+		}
 	}
 	result.TornadoDrivers = tornadoDrivers(taskIDs, result.CriticalPathFrequency, result.DurationPercentiles)
 	for i := range result.TornadoDrivers {
 		result.TornadoDrivers[i].TaskTitle = tasks[result.TornadoDrivers[i].TaskID].Title
 	}
 	result.Valid = true
-	return result
+	return result, nil
 }
 
 func validateMonteCarloInputs(tasks map[string]*Task, iterations int) ([]string, error) {
@@ -265,20 +310,26 @@ func validateDurationEstimate(task *Task) error {
 }
 
 // forEachOnWorkers calls fn(w, i) once for every i below n, on goroutines
-// numbered w below workers, and returns when every call has.
-func forEachOnWorkers(workers, n int, fn func(w, i int)) {
+// numbered w below workers. It returns when none is still running: nil if
+// every call was made, or ctx's error if ctx ended first.
+func forEachOnWorkers(ctx context.Context, workers, n int, fn func(w, i int)) error {
 	var (
 		next atomic.Int64
 		wg   sync.WaitGroup
 	)
 	for w := range min(workers, n) {
 		wg.Go(func() {
-			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+			for ctx.Err() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
 				fn(w, i)
 			}
 		})
 	}
 	wg.Wait()
+	return ctx.Err()
 }
 
 // monteCarloBatch holds the sampled durations of as many varying tasks as

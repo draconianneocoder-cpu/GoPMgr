@@ -3,7 +3,6 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { normaliseSimulation } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   import { levelledStartText } from '../../local-date';
   // CPMEditor records each activity's Duration. The backend runs the
@@ -18,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import BaselineList from './BaselineList.svelte';
   import { createScheduleBaseline } from './schedule-baseline.svelte';
+  import MonteCarloPanel from './MonteCarloPanel.svelte';
   import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
   import { levelResourcesMessages, splitPreviewMessage } from './leveling_messages';
   import { formatPerformanceIndex } from '../../evm-index';
@@ -125,119 +125,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
   }
 
-  // ----- Monte Carlo schedule risk -----
-  let monteCarlo = $state<SimResult | null>(null);
-  let monteCarloIterations = $state(1000);
-  let monteCarloBusy = $state(false);
-  let monteCarloError = $state('');
-  let monteCarloReportBusy = $state(false);
-  let monteCarloReportStatus = $state('');
-  let monteCarloReportError = $state('');
-
   // oneDecimal formats a day count with one decimal place in the format locale.
   function oneDecimal(n: number): string {
     return formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  }
-
-  function days(n: number): string {
-    return t('cpm.days', { days: oneDecimal(n) });
-  }
-
-  function pct(n: number): string {
-    return formatNumber(n, { style: 'percent', maximumFractionDigits: 0 });
-  }
-
-  function cdfDomain(result: SimResult): [number, number] {
-    const days = [
-      ...(result.finish_cdf ?? []).map((point) => point.day),
-      result.p50,
-      result.p80,
-      result.p90,
-    ].filter((value) => Number.isFinite(value));
-    if (days.length === 0) return [0, 1];
-    let min = Math.min(...days);
-    let max = Math.max(...days);
-    if (Math.abs(max - min) < 1e-9) {
-      min -= 0.5;
-      max += 0.5;
-    }
-    return [min, max];
-  }
-
-  function cdfX(result: SimResult, day: number): number {
-    const [min, max] = cdfDomain(result);
-    return 14 + ((day - min) / (max - min)) * 214;
-  }
-
-  function cdfY(probability: number): number {
-    return 82 - Math.max(0, Math.min(1, probability)) * 64;
-  }
-
-  function cdfPath(result: SimResult): string {
-    const points = result.finish_cdf ?? [];
-    if (points.length === 0) return '';
-    return points
-      .map((point, i) => `${i === 0 ? 'M' : 'L'} ${cdfX(result, point.day).toFixed(1)} ${cdfY(point.probability).toFixed(1)}`)
-      .join(' ');
-  }
-
-  function confidenceMarkers(result: SimResult) {
-    return [
-      { label: 'cpm.risk.p50' as const, day: result.p50, probability: 0.5, stroke: 'stroke-cyan-300', fill: 'fill-cyan-300' },
-      { label: 'cpm.risk.p80' as const, day: result.p80, probability: 0.8, stroke: 'stroke-amber-400', fill: 'fill-amber-400' },
-      { label: 'cpm.risk.p90' as const, day: result.p90, probability: 0.9, stroke: 'stroke-red-300', fill: 'fill-red-300' },
-    ];
-  }
-
-  function tornadoRows(): TornadoDriver[] {
-    return monteCarlo?.tornado_drivers ?? [];
-  }
-
-  function tornadoMaxScore(): number {
-    return tornadoRows().reduce((max, driver) => Math.max(max, driver.score), 0);
-  }
-
-  function tornadoBarWidth(driver: TornadoDriver): string {
-    const maxScore = tornadoMaxScore();
-    const value = maxScore > 0 ? (driver.score / maxScore) * 100 : driver.critical_frequency * 100;
-    return `${Math.max(2, Math.min(100, value))}%`;
-  }
-
-  async function runMonteCarlo() {
-    if (!session.editingId || monteCarloBusy) return;
-    monteCarloBusy = true;
-    monteCarloError = '';
-    monteCarloReportStatus = '';
-    monteCarloReportError = '';
-    monteCarlo = null;
-    try {
-      await shellRef?.save();
-      const iterations = Math.max(100, Math.min(10000, Math.floor(Number(monteCarloIterations) || 1000)));
-      monteCarloIterations = iterations;
-      monteCarlo = normaliseSimulation(await desktopApi.RunChartMonteCarlo(session.editingId, iterations, 0));
-    } catch (err: any) {
-      monteCarloError = String(err?.message ?? err);
-    } finally {
-      monteCarloBusy = false;
-    }
-  }
-
-  async function exportMonteCarloReport() {
-    if (!session.editingId || monteCarloReportBusy) return;
-    monteCarloReportBusy = true;
-    monteCarloReportStatus = '';
-    monteCarloReportError = '';
-    try {
-      await shellRef?.save();
-      const iterations = Math.max(100, Math.min(10000, Math.floor(Number(monteCarloIterations) || 1000)));
-      monteCarloIterations = iterations;
-      const path = await desktopApi.ExportChartMonteCarloRiskReport(session.editingId, iterations, 0);
-      monteCarloReportStatus = t('cpm.exportedTo', { path });
-    } catch (err: any) {
-      if (!String(err?.message ?? err).includes('export cancelled')) monteCarloReportError = t('cpm.exportFailed', { error: String(err?.message ?? err) });
-    } finally {
-      monteCarloReportBusy = false;
-    }
   }
 
   function syncMinorUnits(node: any, valueKey: 'budgeted_cost' | 'actual_cost', raw: string) {
@@ -1028,168 +918,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </p>
     {/if}
 
-    <div class="border-t border-slate-800 mt-4 pt-4">
-      <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-2">
-        {t('cpm.risk.title')}
-      </h2>
-      <div class="flex items-center gap-2">
-        <label class="flex-1">
-          <span class="sr-only">{t('cpm.risk.iterations')}</span>
-          <input
-            type="number"
-            min="100"
-            max="10000"
-            step="100"
-            bind:value={monteCarloIterations}
-            class="w-full bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-cyan-500 outline-none"
-            title={t('cpm.risk.iterations.hint')}
-          />
-        </label>
-        <Button variant="secondary" size="compact" onclick={runMonteCarlo} disabled={monteCarloBusy}>
-          {monteCarloBusy ? t('cpm.risk.running') : t('cpm.risk.run')}
-        </Button>
-      </div>
-      <div class="mt-2 h-1.5 overflow-hidden rounded bg-slate-950">
-        <div
-          class="h-full rounded bg-cyan-500 transition-all"
-          style:width={monteCarloBusy || monteCarlo ? '100%' : '0%'}
-          class:animate-pulse={monteCarloBusy}
-        ></div>
-      </div>
-      {#if monteCarloError}
-        <p class="mt-2 text-xs text-amber-300">{monteCarloError}</p>
-      {/if}
-      {#if monteCarlo}
-        <div class="mt-2 p-2 bg-slate-950 rounded text-xs space-y-2">
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <div class="text-[10px] uppercase text-slate-500">{t('cpm.risk.p50')}</div>
-              <div class="font-mono text-cyan-300">{days(monteCarlo.p50)}</div>
-            </div>
-            <div>
-              <div class="text-[10px] uppercase text-slate-500">{t('cpm.risk.p80')}</div>
-              <div class="font-mono text-amber-300">{days(monteCarlo.p80)}</div>
-            </div>
-            <div>
-              <div class="text-[10px] uppercase text-slate-500">{t('cpm.risk.p90')}</div>
-              <div class="font-mono text-red-300">{days(monteCarlo.p90)}</div>
-            </div>
-          </div>
-          {#if monteCarlo.finish_cdf?.length}
-            <div class="rounded border border-slate-800 bg-slate-900/50 p-2">
-              <div class="flex justify-between text-[10px] uppercase text-slate-500">
-                <span>{t('cpm.risk.finishProbability')}</span>
-                <span>{t('cpm.risk.sCurve')}</span>
-              </div>
-              <svg
-                class="mt-1 h-28 w-full"
-                viewBox="0 0 242 100"
-                role="img"
-                aria-label={t('cpm.risk.sCurve.label', { from: days(cdfDomain(monteCarlo)[0]), to: days(cdfDomain(monteCarlo)[1]) })}
-              >
-                <line x1="14" y1="82" x2="228" y2="82" class="stroke-slate-700" stroke-width="1" />
-                <line x1="14" y1="18" x2="14" y2="82" class="stroke-slate-700" stroke-width="1" />
-                <line x1="14" y1="50" x2="228" y2="50" class="stroke-slate-800" stroke-width="1" stroke-dasharray="3 3" />
-                <text x="14" y="95" font-size="8" class="fill-slate-400">{days(cdfDomain(monteCarlo)[0])}</text>
-                <text x="228" y="95" font-size="8" class="fill-slate-400" text-anchor="end">{days(cdfDomain(monteCarlo)[1])}</text>
-                <text x="5" y="84" font-size="8" class="fill-slate-400" text-anchor="end">0</text>
-                <text x="5" y="21" font-size="8" class="fill-slate-400" text-anchor="end">1</text>
-                <path
-                  d={cdfPath(monteCarlo)}
-                  fill="none"
-                  class="stroke-cyan-400"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                {#each confidenceMarkers(monteCarlo) as marker (marker.label)}
-                  <line
-                    x1={cdfX(monteCarlo, marker.day)}
-                    y1={cdfY(marker.probability)}
-                    x2={cdfX(monteCarlo, marker.day)}
-                    y2="82"
-                    class={marker.stroke}
-                    stroke-width="1"
-                    stroke-dasharray="3 2"
-                  />
-                  <circle
-                    cx={cdfX(monteCarlo, marker.day)}
-                    cy={cdfY(marker.probability)}
-                    r="2.5"
-                    class={marker.fill}
-                  />
-                  <text
-                    x={cdfX(monteCarlo, marker.day)}
-                    y={Math.max(10, cdfY(marker.probability) - 5)}
-                    font-size="8"
-                    text-anchor="middle"
-                    class={marker.fill}
-                  >{t(marker.label)}</text>
-                {/each}
-              </svg>
-            </div>
-          {/if}
-          <div class="border-t border-slate-800 pt-2">
-            <div class="flex justify-between text-[10px] uppercase text-slate-500">
-              <span>{t('cpm.risk.tornado')}</span>
-              <span>{t('cpm.risk.runs', { count: monteCarlo.iterations })}</span>
-            </div>
-            <div class="mt-1 space-y-1">
-              {#if tornadoRows().length}
-                {#each tornadoRows() as driver (driver.task_id)}
-                  <div class="grid grid-cols-[minmax(0,1fr)_4.25rem] items-center gap-2">
-                    <div class="min-w-0">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="truncate font-mono text-slate-300">{driver.task_title || driver.task_id}</span>
-                        <span class="font-mono text-slate-400">{driver.score.toFixed(2)}</span>
-                      </div>
-                      <div class="mt-1 h-1.5 rounded bg-slate-800">
-                        <div
-                          class="h-full rounded bg-cyan-500"
-                          style:width={tornadoBarWidth(driver)}
-                        ></div>
-                      </div>
-                    </div>
-                    <div class="justify-self-end text-right leading-tight">
-                      <div class="font-mono text-[10px] text-slate-300">{pct(driver.critical_frequency)}</div>
-                      <div class="font-mono text-[10px] text-slate-500">{days(driver.duration_spread)}</div>
-                    </div>
-                  </div>
-                {/each}
-              {:else}
-                <div class="min-w-0">
-                  <p class="text-[10px] text-slate-500">{t('cpm.risk.noDrivers')}</p>
-                </div>
-              {/if}
-            </div>
-          </div>
-        </div>
-        <div class="mt-2 flex items-center justify-between gap-2">
-          <Button variant="secondary" size="compact" onclick={exportMonteCarloReport} disabled={monteCarloReportBusy}>
-            {monteCarloReportBusy ? t('cpm.risk.exporting') : t('cpm.risk.export')}
-          </Button>
-          <span class="text-[10px] text-slate-500">{t('cpm.risk.report')}</span>
-        </div>
-        {#if monteCarloReportStatus}
-          <p class="mt-1 break-words text-[10px] text-cyan-300">{monteCarloReportStatus}</p>
-        {/if}
-        {#if monteCarloReportError}
-          <p class="mt-1 break-words text-[10px] text-amber-300" role="alert">{monteCarloReportError}</p>
-        {/if}
-        <p class="text-[10px] text-slate-500 mt-1">
-          {t('cpm.risk.help')}
-        </p>
-      {:else if !monteCarloError}
-        <p class="mt-2 text-[10px] text-slate-500">
-          {t('cpm.risk.empty')}
-        </p>
-      {/if}
-    </div>
-
     {#if session.editingId}
-      <!-- Keyed: a chart switch starts a fresh panel, so findings of one
-           chart never stay beside another. -->
+      <!-- Keyed: a chart switch starts fresh panels, so results of one
+           chart never stay beside another, and stops a simulation. -->
       {#key session.editingId}
+      <div class="border-t border-slate-800 mt-4 pt-4">
+        <MonteCarloPanel
+          currentChartId={() => shellRef?.loadedChartId() ?? null}
+          saveIfDirty={() => shellRef?.saveIfDirty() ?? Promise.resolve(false)}
+        />
+      </div>
       <div class="border-t border-slate-800 mt-4 pt-4">
         <ScheduleAuditPanel
           currentChartId={() => shellRef?.loadedChartId() ?? null}
