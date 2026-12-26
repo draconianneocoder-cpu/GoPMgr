@@ -61,7 +61,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -78,14 +77,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    writer.opened(chart, JSON.stringify(doc));
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
-      () => cleanDocument,
+      writer.storedText,
     );
   });
 
@@ -97,10 +96,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function refreshLayout() {
     if (!chart) return;
-    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc) });
     if (r.stored) {
       chart = r.stored.chart;
-      cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as SWOTLayout;
@@ -181,7 +179,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
-      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();

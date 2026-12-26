@@ -55,7 +55,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   let loadError = $state('');
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   let stopAutosave: (() => void) | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -67,9 +66,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const loaded = await desktopApi.GetChart(session.editingId);
       doc = storedObject<RiskDocument>(loaded.data, { items: [] });
       chart = loaded;
-      cleanDocument = JSON.stringify(doc);
+      writer.opened(chart, JSON.stringify(doc));
       await refreshLayout();
-      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, () => cleanDocument);
+      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, writer.storedText);
     } catch (err: any) {
       loadError = `Could not load this risk matrix: ${err?.message ?? err}`;
     }
@@ -83,12 +82,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const r = await writer.refresh({
       chart: () => chart!,
       data: () => JSON.stringify(doc),
-      clean: () => cleanDocument,
       force: explicitSave,
     });
     if (r.stored) {
       chart = r.stored.chart;
-      cleanDocument = r.stored.clean;
       if (r.stored.wrote) {
         lastSavedAt = new Date();
         if (explicitSave) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;

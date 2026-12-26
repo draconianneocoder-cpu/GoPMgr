@@ -10,28 +10,16 @@ import { t } from '../../i18n/i18n.svelte';
 // levelling, so it stays frozen until the chart is opened again (REL-07).
 export class LevelledChartUnreadable extends Error {}
 
-// saveChartWhenDocumentChanges writes a chart only when `data` differs from
-// the document string the editor already accepted. Opening a chart accepts
-// the loaded document, so a layout refresh does not write it.
-export async function saveChartWhenDocumentChanges<T extends { data: string }>(
-  chart: T,
-  data: string,
-  clean: string,
-  save: (next: T) => Promise<T>,
-  force = false,
-): Promise<{ chart: T; clean: string; wrote: boolean }> {
-  if (!force && data === clean) {
-    return { chart, clean, wrote: false };
-  }
-  const updated = await save({ ...chart, data });
-  return { chart: updated, clean: data, wrote: true };
-}
-
 // ChartWriter orders one editor's chart writes and layout requests (REL-04).
 // Editors save the chart and then ask for its layout on every edit, and two
 // such refreshes can overlap. Without it, two writes in flight at once could
 // reach the database in either order, leaving the older document stored, and
 // a layout answered out of order drew data the user had already changed.
+//
+// It also holds the text of the stored document, for the editor and for
+// auto-save. An editor that kept its own copy learned what a refresh had
+// stored only after the layout: an edit taken back before then matched the
+// old copy, so it was not stored and leaving did not ask.
 export interface ChartWriter {
   // write runs `save` after every write asked for earlier has settled, so
   // writes reach the backend in the order they were asked for. A failed
@@ -43,38 +31,47 @@ export interface ChartWriter {
   // has stored for that chart, and a save from another window is still
   // refused (REL-04).
   saveChart(next: () => ChartRecord): Promise<ChartRecord>;
-  // sendChart is saveChart's versioned save without queueing, for a
-  // function `write` is already running.
-  sendChart(chart: ChartRecord): Promise<ChartRecord>;
-  // recordStored notes a version of a chart that a `write` job stored or read
-  // other than through this writer's save, such as levelling, so later saves
-  // are based on it even if the editor's own copy of the chart is older.
-  recordStored(chart: ChartRecord): void;
+  // opened notes the chart the editor now holds and the text of its document
+  // as stored: on opening, and in a `write` job that stored it other than
+  // through this writer, such as levelling. The text is '' when the editor
+  // repaired the document, so the next refresh stores it.
+  opened(chart: ChartRecord, text: string): void;
+  // storedText is the text of the stored document. It is '', which equals no
+  // document, while a save is running: until that ends, nobody knows.
+  storedText(): string;
+  // store saves the document if it differs from the stored one, in write
+  // order, and reports whether it did. The getters are read when the write's
+  // turn comes, so a queued one saves the newest document and one with
+  // nothing new skips its write.
+  store(read: StoreInputs): Promise<StoredChart>;
   // begin numbers a layout request. The returned function reports whether it
   // is still the newest one; only the newest result may be applied.
   begin(): () => boolean;
-  // refresh saves the document if it changed, in write order, then lays the
-  // chart out. The getters are read when the write's turn comes, so a queued
-  // refresh saves the newest document and one with nothing new skips its write.
-  refresh(read: RefreshInputs): Promise<RefreshResult>;
+  // refresh stores the document as `store` does, then lays the chart out.
+  refresh(read: StoreInputs): Promise<RefreshResult>;
   // layoutOwed reports whether the last refresh failed, so the drawing may be
   // older than the document. A save made outside refresh then asks for one.
   layoutOwed(): boolean;
 }
 
-export interface RefreshInputs {
+export interface StoreInputs {
   chart: () => ChartRecord;
   data: () => string;
-  clean: () => string;
   // force writes even when the document is unchanged (an explicit save).
   force?: boolean;
 }
 
+export interface StoredChart {
+  // The stored chart when this request's turn ended. A later save may have
+  // stored a newer one since; the writer bases every save on the newest.
+  chart: ChartRecord;
+  wrote: boolean;
+}
+
 export interface RefreshResult {
   // Set when this request's save step succeeded. Apply it even when a newer
-  // request has started: writes settle in order, so it is the newest stored
-  // chart so far.
-  stored?: { chart: ChartRecord; clean: string; wrote: boolean };
+  // request has started.
+  stored?: StoredChart;
   // Set only for the newest request: its layout, or why it failed. A
   // superseded request skips the layout call; the newer one lays out.
   layout?: Awaited<ReturnType<typeof desktopApi.LayoutChart>>;
@@ -93,16 +90,26 @@ export function createChartWriter(): ChartWriter {
   let tail: Promise<unknown> = Promise.resolve();
   let latest = 0;
   let owed = false;
-  // stored is the version of each chart this writer last saved.
-  const stored = new Map<string, number>();
+  // The newest chart this writer knows to be stored, and its document's text.
+  let stored: { chart: ChartRecord; text: string } | null = null;
+  let saving = false;
   // The editor that owns this writer was opened in this epoch; its saves are
   // dropped once it is replaced (chart-conflict.svelte.ts).
   const epoch = currentEpoch();
+  // An editor can stay mounted while another chart is opened.
+  const known = (id: string) => (stored?.chart.id === id ? stored : null);
+  // Runs inside `write` only, so at most one save is running.
   const send = async (chart: ChartRecord): Promise<ChartRecord> => {
-    const carried = stored.get(chart.id) ?? 0;
-    const saved = await saveVersionedChart(carried > chart.version ? { ...chart, version: carried } : chart, epoch);
-    stored.set(saved.id, saved.version);
-    return saved;
+    const newest = known(chart.id)?.chart.version ?? 0;
+    saving = true;
+    try {
+      const saved = await saveVersionedChart(newest > chart.version ? { ...chart, version: newest } : chart, epoch);
+      stored = { chart: saved, text: chart.data };
+      return saved;
+    } finally {
+      // SaveChart reports an error only when it stored nothing.
+      saving = false;
+    }
   };
   const write = <T>(save: () => Promise<T>): Promise<T> => {
     const run = tail.then(save, save);
@@ -113,22 +120,29 @@ export function createChartWriter(): ChartWriter {
     const request = ++latest;
     return () => request === latest;
   };
+  const store = (read: StoreInputs): Promise<StoredChart> =>
+    write(async () => {
+      const chart = read.chart();
+      const data = read.data();
+      const last = known(chart.id);
+      if (!read.force && data === last?.text) return { chart: last.chart, wrote: false };
+      return { chart: await send({ ...chart, data }), wrote: true };
+    });
   return {
     write,
     begin,
     layoutOwed: () => owed,
     saveChart: (next) => write(() => send(next())),
-    sendChart: send,
-    recordStored(chart) {
-      if (chart.version > (stored.get(chart.id) ?? 0)) stored.set(chart.id, chart.version);
+    opened(chart, text) {
+      stored = { chart, text };
     },
+    storedText: () => (saving || !stored ? '' : stored.text),
+    store,
     async refresh(read) {
       const current = begin();
       let saved: RefreshResult['stored'];
       try {
-        saved = await write(() =>
-          saveChartWhenDocumentChanges(read.chart(), read.data(), read.clean(), send, read.force),
-        );
+        saved = await store(read);
         if (!current()) return { stored: saved };
         const layout = await desktopApi.LayoutChart(saved.chart.id);
         if (!current()) return { stored: saved };

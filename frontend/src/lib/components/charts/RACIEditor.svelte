@@ -76,7 +76,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -106,14 +105,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
-    cleanDocument = repaired ? '' : JSON.stringify(doc);
+    writer.opened(chart, repaired ? '' : JSON.stringify(doc));
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
-      () => cleanDocument,
+      writer.storedText,
     );
   });
 
@@ -125,10 +124,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function refreshLayout() {
     if (!chart) return;
-    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc) });
     if (r.stored) {
       chart = r.stored.chart;
-      cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) layout = r.layout.body as RACILayout;
@@ -240,7 +238,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
-      cleanDocument = data;
       lastSavedAt = new Date();
       status = t('raci.savedAt', { time: formatTime(new Date()) });
       if (writer.layoutOwed()) void refreshLayout();
