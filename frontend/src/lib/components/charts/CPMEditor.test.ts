@@ -547,7 +547,11 @@ describe('CPMEditor levelled chart that cannot be read back', () => {
     ['disk error', () => { throw new Error('disk error'); }],
     ['its stored data is damaged; restore a backup of the project to get it back', () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', version: 2, data: '{' })],
   ])('says so and does not save its older chart over the levelling (%s)', async (why, read) => {
-    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const app = installApp({
+      LevelChartResources: vi.fn(async () => ({ pinned: 0 })),
+      RunChartMonteCarlo: vi.fn(async () => simResult),
+      AuditSchedule: vi.fn(async () => ({})),
+    });
     const { getByRole, getByText, findAllByText } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     app.GetChart.mockImplementationOnce(async () => read());
@@ -558,8 +562,13 @@ describe('CPMEditor levelled chart that cannot be read back', () => {
     expect(getByRole('button', { name: '+ Node' })).toBeDisabled();
     const saves = app.SaveChart.mock.calls.length;
     await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    // Nor may they describe the levelled chart beside the older one shown.
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(getByRole('button', { name: 'Run audit' }));
     await new Promise((r) => setTimeout(r, 20));
     expect(app.SaveChart.mock.calls.length).toBe(saves);
+    expect(app.RunChartMonteCarlo).not.toHaveBeenCalled();
+    expect(app.AuditSchedule).not.toHaveBeenCalled();
   });
 });
 

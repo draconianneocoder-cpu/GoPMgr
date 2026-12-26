@@ -120,7 +120,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <li>In the CPM editor, give uncertain tasks optimistic / most-likely / pessimistic duration estimates (tasks without estimates keep their fixed duration).</li>
               <li>Choose a sampling distribution — triangular, beta-PERT, or normal — and run the simulation from the editor's side panel.</li>
               <li>Read the results: <span class="font-medium text-slate-100">P50 / P80 / P90</span> finish-day confidence points, a cumulative finish-probability S-curve, and a <span class="font-medium text-slate-100">tornado ranking</span> of which tasks drive the risk (critical-path frequency × P90−P50 spread).</li>
-              <li>A large schedule can take many seconds. <span class="font-medium text-slate-100">Stop</span> ends a run or an export without results.</li>
+              <li>{t('help.risk.stop')}</li>
               <li>Use <span class="font-medium text-slate-100">Export PDF/A</span> to save a signed-off-ready risk report with the summary, S-curve, tornado drivers, and narrative.</li>
             </ol>
             <p class="text-sm text-slate-400 mt-2">

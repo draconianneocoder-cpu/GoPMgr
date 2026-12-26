@@ -651,6 +651,7 @@ export const en = {
   'cpm.risk.stopped': 'Simulation stopped. There are no results.',
   'cpm.risk.exportStopped': 'Export stopped. No report was saved.',
   'cpm.risk.stopFailed': 'The simulation could not be stopped: {error}',
+  'help.risk.stop': 'A large schedule can take many seconds. Stop ends a run or an export without results.',
   'cpm.risk.saveFailed': 'Your latest edits could not be saved, so the simulation did not run. Save the chart, then run it again.',
   'cpm.risk.p50': 'P50',
   'cpm.risk.p80': 'P80',
