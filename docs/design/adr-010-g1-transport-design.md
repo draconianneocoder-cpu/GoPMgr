@@ -279,6 +279,11 @@ scratch directory, the host keeps trying to delete it. This does not delay the
 job past M, and the plugin stays quarantined until the directory is gone
 ([decision](../review/audit-owner-decisions-2026-12-24.md#1-scratch-directory-retry)).*
 
+*Decided 2026-12-25: if the host sends a cancel command first, G starts with the
+command and the host stays connected until the worker leaves or G ends. A job
+that completes in spite of the command lifts the deadline
+([decision](../review/worker-cancel-owner-decisions-2026-12-25.md)).*
+
 ### 5.1 Grace period, escalation and shutdown bound (G1-Q5)
 
 The maintainer approved a bounded grace period with a provisional minimum

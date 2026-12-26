@@ -305,6 +305,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
 | DOC-0283 | [`uuid-v7-owner-decision-2026-12-24.md`](review/uuid-v7-owner-decision-2026-12-24.md) | decision | accepted | Owner decision, 2026-12-24: version 7 UUIDs for new records and chart items |
 | DOC-0280 | [`windows-private-files-owner-decision-2026-12-23.md`](review/windows-private-files-owner-decision-2026-12-23.md) | decision | accepted | Owner decision, 2026-12-23: files that GoPMgr saves on Windows are private to the user |
+| DOC-0286 | [`worker-cancel-owner-decisions-2026-12-25.md`](review/worker-cancel-owner-decisions-2026-12-25.md) | decision | accepted | Owner decisions, 2026-12-25: the host stays connected after a cancel command, and a completed job lifts the deadline |
 
 ## `docs/testing/`
 
