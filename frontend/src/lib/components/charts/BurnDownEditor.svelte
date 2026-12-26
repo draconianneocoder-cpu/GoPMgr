@@ -9,7 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // adds it as a second series.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
-  import { nextRowNumber } from './_stats_types';
+  import { aligned, nextRowNumber } from './_stats_types';
 
   interface BurnDownDoc {
     title?: string;
@@ -22,14 +22,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addRow() {
     const nextDay = nextRowNumber(doc.days, 0);
-    doc.days.push(nextDay);
-    doc.remaining.push(doc.remaining.length > 0 ? doc.remaining[doc.remaining.length - 1] : 0);
-    doc.days = [...doc.days];
-    doc.remaining = [...doc.remaining];
+    const remaining = aligned(doc.remaining, doc.days.length);
+    doc.days = [...doc.days, nextDay];
+    doc.remaining = [...remaining, remaining.length > 0 ? remaining[remaining.length - 1] : 0];
   }
   function removeRow(i: number) {
+    doc.remaining = aligned(doc.remaining, doc.days.length).filter((_, idx) => idx !== i);
     doc.days = doc.days.filter((_, idx) => idx !== i);
-    doc.remaining = doc.remaining.filter((_, idx) => idx !== i);
   }
 </script>
 

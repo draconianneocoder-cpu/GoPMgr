@@ -8,23 +8,28 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // grid — but the chart renders as vertical bars. Same data model
   // (categories + named series of values).
   import StatsEditorShell from './_stats_editor_shell.svelte';
+  import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
   import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
-    name: string;
-    values: (number | null)[];
-    color?: string;
+    readonly name: string;
+    readonly values: readonly (number | null)[];
+    readonly color?: string;
   }
   interface BarDoc {
-    title?: string;
-    x_label?: string;
-    y_label?: string;
-    categories: string[];
-    series: SeriesDef[];
+    readonly title?: string;
+    readonly x_label?: string;
+    readonly y_label?: string;
+    readonly categories: readonly string[];
+    readonly series: readonly SeriesDef[];
   }
 
-  let doc = $state<BarDoc>({
+  // Every edit puts a new document here; nothing notices a change inside this
+  // one. `$state` would follow each value of a resource histogram by itself
+  // (KRN-05). The types refuse such a change in script, but not a plain
+  // `bind:value={doc.title}`.
+  let doc = $state.raw<BarDoc>({
     title: '',
     x_label: '',
     y_label: '',
@@ -48,22 +53,42 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const shownCategories = $derived(indexes(shownCategoryPage, CATEGORIES_SHOWN, doc.categories.length));
   const shownSeries = $derived(indexes(shownSeriesPage, SERIES_SHOWN, doc.series.length));
 
+  function withItem<T>(list: readonly T[], index: number, item: T): T[] {
+    const next = [...list];
+    next[index] = item;
+    return next;
+  }
+  function without<T>(list: readonly T[], index: number): T[] {
+    return list.filter((_, i) => i !== index);
+  }
+
+  function change(fields: Partial<BarDoc>) {
+    doc = { ...doc, ...fields };
+  }
+  function changeSeries(index: number, fields: Partial<SeriesDef>) {
+    change({ series: withItem(doc.series, index, { ...doc.series[index], ...fields }) });
+  }
+
   function addCategory() {
-    doc.categories = [...doc.categories, ''];
-    for (const s of doc.series) s.values.push(null);
+    change({
+      categories: [...doc.categories, ''],
+      series: doc.series.map((s) => ({ ...s, values: [...aligned(s.values, doc.categories.length), null] })),
+    });
     categoryPage = lastPage(doc.categories.length, CATEGORIES_SHOWN);
   }
   function removeCategory(i: number) {
-    doc.categories = doc.categories.filter((_, idx) => idx !== i);
-    for (const s of doc.series) s.values = s.values.filter((_, idx) => idx !== i);
+    change({
+      categories: without(doc.categories, i),
+      series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
+    });
   }
   function addSeries() {
-    const n = doc.categories.length;
-    doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), values: new Array(n).fill(null) }];
+    const values = new Array(doc.categories.length).fill(null);
+    change({ series: [...doc.series, { name: 'Series ' + (doc.series.length + 1), values }] });
     seriesPage = lastPage(doc.series.length, SERIES_SHOWN);
   }
   function removeSeries(i: number) {
-    doc.series = doc.series.filter((_, idx) => idx !== i);
+    change({ series: without(doc.series, i) });
   }
 </script>
 
@@ -76,15 +101,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
       <label class="block">
         <span class="text-xs text-slate-500 uppercase">Title</span>
-        <input bind:value={doc.title} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
+        <input bind:value={() => doc.title, (title) => change({ title })} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
       </label>
       <label class="block">
         <span class="text-xs text-slate-500 uppercase">X-axis label</span>
-        <input bind:value={doc.x_label} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
+        <input bind:value={() => doc.x_label, (x_label) => change({ x_label })} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
       </label>
       <label class="block">
         <span class="text-xs text-slate-500 uppercase">Y-axis label</span>
-        <input bind:value={doc.y_label} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
+        <input bind:value={() => doc.y_label, (y_label) => change({ y_label })} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" />
       </label>
     </div>
 
@@ -116,7 +141,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {#each shownSeries as i (i)}
               <th class="p-2 border-b border-l border-slate-800 min-w-[140px]">
                 <div class="flex items-center gap-1">
-                  <input bind:value={doc.series[i].name} aria-label={t('a11y.seriesName', { n: i + 1 })} class="flex-1 bg-transparent text-xs px-1 py-1 focus:bg-slate-800 rounded" />
+                  <input bind:value={() => doc.series[i].name, (name) => changeSeries(i, { name })} aria-label={t('a11y.seriesName', { n: i + 1 })} class="flex-1 bg-transparent text-xs px-1 py-1 focus:bg-slate-800 rounded" />
                   <Button variant="remove" onclick={() => removeSeries(i)} aria-label="Remove series" title="Remove series">×</Button>
                 </div>
               </th>
@@ -131,7 +156,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <tr>
               <td class="p-1 border-b border-slate-800 bg-slate-950">
                 <div class="flex items-center gap-1">
-                  <input bind:value={doc.categories[ci]} aria-label={t('a11y.categoryName', { n: ci + 1 })} class="flex-1 bg-transparent text-xs px-2 py-1 focus:bg-slate-900 rounded" />
+                  <input bind:value={() => doc.categories[ci], (name) => change({ categories: withItem(doc.categories, ci, name) })} aria-label={t('a11y.categoryName', { n: ci + 1 })} class="flex-1 bg-transparent text-xs px-2 py-1 focus:bg-slate-900 rounded" />
                   <Button variant="remove" class="text-xs" onclick={() => removeCategory(ci)} aria-label="Remove category" title="Remove category">×</Button>
                 </div>
               </td>
@@ -139,7 +164,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <td class="p-1 border-b border-l border-slate-800">
                   <input
                     type="number"
-                    bind:value={doc.series[si].values[ci]}
+                    bind:value={
+                      () => doc.series[si].values[ci],
+                      (value) => changeSeries(si, { values: withItem(doc.series[si].values, ci, value) })
+                    }
                     aria-label={t('a11y.seriesValue', { series: doc.series[si].name || t('a11y.seriesName', { n: si + 1 }), category: doc.categories[ci] || t('a11y.categoryName', { n: ci + 1 }) })}
                     class="w-full bg-transparent text-xs px-2 py-1 focus:bg-slate-950 rounded text-right"
                   />

@@ -389,7 +389,7 @@ The editor writes the whole document out after each edit, and Svelte then
 follows every value on its own. In a copy of the editor without that
 tracking, which cannot be edited, 128 × 2,500 peaked at 1,057 MiB in two
 readings and 256 × 720 at 724 MiB in one. The drawing time did not change.
-This part is not repaired yet.
+This part was repaired [later that day](#following-a-bar-charts-document-as-a-whole-krn-05-2026-12-26).
 
 The page was the real editor, shell and chart, built with the application's
 Vite settings and opened in a `WKWebView`, with the generated chart and its
@@ -432,6 +432,54 @@ open.
 
 Each figure is the higher of two readings, taken with the same harness and
 method as above.
+
+### Following a bar chart's document as a whole (KRN-05, 2026-12-26)
+
+Makes the bar editor notice an edit without following every value, under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+It is the part left open in
+[the value table's record](#bar-chart-value-table-krn-05-2026-12-26), and it
+follows the choice of resources above, whose figures are the "before" here.
+KRN-05 stays open.
+
+| Item | Record |
+| --- | --- |
+| Path and phase | Existing host path: the bar editor in the web view; MR-0 inventory entry. |
+| MEM IDs | MEM-02 in part (the web view is measured below; SQLite and the bridge are not), MEM-12 in part (the stored chart and every value are the same as before). MEM-01, 03, 04 and 05 are not met: nothing is estimated, admitted or refused. |
+| Owners | Repair of a recorded finding. Plan reviewed by a separate model. No independent human review. |
+| Input and output bounds | Unchanged: the number of resources and days has no limit here. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Change | Each edit puts a new document in place of the old one and copies only the lists that lead to the edited value, so Svelte follows one reference. Before, writing the document out to notice a change made Svelte keep a record for each value. |
+| Peak and estimate | Memory of the web view's page process, macOS 27.3.1 arm64 (Apple M4), in the table below, with the eight resources drawn at first. No estimate is made. |
+| Admission, queue, cancellation | None, as before. |
+| Cleanup and retry | Unchanged. |
+| Identity and durability | An edit stores the same document as before. A test edits every kind of box and compares the whole stored document each time. |
+| Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: a value, the name of a series and the name of a day were changed on the second page of days and of series, and all three were there after the chart was closed and opened again. The application was not restarted in between. The page process had peaked at 196 MB after the edits. With the edited chart left open, a five-second sample of the page showed no script running, so nothing refreshed it again. Checked at `a8f09fd7`. Other platforms: NOT RUN. |
+| MEM-T results | MEM-T02 and T12 NOT RUN as qualification cases. |
+| Residual | Memory still grows with resources × days, because the document, its text and its layout are held whole. Each edit still writes the whole document out at least twice: at once to notice the change, and again for the save that follows. Automatic saving does so at its interval. The line chart editor and the other statistics editors follow every value as before; nothing in the application generates a large one. |
+| Prohibited effects | No value is left out, rounded or combined, and no limit is applied. |
+
+| Resources × days | Before, MiB | After, MiB | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: |
+| 128 × 250 | 170 | 131 | 0.2 | 0.2 |
+| 128 × 720 | 283 | 176 | 0.2 | 0.2 |
+| 256 × 720 | 398 | 206 | 0.3 | 0.2 |
+| 400 × 250 | 281 | 134 | 0.3 | 0.2 |
+| 128 × 2,500 | 644 | 369 | 0.5 | 0.3 |
+| 512 × 720 | 579 | 228 | 0.5 | 0.2 |
+
+Typing five values one after another, in the same page:
+
+| Resources × days | Page busy per value before, ms | After, ms | Peak before, MiB | Peak after, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 128 × 250 | 5–9 | 2–5 | 173 | 133 |
+| 128 × 2,500 | 58–63 | 5–10 | 637 | 368 |
+| 512 × 720 | 56–72 | 6–8 | 581 | 232 |
+
+Each memory figure and opening time is the higher of two readings, and each
+range covers ten values in two readings, taken with the same harness and method
+as above. The time per value ends when the page can react again; it does not
+include the later save and layout.
 
 ### Monte Carlo memory and stopping (MR-1 pilot, first part, 2026-12-25)
 

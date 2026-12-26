@@ -60,6 +60,17 @@ export interface StatsLayout {
   flags?: PointFlag[];
 }
 
+// A stored chart can hold fewer values than rows. This fills the missing ones
+// in, so that adding or removing a row leaves every other value on its row.
+// It also closes the gaps that typing past the end of an array makes, which
+// `filter` would drop.
+export function aligned(values: readonly (number | null)[] | undefined, rows: number, missing: number | null = null): (number | null)[] {
+  return Array.from({ length: Math.max(values?.length ?? 0, rows) }, (_, i) => {
+    const value = values?.[i];
+    return value === undefined ? missing : value;
+  });
+}
+
 // The number for a new row of days or samples: one more than the row above,
 // counting on from the last numbered row when rows between are empty.
 export function nextRowNumber(rows: (number | null)[], first: number): number {

@@ -21,7 +21,7 @@ when the whole list fits.
     page: number;
     size: number;
     // Every item's name, so that one can be found without turning pages.
-    names: string[];
+    names: readonly string[];
     // Accessible names of the three controls.
     shown: string;
     previous: string;
