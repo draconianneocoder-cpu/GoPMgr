@@ -83,7 +83,6 @@ JSON.stringified back to db.charts.data.
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -121,14 +120,14 @@ JSON.stringified back to db.charts.data.
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
-    cleanDocument = JSON.stringify(doc);
+    writer.opened(chart, JSON.stringify(doc));
     await refreshLayout();
     // Register after load so the baseline snapshot is the saved doc.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
-      () => cleanDocument,
+      writer.storedText,
     );
   });
 
@@ -137,10 +136,9 @@ JSON.stringified back to db.charts.data.
   async function refreshLayout() {
     if (!chart) return;
     failure = '';
-    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc) });
     if (r.stored) {
       chart = r.stored.chart;
-      cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     if (r.layout) {
@@ -161,7 +159,6 @@ JSON.stringified back to db.charts.data.
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
-      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();

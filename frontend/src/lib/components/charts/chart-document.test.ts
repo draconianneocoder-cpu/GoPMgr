@@ -33,9 +33,9 @@ function backend(storedVersion: number) {
   return SaveChart;
 }
 
-describe('chart writer versions', () => {
-  beforeEach(() => leaveChartConflict());
+beforeEach(() => leaveChartConflict());
 
+describe('chart writer versions', () => {
   // The editor applies a save's result after the writer has already started
   // the next queued save, so the next save reads the old version from the
   // editor; the writer sends it based on the version it stored.
@@ -57,7 +57,7 @@ describe('chart writer versions', () => {
     const SaveChart = backend(1);
     const writer = createChartWriter();
     const editorChart = chart(1);
-    const read = (data: string) => ({ chart: () => editorChart, data: () => data, clean: () => '{}' });
+    const read = (data: string) => ({ chart: () => editorChart, data: () => data });
     await Promise.all([writer.refresh(read('{"a":1}')), writer.refresh(read('{"a":2}'))]);
     expect(SaveChart.mock.calls.map(([c]) => c.version)).toEqual([1, 2]);
   });
@@ -72,5 +72,87 @@ describe('chart writer versions', () => {
     expect(chartConflict.chartId).toBe('c1');
     await expect(writer.saveChart(() => chart(4, '{"a":2}'))).rejects.toBeInstanceOf(HeldSaveError);
     expect(SaveChart.mock.calls.map(([c]) => c.version)).toEqual([4]);
+  });
+});
+
+// An edit can be made, taken back, saved or refreshed at any moment of a save
+// or a layout. Every order of six steps is tried on the real writer.
+describe('what the writer says is stored', () => {
+  const steps = ['type 0', 'type 1', 'refresh', 'save', 'saved', 'refused', 'laid out'] as const;
+  type Step = (typeof steps)[number];
+
+  async function run(order: Step[]) {
+    let disk = '0';
+    let typed = '0';
+    let drawn = '';
+    let editorChart = chart(1, '0');
+    // The backend stores a text before the page hears of it.
+    let saving: { before: string; done: () => void; refuse: () => void } | null = null;
+    const layouts: (() => void)[] = [];
+    desktopApiMock.current = {
+      SaveChart: vi.fn((next: ChartRecord) => new Promise((resolve, reject) => {
+        saving = {
+          before: disk,
+          done: () => resolve({ ...next, version: next.version + 1 }),
+          refuse: () => reject(new Error('disk is full')),
+        };
+        disk = next.data;
+      })),
+      LayoutChart: vi.fn(() => {
+        const body = disk;
+        return new Promise((resolve) => layouts.push(() => resolve({ body })));
+      }),
+    };
+    const writer = createChartWriter();
+    writer.opened(editorChart, '0');
+    // As the editors do it.
+    const refresh = async () => {
+      const r = await writer.refresh({ chart: () => editorChart, data: () => typed });
+      if (r.stored) editorChart = r.stored.chart;
+      if (r.layout) drawn = r.layout.body as unknown as string;
+    };
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const reply = (refuse = false) => {
+      const now = saving;
+      saving = null;
+      if (refuse && now) disk = now.before;
+      if (refuse) now?.refuse();
+      else now?.done();
+    };
+    let refreshed = false;
+    for (const step of order) {
+      if (step.startsWith('type')) {
+        typed = step.slice(-1);
+        refreshed = false;
+      } else if (step === 'refresh') {
+        void refresh();
+        refreshed = true;
+      } else if (step === 'save') {
+        const data = typed;
+        writer.saveChart(() => ({ ...editorChart, data })).catch(() => {});
+      } else if (step === 'laid out') {
+        layouts.shift()?.();
+      } else {
+        if (saving && step === 'refused') refreshed = false;
+        reply(step === 'refused');
+      }
+      await settle();
+      expect(writer.storedText() === typed, `${step} in ${order.join(', ')}`).toBe(saving === null && disk === typed);
+    }
+    while (saving || layouts.length > 0) {
+      reply();
+      layouts.shift()?.();
+      await settle();
+    }
+    if (refreshed) expect({ disk, drawn }, order.join(', ')).toEqual({ disk: typed, drawn: typed });
+  }
+
+  it('is the text on disk, and the newest text is stored and drawn', async () => {
+    const orders = (length: number): Step[][] =>
+      length === 0 ? [[]] : orders(length - 1).flatMap((order) => steps.map((step) => [...order, step]));
+    // Before an edit is refreshed or saved there is nothing to order.
+    for (const first of ['refresh', 'save'] as const) {
+      for (const order of orders(4)) await run(['type 1', first, ...order]);
+    }
   });
 });

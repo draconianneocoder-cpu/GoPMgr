@@ -29,11 +29,8 @@ afterEach(() => {
   session.editingId = null;
 });
 
-// Every editor must tell the unsaved-changes guard what its own Save button
-// stored. An editor that does not lets a user save an edit, type the old text
-// again and leave without the prompt, although the database holds the edit.
 // LineEditor stands for the editors that share _stats_editor_shell.
-it.each([
+const editors = [
   ['activity', ActivityEditor, { swimlanes: [{ id: 'l', name: 'Before' }], nodes: [], edges: [] }],
   ['cause and effect', CauseEffectEditor, { effect: 'Before', root: { id: 'r', label: 'Root', children: [] } }],
   ['fishbone', FishboneEditor, { effect: 'Before', categories: [] }],
@@ -45,7 +42,10 @@ it.each([
   ['stakeholder', StakeholderEditor, { stakeholders: [{ id: 's', name: 'Before', power: 'low', interest: 'low' }] }, /Before/],
   ['swot', SWOTEditor, { title: 'Before', strengths: [], weaknesses: [], opportunities: [], threats: [] }],
   ['workflow', WorkflowEditor, { nodes: [{ id: 'n', label: 'Before', shape: 'process' }], edges: [] }, /Before/],
-] as [string, Component, unknown, RegExp?][])('%s: an edit back to the text before the last save is unsaved', async (kind, Editor, doc, select) => {
+] as [string, Component, unknown, RegExp?][];
+
+// open shows a stored chart and returns the field that holds 'Before'.
+async function open(kind: string, Editor: Component, doc: unknown, select?: RegExp) {
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
   const node = { id: 'n', label: 'Before', title: 'Before', shape: 'process', x: 0, y: 0, width: 10, height: 10 };
@@ -65,7 +65,14 @@ it.each([
   expect(autosave.hasDirty()).toBe(false); // or the timer would store an untouched chart
   if (select) await fireEvent.click((await ui.findAllByText(select))[0]);
   const field = await ui.findByDisplayValue('Before');
+  return { ui, field, SaveChart, stored: chart.data };
+}
 
+// Every editor must tell the unsaved-changes guard what its own Save button
+// stored. An editor that does not lets a user save an edit, type the old text
+// again and leave without the prompt, although the database holds the edit.
+it.each(editors)('%s: an edit back to the text before the last save is unsaved', async (kind, Editor, doc, select) => {
+  const { ui, field, SaveChart } = await open(kind, Editor, doc, select);
   await fireEvent.input(field, { target: { value: 'After' } });
   await fireEvent.click(ui.getByRole('button', { name: /^save$/i }));
   await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toContain('After'));
@@ -74,4 +81,32 @@ it.each([
   SaveChart.mockImplementation(() => new Promise(() => {})); // keep a layout refresh from storing the next edit
   await fireEvent.input(field, { target: { value: 'Before' } });
   expect(autosave.hasDirty()).toBe(true);
+});
+
+// The editors learned what a save had stored only after the layout that
+// followed it. An edit taken back before then looked saved: it was not
+// stored, and leaving did not ask.
+it.each(editors)('%s: an edit taken back while it is being saved is stored', async (kind, Editor, doc, select) => {
+  const { ui, field, SaveChart, stored } = await open(kind, Editor, doc, select);
+  expect(SaveChart).not.toHaveBeenCalled();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  SaveChart.mockImplementationOnce(async (next) => {
+    await held;
+    return { ...next, version: next.version + 1 };
+  });
+  const type = async (value: string) => {
+    await fireEvent.input(field, { target: { value } });
+    await fireEvent.change(field);
+    await fireEvent.blur(field);
+  };
+
+  await type('After');
+  await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toContain('After'));
+  await type('Before');
+  expect(autosave.hasDirty()).toBe(true);
+  release();
+  await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toBe(stored));
+  await waitFor(() => expect(autosave.hasDirty()).toBe(false));
+  expect(ui.queryByRole('alert')).toBeNull();
 });

@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { unlessChartChanged } from '../../chart-conflict.svelte';
   import { desktopApi } from '../../desktop-api';
   import { storedObject } from '../../stored-object';
-  import { createChartWriter, saveChartWhenDocumentChanges } from './chart-document';
+  import { createChartWriter } from './chart-document';
   // MatrixEditor renders the generic m × n grid chart used for
   // requirements traceability, prioritization matrices, decision
   // matrices, etc.
@@ -54,7 +54,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -76,14 +75,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     normalize();
-    cleanDocument = JSON.stringify(doc);
+    writer.opened(chart, JSON.stringify(doc));
     await refreshLayout();
     // Register for timed auto-save now the saved doc is loaded.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
-      () => cleanDocument,
+      writer.storedText,
     );
   });
 
@@ -110,13 +109,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!chart) return;
     normalize();
     try {
-      // Read the document when this write's turn comes, so a queued write
-      // saves the newest one and a later one with nothing new is skipped.
-      const stored = await writer.write(() =>
-        saveChartWhenDocumentChanges(chart!, JSON.stringify(doc), cleanDocument, writer.sendChart),
-      );
+      const stored = await writer.store({ chart: () => chart!, data: () => JSON.stringify(doc) });
       chart = stored.chart;
-      cleanDocument = stored.clean;
       if (stored.wrote) lastSavedAt = new Date();
       failure = '';
       // Layout response is just the normalised shape; we already
@@ -204,7 +198,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
-      cleanDocument = data;
       lastSavedAt = new Date();
       status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;

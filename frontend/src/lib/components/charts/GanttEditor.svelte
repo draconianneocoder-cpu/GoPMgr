@@ -59,7 +59,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
-  let cleanDocument = '';
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
@@ -95,7 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc = stored;
     chart = loaded;
     // Empty for a repaired chart, so the next refresh stores it.
-    cleanDocument = repaired ? '' : JSON.stringify(doc);
+    writer.opened(chart, repaired ? '' : JSON.stringify(doc));
   }
 
   const writer = createChartWriter();
@@ -104,10 +103,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function refreshLayout(): Promise<boolean> {
     if (!chart) return false;
     status = '';
-    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc), clean: () => cleanDocument });
+    const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc) });
     if (r.stored) {
       chart = r.stored.chart;
-      cleanDocument = r.stored.clean;
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     failure = refreshFailure(r);
@@ -211,7 +209,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
           if (destroyed) return { res, discarded, shown: false };
           discarded = JSON.stringify(doc) !== before;
           showChart(levelled);
-          writer.recordStored(levelled);
         } catch (err) {
           unreadable = true;
           throw new LevelledChartUnreadable(t('chart.level.reloadFailed', { error: String((err as Error)?.message ?? err) }));
@@ -352,7 +349,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       () => JSON.stringify(doc),
       () => save(),
       true,
-      () => cleanDocument,
+      writer.storedText,
     );
   });
   onDestroy(() => {
