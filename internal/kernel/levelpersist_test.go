@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -272,7 +273,7 @@ func TestMonteCarloFollowsSplitDays(t *testing.T) {
 		{"a split the schedule ignores", 4, DurationEstimate{}, 4},
 	} {
 		tasks := map[string]*Task{"S": {ID: "S", Duration: c.duration, DurationEstimate: c.estimate, PlannedWorkSegments: split}}
-		r := RunMonteCarlo(tasks, 20, 2)
+		r := RunMonteCarlo(context.Background(), tasks, 20, 2)
 		if !r.Valid || r.P50 != c.want || r.P90 != c.want {
 			t.Errorf("%s: P50 %v P90 %v (valid %v, %s), want %v", c.name, r.P50, r.P90, r.Valid, r.Error, c.want)
 		}
@@ -282,7 +283,7 @@ func TestMonteCarloFollowsSplitDays(t *testing.T) {
 	// work, so those runs finish where S starts (0), not after its first
 	// split day (1). The finish curve's 40% point falls among them.
 	zero := DurationEstimate{Optimistic: 0, MostLikely: 0, Pessimistic: 1, Distribution: MonteCarloNormal}
-	r := RunMonteCarlo(map[string]*Task{"S": {ID: "S", Duration: 3, DurationEstimate: zero, PlannedWorkSegments: split}}, 200, 2)
+	r := RunMonteCarlo(context.Background(), map[string]*Task{"S": {ID: "S", Duration: 3, DurationEstimate: zero, PlannedWorkSegments: split}}, 200, 2)
 	if !r.Valid || len(r.FinishCDF) != 21 || r.FinishCDF[8].Probability != 0.4 || r.FinishCDF[8].Day != 0 {
 		t.Errorf("zero-length samples: finish curve %+v (valid %v, %s), want day 0 at 40%%", r.FinishCDF, r.Valid, r.Error)
 	}
@@ -331,7 +332,7 @@ func TestMonteCarloFinishesWithTheSavedSchedule(t *testing.T) {
 				}
 			}
 		}
-		simulated := RunMonteCarlo(cloneTaskMap(saved), 3, 1)
+		simulated := RunMonteCarlo(context.Background(), cloneTaskMap(saved), 3, 1)
 		if err := ScheduleCPM(saved); err != nil {
 			t.Fatalf("case %d: %v", i, err)
 		}

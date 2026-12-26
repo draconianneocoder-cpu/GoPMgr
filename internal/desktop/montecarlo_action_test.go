@@ -5,13 +5,16 @@ package desktop
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/db"
 	"gopmgr/internal/kernel"
@@ -251,5 +254,113 @@ func TestRunChartMonteCarloRefusesAScheduleBeyondTheLimit(t *testing.T) {
 	}
 	if _, err := app.RunChartMonteCarlo(c.ID, 10, 1); !errors.Is(err, kernel.ErrScheduleTooLong) {
 		t.Fatalf("error = %v, want kernel.ErrScheduleTooLong", err)
+	}
+}
+
+// A stopped simulation or export reports that it was stopped, returns no
+// numbers and writes no file.
+func TestStoppedMonteCarloGivesNoResultAndNoReport(t *testing.T) {
+	t.Parallel()
+	app, _, chart := newMonteCarloTestApp(t)
+	exports := filepath.Join(app.user.DataDir, "exports")
+
+	// Another simulation has the turn, so both calls wait for it until
+	// they are stopped.
+	other, err := app.simulations.enter(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.leave()
+	for name, call := range map[string]func() error{
+		"run": func() error {
+			result, err := app.RunChartMonteCarlo(chart.ID, 200, 1)
+			if result.Valid || result.P90 != 0 {
+				t.Errorf("a stopped run returned %+v", result)
+			}
+			return err
+		},
+		"export": func() error {
+			path, err := app.ExportChartMonteCarloRiskReport(chart.ID, 200, 1)
+			if path != "" {
+				t.Errorf("a stopped export returned the path %q", path)
+			}
+			return err
+		},
+	} {
+		done := make(chan error, 1)
+		go func() { done <- call() }()
+		// The call may not be waiting yet at the first stop.
+		deadline := time.After(30 * time.Second)
+		var got error
+		for waiting := true; waiting; {
+			app.StopSimulations()
+			select {
+			case got = <-done:
+				waiting = false
+			case <-time.After(time.Millisecond):
+			case <-deadline:
+				t.Fatalf("%s: not stopped", name)
+			}
+		}
+		if !errors.Is(got, errSimulationStopped) {
+			t.Errorf("%s: err = %v, want %v", name, got, errSimulationStopped)
+		}
+	}
+	if entries, err := os.ReadDir(exports); err == nil && len(entries) > 0 {
+		t.Errorf("a stopped export wrote %d files", len(entries))
+	}
+}
+
+// A stop also ends a simulation that has started. The schedule is large
+// enough for its simulation to outlast the wait for its turn many times.
+func TestStoppingEndsAChartSimulationThatHasStarted(t *testing.T) {
+	t.Parallel()
+	app, d, chart := newMonteCarloTestApp(t)
+	var nodes strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&nodes, `,{"id":"N%d","label":"N","duration":2,"duration_estimate":{"optimistic":1,"most_likely":2,"pessimistic":4,"distribution":"triangular"}}`, i)
+	}
+	chart.Data = `{"nodes":[` + nodes.String()[1:] + `],"edges":[]}`
+	if _, err := d.SaveChart(chart); err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := app.RunChartMonteCarlo(chart.ID, 10000, 1)
+		done <- err
+	}()
+	for started := false; !started; {
+		app.simulations.mu.Lock()
+		started = len(app.simulations.turn) == 1
+		app.simulations.mu.Unlock()
+		select {
+		case err := <-done:
+			t.Fatalf("the simulation ended before it was stopped: %v", err)
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+	app.StopSimulations()
+	if err := <-done; !errors.Is(err, errSimulationStopped) {
+		t.Fatalf("err = %v, want %v", err, errSimulationStopped)
+	}
+}
+
+// Closing the window ends the application's context while calls run. A call
+// that arrives afterwards must not start a simulation the window waits for.
+func TestNoSimulationStartsAfterTheWindowHasClosed(t *testing.T) {
+	t.Parallel()
+	app, _, chart := newMonteCarloTestApp(t)
+	closed, closeWindow := context.WithCancel(context.Background())
+	closeWindow()
+	app.ctx = closed
+	if result, err := app.RunChartMonteCarlo(chart.ID, 200, 1); !errors.Is(err, errSimulationStopped) {
+		t.Fatalf("RunChartMonteCarlo after the window closed = %+v, %v; want %v", result, err, errSimulationStopped)
+	}
+	// Repeated because a turn is free as well, and either could win.
+	for range 1000 {
+		if _, err := app.simulations.enter(closed); !errors.Is(err, errSimulationStopped) {
+			t.Fatalf("a simulation got its turn after the window closed: err = %v", err)
+		}
 	}
 }

@@ -95,6 +95,7 @@ func (a *App) setSessionLocked(acc users.Account, principal users.Principal, dek
 // administrator access, zeroes the DEK (ADR-001), and drops the session's
 // pending recovery codes and choices. Must hold a.mu for writing.
 func (a *App) clearSessionLocked() {
+	a.simulations.stop(errSessionChanged)
 	if a.db != nil {
 		_ = a.db.Close()
 	}

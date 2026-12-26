@@ -1461,6 +1461,7 @@ func (a *App) OpenProject(path string) (ProjectMetaWire, error) {
 		return ProjectMetaWire{}, err
 	}
 	if a.db != nil {
+		a.simulations.stop(errSimulationProjectClosed)
 		_ = a.db.Close()
 	}
 	// Apply the project's saved document font (no-op if unset). Done
@@ -1534,6 +1535,7 @@ func (a *App) EncryptProjectAtRest(path string) (string, error) {
 	}
 	defer zeroBytes(dek)
 	if a.db != nil && samePath(a.dbPath, clean) {
+		a.simulations.stop(errSimulationProjectClosed)
 		_ = a.db.Close()
 		a.db = nil
 		a.dbPath = ""
@@ -1550,6 +1552,7 @@ func (a *App) CloseProject() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.db != nil {
+		a.simulations.stop(errSimulationProjectClosed)
 		_ = a.db.Close()
 		a.db = nil
 		a.dbPath = ""

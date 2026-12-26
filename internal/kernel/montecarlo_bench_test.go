@@ -4,6 +4,7 @@
 package kernel
 
 import (
+	"context"
 	"fmt"
 	"testing"
 )
@@ -40,7 +41,7 @@ func BenchmarkRunMonteCarlo(b *testing.B) {
 		b.Run(fmt.Sprintf("tasks=%d/iterations=%d", size.tasks, size.iterations), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if r := RunMonteCarlo(tasks, size.iterations, 0); !r.Valid {
+				if r := RunMonteCarlo(context.Background(), tasks, size.iterations, 0); !r.Valid {
 					b.Fatalf("simulation invalid: %s", r.Error)
 				}
 			}

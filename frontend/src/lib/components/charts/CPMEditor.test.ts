@@ -188,6 +188,125 @@ describe('CPMEditor tornado drivers', () => {
   });
 });
 
+// A simulation can take many seconds and holds memory while it runs, so the
+// panel can stop it (resource resilience MEM-07), says what became of it, and
+// never shows one chart's result beside another chart.
+describe('CPMEditor stopping a simulation', () => {
+  type Call = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
+
+  // pending is a bound method whose calls the test settles.
+  function pending() {
+    const calls: Call[] = [];
+    const method = vi.fn(() => new Promise<unknown>((resolve, reject) => { calls.push({ resolve, reject }); }));
+    return { calls, method };
+  }
+
+  async function open(overrides: Partial<AppMock>) {
+    const app = installApp({ StopSimulations: vi.fn(async () => undefined), ...overrides });
+    const view = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    return { app, ...view };
+  }
+
+  it('asks the backend to stop a run and reports it as stopped, not failed', async () => {
+    const run = pending();
+    const { app, getByRole, findByRole, findByText, queryByRole } = await open({ RunChartMonteCarlo: run.method });
+    expect(queryByRole('button', { name: 'Stop' })).toBeNull();
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    const stop = await findByRole('button', { name: 'Stop' });
+    await waitFor(() => expect(run.calls).toHaveLength(1));
+
+    stop.focus();
+    await fireEvent.click(stop);
+    expect(app.StopSimulations).toHaveBeenCalledTimes(1);
+    // A stop can reach the backend before the run does, so it can be repeated.
+    await fireEvent.click(stop);
+    expect(app.StopSimulations).toHaveBeenCalledTimes(2);
+    expect(await findByText('Stopping…')).toBeInTheDocument();
+
+    run.calls[0].reject(new Error('simulation stopped'));
+    expect(await findByText('Simulation stopped. There are no results.')).toBeInTheDocument();
+    expect(queryByRole('alert')).toBeNull();
+    expect(queryByRole('button', { name: 'Stop' })).toBeNull();
+    // Keyboard focus was on Stop, which has gone.
+    expect(getByRole('button', { name: 'Run' })).toHaveFocus();
+  });
+
+  it('shows the result when the run finished before the stop reached it', async () => {
+    const run = pending();
+    const { getByRole, findByRole, findByText, queryByText } = await open({ RunChartMonteCarlo: run.method });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(run.calls).toHaveLength(1));
+    await fireEvent.click(await findByRole('button', { name: 'Stop' }));
+    run.calls[0].resolve(simResult);
+    expect(await findByText('Export PDF/A')).toBeInTheDocument();
+    expect(queryByText(/stopp/i)).toBeNull();
+  });
+
+  it('stops a report export and says that no report was saved', async () => {
+    const report = pending();
+    const { app, getByRole, findByRole, findByText, queryByRole } = await open({
+      RunChartMonteCarlo: vi.fn(async () => simResult),
+      ExportChartMonteCarloRiskReport: report.method,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(await findByRole('button', { name: 'Export PDF/A' }));
+    await waitFor(() => expect(report.calls).toHaveLength(1));
+    expect(getByRole('button', { name: 'Run' })).toBeDisabled();
+    await fireEvent.click(await findByRole('button', { name: 'Stop' }));
+    expect(app.StopSimulations).toHaveBeenCalledTimes(1);
+    report.calls[0].reject(new Error('simulation stopped'));
+    expect(await findByText('Export stopped. No report was saved.')).toBeInTheDocument();
+    expect(queryByRole('alert')).toBeNull();
+    // The result shown before the export is still valid.
+    expect(getByRole('button', { name: 'Export PDF/A' })).toBeEnabled();
+  });
+
+  it('does not start a run that was stopped while the chart was being saved', async () => {
+    let finishSaving = () => {};
+    const saving = new Promise<void>((resolve) => { finishSaving = resolve; });
+    const run = vi.fn(async () => simResult);
+    const { app, getByRole, findByRole, findByText } = await open({ RunChartMonteCarlo: run });
+    app.SaveChart.mockImplementation(async (chart: unknown) => {
+      await saving;
+      return chart;
+    });
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(await findByRole('button', { name: 'Stop' }));
+    finishSaving();
+    expect(await findByText('Simulation stopped. There are no results.')).toBeInTheDocument();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('does not simulate an older version of the chart when saving fails', async () => {
+    const run = vi.fn(async () => simResult);
+    const { app, getByRole, findByText } = await open({ RunChartMonteCarlo: run });
+    app.SaveChart.mockRejectedValue(new Error('disk full'));
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    expect(await findByText(/^Your latest edits could not be saved, so the simulation did not run/)).toBeInTheDocument();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('stops when the editor closes or shows another chart, and drops a late result', async () => {
+    const run = pending();
+    const { app, getByRole, queryByRole, unmount } = await open({ RunChartMonteCarlo: run.method });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(run.calls).toHaveLength(1));
+
+    session.editingId = 'chart-2';
+    await waitFor(() => expect(app.StopSimulations).toHaveBeenCalledTimes(1));
+    run.calls[0].resolve(simResult);
+    await waitFor(() => expect(getByRole('button', { name: 'Run' })).toBeEnabled());
+    expect(queryByRole('button', { name: 'Export PDF/A' })).toBeNull();
+
+    // Nothing is running, so closing the editor stops nothing.
+    unmount();
+    expect(app.StopSimulations).toHaveBeenCalledTimes(1);
+  });
+});
+
 // Added 2026-08-25: closes the reachability gap the file header above used
 // to disclose. The shell's `+ Node` button (`_layered_editor_shell.svelte`)
 // sets `selectedId` directly on click — no LayeredDiagram canvas
@@ -428,7 +547,11 @@ describe('CPMEditor levelled chart that cannot be read back', () => {
     ['disk error', () => { throw new Error('disk error'); }],
     ['its stored data is damaged; restore a backup of the project to get it back', () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', version: 2, data: '{' })],
   ])('says so and does not save its older chart over the levelling (%s)', async (why, read) => {
-    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const app = installApp({
+      LevelChartResources: vi.fn(async () => ({ pinned: 0 })),
+      RunChartMonteCarlo: vi.fn(async () => simResult),
+      AuditSchedule: vi.fn(async () => ({})),
+    });
     const { getByRole, getByText, findAllByText } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     app.GetChart.mockImplementationOnce(async () => read());
@@ -439,8 +562,13 @@ describe('CPMEditor levelled chart that cannot be read back', () => {
     expect(getByRole('button', { name: '+ Node' })).toBeDisabled();
     const saves = app.SaveChart.mock.calls.length;
     await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    // Nor may they describe the levelled chart beside the older one shown.
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(getByRole('button', { name: 'Run audit' }));
     await new Promise((r) => setTimeout(r, 20));
     expect(app.SaveChart.mock.calls.length).toBe(saves);
+    expect(app.RunChartMonteCarlo).not.toHaveBeenCalled();
+    expect(app.AuditSchedule).not.toHaveBeenCalled();
   });
 });
 

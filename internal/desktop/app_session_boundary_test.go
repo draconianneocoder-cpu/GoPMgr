@@ -36,6 +36,7 @@ var sessionFree = map[string]string{
 	"AdminStopUserData":       "ends administrator access, if any",
 	"DismissOpenProjectCheck": "drops the open-project warning, if any",
 	"DiscardRecoveryCodes":    "drops pending recovery codes, if any",
+	"StopSimulations":         "stops running simulations, if any",
 
 	// The application shell.
 	"EnableNativeCloseGuard": "window close handling",

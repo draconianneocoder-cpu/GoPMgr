@@ -74,6 +74,9 @@ type App struct {
 	// mspdiActivity admits file imports as readers and a capacity measurement
 	// as the exclusive writer. Both use try-locks and return busy on contention.
 	mspdiActivity sync.RWMutex
+	// simulations runs Monte Carlo simulations one at a time and stops them
+	// when the project or session they work for ends.
+	simulations simulationQueue
 	// noCodesAcceptedFor names the user who, this session, accepted that
 	// projects they create or encrypt cannot be recovered without recovery
 	// codes (AcceptEncryptionWithoutRecoveryCodes). Cleared on sign-in,

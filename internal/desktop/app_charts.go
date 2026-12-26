@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -429,29 +430,54 @@ func (a *App) ComputeScheduleEVM(chartID, asOfDate string) (kernel.EVMetrics, er
 
 // RunChartMonteCarlo runs probabilistic scheduling for a CPM chart
 // using each task's optional DurationEstimate. Tasks without an
-// estimate use their deterministic Duration.
+// estimate use their deterministic Duration. It waits while another
+// simulation runs, and StopSimulations stops it.
 func (a *App) RunChartMonteCarlo(chartID string, iterations int, workers int) (kernel.SimResult, error) {
+	if a.requireDB() == nil {
+		return kernel.SimResult{}, errors.New("no project open")
+	}
+	sim, err := a.simulations.enter(a.ctx)
+	if err != nil {
+		return kernel.SimResult{}, err
+	}
+	defer sim.leave()
+	run, err := a.simulateChart(sim.ctx, chartID, iterations, workers)
+	return run.result, err
+}
+
+// chartSimulation is a simulation's result with the project and chart it
+// was read from.
+type chartSimulation struct {
+	project db.Project
+	chart   db.Chart
+	result  kernel.SimResult
+}
+
+// simulateChart loads the chart and simulates it. The caller has its turn
+// (simulationQueue), so that a waiting simulation holds no schedule. It
+// returns no result with an error.
+func (a *App) simulateChart(ctx context.Context, chartID string, iterations int, workers int) (chartSimulation, error) {
 	d := a.requireDB()
 	if d == nil {
-		return kernel.SimResult{}, errors.New("no project open")
+		return chartSimulation{}, errors.New("no project open")
 	}
 	proj, err := d.GetProject()
 	if err != nil {
-		return kernel.SimResult{}, err
+		return chartSimulation{}, err
 	}
 	c, err := chartForProject(d, proj.ID, chartID)
 	if err != nil {
-		return kernel.SimResult{}, err
+		return chartSimulation{}, err
 	}
 	if c.Kind != string(charts.KindCPM) {
-		return kernel.SimResult{}, fmt.Errorf("monte carlo requires a CPM chart, got %q", c.Kind)
+		return chartSimulation{}, fmt.Errorf("monte carlo requires a CPM chart, got %q", c.Kind)
 	}
 	tasks, err := cpmChartDataToKernelTasks(c.Data)
 	if err != nil {
-		return kernel.SimResult{}, err
+		return chartSimulation{}, err
 	}
 	if len(tasks) == 0 {
-		return kernel.SimResult{}, errors.New("chart has no tasks")
+		return chartSimulation{}, errors.New("chart has no tasks")
 	}
 	// Each simulated run schedules as the chart does (owner decision
 	// 2026-11-21): date constraints and levelled starts are armed against
@@ -473,52 +499,53 @@ func (a *App) RunChartMonteCarlo(chartID string, iterations int, workers int) (k
 	}
 	if err := kernel.ScheduleCPM(check); err != nil {
 		if errors.Is(err, kernel.ErrSchedulingCycle) {
-			return kernel.SimResult{}, errScheduleCycle
+			return chartSimulation{}, errScheduleCycle
 		}
-		return kernel.SimResult{}, scheduleTooLongErr(err)
+		return chartSimulation{}, scheduleTooLongErr(err)
 	}
-	result := kernel.RunMonteCarlo(tasks, iterations, workers)
+	result := kernel.RunMonteCarlo(ctx, tasks, iterations, workers)
 	if !result.Valid {
-		return result, errors.New(result.Error)
+		if ctx.Err() != nil {
+			return chartSimulation{}, context.Cause(ctx)
+		}
+		return chartSimulation{}, errors.New(result.Error)
 	}
-	return result, nil
+	return chartSimulation{project: proj, chart: c, result: result}, nil
 }
 
 // ExportChartMonteCarloRiskReport runs probabilistic scheduling for a CPM
 // chart and writes a PDF/A-tagged Monte Carlo risk report to the user's
-// private exports folder.
+// private exports folder. StopSimulations stops it until the report is
+// ready to be saved.
 func (a *App) ExportChartMonteCarloRiskReport(chartID string, iterations int, workers int) (string, error) {
 	u := a.requireUser()
-	d := a.requireDB()
-	if u == nil || d == nil {
+	if u == nil || a.requireDB() == nil {
 		return "", errors.New("not signed in or no project open")
 	}
-	proj, err := d.GetProject()
+	sim, err := a.simulations.enter(a.ctx)
 	if err != nil {
 		return "", err
 	}
-	c, err := chartForProject(d, proj.ID, chartID)
-	if err != nil {
-		return "", err
-	}
-	if c.Kind != string(charts.KindCPM) {
-		return "", fmt.Errorf("monte carlo risk report requires a CPM chart, got %q", c.Kind)
-	}
-	result, err := a.RunChartMonteCarlo(chartID, iterations, workers)
+	defer sim.leave()
+	run, err := a.simulateChart(sim.ctx, chartID, iterations, workers)
 	if err != nil {
 		return "", err
 	}
 	raw, err := export.GenerateMonteCarloRiskReport(export.MonteCarloRiskReportSpec{
-		ProjectName: proj.Name,
-		ChartTitle:  c.Title,
-		Result:      result,
+		ProjectName: run.project.Name,
+		ChartTitle:  run.chart.Title,
+		Result:      run.result,
 	})
 	if err != nil {
 		return "", err
 	}
+	if sim.ctx.Err() != nil {
+		return "", context.Cause(sim.ctx)
+	}
+	sim.leave() // the save dialog may stay open for any time
 	path, err := a.selectExportDestination(
 		filepath.Join(u.DataDir, "exports"),
-		fmt.Sprintf("Monte-Carlo-Risk-Report-%s-%s.pdf", sanitizeFilename(c.Title), time.Now().UTC().Format("20060102-150405")),
+		fmt.Sprintf("Monte-Carlo-Risk-Report-%s-%s.pdf", sanitizeFilename(run.chart.Title), time.Now().UTC().Format("20060102-150405")),
 		".pdf", "Export Monte Carlo risk report",
 	)
 	if err != nil {

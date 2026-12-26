@@ -262,7 +262,7 @@ not routed directly.
     // until the chart is opened again.
     let unreadable = false;
     try {
-      if (!(await saveIfDirty())) return 'unsaved';
+      if (!(await storeEdits())) return 'unsaved';
       const id = chart.id;
       const before = snapshotDoc();
       // Nothing in this job may queue on the writer (save, refresh or load):
@@ -454,8 +454,12 @@ not routed directly.
   // a save already in flight. A read-only check such as the schedule audit
   // calls it first, so it reads the chart as shown without rewriting an
   // unchanged chart (which would change its revision). True when the stored
-  // chart now holds the editor's content.
+  // chart now holds the editor's content, so false while frozen (see save).
   export async function saveIfDirty(): Promise<boolean> {
+    return !levelling && storeEdits();
+  }
+
+  async function storeEdits(): Promise<boolean> {
     if (!chart) return false;
     if (!stopAutosave) return writeChart();
     return autosave.saveRegisteredIfDirty(snapshotDoc);

@@ -387,6 +387,12 @@ spread. After a simulation runs, use **Export PDF/A** to save a Monte Carlo
 risk report with the confidence summary, S-curve, tornado drivers, and narrative
 summary. Tasks without estimates use their fixed CPM duration.
 
+GoPMgr first saves edits it has not saved yet, and does not simulate if they
+cannot be saved. A large schedule can take many seconds. **Stop** ends a run or
+an export; a stopped run gives no results and a stopped export saves no report.
+Opening another chart, closing the project, signing out or closing GoPMgr also
+stops it.
+
 The CPM editor aside also has a **Schedule quality** panel. Choose the
 thresholds (GoPMgr default or DCMA-style, which is guidance, not a DCMA
 assessment) and a status date, then choose **Run audit**. GoPMgr first saves

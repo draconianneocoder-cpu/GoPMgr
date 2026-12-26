@@ -697,6 +697,7 @@ func (a *App) recoverFromFailedSwapLocked(d *db.Database, path string, dek []byt
 		reopened, openErr = db.InitDB(path)
 	}
 	if openErr != nil {
+		a.simulations.stop(errSimulationProjectClosed)
 		a.db = nil
 		a.dbPath = ""
 		a.adminSvc = nil

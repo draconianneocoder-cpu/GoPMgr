@@ -769,7 +769,8 @@ export function ExportAuditVerificationReport(): $CancellablePromise<string> {
 /**
  * ExportChartMonteCarloRiskReport runs probabilistic scheduling for a CPM
  * chart and writes a PDF/A-tagged Monte Carlo risk report to the user's
- * private exports folder.
+ * private exports folder. StopSimulations stops it until the report is
+ * ready to be saved.
  */
 export function ExportChartMonteCarloRiskReport(chartID: string, iterations: number, workers: number): $CancellablePromise<string> {
     return $Call.ByName("gopmgr/internal/desktop.App.ExportChartMonteCarloRiskReport", chartID, iterations, workers);
@@ -1550,7 +1551,8 @@ export function RestoreProjectArchive(): $CancellablePromise<$models.ProjectFile
 /**
  * RunChartMonteCarlo runs probabilistic scheduling for a CPM chart
  * using each task's optional DurationEstimate. Tasks without an
- * estimate use their deterministic Duration.
+ * estimate use their deterministic Duration. It waits while another
+ * simulation runs, and StopSimulations stops it.
  */
 export function RunChartMonteCarlo(chartID: string, iterations: number, workers: number): $CancellablePromise<kernel$0.SimResult> {
     return $Call.ByName("gopmgr/internal/desktop.App.RunChartMonteCarlo", chartID, iterations, workers);
@@ -1889,6 +1891,15 @@ export function SigmaSaveSolutions(projectID: string, solutions: domain$0.Soluti
  */
 export function SigmaSaveVoC(projectID: string, data: domain$0.VoCData): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveVoC", projectID, data);
+}
+
+/**
+ * StopSimulations stops the schedule simulations and risk-report exports
+ * that are running or waiting. Each returns errSimulationStopped, unless it
+ * had already finished simulating.
+ */
+export function StopSimulations(): $CancellablePromise<void> {
+    return $Call.ByName("gopmgr/internal/desktop.App.StopSimulations");
 }
 
 /**
