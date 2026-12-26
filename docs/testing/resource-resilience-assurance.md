@@ -359,10 +359,10 @@ needed more memory than the chart did. That was not measured before.
 | Go allocation | Generating 128 resources × 720 days allocates about 11.8 MB a call, 13.4 MB before, three runs each. Each profile was copied once into the document and is now used as it is. |
 | Admission, queue, cancellation | None, as before. |
 | Cleanup and retry | Unchanged. |
-| Identity and durability | Moving between parts of the table stores nothing. An edit on a later page changes that value only. |
-| Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: a value on the second page of days and of series was changed, saved, and was there after the chart was closed and opened again. The page process peaked at 489 MB. Other platforms, and typing speed in a large chart: NOT RUN. |
+| Identity and durability | Demand and capacity profiles are made with one value for every day (`kernel.ResourceUsage`, `kernel.ResourceCapacityProfiles`), so using them without a copy stores the same document. Moving between parts of the table stores nothing. An edit on a later page changes that value only. |
+| Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: a value on the second page of days and of series was changed, saved, and was there after the chart was closed and opened again. The application was not restarted in between. The page process peaked at 489 MB. Other platforms, and typing speed in a large chart: NOT RUN. |
 | MEM-T results | MEM-T02 and T12 NOT RUN as qualification cases. |
-| Residual | Memory still grows with resources × days, and drawing time grows faster than the number of resources: twice the resources took almost four times as long at 720 days. At 128 resources the legend lists more names than fit, and single lines cannot be told apart. The line chart editor has the same kind of table; nothing in the application generates a large line chart, so it was left as it is. |
+| Residual | Memory still grows with resources × days, and drawing time grows faster than the number of resources: at 720 days, twice the resources took about 3.5 times as long. At 128 resources the legend lists more names than fit, and single lines cannot be told apart. The line chart editor has the same kind of table; nothing in the application generates a large line chart, so it was left as it is. |
 | Prohibited effects | No value is left out, rounded or combined, and no limit is applied. |
 
 | Resources × days | Before, MiB | After, MiB | Chart alone, MiB | Before, s | After, s | Chart alone, s |
@@ -370,22 +370,26 @@ needed more memory than the chart did. That was not measured before.
 | 32 × 90 | 298 | 170 | 91 | 0.4 | 0.2 | 0.1 |
 | 64 × 250 | 1,207 | 407 | 359 | 2.1 | 0.3 | 0.2 |
 | 128 × 250 | 2,368 | 484 | 403 | 5.5 | 1.1 | 0.7 |
-| 128 × 720 | over 3,500 | 617 | 437 | not finished | 2.7 | 1.7 |
+| 128 × 720 | over 3,500 | 617 | 439 | not finished | 2.7 | 1.7 |
 | 256 × 720 | not measured | 1,073 | 584 | not measured | 9.6 | 5.9 |
 | 400 × 250 | not measured | 677 | 529 | not measured | 7.4 | 4.6 |
-| 128 × 2,500 | not measured | 1,649 | 776 | not measured | 9.6 | 5.7 |
+| 128 × 2,500 | not measured | 1,687 | 776 | not measured | 9.7 | 5.7 |
 | 512 × 720 | not measured | not finished | over 1,255 | not measured | not finished | 22.3 |
 
-Each figure is the higher of two readings. The exceptions, with one reading,
-are 128 × 720 before and 512 × 720 after. The time is from the start of the
+Each figure is the highest of at least two readings. The exceptions, with one
+reading, are 128 × 720 before and 512 × 720 after. The time is from the start of the
 page to the drawn chart. The reading at 128 × 720 before was stopped when it
 passed 3,500 MiB, and was taken without the application's styles. At
 512 × 720 the harness's time limit ended the readings: the chart alone had
 been drawn, and the editor had not, at 1,460 MiB.
 
-What the editor needs beyond its chart also grows with the number of values:
-870 MiB at 128 × 2,500. The table no longer explains that, since it holds the
-same number of boxes at every size. Its cause was not established.
+What the editor needs beyond its chart still grows with the number of values:
+about 910 MiB at 128 × 2,500. Most of it is how the editor notices changes.
+The editor writes the whole document out after each edit, and Svelte then
+follows every value on its own. In a copy of the editor without that
+tracking, which cannot be edited, 128 × 2,500 peaked at 1,057 MiB in two
+readings and 256 × 720 at 724 MiB in one. The drawing time did not change.
+This part is not repaired yet.
 
 The page was the real editor, shell and chart, built with the application's
 Vite settings and opened in a `WKWebView`, with the generated chart and its

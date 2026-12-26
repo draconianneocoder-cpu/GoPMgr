@@ -369,6 +369,7 @@ export const en = {
   // A value table too long to show whole. {first} and {last} are the names of
   // the first and last item of the part.
   'table.range': '{from}–{to} of {total}: {first} to {last}',
+  'table.part': '{from}–{to} of {total}',
   'table.categories.shown': 'Categories shown',
   'table.categories.previous': 'Previous categories',
   'table.categories.next': 'Next categories',

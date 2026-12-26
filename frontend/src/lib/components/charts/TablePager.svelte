@@ -30,10 +30,10 @@ when the whole list fits.
 
   const pages = $derived(Math.ceil(names.length / size));
 
-  function range(p: number): string {
+  function part(p: number) {
     const from = p * size;
     const to = Math.min(from + size, names.length);
-    return t('table.range', { from: from + 1, to, total: names.length, first: names[from], last: names[to - 1] });
+    return { from: from + 1, to, total: names.length, first: names[from], last: names[to - 1] };
   }
 
   function turn(by: number) {
@@ -53,10 +53,12 @@ when the whole list fits.
       class="max-w-md bg-slate-950 border border-slate-800 px-2 py-1 rounded focus:border-cyan-500 outline-none"
     >
       {#each { length: pages }, p}
-        <option value={p}>{range(p)}</option>
+        <option value={p}>{t('table.range', part(p))}</option>
       {/each}
     </select>
     <Button size="sm" class="aria-disabled:opacity-50" aria-label={next} aria-disabled={page === pages - 1} onclick={() => turn(1)}>›</Button>
-    <span class="sr-only" role="status">{range(page)}</span>
+    <!-- No names here: this is read aloud when it changes, and the names are
+         edited in the table. -->
+    <span class="sr-only" role="status">{t('table.part', part(page))}</span>
   </div>
 {/if}

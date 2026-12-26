@@ -100,6 +100,8 @@ describe('bar chart value table', () => {
     const view = await open(bars(120, 45));
     await click(view, 'Next categories');
     await click(view, 'Next series');
+    // Announced without the names, so that typing a name announces nothing.
+    expect(view.getByText('51–100 of 120').getAttribute('role')).toBe('status');
     await vi.advanceTimersByTimeAsync(1000);
     expect(saved).toEqual([]);
 
