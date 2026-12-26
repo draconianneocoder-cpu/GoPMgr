@@ -6,18 +6,20 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # Native qualification on macOS 27 and Ubuntu 26.04, 2026-12-25
 
 The packaged app was installed on both platforms and used by hand and by
-driver. No trial lost or damaged stored data. Nine defects were found, and one
-fault in a library that GoPMgr uses on Linux.
+driver. No trial lost or damaged stored data. Twelve defects were found, and one
+fault in a library that GoPMgr uses on Linux. Ten defects are fixed on the branch
+that adds this record; the last build of that branch was installed on both
+platforms and the affected checks were repeated ("Second pass" below).
 
 This does not close the release gate. The gate asks for these checks on the
 tagged release candidate and, for the upgrade from alpha.2, on the downloaded
-release files. This pass tested one commit that has no tag. Its results show
+release files. Both passes tested commits that have no tag. Their results show
 what to expect and what to repeat.
 
 States used here: **Verified** (done, result as expected), **Failed** (done,
 result wrong), **Blocked** (cannot be done yet), **Not run**.
 
-## What was tested
+## First pass: what was tested
 
 | | |
 | --- | --- |
@@ -38,7 +40,8 @@ result wrong), **Blocked** (cannot be done yet), **Not run**.
 
 `main` has moved since. Pull requests 452, 453 and 454 changed the project time
 zone, a sign-in hint and Mac signing, so the packaging, sign-in and new-project
-rows below do not cover the present `main`.
+rows of the first pass do not cover the present `main`. The second pass was
+built on top of it.
 
 ## How a failed save was made
 
@@ -46,7 +49,7 @@ A second program held the write lock of the project database, so the app's save
 ran into its time limit and failed. All stored rows were read before and after
 and compared, and `PRAGMA integrity_check` was run each time.
 
-## macOS 27.3.1
+## First pass: macOS 27.3.1
 
 | Item | Check | State |
 | --- | --- | --- |
@@ -69,9 +72,9 @@ and compared, and `PRAGMA integrity_check` was run each time.
 | Keyboard only | Tab stays inside a dialog | **Failed** (7) |
 | Mouse and typing | Click from one text box to the next and go on typing | **Failed** (9) |
 | VoiceOver | Listening to the screens | Not run: needs a person |
-| Upgrade | From the published alpha.2 | Blocked: the owner creates the account in the old app |
+| Upgrade | From the published alpha.2 | Done in the second pass |
 
-## Ubuntu 26.04
+## First pass: Ubuntu 26.04
 
 | Item | Check | State |
 | --- | --- | --- |
@@ -92,7 +95,7 @@ and compared, and `PRAGMA integrity_check` was run each time.
 | Wayland | GNOME Shell 50.1 without X11: sign in, failed save, retry adds one row, close | Verified |
 | Real screen and graphics card | Any check | Not run |
 | Orca | Listening to the screens | Not run: needs a person |
-| Upgrade | From the published alpha.2 | Not run |
+| Upgrade | From the published alpha.2 | Done in the second pass |
 
 ## Defects found
 
@@ -113,6 +116,57 @@ and compared, and `PRAGMA integrity_check` was run each time.
 9. On macOS, after a lower-case word is typed in one box and another box is
    clicked, WebKit corrects the word and moves the cursor back, so the next
    words land in the first box. Leaving with Tab is not affected.
+10. Form dialogs open without a text box ready for typing.
+11. The packaging scripts do not rebuild the program. Run after a commit without
+    `make build`, they put the new version on an old program. One Linux package
+    of this pass was made that way and its results were thrown away.
+12. In a chart editor, "Saved" appears in the toolbar after the first save and
+    pushes the buttons aside. "Delete node" then stands where Save was, so a
+    double-click on Save could delete the selected task. The move was seen; the
+    double-click was not tried. Undo brings a deleted task back.
+
+Defects 1 to 10 are fixed on this branch. For 5, a change whose save failed is
+kept and is drawn after the next good save. For 9, automatic correction and
+capitals are turned off in every text box; the first attempt, which moved the
+cursor on the mouse press, failed in the real window and was reverted. Defects
+11 and 12 are open.
+
+## Second pass: the fixed build
+
+| | |
+| --- | --- |
+| Commit | `8de7496f` (`v1.1.0-alpha.2-1660-g8de7496f`), not tagged |
+| macOS `.dmg` | `6fb2e2787e3e32c9d7c99780578dc9e1c91ea04554cb7f1c7f1f8f0221cdbb26` |
+| macOS executable | `e46b5939ebeb1fbd1866f5aafafd170d947308455f7ede1ee6937af0f39ddf02` |
+| Linux `.deb` | `bfceed8d4f518fd0fa6ee176ee027511bed6ae90bde9cf248a5f59153faa273f` |
+| Linux `.rpm` | `6d58cd990add27a6e6f95463286c9e3ae050832a4affcf0a91a120354dde946b` |
+| Linux executable | `f0e2f0d5ab849aa622ac345657d3cf91a9040a246ac6a09fa1c3377abd1f043e` |
+
+Rows marked with an earlier commit were not repeated on `8de7496f`.
+
+| Check | macOS 27.3.1 | Ubuntu 26.04 |
+| --- | --- | --- |
+| Frontend tests (113 files, 1,346 tests), Go tests, race detector on the changed app packages | Verified | Verified |
+| `make verify`, lint, coverage drift | Verified | Not run |
+| Upgrade from the published alpha.2 | Verified: account signs in; project and stakeholder unchanged | Verified: package replaced, stored data unchanged |
+| Form opens on its first box (10) | Verified | Verified (X11) |
+| Failed stakeholder save: error in the dialog, Escape asks first, draft kept, retry adds one row (1) | Verified | Verified (X11, Wayland) |
+| Failed CPM chart save: named as a save error, nothing stored, retry stores the change (5) | Verified | Verified (X11) |
+| About asked for again while open (8) | Verified: one | Verified (X11): one |
+| Click from box to box after a misspelt word (9) | Verified on the first-run screen with a build of the same app code | Not affected |
+| Tab stays inside a dialog (7) | Verified on `4336341c` | Not affected |
+| Lens column, closed date, project names (2, 3, 6) | 3 and 6 verified on `bcef7484`; 2 by automated test | 6 verified on `bcef7484`; 2 by automated test; 3 not looked at |
+| Native test drivers (4) | Not run | One failure in 8 cases; see below |
+
+In the Ubuntu native tests, the About test for Escape ended once with an abort
+inside GTK (`gdk_vulkan_context_surface_detach`) after the Vulkan graphics
+device was lost. Six more runs of all About tests, 30 cases, passed. It is
+recorded as an intermittent failure without a known cause.
+
+On the Mac the upgrade used a copy of the data folder that alpha.2 had written.
+The published Linux package of alpha.2 does not install on Ubuntu 26.04 because a
+library it needs is missing, so it was forced on for the package test. The old
+app was not started there, and the data compared was that of the new build.
 
 ## A fault in WebKitGTK
 
@@ -127,3 +181,7 @@ is left out of this record until the WebKit project has been told.
   the driver reads. The cause is not known.
 - A retry that adds one row was checked for each screen named above, not for
   every screen that saves.
+- The Linux file dialog tests run with `GDK_DEBUG=no-portals`. They do not cover
+  the dialog that the desktop portal draws.
+- macOS still turns two hyphens into a long dash in ordinary text boxes. That is
+  a separate system setting and was left alone.
