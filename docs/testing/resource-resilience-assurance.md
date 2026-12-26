@@ -343,8 +343,8 @@ until the owner confirms them.
 Bounds the samples a simulation keeps, runs one simulation at a time and lets
 it be stopped, under the
 [development contract](../design/resource-resilience.md#mandatory-slice-handoff).
-MR-1 stays partial: no memory is estimated or reserved before the chart is
-loaded, and no ceiling is set.
+MR-1 stays partial: in this part no memory is estimated or reserved before the
+chart is loaded, and no ceiling is set (the second part, below, adds them).
 
 | Item | Record |
 | --- | --- |
@@ -361,6 +361,28 @@ loaded, and no ceiling is set.
 | Identity and durability | The report's project, chart and result now come from one read; before, they came from two. The panel does not simulate when the latest edits could not be saved. Nothing new is stored. |
 | MEM-T results | MEM-T02, T04, T07, T10, T11 and T12 NOT RUN as qualification cases. Tests cover the bound on memory, exact percentiles past one block, a stop at every stage, the turn and each reason to stop. |
 | Prohibited effects | No smaller calculation, approximate percentile or silent limit. |
+
+### Monte Carlo memory limit (MR-1 pilot, second part, 2026-12-26)
+
+Estimates what a simulation needs before its chart is loaded and holds it to a
+share of the computer's memory, under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+MR-1 stays partial.
+
+| Item | Record |
+| --- | --- |
+| Path and phase | The two host paths of the first part, above. |
+| MEM IDs | MEM-01 in part (installed memory, and what is free where the system says; not a container's limit or other running copies of GoPMgr), MEM-03 in part (estimated before the chart is loaded, and only one simulation runs at a time, so two cannot count on the same memory; imports, reports and other heavy work do not count against the limit), MEM-04 in part (a refusal says why and what to do), MEM-11 in part (a refusal is shown; that fewer workers were used is in the result and is not shown), MEM-12 in part (results do not change). |
+| Rule | Owner decision, 2026-12-26: fewer workers first, then a refusal if one does not fit; a cautious fixed limit where memory cannot be read. |
+| Profile and ceiling | 25% of installed memory, at most 50% of what the system says is free where it does (Linux), and 1 GiB where memory cannot be read (Windows, or a failed reading). **Proposed: these values await the owner's approval.** They are not a hardware profile (DEC-HARDWARE, OWN-10). |
+| Estimate | Bytes: 1,800 for each task and 6 for each byte of stored chart, for loading, decoding and scheduling; the samples (at most 16 MiB) and 32 for each iteration; and, for each worker, 568 for each task and 80 for each link. A worker's part is taken from the sizes of the types it copies, and a test compares it with what the runtime counts. |
+| Peak and estimate | macOS 27 arm64, 10 processors, 32 GB, higher of two runs, 50,000 and 200,000 tasks in four shapes (only a duration; with an estimate; with names and one link each; with three links, two assignments and costs each), 1 and 10 workers: the Go heap peaked at 65% to 90% of the estimate. At 50,000 tasks with three links: 258 MB of 371 with one worker, 552 of 735 with ten. At 200,000: 1,101 of 1,438 and 2,150 of 2,892. SQLite's copies are outside the Go heap; the estimate leaves room for them and they were not measured by themselves. Larger schedules, Linux and Windows: NOT MEASURED. |
+| What it allows | Tasks with three links, one worker: about 300,000 on 8 GB, 600,000 on 16 GB and 149,000 where memory cannot be read. At 100,000 tasks: 18, 45 and 5 workers. |
+| Admission | In `simulateChart`, after the simulation has its turn. SQLite counts the tasks and links without the chart being loaded, unless its size alone is over the limit; it took 0.3 s for 37 MB. |
+| Cleanup and retry | A refusal holds nothing and gives up its turn. Repeating it gives the same answer unless more memory is free. |
+| MEM-T results | MEM-T01, T03, T04, T11 and T12 NOT RUN as qualification cases. |
+| Residual | An estimate, not a hard boundary: memory can be taken by other programs after the reading. A chart saved between the count and the load is simulated on the earlier count. On macOS and where memory cannot be read, what is free is not known. |
+| Prohibited effects | No fewer iterations, no approximate result, no limit that is not reported when it refuses, and no unlimited fallback. |
 
 ### Worker scratch limit (TPT-013, 2026-12-21)
 

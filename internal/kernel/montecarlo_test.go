@@ -5,6 +5,7 @@ package kernel
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"math"
 	"math/rand/v2"
@@ -421,6 +422,60 @@ func TestRunMonteCarloStopsWhereverItIs(t *testing.T) {
 			if late := checks - n; late > int64(workers)+1 {
 				t.Errorf("stopped at check %d with %d workers: %d more checks followed", n, workers, late)
 			}
+		}
+	}
+}
+
+// TestMonteCarloMemoryCoversWhatAWorkerAllocates compares the estimate with
+// what the runtime counts for the workers added to one simulation. A field
+// or a list added to a worker's copy of the network and left out of the
+// estimate would let a simulation use more memory than it was allowed.
+func TestMonteCarloMemoryCoversWhatAWorkerAllocates(t *testing.T) {
+	const added = 4
+	for _, perTask := range []int{0, 1, 3} {
+		tasks := make(map[string]*Task)
+		links := 0
+		for i := range 5000 {
+			task := &Task{ID: fmt.Sprintf("T%05d", i), Duration: 2}
+			for back := 1; back <= perTask && back <= i; back++ {
+				task.Links = append(task.Links, Link{Pred: fmt.Sprintf("T%05d", i-back), Type: FinishToStart})
+				links++
+			}
+			tasks[task.ID] = task
+		}
+		allocated := func(workers int) uint64 {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			if r := RunMonteCarlo(context.Background(), tasks, 10, workers); !r.Valid {
+				t.Fatalf("simulation refused: %s", r.Error)
+			}
+			runtime.ReadMemStats(&after)
+			return after.TotalAlloc - before.TotalAlloc
+		}
+		allocated(1) // the first run may allocate what later ones reuse
+		got := (allocated(1+added) - allocated(1)) / added
+		_, estimate := MonteCarloMemory(len(tasks), links, 10)
+		if estimate < got*99/100 || estimate > got*115/100 {
+			t.Errorf("%d links per task: estimated %d bytes a worker, allocated %d", perTask, estimate, got)
+		}
+	}
+}
+
+// The samples stop growing at one batch, however many tasks there are.
+func TestMonteCarloMemorySharedByWorkers(t *testing.T) {
+	for _, tc := range []struct {
+		tasks, iterations int
+		want              uint64
+	}{
+		{0, 0, 0},
+		{10, 100, 10*100*8 + 100*32},
+		{50_000, 10_000, 16<<20 + 10_000*32},
+		{2_500_000, 100_000, 16<<20 + 100_000*32},
+		{10, -1, 0},                                  // refused by the simulation itself
+		{10, math.MaxInt, 10*100_000*8 + 100_000*32}, // likewise
+	} {
+		if got, _ := MonteCarloMemory(tc.tasks, 0, tc.iterations); got != tc.want {
+			t.Errorf("%d tasks, %d iterations: %d bytes, want %d", tc.tasks, tc.iterations, got, tc.want)
 		}
 	}
 }

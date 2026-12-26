@@ -4,6 +4,7 @@
 package db
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -201,4 +202,37 @@ func chartAuditEventCount(t *testing.T, d *Database, projectID string) int {
 		t.Fatalf("count chart audit events: %v", err)
 	}
 	return n
+}
+
+func TestChartExtentMeasuresWithoutLoading(t *testing.T) {
+	d := newBackupTestDB(t)
+	project, err := d.UpsertProject(Project{Name: "Extents"})
+	if err != nil {
+		t.Fatalf("UpsertProject: %v", err)
+	}
+	const all = 1 << 20
+	for _, tc := range []struct {
+		name, data   string
+		countUpTo    int64
+		nodes, edges int
+	}{
+		{"counted", `{"nodes":[{"id":"Ä"},{"id":"b"},{"id":"c"}],"edges":[{"from":"b","to":"c"}]}`, all, 3, 1},
+		{"at the size to count", `{"nodes":[{}]}`, 14, 1, 0},
+		{"past the size to count", `{"nodes":[{}]}`, 13, 0, 0},
+		{"no lists", `{"nodes":7}`, all, 0, 0},
+		{"not JSON", `{"nodes":[`, all, 0, 0},
+	} {
+		c, err := d.SaveChart(Chart{ProjectID: project.ID, Kind: "cpm", Title: tc.name, Data: tc.data})
+		if err != nil {
+			t.Fatalf("%s: SaveChart: %v", tc.name, err)
+		}
+		got, err := d.ChartExtent(c.ID, tc.countUpTo)
+		want := ChartExtent{ProjectID: project.ID, Kind: "cpm", Bytes: int64(len(tc.data)), Nodes: tc.nodes, Edges: tc.edges}
+		if err != nil || got != want {
+			t.Errorf("%s: %+v, %v; want %+v", tc.name, got, err, want)
+		}
+	}
+	if _, err := d.ChartExtent("missing", all); !errors.Is(err, ErrNoChart) {
+		t.Errorf("missing chart: %v, want ErrNoChart", err)
+	}
 }

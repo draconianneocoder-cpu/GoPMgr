@@ -453,15 +453,20 @@ type chartSimulation struct {
 	result  kernel.SimResult
 }
 
-// simulateChart loads the chart and simulates it. The caller has its turn
-// (simulationQueue), so that a waiting simulation holds no schedule. It
-// returns no result with an error.
+// simulateChart loads the chart and simulates it, on as many workers as the
+// computer has memory for. The caller has its turn (simulationQueue), so
+// that a waiting simulation holds no schedule and only one counts on that
+// memory. It returns no result with an error.
 func (a *App) simulateChart(ctx context.Context, chartID string, iterations int, workers int) (chartSimulation, error) {
 	d := a.requireDB()
 	if d == nil {
 		return chartSimulation{}, errors.New("no project open")
 	}
 	proj, err := d.GetProject()
+	if err != nil {
+		return chartSimulation{}, err
+	}
+	workers, err = simulationWorkersFor(d, chartID, iterations, workers)
 	if err != nil {
 		return chartSimulation{}, err
 	}
