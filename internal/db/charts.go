@@ -250,25 +250,25 @@ func (db *Database) GetChart(id string) (Chart, error) {
 	return scanChart(row)
 }
 
-// ChartExtent is how large a stored chart is.
+// ChartExtent is how large a chart is.
 type ChartExtent struct {
-	ProjectID, Kind string
-	Bytes           int64 // of Data
-	Nodes, Edges    int   // 0 if they were not counted
+	Bytes        int64 // of Data
+	Nodes, Edges int   // 0 if they were not counted
 }
 
 // ChartExtent measures a chart without loading it, so that a caller can
 // refuse one too large to load. SQLite reads the whole of Data to count the
 // nodes and edges, so a chart of more than countUpTo bytes is not counted,
-// nor is one whose Data is not JSON.
+// nor is one whose Data is not JSON. The counts can differ from what decoding
+// the chart gives: Go also takes a list named "Nodes" for the nodes.
 func (db *Database) ChartExtent(id string, countUpTo int64) (ChartExtent, error) {
 	var e ChartExtent
 	err := db.Conn.QueryRow(`
-		SELECT project_id, kind, octet_length(data),
+		SELECT octet_length(data),
 			CASE WHEN octet_length(data) <= ?1 AND json_valid(data) THEN COALESCE(json_array_length(data, '$.nodes'), 0) ELSE 0 END,
 			CASE WHEN octet_length(data) <= ?1 AND json_valid(data) THEN COALESCE(json_array_length(data, '$.edges'), 0) ELSE 0 END
 		FROM charts WHERE id = ?2
-	`, countUpTo, id).Scan(&e.ProjectID, &e.Kind, &e.Bytes, &e.Nodes, &e.Edges)
+	`, countUpTo, id).Scan(&e.Bytes, &e.Nodes, &e.Edges)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ChartExtent{}, ErrNoChart
 	}

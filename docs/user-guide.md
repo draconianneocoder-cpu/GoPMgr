@@ -390,14 +390,15 @@ summary. Tasks without estimates use their fixed CPM duration.
 GoPMgr first saves edits it has not saved yet, and does not simulate if they
 cannot be saved. A large schedule can take many seconds. **Stop** ends a run or
 an export; a stopped run gives no results and a stopped export saves no report.
+Opening another chart, closing the project, signing out or closing GoPMgr also
+stops it.
 
-A simulation uses at most a set share of the computer's memory. When a schedule
-is too large for every processor to work on it at once within that share, fewer
+A simulation uses at most a set share of the computer's memory, or a fixed
+amount where GoPMgr cannot read how much there is, as on Windows. When a schedule
+is too large for every processor to work on it at once within that limit, fewer
 do: the simulation takes longer and gives the same results. If it does not fit
 even then, it does not run, and the message says how much memory it needs and
 what you can do.
-Opening another chart, closing the project, signing out or closing GoPMgr also
-stops it.
 
 The CPM editor aside also has a **Schedule quality** panel. Choose the
 thresholds (GoPMgr default or DCMA-style, which is guidance, not a DCMA

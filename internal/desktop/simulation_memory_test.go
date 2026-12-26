@@ -97,6 +97,31 @@ func TestLimitedSimulationGivesTheSameResults(t *testing.T) {
 	}
 }
 
+// SQLite and Go do not read every chart alike: Go also takes a list named
+// "Nodes" for the nodes. The tasks that were loaded decide in the end, so
+// that such a chart is not taken for one without tasks.
+func TestSimulationCountsTheTasksItLoaded(t *testing.T) {
+	app, d, chart := newMonteCarloTestApp(t)
+	chart.ID, chart.Version = "", 0
+	chart.Data = strings.NewReplacer(`"nodes"`, `"Nodes"`, `"edges"`, `"Edges"`).Replace(chart.Data)
+	chart, err := d.SaveChart(chart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := db.ChartExtent{Bytes: int64(len(chart.Data)), Nodes: 2, Edges: 1}
+	fixed, perWorker := simulationMemory(size, 500)
+	for _, tc := range []struct {
+		room uint64
+		want int
+	}{{fixed + perWorker, 1}, {fixed, 0}} {
+		useMemory(t, sysmem.Info{Total: 4 * tc.room}, nil)
+		r, err := app.RunChartMonteCarlo(chart.ID, 500, 8)
+		if (err != nil) != (tc.want == 0) || r.Workers != tc.want {
+			t.Errorf("room for %d workers: got %d, %v", tc.want, r.Workers, err)
+		}
+	}
+}
+
 // A schedule that does not fit is refused before it is read, by the run and
 // by the report, and the next simulation gets its turn. This chart cannot be
 // decoded, so an answer about its contents would show that it was read.
@@ -106,7 +131,7 @@ func TestSimulationIsRefusedBeforeItsChartIsLoaded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Its 22 bytes are too many for the first computer. The second has room
+	// Its 20 bytes are too many for the first computer. The second has room
 	// for them and not for the task they hold.
 	var refusals []error
 	for _, total := range []uint64{400, 4000} {

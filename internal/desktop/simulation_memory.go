@@ -31,7 +31,7 @@ const (
 	// it is stored in. They cover the highest readings of the measurements in
 	// the record named above, and SQLite's own copies.
 	simulationBytesPerTask     = 1800
-	simulationBytesPerDataByte = 6
+	simulationBytesPerDataByte = 8
 )
 
 // simulationLimit is the memory a simulation may use, in bytes.
@@ -86,19 +86,25 @@ func simulationMemory(e db.ChartExtent, iterations int) (fixed, perWorker uint64
 	return shared + uint64(e.Bytes)*simulationBytesPerDataByte + uint64(e.Nodes)*simulationBytesPerTask, perWorker
 }
 
-// simulationWorkersFor gives the workers a simulation of the stored chart
-// may use, before the chart is loaded, or why it may not run. requested is
-// RunMonteCarlo's: none or less asks for one per processor.
-func simulationWorkersFor(d *db.Database, chartID string, iterations, requested int) (int, error) {
-	limit := simulationLimitFor(capacityMemory())
-	// #nosec G115 -- a sixth of a uint64 fits an int64.
-	extent, err := d.ChartExtent(chartID, int64(limit.now/simulationBytesPerDataByte))
+// admit refuses a simulation of a stored chart that has no room for one
+// worker, before the chart is loaded.
+func (l simulationLimit) admit(d *db.Database, chartID string, iterations int) error {
+	// #nosec G115 -- an eighth of a uint64 fits an int64.
+	stored, err := d.ChartExtent(chartID, int64(l.now/simulationBytesPerDataByte))
 	if err != nil {
-		return 0, err
+		return err
 	}
+	_, err = l.workersFor(stored, iterations, 1)
+	return err
+}
+
+// workersFor gives the workers a simulation of a chart may use, or why it
+// may not run. requested is RunMonteCarlo's: none or less asks for one per
+// processor.
+func (l simulationLimit) workersFor(e db.ChartExtent, iterations, requested int) (int, error) {
 	if requested <= 0 {
 		requested = runtime.NumCPU()
 	}
-	fixed, perWorker := simulationMemory(extent, iterations)
-	return limit.workers(fixed, perWorker, requested)
+	fixed, perWorker := simulationMemory(e, iterations)
+	return l.workers(fixed, perWorker, requested)
 }

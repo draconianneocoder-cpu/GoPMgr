@@ -227,7 +227,7 @@ func TestChartExtentMeasuresWithoutLoading(t *testing.T) {
 			t.Fatalf("%s: SaveChart: %v", tc.name, err)
 		}
 		got, err := d.ChartExtent(c.ID, tc.countUpTo)
-		want := ChartExtent{ProjectID: project.ID, Kind: "cpm", Bytes: int64(len(tc.data)), Nodes: tc.nodes, Edges: tc.edges}
+		want := ChartExtent{Bytes: int64(len(tc.data)), Nodes: tc.nodes, Edges: tc.edges}
 		if err != nil || got != want {
 			t.Errorf("%s: %+v, %v; want %+v", tc.name, got, err, want)
 		}
