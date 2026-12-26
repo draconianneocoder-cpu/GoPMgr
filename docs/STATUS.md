@@ -245,12 +245,13 @@ Priorities are in [ROADMAP.md](ROADMAP.md); detail is in the
 
 ## Resource resilience
 
-Planning direction integrated 2026-11-14; no runtime behavior changed.
+Planning direction integrated 2026-11-14. The first part of the MR-1 Monte Carlo
+pilot is implemented (2026-12-25).
 
 | Item | Status | Pointer |
 | --- | --- | --- |
 | Global/subsystem memory admission and bounded queues | Not implemented. Required development contract MEM-01–12, stages MR-0–5; numeric profiles remain DEC-HARDWARE/OWN-10 decisions | [contract](design/resource-resilience.md) |
-| Existing Monte Carlo path | In-process tasks × iterations allocation with fixed input/worker caps; machine-aware preflight and cancellation are the first proposed MR-1 pilot, not implemented protection | `internal/desktop/app_charts.go`, `internal/kernel/montecarlo.go` |
+| Monte Carlo path (MR-1 pilot) | Partial since 2026-12-25: samples held to 16 MiB with exact results, one simulation at a time, and a stop on request, when its project closes, at sign-out and when the window closes. Open: an estimate and reservation before the chart is loaded, and a memory ceiling, whose value needs the owner (DEC-HARDWARE, OWN-10) | [record](testing/resource-resilience-assurance.md#monte-carlo-memory-and-stopping-mr-1-pilot-first-part-2026-12-25) |
 | Heavy-work worker isolation and safe retry | Accepted ADR-010 foundation and proposed ADR-015 detail; production global supervisor/admission and installed OOM containment not established. MR-1 host protection does not wait for G1 | [work sequence](design/resource-resilience.md#work-sequence-and-delivery-gates) |
 | Durability and qualification | Per-slice MEM-T01–12 are NOT RUN. No new queued-job journal, every-keystroke guarantee or cross-platform memory claim; existing format/audit/retention gates remain | [assurance](testing/resource-resilience-assurance.md) |
 

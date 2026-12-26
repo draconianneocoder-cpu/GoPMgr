@@ -338,6 +338,29 @@ until the owner confirms them.
 | Residual | Arrow's per-column and per-chunk set-up is bounded, not removed. Honest files whose footer would cost more than 128 MiB to parse (about 6,900 row groups of 10 columns, or 700 of 100, with statistics) are refused, though a preview reads only their first groups. The estimate is measured for the shapes tried (forged lists, declared children, deep and wide schemas, long writer names, honest files), not proved for every footer; it counts heap allocation only, and a 12,000-deep schema also grows the goroutine stack by about 4 MB. CPU is not bounded separately: a writer name near the limit (about 6 MB) took Arrow 0.2 s to parse. The footer walk and its estimate track arrow-go v18.9.0: an upgrade that changes the footer's list fields, its struct sizes or its parse cost fails `TestFooterLayoutMatchesArrowDecoder` or `TestFooterCostBoundsArrow`, and `footerLayout` or the cost terms must then be updated. JSON decoding allocates about six short-lived copies of each value. Parquet codec allocations (H5) remain unverified. |
 | Prohibited effects | No silent cap: an oversized or costly file is refused with an error naming its rows, columns, row groups or metadata size, never truncated. Forged row counts are refused as malformed. |
 
+### Monte Carlo memory and stopping (MR-1 pilot, first part, 2026-12-25)
+
+Bounds the samples a simulation keeps, runs one simulation at a time and lets
+it be stopped, under the
+[development contract](../design/resource-resilience.md#mandatory-slice-handoff).
+MR-1 stays partial: no memory is estimated or reserved before the chart is
+loaded, and no ceiling is set.
+
+| Item | Record |
+| --- | --- |
+| Path and phase | The existing host paths `App.RunChartMonteCarlo` and `App.ExportChartMonteCarloRiskReport`; MR-0 inventory entry and the contract's first proposed MR-1 pilot. |
+| MEM IDs | MEM-02 in part (what the simulation itself allocates is measured below), MEM-04 in part (one runs, others wait and can be stopped while waiting; a waiting one holds no chart, transaction or lock; their number and age are not limited), MEM-07 in part (a turn is given up only after every worker goroutine has ended), MEM-10 in part (stopped when its project closes or its session ends; an edit made during a run is not detected, as before), MEM-11 in part (running, stopping, stopped and failed are told apart; waiting is not), MEM-12 in part (results stay exact). MEM-01 and MEM-03 are not met: machine capacity is not read and nothing is reserved. MEM-05: saving does not wait for a simulation; no reserve is kept for it. |
+| Owners | The roadmap allows this pilot under its own bounded authorization. The owner asked on 2026-12-25 for the resource resilience work to be finished; reading that as the authorization is the author's assumption. Plan reviewed by a separate model. No independent human review. |
+| Input and output bounds | 50,000 tasks, 10,000 iterations and 64 workers, as before. Samples kept at once: at most 2,097,152 (16 MiB), or one task's if larger. |
+| Method | Each iteration's random state is saved before it draws, so a later pass redraws the same samples for the tasks that did not fit. Only tasks whose duration varies keep samples. Percentiles are exact and come from the same draws as before. On arm64 their last digit can differ from earlier builds, because the compiler used to fuse a multiplication and an addition or not depending on where the function was inlined; the rounding is now explicit. |
+| Profile and ceiling | None approved (DEC-HARDWARE, OWN-10): BLOCKED. |
+| Peak and estimate | Go heap objects above the loaded schedule, macOS 27 arm64, 10 workers, higher of two runs, before and after: 500 tasks × 10,000 iterations 49.1 and 21.8 MB; 5,000 × 10,000 491.6 and 58.7 MB; 20,000 × 1,000 418.7 and 172.4 MB; 50,000 × 100 586.3 and 404.1 MB. 50,000 × 10,000 used 441.2 MB in one run; it was not run before the change, when its samples alone needed 4 GB. What remains grows with workers × tasks, about 0.8 KB each. Loading and decoding the chart, the webview and the whole process were not measured. |
+| Admission, queue, cancellation | One turn, in `simulationQueue`. Stop, closing or changing the project, signing out and closing the window end a running or waiting simulation. A stop took at most 47 ms at 50,000 tasks and 4 ms at 5,000. Loading the chart and the scheduling check before a simulation are not interrupted, and neither is a report being laid out. A report can be stopped until its save dialog opens. |
+| Cleanup and retry | A stopped simulation returns no numbers and writes no file. Repeating it gives the full result. |
+| Identity and durability | The report's project, chart and result now come from one read; before, they came from two. The panel does not simulate when the latest edits could not be saved. Nothing new is stored. |
+| MEM-T results | MEM-T02, T04, T07, T10, T11 and T12 NOT RUN as qualification cases. Tests cover the bound on memory, exact percentiles past one block, a stop at every stage, the turn and each reason to stop. |
+| Prohibited effects | No smaller calculation, approximate percentile or silent limit. |
+
 ### Worker scratch limit (TPT-013, 2026-12-21)
 
 Ends a plugin worker whose private directory exceeds its release's limit
