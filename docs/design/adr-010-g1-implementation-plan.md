@@ -356,10 +356,10 @@ wait bounds. A cancel command starts the same period when the host sends it.
 The host stays connected meanwhile, so that the worker can answer, and the
 scratch and memory limits still apply. If the session ends earlier, the worker
 gets no second period. A job that completes in spite of the command lifts it.
-That the host stays connected and that a completed job lifts the period are
-interpretations of 2026-12-25 of [transport
-§5.1](adr-010-g1-transport-design.md#51-grace-period-escalation-and-shutdown-bound-g1-q5).
-The maintainer has not confirmed them yet. No host code sends the command.
+The maintainer [confirmed both
+rules](../review/worker-cancel-owner-decisions-2026-12-25.md) on 2026-12-25: the
+host stays connected, and a completed job lifts the period. No host code sends
+the command.
 
 After the bound expires, the supervisor continues cleanup
 and refuses new launches of that plugin until the overdue child is
