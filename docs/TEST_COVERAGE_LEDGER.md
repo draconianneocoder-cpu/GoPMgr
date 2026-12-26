@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 82.4%
+## `internal/desktop` — 82.5%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 through generated Wails v3 bindings in
@@ -462,7 +462,7 @@ which the tests of its callers check.
 ordinary file in its folder is open to all users, because the usual test folder
 is private and would pass with no protection at all.
 
-## `internal/db` — 79.8%
+## `internal/db` — 79.9%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
