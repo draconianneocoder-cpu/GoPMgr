@@ -352,7 +352,11 @@ to preserve the PID admission invariant in transport §3.3. Callers
 cancel their admitted RPC stream before requesting shutdown.
 
 Shutdown callers share the provisional one-second grace and two-second
-wait bounds. After the bound expires, the supervisor continues cleanup
+wait bounds. A cancel command starts the same period when the host sends it.
+The host stays connected meanwhile, so that the worker can answer, and the
+scratch and memory limits still apply. If the session ends earlier, the worker
+gets no second period. A job that completes in spite of the command lifts it.
+After the bound expires, the supervisor continues cleanup
 and refuses new launches of that plugin until the overdue child is
 reaped. Other plugins and healthy concurrent runs remain eligible within
 the [worker limit](#g1-5-worker-limit).
@@ -1214,10 +1218,6 @@ transfer (TPT-020). It first has to find one of its own.
 Still open in G1-8, so the Windows transport is not final:
 
 - the offline runs from the installed package;
-- a time limit after a cancel command. The command alone starts no grace period:
-  a planted worker that did not react stayed until the caller's own limit. No
-  host code sends the command yet. Code that does must also start the [grace
-  timer](adr-010-g1-transport-design.md#51-grace-period-escalation-and-shutdown-bound-g1-q5);
 - the numbers of [section 5](#5-test-plan) on approved hardware. The times
   above are from CI and development machines;
 - Windows 11 desktop, and a signed, installed worker.
@@ -1240,9 +1240,9 @@ real pipe:
    the host closes the pipe. After a cancel command the host's end stays open,
    so the worker closes a pipe that still has its write.
 
-The worker has to exit with 21 by itself. After a cancel command it gets one
-second, measured by the test, because the command starts no grace period in the
-host. A bridge that had to give up on the write makes the worker exit with 38.
+The worker has to exit with 21 by itself. After a cancel command the host ends
+it after [one second](#g1-5-unix-process-ownership), which fails the test.
+A bridge that had to give up on the write makes the worker exit with 38.
 
 Three faults were planted on macOS, with the bridge over a socket: a host that
 reads on, a close that waits for the write, and a cancel command held back

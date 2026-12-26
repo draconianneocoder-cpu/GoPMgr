@@ -123,11 +123,15 @@ func (w *worker) enforce(exceeded Resource, reason error) bool {
 }
 
 // settle lifts the limits once the host has the final result, which they can
-// no longer undo. The session ends the worker next.
-func (w *worker) settle() {
+// no longer undo. The session ends the worker next. A cancel command that came
+// too late to stop the job is lifted too: the worker now waits for the host.
+func (w *worker) settle(completed bool) {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	w.settled = true
+	if completed {
+		w.cancelDeadline = time.Time{}
+	}
 }
 
 // scratchUse adds up the logical sizes below dir, following no links. It ends

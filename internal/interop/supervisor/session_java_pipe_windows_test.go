@@ -83,16 +83,13 @@ func TestJavaWorkerLeavesWithAStuckWrite(t *testing.T) {
 		cancelJavaJobs(t, 10, start, func(ctx context.Context, run *worker, canceled func()) error {
 			return serveStuckJavaJob(ctx, run, hold, func(stream *jobStream) error {
 				canceled()
-				sent := time.Now()
 				if err := stream.sendNext(&v1.HostCommand{Command: &v1.HostCommand_Cancel{
 					Cancel: &v1.CancelCommand{Reason: v1.CancelReason_CANCEL_REASON_REQUESTED}}}); err != nil {
 					return err
 				}
-				// The command starts no grace period, so nothing else bounds this.
+				// The host stays connected for the grace period. A worker that
+				// needs longer is ended, which fails the check of its exit.
 				<-stream.Context().Done()
-				if took := time.Since(sent); took > shutdownGrace {
-					t.Errorf("the worker needed %v to leave", took)
-				}
 				return stream.Context().Err()
 			})
 		})

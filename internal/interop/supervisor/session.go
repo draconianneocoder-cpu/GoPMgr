@@ -105,7 +105,7 @@ func (w *worker) serveSession(ctx context.Context, deadline time.Time, jobID str
 	rejected := make(chan error, 1)
 	listener := &workerSessionListener{Listener: w.endpoint.Listener()}
 	v1.RegisterWorkerSessionServer(server, &workerSessionServer{connect: func(raw v1.WorkerSession_ConnectServer) error {
-		stream := &jobStream{stream: raw, jobID: jobID, settle: w.settle, disconnect: listener.closeConnection}
+		stream := &jobStream{stream: raw, jobID: jobID, startGrace: w.startGrace, settle: w.settle, disconnect: listener.closeConnection}
 		admitted = stream
 		hostSide := false
 		err := contract.ExchangeHostReady(stream, key, identity.operationID, func(hello *v1.WorkerHello) (*v1.HostCommand, error) {
