@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // in the rendered chart automatically.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
-  import { nextRowNumber } from './_stats_types';
+  import { aligned, nextRowNumber } from './_stats_types';
 
   interface ControlDoc {
     title?: string;
@@ -34,12 +34,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addRow() {
     const next = nextRowNumber(doc.x, 1);
+    doc.y = [...aligned(doc.y, doc.x.length), null];
     doc.x = [...doc.x, next];
-    doc.y = [...doc.y, null];
   }
   function removeRow(i: number) {
+    doc.y = aligned(doc.y, doc.x.length).filter((_, idx) => idx !== i);
     doc.x = doc.x.filter((_, idx) => idx !== i);
-    doc.y = doc.y.filter((_, idx) => idx !== i);
   }
   function resetLimits() {
     doc.mean = 0;

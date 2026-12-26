@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // grid — but the chart renders as vertical bars. Same data model
   // (categories + named series of values).
   import StatsEditorShell from './_stats_editor_shell.svelte';
+  import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
   import TablePager from './TablePager.svelte';
 
@@ -71,14 +72,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function addCategory() {
     change({
       categories: [...doc.categories, ''],
-      series: doc.series.map((s) => ({ ...s, values: [...s.values, null] })),
+      series: doc.series.map((s) => ({ ...s, values: [...aligned(s.values, doc.categories.length), null] })),
     });
     categoryPage = lastPage(doc.categories.length, CATEGORIES_SHOWN);
   }
   function removeCategory(i: number) {
     change({
       categories: without(doc.categories, i),
-      series: doc.series.map((s) => ({ ...s, values: without(s.values, i) })),
+      series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
     });
   }
   function addSeries() {

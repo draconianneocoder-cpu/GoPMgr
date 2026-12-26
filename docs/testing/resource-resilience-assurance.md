@@ -456,7 +456,7 @@ KRN-05 stays open.
 | Identity and durability | An edit stores the same document as before. A test edits every kind of box and compares the whole stored document each time. |
 | Built application | macOS 27.3.1 arm64, throwaway data, a generated histogram of 128 resources × 250 days: a value, the name of a series and the name of a day were changed on the second page of days and of series, and all three were there after the chart was closed and opened again. The application was not restarted in between. The page process peaked at 219 MB over the whole visit. This was before the correction that stopped a repeated layout after an edit (REL-51). Other platforms: NOT RUN. |
 | MEM-T results | MEM-T02 and T12 NOT RUN as qualification cases. |
-| Residual | Memory still grows with resources × days, because the document, its text and its layout are held whole. Each edit still writes the whole document out once. The line chart editor and the other statistics editors follow every value as before; nothing in the application generates a large one. |
+| Residual | Memory still grows with resources × days, because the document, its text and its layout are held whole. Each edit still writes the whole document out at least twice: at once to notice the change, and again for the save that follows. Automatic saving does so at its interval. The line chart editor and the other statistics editors follow every value as before; nothing in the application generates a large one. |
 | Prohibited effects | No value is left out, rounded or combined, and no limit is applied. |
 
 | Resources × days | Before, MiB | After, MiB | Before, s | After, s |

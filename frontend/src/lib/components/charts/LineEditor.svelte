@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // numbers) and one or more named series of y-values aligned to
   // that x-axis.
   import StatsEditorShell from './_stats_editor_shell.svelte';
+  import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
 
   interface SeriesDef {
@@ -33,12 +34,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   function addX() {
-    doc.x_str = [...(doc.x_str ?? []), ''];
-    for (const s of doc.series) s.y.push(null);
+    const points = doc.x_str ?? [];
+    for (const s of doc.series) s.y = [...aligned(s.y, points.length), null];
+    doc.x_str = [...points, ''];
   }
   function removeX(i: number) {
-    doc.x_str = (doc.x_str ?? []).filter((_, idx) => idx !== i);
-    for (const s of doc.series) s.y = s.y.filter((_, idx) => idx !== i);
+    const points = doc.x_str ?? [];
+    for (const s of doc.series) s.y = aligned(s.y, points.length).filter((_, idx) => idx !== i);
+    doc.x_str = points.filter((_, idx) => idx !== i);
   }
   function addSeries() {
     const n = (doc.x_str ?? []).length;

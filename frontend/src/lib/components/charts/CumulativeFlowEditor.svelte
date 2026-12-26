@@ -9,7 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // stack) is editable via the up/down arrows on each state header.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
-  import { nextRowNumber } from './_stats_types';
+  import { aligned, nextRowNumber } from './_stats_types';
 
   interface CumFlowDoc {
     title?: string;
@@ -31,17 +31,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addDay() {
     const next = nextRowNumber(doc.days, 1);
-    doc.days = [...doc.days, next];
     for (const name of doc.state_order) {
-      doc.states[name] = [...(doc.states[name] ?? []), null];
+      doc.states[name] = [...counts(name), null];
     }
+    doc.days = [...doc.days, next];
     doc.states = { ...doc.states };
   }
   function removeDay(i: number) {
-    doc.days = doc.days.filter((_, idx) => idx !== i);
     for (const name of doc.state_order) {
-      doc.states[name] = (doc.states[name] ?? []).filter((_, idx) => idx !== i);
+      doc.states[name] = counts(name).filter((_, idx) => idx !== i);
     }
+    doc.days = doc.days.filter((_, idx) => idx !== i);
     doc.states = { ...doc.states };
   }
   function addState() {
@@ -70,8 +70,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const value = doc.states[state]?.[day];
     return value === undefined ? 0 : value;
   }
+  const counts = (state: string) => aligned(doc.states[state], doc.days.length, 0);
   function setCell(state: string, day: number, value: number | null) {
-    doc.states[state] ??= new Array(doc.days.length).fill(0);
+    doc.states[state] = counts(state);
     doc.states[state][day] = value;
     doc.states = { ...doc.states };
   }

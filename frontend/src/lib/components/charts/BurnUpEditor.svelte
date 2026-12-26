@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // have the same length; the editor enforces this when adding rows.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
-  import { nextRowNumber } from './_stats_types';
+  import { aligned, nextRowNumber } from './_stats_types';
 
   interface BurnUpDoc {
     title?: string;
@@ -24,17 +24,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function addRow() {
     const nextDay = nextRowNumber(doc.days, 1);
-    doc.days.push(nextDay);
-    doc.completed.push(null);
-    doc.scope.push(doc.scope.length > 0 ? doc.scope[doc.scope.length - 1] : 0);
-    doc.days = [...doc.days];
-    doc.completed = [...doc.completed];
-    doc.scope = [...doc.scope];
+    const scope = aligned(doc.scope, doc.days.length);
+    doc.completed = [...aligned(doc.completed, doc.days.length), null];
+    doc.scope = [...scope, scope.length > 0 ? scope[scope.length - 1] : 0];
+    doc.days = [...doc.days, nextDay];
   }
   function removeRow(i: number) {
+    doc.completed = aligned(doc.completed, doc.days.length).filter((_, idx) => idx !== i);
+    doc.scope = aligned(doc.scope, doc.days.length).filter((_, idx) => idx !== i);
     doc.days = doc.days.filter((_, idx) => idx !== i);
-    doc.completed = doc.completed.filter((_, idx) => idx !== i);
-    doc.scope = doc.scope.filter((_, idx) => idx !== i);
   }
 </script>
 
