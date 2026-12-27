@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"math/bits"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,11 +20,11 @@ import (
 )
 
 const (
-	maxBackupEntries     = 34
-	maxBackupProjectSize = 1 << 30
-	maxBackupManifest    = 1 << 20
-	maxBackupCertSize    = 16 << 20
-	maxBackupTotalSize   = maxBackupProjectSize + 32*maxBackupCertSize + maxBackupManifest
+	maxBackupEntries            = 34
+	backupSizeWithoutSpaceCheck = 1 << 30
+	maxBackupManifest           = 1 << 20
+	maxBackupCertSize           = 16 << 20
+	maxBackupTotalSize          = backupSizeWithoutSpaceCheck + 32*maxBackupCertSize + maxBackupManifest
 )
 
 // RestoreArchivalBundle validates a GoPMgr archive and publishes only its
@@ -52,7 +54,7 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	}
 
 	entries := make(map[string]*zip.File, len(zr.File))
-	var total uint64
+	var ancillarySize uint64
 	for _, f := range zr.File {
 		if !validBackupEntryName(f.Name) || !f.Mode().IsRegular() {
 			return manifest, fmt.Errorf("backup archive contains unsafe entry %q", f.Name)
@@ -63,17 +65,16 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 		limit := uint64(maxBackupCertSize)
 		switch f.Name {
 		case entryProjectV1, entryProjectV2:
-			limit = maxBackupProjectSize
+			// Apply the project limit after the manifest selects the entry.
+			entries[f.Name] = f
+			continue
 		case "manifest.json":
 			limit = maxBackupManifest
 		}
 		if f.UncompressedSize64 > limit {
 			return manifest, fmt.Errorf("backup entry %q exceeds its size limit", f.Name)
 		}
-		total += f.UncompressedSize64
-		if total > maxBackupTotalSize {
-			return manifest, fmt.Errorf("backup archive exceeds its total size limit")
-		}
+		ancillarySize += f.UncompressedSize64
 		entries[f.Name] = f
 	}
 
@@ -106,6 +107,25 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	if manifest.EntrySHA256[projectEntryName] == "" {
 		return manifest, errors.New("backup manifest is missing the project digest")
 	}
+	// The other schema's entry, if present, keeps its former bound.
+	for _, name := range []string{entryProjectV1, entryProjectV2} {
+		if f := entries[name]; name != projectEntryName && f != nil {
+			if f.UncompressedSize64 > backupSizeWithoutSpaceCheck {
+				return manifest, fmt.Errorf("backup entry %q exceeds its size limit", name)
+			}
+			ancillarySize += f.UncompressedSize64
+		}
+	}
+	// Only the selected project's bytes above the old ceiling are exempt.
+	projectCharge := min(projectFile.UncompressedSize64, backupSizeWithoutSpaceCheck)
+	if ancillarySize+projectCharge > maxBackupTotalSize {
+		return manifest, errors.New("backup archive exceeds its total size limit")
+	}
+
+	dir := filepath.Dir(destPath)
+	if err := checkRestoreSpace(dir, projectFile.UncompressedSize64); err != nil {
+		return manifest, err
+	}
 	for name, f := range entries {
 		if name == "manifest.json" {
 			continue
@@ -128,7 +148,7 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	} else if !os.IsNotExist(err) {
 		return manifest, err
 	}
-	staging, err := os.CreateTemp(filepath.Dir(destPath), ".gopmgr-restore-*")
+	staging, err := os.CreateTemp(dir, ".gopmgr-restore-*")
 	if err != nil {
 		return manifest, fmt.Errorf("create restore staging file: %w", err)
 	}
@@ -170,7 +190,7 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	// does. Nothing has used the restored project yet, so if that cannot be
 	// made durable, take it back and fail the restore; the archive is
 	// unchanged and the user can restore again.
-	if err := SyncDirectory(filepath.Dir(destPath)); err != nil {
+	if err := SyncDirectory(dir); err != nil {
 		if removeErr := os.Remove(destPath); removeErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove restored project: %w", removeErr))
 		}
@@ -271,4 +291,28 @@ func extractZipEntry(f *zip.File, out *os.File, expectedDigest string) (err erro
 		return errors.New("extracted project failed its SHA-256 check")
 	}
 	return nil
+}
+
+// The free-space reading is a snapshot. Concurrent writes and filesystem
+// quotas may still cause extraction or sync to fail.
+func checkRestoreSpace(dir string, size uint64) error {
+	available, err := restoreAvailableBytes(dir)
+	if err != nil {
+		if size <= backupSizeWithoutSpaceCheck {
+			return nil
+		}
+		return fmt.Errorf("cannot check free disk space for this large backup: %w", err)
+	}
+	if size > available {
+		return fmt.Errorf("restoring this backup needs %d bytes of disk space, with %d bytes available. Free disk space and try restoring again", size, available)
+	}
+	return nil
+}
+
+func availableBlockBytes(blocks, blockSize uint64) uint64 {
+	high, low := bits.Mul64(blocks, blockSize)
+	if high != 0 {
+		return math.MaxUint64
+	}
+	return low
 }
