@@ -86,9 +86,23 @@ and final chart revision and contents on macOS 27.3.1 arm64 and Ubuntu
 `GOPMGR_TEST_LARGE_RESTORE=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestRestoreLargeEncryptedProject$' -count=1 -v`.
 Use a disk-backed temporary directory with at least 6 GiB free.
 
-The fixture has the current SQLCipher schema. Packaged UI, migration of a
-large older project, a real disk-full race, and application-wide MEM acceptance
-remain open.
+A macOS 27.3.1 test used a 96 MiB HFS+ disk image. A separate writer filled
+the volume after restore created its staging file. The destination write
+returned ENOSPC. Restore left neither the destination nor its staging file
+and left the other writer's file at its original size. After removing that file, the same
+archive restored byte-for-byte. The original implementation passed those
+checks but failed the test's recovery-message assertion. It now tells the
+user to free disk space and retry. A separate run that disabled staging
+cleanup failed because the partial file remained.
+
+To reproduce, mount a disposable disk image of at most 128 MiB with at least
+8 MiB free. Keep the archive and Go temporary directory on the host volume.
+Run `GOPMGR_TEST_RESTORE_VOLUME=/path/to/mount python3 scripts/native-go-env.py go -- go test ./internal/db -run '^TestRestoreArchivalBundleCanRetryAfterDestinationFills$' -count=1 -v`.
+The test fills the disposable volume and removes its own temporary files.
+
+The encrypted fixture has the current SQLCipher schema. Packaged UI,
+migration of a large older project, other filesystems' late disk-full
+behavior, and application-wide MEM acceptance remain open.
 
 
 ### KRN-05 histogram point colors (2026-12-04)

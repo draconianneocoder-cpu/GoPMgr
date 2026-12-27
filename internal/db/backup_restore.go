@@ -150,7 +150,7 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	}
 	staging, err := os.CreateTemp(dir, ".gopmgr-restore-*")
 	if err != nil {
-		return manifest, fmt.Errorf("create restore staging file: %w", err)
+		return manifest, restoreSpaceAdvice(fmt.Errorf("create restore staging file: %w", err))
 	}
 	tempPath := staging.Name()
 	defer func() {
@@ -169,12 +169,12 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 		return manifest, err
 	}
 	if err := staging.Sync(); err != nil {
-		return manifest, fmt.Errorf("sync restore staging file: %w", err)
+		return manifest, restoreSpaceAdvice(fmt.Errorf("sync restore staging file: %w", err))
 	}
 	closeErr := staging.Close()
 	staging = nil
 	if closeErr != nil {
-		return manifest, fmt.Errorf("close restore staging file: %w", closeErr)
+		return manifest, restoreSpaceAdvice(fmt.Errorf("close restore staging file: %w", closeErr))
 	}
 	archiveCloseErr := zr.Close()
 	archiveClosed = true
@@ -193,8 +193,9 @@ func RestoreArchivalBundle(archivePath, destPath string) (manifest BackupManifes
 	if err := SyncDirectory(dir); err != nil {
 		if removeErr := os.Remove(destPath); removeErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove restored project: %w", removeErr))
+			return manifest, fmt.Errorf("make restored project durable: %w", err)
 		}
-		return manifest, fmt.Errorf("make restored project durable: %w", err)
+		return manifest, restoreSpaceAdvice(fmt.Errorf("make restored project durable: %w", err))
 	}
 	return manifest, nil
 }
@@ -285,12 +286,24 @@ func extractZipEntry(f *zip.File, out *os.File, expectedDigest string) (err erro
 	}()
 	h := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(out, h), r); err != nil {
-		return fmt.Errorf("extract project database: %w", err)
+		extractErr := fmt.Errorf("extract project database: %w", err)
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Op == "write" && pathErr.Path == out.Name() {
+			return restoreSpaceAdvice(extractErr)
+		}
+		return extractErr
 	}
 	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), expectedDigest) {
 		return errors.New("extracted project failed its SHA-256 check")
 	}
 	return nil
+}
+
+func restoreSpaceAdvice(err error) error {
+	if isRestoreDiskFull(err) {
+		return fmt.Errorf("%w. Free disk space and try restoring again", err)
+	}
+	return err
 }
 
 // The free-space reading is a snapshot. Concurrent writes and filesystem

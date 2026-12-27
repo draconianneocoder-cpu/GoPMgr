@@ -463,7 +463,7 @@ which the tests of its callers check.
 ordinary file in its folder is open to all users, because the usual test folder
 is private and would pass with no protection at all.
 
-## `internal/db` — 79.9%
+## `internal/db` — 79.8%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
@@ -1797,6 +1797,7 @@ credential policy. See [P5 evidence and limits](engineering/adr-013-zizmor.md).
 
 ### Restore publication safety (2026-11-06)
 
+- internal/db/restore_disk_full_darwin_test.go: opt-in test on a bounded disk image. Forces a real write failure after the free-space check, checks recovery guidance and cleanup, and retries the same archive byte-for-byte.
 - internal/db/backup_restore_safety_test.go: deterministic extraction-time destination creation, unrelated scratch preservation, understated ZIP size rejection, and CRC32-colliding archive mutation. PROJ-07 covers destination space, the combined archive budget, and an opt-in byte-for-byte restore over 1 GiB. A test-only ZIP reader triggers the boundary without production hooks or timing sleeps; initial unsafe behavior was observed before repair.
 - internal/db/publish_restore_test.go: real native no-replace publication succeeds only for an absent destination and preserves existing file bytes/mode, directory identity and dangling symlinks; failure retains staging for its owner to clean up. Since 2026-12-08 (review R-4) the same table runs against every publication strategy that `publish_restore_unix_test.go` (macOS, Linux), `publish_restore_windows_test.go` and `publish_restore_other_test.go` list: on macOS and Linux also the hard-link and checked-rename fallbacks. Dropping the checked rename's check, or keeping the staging name after a link, fails it.
 - internal/db/publish_restore_unix_test.go (added 2026-12-08): a restore into a folder that can be written but not read, so it cannot be synced, fails and leaves nothing; encrypting a project in such a folder fails before the database is replaced, and keeps the plaintext project without a backup. Dropping either sync, or keeping the restored file when the sync fails, fails a test. Which file systems take each fallback was verified with a throwaway test on macOS ExFAT and FAT volumes; on Linux the fallbacks ran only under these tests.

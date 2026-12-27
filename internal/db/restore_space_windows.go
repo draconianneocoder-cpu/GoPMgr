@@ -4,6 +4,7 @@
 package db
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -23,4 +24,8 @@ func restoreAvailableBytes(dir string) (uint64, error) {
 	var available uint64
 	err = windows.GetDiskFreeSpaceEx(directory, &available, nil, nil)
 	return available, err
+}
+
+func isRestoreDiskFull(err error) bool {
+	return errors.Is(err, windows.ERROR_DISK_FULL) || errors.Is(err, windows.ERROR_HANDLE_DISK_FULL)
 }
