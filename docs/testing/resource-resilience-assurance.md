@@ -76,6 +76,15 @@ part of MEM-02 and confirmed the stored revision and content for part of
 MEM-09 and MEM-12. Full envelope, recovery and qualification cases remain
 open.
 
+On 2026-12-27, `saveVersionedChart` began translating the two known
+Wails size errors into guidance to keep the editor open and copy changes
+elsewhere. In `frontend`, run `npx vitest run src/lib/chart-conflict.test.ts`.
+With SaveChart rejecting once for each error in separate cases, the real
+autosave registry reports failure, keeps the editor dirty without a conflict
+and retries the latest content. The simulated retry accepts a small edit.
+This adds MEM-09 failure handling evidence. It does not establish that the
+original oversized chart can be saved or that a draft survives closing.
+
 The arithmetic model shows the retained quote bytes alone exceed the
 request limit with four wire bytes per quote and a nonnegative remainder.
 Rocq kernel-checked the model. Removing the outer escaping cost invalidated

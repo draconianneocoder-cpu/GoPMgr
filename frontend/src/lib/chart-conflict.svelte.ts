@@ -115,6 +115,12 @@ export async function saveVersionedChart(chart: ChartRecord, editorEpoch: number
       chartConflict.chartId = chart.id;
       chartConflict.deleted = true;
     }
+    // Wails rejects oversized chunked and direct requests before dispatch.
+    const message = errorText(err).trim();
+    if (message === 'Invalid runtime call: assembled body too large' ||
+        message === 'runtime request body exceeds 64 MiB') {
+      throw new Error(t('chartConflict.tooLarge'), { cause: err });
+    }
     throw err;
   }
 }
