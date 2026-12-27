@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseResourceCalendar, signatureMethodValue, exportThemeValue, definedEntries, normaliseFont } from '../../desktop-dtos';
-  import { desktopApi } from '../../desktop-api';
+  import { desktopApi, type ChartSummary } from '../../desktop-api';
   // ProjectSettings lets the user edit project-level metadata after
   // creation: name, description, industry, sub-category, methodology,
   // country, budget, owner, dates, status, phase.
@@ -251,7 +251,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let scenarios = $state<Scenario[]>([]);
   let scenarioDraft = $state<ScenarioDraft>(emptyScenarioDraft());
-  let scenarioSourceCharts = $state<ChartRecord[]>([]);
+  let scenarioSourceCharts = $state<ChartSummary[]>([]);
   let scenarioBaselines = $state<BaselineRecord[]>([]);
   let scenarioChartCopies = $state<Record<string, ScenarioChart[]>>({});
   let scenarioCopyDraft = $state<ScenarioCopyDraft>(emptyScenarioCopyDraft());
@@ -875,7 +875,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function loadScenarioSources() {
     scenarioCopyError = '';
     try {
-      const loaded = (await desktopApi.ListCharts('')) ?? [];
+      const loaded = (await desktopApi.ListChartSummaries('')) ?? [];
       scenarioSourceCharts = loaded;
       normalizeScenarioCopyDraft(scenarios, loaded);
       await loadScenarioBaselines(scenarioCopyDraft.chart_id);
@@ -913,7 +913,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function normalizeScenarioCopyDraft(
     nextScenarios: Scenario[] = scenarios,
-    nextCharts: ChartRecord[] = scenarioSourceCharts,
+    nextCharts: ChartSummary[] = scenarioSourceCharts,
   ) {
     const scenarioID = nextScenarios.some((s) => s.id === scenarioCopyDraft.scenario_id)
       ? scenarioCopyDraft.scenario_id

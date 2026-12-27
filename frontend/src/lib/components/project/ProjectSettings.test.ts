@@ -82,7 +82,7 @@ beforeEach(() => {
     ListFonts: vi.fn(async () => []),
     GetDefaultFont: vi.fn(async () => ''),
     ListResourceCalendars: vi.fn(async () => []),
-    ListCharts: vi.fn(async () => []),
+    ListChartSummaries: vi.fn(async () => []),
     ListScheduleBaselines: vi.fn(async () => []),
     ListScenarios: vi.fn(async () => []),
     SaveSettings: vi.fn(async () => undefined),
@@ -1107,10 +1107,10 @@ describe('deleting the unencrypted copy', () => {
 
 describe('what-if scenarios', () => {
   it('adds a scenario, copies a chart into it, compares the copy and promotes it', async () => {
-    const chart = { id: 'chart-1', project_id: 'project-1', kind: 'cpm', title: 'Plan', data: '{}' };
-    const copy = { ...chart, id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
+    const chart = { id: 'chart-1', kind: 'cpm', title: 'Plan', updated_at: '' };
+    const copy = { ...chart, project_id: 'project-1', data: '{}', id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
     Object.assign(app, {
-      ListCharts: vi.fn(async () => [chart]),
+      ListChartSummaries: vi.fn(async () => [chart]),
       ListScheduleBaselines: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
       SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
       BranchScenarioChart: vi.fn(async () => copy),

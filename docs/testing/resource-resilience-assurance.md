@@ -52,6 +52,29 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### Metadata-only chart lists (MI-3)
+
+Dashboard, Chart Picker, Report Composer and scenario source selection use
+`ListChartSummaries`. It selects chart ID, title, kind and the existing
+updated timestamp, scoped to the open project. It preserves server-side
+kind filtering and chronological ordering for current and legacy databases.
+The full-chart endpoint still supplies data and configuration to its callers.
+Baseline enumeration and counts are a separate open part of MI-3.
+
+The SQLite fixture verifies ordering and isolation in both schema shapes. It
+also proves metadata stays readable when a nullable body would fail a full
+row scan. The App test checks that the open project's chart is listed and
+another project's charts in the same file stay out. The signed-out method
+sweep and four rendered component suites cover endpoint routing, selection
+and stale responses. The generated bindings and code map include the new
+method.
+
+An encrypted project probe with eight 1 MiB chart bodies on macOS 27.3.1
+arm64 and Go 1.27.5 encoded 8,390,945 bytes through the full endpoint and
+1,001 bytes through the summary endpoint. IDs, metadata and list order
+matched. This compares JSON payload sizes at the Go boundary. It leaves
+SQLite page I/O, installed-webview latency, and process peak memory unmeasured.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts

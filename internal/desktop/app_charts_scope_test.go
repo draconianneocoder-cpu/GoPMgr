@@ -84,6 +84,19 @@ func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 		})
 	}
 
+	own, err := app.SaveChart(db.Chart{Kind: "cpm", Title: "Open chart", Data: `{"nodes":[],"edges":[]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaries, err := app.ListChartSummaries("cpm")
+	if err != nil || len(summaries) != 1 || summaries[0].ID != own.ID || summaries[0].Title != "Open chart" {
+		t.Fatalf("open project summaries = %+v, %v", summaries, err)
+	}
+	full, err := app.GetChart(own.ID)
+	if err != nil || full.Data != `{"nodes":[],"edges":[]}` {
+		t.Fatalf("chart payload after summary read = %q, %v", full.Data, err)
+	}
+
 	foreign := seedForeignChart(t, "delete")
 	if err := app.DeleteChart(foreign.ID); err != nil {
 		t.Fatalf("DeleteChart(foreign chart) error = %v, want nil no-op", err)

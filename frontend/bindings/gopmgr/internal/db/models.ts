@@ -68,6 +68,16 @@ export interface Chart {
 }
 
 /**
+ * ChartSummary contains the fields used to identify, display and open a chart.
+ */
+export interface ChartSummary {
+    "id": string;
+    "title": string;
+    "kind": string;
+    "updated_at": string;
+}
+
+/**
  * CostType classifies a cost along independent accounting dimensions.
  */
 export interface CostType {

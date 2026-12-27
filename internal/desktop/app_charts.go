@@ -47,6 +47,19 @@ func (a *App) ListCharts(kind string) ([]db.Chart, error) {
 	return d.ListCharts(p.ID, kind)
 }
 
+// ListChartSummaries returns the chart list for the open project.
+func (a *App) ListChartSummaries(kind string) ([]db.ChartSummary, error) {
+	d := a.requireDB()
+	if d == nil {
+		return nil, errors.New("no project open")
+	}
+	p, err := d.GetProject()
+	if err != nil {
+		return nil, err
+	}
+	return d.ListChartSummaries(p.ID, kind)
+}
+
 // chartForProject resolves a bare chart ID without allowing records from a
 // different project row in the same database file to cross the App boundary.
 // Return the ordinary not-found sentinel so callers do not learn whether a

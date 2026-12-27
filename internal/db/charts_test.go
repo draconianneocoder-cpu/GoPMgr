@@ -236,3 +236,55 @@ func TestChartExtentMeasuresWithoutLoading(t *testing.T) {
 		t.Errorf("missing chart: %v, want ErrNoChart", err)
 	}
 }
+
+func TestListChartSummariesKeepProjectKindAndTimestampOrder(t *testing.T) {
+	for _, numeric := range []bool{true, false} {
+		name := "current timestamps"
+		if !numeric {
+			name = "legacy timestamps"
+		}
+		t.Run(name, func(t *testing.T) {
+			d := newBackupTestDB(t)
+			d.Conn.SetMaxOpenConns(1)
+			// The nullable payload models a row whose metadata is readable
+			// even when a full chart cannot be loaded.
+			if _, err := d.Conn.Exec(`CREATE TEMP TABLE charts (
+				id TEXT, project_id TEXT, kind TEXT, title TEXT, updated_at TEXT,
+				data TEXT, config TEXT, template_id TEXT, created_at TEXT
+			)`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Conn.Exec(`INSERT INTO charts VALUES
+				('old', 'mine', 'cpm', 'Old', '2026-01-01T10:00:00Z', '{}', '{}', '', ''),
+				('new', 'mine', 'cpm', 'New', '2026-01-01T10:00:00.5Z', NULL, '{}', '', ''),
+				('other-kind', 'mine', 'gantt', 'Other kind', '2026-01-01T10:00:01Z', '{}', '{}', '', ''),
+				('other-project', 'theirs', 'cpm', 'Other project', '2026-01-01T10:00:02Z', '{}', '{}', '', '')`); err != nil {
+				t.Fatal(err)
+			}
+			if numeric {
+				if _, err := d.Conn.Exec(`ALTER TABLE charts ADD COLUMN updated_at_unixnano INTEGER`); err != nil {
+					t.Fatal(err)
+				}
+				setChartUpdatedAt(t, d, "old", "2026-01-01T10:00:00Z")
+				setChartUpdatedAt(t, d, "new", "2026-01-01T10:00:00.5Z")
+				setChartUpdatedAt(t, d, "other-kind", "2026-01-01T10:00:01Z")
+				setChartUpdatedAt(t, d, "other-project", "2026-01-01T10:00:02Z")
+			}
+			want := []ChartSummary{
+				{ID: "new", Title: "New", Kind: "cpm", UpdatedAt: "2026-01-01T10:00:00.5Z"},
+				{ID: "old", Title: "Old", Kind: "cpm", UpdatedAt: "2026-01-01T10:00:00Z"},
+			}
+			got, err := d.ListChartSummaries("mine", "cpm")
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("filtered summaries = %+v, %v; want %+v", got, err, want)
+			}
+			all, err := d.ListChartSummaries("mine", "")
+			if err != nil || len(all) != 3 || all[0].ID != "other-kind" || !reflect.DeepEqual(all[1:], want) {
+				t.Fatalf("unfiltered project summaries = %+v, %v", all, err)
+			}
+			if _, err := d.ListCharts("mine", "cpm"); err == nil {
+				t.Fatal("fixture's NULL chart data unexpectedly scanned as a full chart")
+			}
+		})
+	}
+}

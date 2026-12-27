@@ -8,6 +8,7 @@ export {
 export type {
     Baseline,
     Chart,
+    ChartSummary,
     CostType,
     Document,
     RepairResult,

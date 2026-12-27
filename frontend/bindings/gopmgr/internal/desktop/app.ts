@@ -1173,6 +1173,13 @@ export function ListChartKinds(): $CancellablePromise<charts$0.Definition[] | nu
     return $Call.ByName("gopmgr/internal/desktop.App.ListChartKinds");
 }
 
+/**
+ * ListChartSummaries returns the chart list for the open project.
+ */
+export function ListChartSummaries(kind: string): $CancellablePromise<db$0.ChartSummary[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ListChartSummaries", kind);
+}
+
 export function ListCharts(kind: string): $CancellablePromise<db$0.Chart[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListCharts", kind);
 }
