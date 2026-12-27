@@ -273,59 +273,57 @@ func (db *Database) ReadAuditChain(projectID string) (AuditVerification, error) 
 // checks the previous-hash links and sequence continuity.
 func (db *Database) VerifyAuditChain(projectID string) (AuditVerification, error) {
 	report := AuditVerification{ProjectID: projectID, Valid: true}
-	rows, err := db.Conn.Query(
-		`SELECT id, project_id, sequence_number, previous_event_hash, event_hash,
-		        event_type, entity_type, entity_id, before_canonical_json,
-		        after_canonical_json, user_id, session_id, timestamp_utc,
-		        signature_status, signature_blob_optional
-		 FROM audit_events
-		 WHERE project_id = ?
-		 ORDER BY sequence_number ASC`,
-		projectID,
-	)
-	if err != nil {
-		return report, err
-	}
-	defer func() { _ = rows.Close() }()
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		report = checkAuditEvent(report, event)
+		return report.Valid, nil
+	})
+	return report, err
+}
 
-	var previousHash string
-	expectedSeq := int64(1)
-	for rows.Next() {
-		var event AuditEvent
-		if err := rows.Scan(
-			&event.ID, &event.ProjectID, &event.SequenceNumber,
-			&event.PreviousEventHash, &event.EventHash, &event.EventType,
-			&event.EntityType, &event.EntityID, &event.BeforeCanonicalJSON,
-			&event.AfterCanonicalJSON, &event.UserID, &event.SessionID,
-			&event.TimestampUTC, &event.SignatureStatus,
-			&event.SignatureBlobOptional,
-		); err != nil {
-			return report, err
+// StreamAuditEvidence publishes each raw event to writeEvent in sequence order
+// from one read cursor. Verification covers the same snapshot and keeps its
+// first failure while the stream continues to preserve the remaining evidence.
+func (db *Database) StreamAuditEvidence(projectID string, writeEvent func(AuditEvent) error) (AuditVerification, error) {
+	report := AuditVerification{ProjectID: projectID, Valid: true}
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		if report.Valid {
+			report = checkAuditEvent(report, event)
 		}
-		report.CheckedEvents++
-		if event.SequenceNumber != expectedSeq {
-			return invalidAudit(report, event, "sequence gap"), nil
-		}
-		if event.PreviousEventHash != previousHash {
-			return invalidAudit(report, event, "previous hash mismatch"), nil
-		}
-		if got := eventHash(event); got != event.EventHash {
-			return invalidAudit(report, event, "event hash mismatch"), nil
-		}
-		previousHash = event.EventHash
-		report.TerminalEventHash = previousHash
-		expectedSeq++
+		return true, writeEvent(event)
+	})
+	return report, err
+}
+
+func checkAuditEvent(report AuditVerification, event AuditEvent) AuditVerification {
+	report.CheckedEvents++
+	if event.SequenceNumber != int64(report.CheckedEvents) {
+		return invalidAudit(report, event, "sequence gap")
 	}
-	if err := rows.Err(); err != nil {
-		return report, err
+	if event.PreviousEventHash != report.TerminalEventHash {
+		return invalidAudit(report, event, "previous hash mismatch")
 	}
-	return report, nil
+	if eventHash(event) != event.EventHash {
+		return invalidAudit(report, event, "event hash mismatch")
+	}
+	report.TerminalEventHash = event.EventHash
+	return report
 }
 
 // ListAuditEvents returns the raw hash-chain events for a project in
-// sequence order. It is used for compliance evidence exports and must
-// not attempt to repair or normalize damaged rows.
+// sequence order without repairing or normalizing damaged rows.
 func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
+	var events []AuditEvent
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		events = append(events, event)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+func (db *Database) visitAuditEvents(projectID string, visit func(AuditEvent) (bool, error)) error {
 	rows, err := db.Conn.Query(
 		`SELECT id, project_id, sequence_number, previous_event_hash, event_hash,
 		        event_type, entity_type, entity_id, before_canonical_json,
@@ -337,11 +335,10 @@ func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
 		projectID,
 	)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 
-	var events []AuditEvent
 	for rows.Next() {
 		var event AuditEvent
 		if err := rows.Scan(
@@ -352,14 +349,14 @@ func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
 			&event.TimestampUTC, &event.SignatureStatus,
 			&event.SignatureBlobOptional,
 		); err != nil {
-			return nil, err
+			return err
 		}
-		events = append(events, event)
+		more, err := visit(event)
+		if err != nil || !more {
+			return err
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return events, nil
+	return rows.Err()
 }
 
 func invalidAudit(report AuditVerification, event AuditEvent, reason string) AuditVerification {

@@ -699,15 +699,17 @@
     {
       "method": "ExportAuditRepairEvidence",
       "file": "internal/desktop/app_settings.go",
-      "line": 156,
+      "line": 158,
       "params": "",
       "returns": "string, error",
-      "uses_internal_packages": []
+      "uses_internal_packages": [
+        "gopmgr/internal/exportfs"
+      ]
     },
     {
       "method": "ExportAuditVerificationReport",
       "file": "internal/desktop/app_settings.go",
-      "line": 111,
+      "line": 113,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -1010,7 +1012,7 @@
     {
       "method": "GetSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 24,
+      "line": 27,
       "params": "",
       "returns": "db.UserSettings, error",
       "uses_internal_packages": [
@@ -1543,7 +1545,7 @@
     {
       "method": "ResetProjectSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 58,
+      "line": 61,
       "params": "",
       "returns": "db.UserSettings, error",
       "uses_internal_packages": [
@@ -1735,7 +1737,7 @@
     {
       "method": "SaveSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 32,
+      "line": 35,
       "params": "s db.UserSettings",
       "returns": "error",
       "uses_internal_packages": [
@@ -1784,7 +1786,7 @@
     {
       "method": "SecureArchive",
       "file": "internal/desktop/app_settings.go",
-      "line": 232,
+      "line": 278,
       "params": "projectPath string, includeSigningCert bool",
       "returns": "string, error",
       "uses_internal_packages": [
