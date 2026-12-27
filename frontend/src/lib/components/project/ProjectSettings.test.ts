@@ -83,7 +83,7 @@ beforeEach(() => {
     GetDefaultFont: vi.fn(async () => ''),
     ListResourceCalendars: vi.fn(async () => []),
     ListChartSummaries: vi.fn(async () => []),
-    ListScheduleBaselines: vi.fn(async () => []),
+    ListScheduleBaselineSummaries: vi.fn(async () => []),
     ListScenarios: vi.fn(async () => []),
     SaveSettings: vi.fn(async () => undefined),
   };
@@ -1111,7 +1111,7 @@ describe('what-if scenarios', () => {
     const copy = { ...chart, project_id: 'project-1', data: '{}', id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
     Object.assign(app, {
       ListChartSummaries: vi.fn(async () => [chart]),
-      ListScheduleBaselines: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
+      ListScheduleBaselineSummaries: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
       SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
       BranchScenarioChart: vi.fn(async () => copy),
       CompareScenarioChart: vi.fn(async () => ({ n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 } })),

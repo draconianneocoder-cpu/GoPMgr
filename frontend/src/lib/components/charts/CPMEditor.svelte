@@ -66,8 +66,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return typeof n === 'number' ? n.toFixed(digits) : '—';
   }
 
+  let shellRef = $state<{
+    runLevelling: <T>(level: (chartId: string) => Promise<T>) => Promise<'unsaved' | { result: T; discarded: boolean }>;
+    relayout: () => Promise<void>;
+    save: () => Promise<boolean>;
+    saveIfDirty: () => Promise<boolean>;
+    selectNode: (id: string) => boolean;
+    hasNode: (id: string) => boolean;
+    loadedChartId: () => string | null;
+  } | null>(null);
+
   // ----- Schedule baseline (roadmap item 17) -----
-  const baseline = createScheduleBaseline(() => session.editingId);
+  const baselineChartId = () => shellRef?.loadedChartId() ?? null;
+  const baseline = createScheduleBaseline(baselineChartId);
   let baselineBusy = $state(false);
   let baselineMsg = $state('');
   // DEVELOPER_HANDBOOK.md §10.5: every timer must be cleared on destroy.
@@ -79,11 +90,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   async function setBaseline() {
-    if (!session.editingId || baselineBusy) return;
+    const chartId = baselineChartId();
+    if (!chartId || baselineBusy) return;
     baselineBusy = true;
     baselineMsg = '';
     try {
-      await desktopApi.SetScheduleBaseline(session.editingId, '');
+      await desktopApi.SetScheduleBaseline(chartId, '');
       await baseline.load();
       baselineMsg = t('chart.baselineSet');
       if (baselineMsgTimer) clearTimeout(baselineMsgTimer);
@@ -199,16 +211,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     delete node.duration_estimate;
   }
 
-  let shellRef = $state<{
-    runLevelling: <T>(level: (chartId: string) => Promise<T>) => Promise<'unsaved' | { result: T; discarded: boolean }>;
-    relayout: () => Promise<void>;
-    save: () => Promise<boolean>;
-    saveIfDirty: () => Promise<boolean>;
-    selectNode: (id: string) => boolean;
-    hasNode: (id: string) => boolean;
-    loadedChartId: () => string | null;
-  } | null>(null);
-
   async function levelResources() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
@@ -296,7 +298,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   onMount(() => {
-    void baseline.load();
     void loadStakeholders();
   });
 
@@ -313,8 +314,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
-<LayeredEditorShell bind:this={shellRef} chartKind="cpm" headingLabel={t('cpm.title')} onLaidOut={baseline.compare}>
-  {#snippet toolbarExtra()}
+<LayeredEditorShell bind:this={shellRef} chartKind="cpm" headingLabel={t('cpm.title')} onLaidOut={baseline.refresh}>
+  {#snippet toolbarExtra(chartId)}
     {#if baselineMsg}
       <span class="text-[10px] text-cyan-300">{baselineMsg}</span>
     {/if}
@@ -388,8 +389,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     >
       {baseline.count > 0 ? t('cpm.rebaseline', { count: baseline.count }) : t('chart.setBaseline')}
     </Button>
-    {#if session.editingId}
-      <BaselineList chartId={session.editingId} onchange={baseline.load} />
+    {#if chartId}
+      <BaselineList chartId={chartId} onchange={baseline.load} />
     {/if}
   {/snippet}
   {#snippet nodeContent(data, n)}

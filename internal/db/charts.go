@@ -45,6 +45,18 @@ type Chart struct {
 	Version int64 `json:"version"`
 }
 
+// CheckChartProject validates chart ownership without reading the chart body.
+func (db *Database) CheckChartProject(projectID, chartID string) error {
+	var exists int
+	err := db.Conn.QueryRow(
+		`SELECT 1 FROM charts WHERE id = ? AND project_id = ?`, chartID, projectID,
+	).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoChart
+	}
+	return err
+}
+
 // ErrNoChart is returned when GetChart can't find the requested ID.
 var ErrNoChart = errors.New("db: chart not found")
 

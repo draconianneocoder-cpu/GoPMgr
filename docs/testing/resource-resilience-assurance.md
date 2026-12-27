@@ -59,7 +59,7 @@ Dashboard, Chart Picker, Report Composer and scenario source selection use
 updated timestamp, scoped to the open project. It preserves server-side
 kind filtering and chronological ordering for current and legacy databases.
 The full-chart endpoint still supplies data and configuration to its callers.
-Baseline enumeration and counts are a separate open part of MI-3.
+The baseline reads are covered below.
 
 The SQLite fixture verifies ordering and isolation in both schema shapes. It
 also proves metadata stays readable when a nullable body would fail a full
@@ -74,6 +74,34 @@ arm64 and Go 1.27.5 encoded 8,390,945 bytes through the full endpoint and
 1,001 bytes through the summary endpoint. IDs, metadata and list order
 matched. This compares JSON payload sizes at the Go boundary. It leaves
 SQLite page I/O, installed-webview latency, and process peak memory unmeasured.
+
+### Scoped baseline reads (MI-3)
+
+CPM and Gantt use the count for the chart they display. The picker and
+schedule audit use ID, name and timestamp only. The combined report takes
+availability and provenance from the same project-scoped metadata result.
+Default comparison loads one body. The picker and default comparison sort
+by stored timestamp descending, with ascending row ID for ties. Explicit
+selection and the existing full-body list retain their contracts. Older
+writable projects use the existing timestamp retrofit.
+
+The database fixture checks ownership, missing rows, timestamp ties and
+unreadable bodies. App fixtures exercise the project boundary and combined
+report provenance. Both rendered editors reproduced a comparison against
+the new route ID while still showing the old chart. The corrected editors
+scope count, picker, creation and comparison to the loaded chart. Stale
+count responses are covered separately. The independent reviews also checked
+ordering, SQL errors and chart lifecycle. The layered shell registers autosave
+before its first layout, rebases the clean snapshot only for an accepted
+initial layout, and discards layout responses after unmount. Real-autosave
+regressions caught both an unwanted write after normalization and an
+autosave entry restored after unmount.
+
+In a local encrypted fixture with eight 1 MiB baseline bodies, the legacy
+Go JSON response measured 8,390,648 bytes, metadata measured 912 bytes, and
+the count measured 1 byte. These measurements cover response size.
+Packaged WebView behavior, disk I/O, peak memory, and application-wide
+memory admission still require their own evidence.
 
 ### KRN-05 histogram point colors (2026-12-04)
 

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseResourceCalendar, signatureMethodValue, exportThemeValue, definedEntries, normaliseFont } from '../../desktop-dtos';
-  import { desktopApi, type ChartSummary } from '../../desktop-api';
+  import { desktopApi, type BaselineSummary, type ChartSummary } from '../../desktop-api';
   // ProjectSettings lets the user edit project-level metadata after
   // creation: name, description, industry, sub-category, methodology,
   // country, budget, owner, dates, status, phase.
@@ -252,7 +252,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let scenarios = $state<Scenario[]>([]);
   let scenarioDraft = $state<ScenarioDraft>(emptyScenarioDraft());
   let scenarioSourceCharts = $state<ChartSummary[]>([]);
-  let scenarioBaselines = $state<BaselineRecord[]>([]);
+  let scenarioBaselines = $state<BaselineSummary[]>([]);
   let scenarioChartCopies = $state<Record<string, ScenarioChart[]>>({});
   let scenarioCopyDraft = $state<ScenarioCopyDraft>(emptyScenarioCopyDraft());
   let scenarioChartDraft = $state<ScenarioChartDraft>(emptyScenarioChartDraft());
@@ -891,7 +891,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     try {
-      const loaded = (await desktopApi.ListScheduleBaselines(chartID)) ?? [];
+      const loaded = (await desktopApi.ListScheduleBaselineSummaries(chartID)) ?? [];
       scenarioBaselines = loaded;
       if (scenarioCopyDraft.baseline_id && !loaded.some((b) => b.id === scenarioCopyDraft.baseline_id)) {
         scenarioCopyDraft = { ...scenarioCopyDraft, baseline_id: '' };
