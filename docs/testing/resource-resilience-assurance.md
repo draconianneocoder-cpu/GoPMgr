@@ -52,6 +52,35 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### MI-4 import-to-save boundary (2026-12-27)
+
+The source revision was `f75fbbdab43897181bf6d2e63e29f015e3845541`, with
+Go 1.27.5 and Wails Go and JavaScript runtime 3.1.0. A disposable project
+imported a 17,797,885-byte MSPDI file through the production file import
+with a synthetic picker. The default task limit accepted 10,000 independent
+tasks. Each name contained 1,700 literal ASCII quotes to exercise nested
+JSON escaping. This fixture establishes that import and save limits can
+disagree. The inventory's original task-count estimate remains unmeasured.
+
+| Check | Local result |
+| --- | --- |
+| Import and backend chart read | All 10,000 tasks were present, the last label matched its source, and chart JSON measured 34,477,812 bytes. |
+| Ordinary HTTP limit | A 67,108,864-byte body reached JSON validation. Adding one byte returned HTTP 413 before parsing. |
+| Pinned JavaScript runtime to Go HTTP handler | A small control reached binding lookup. The handler returned HTTP 422 with “assembled body too large” on chunk 129 of the edit. The client had sent 67,633,152 bytes through that chunk and stopped on refusal. The harness left the App service unregistered. |
+| Stored state | A separate small chart saved and read back through the App methods. After refusal, an in-process reread returned the original imported chart byte for byte with revision 1. |
+
+The probe returned the same byte counts and outcomes on macOS 27.3.1 arm64
+and Ubuntu 26.04.1 amd64, with Node and the Wails HTTP handler on loopback. Installed editor display, input retention, restart recovery, and
+native transport remain unverified. The probe measured request bytes for
+part of MEM-02 and confirmed the stored revision and content for part of
+MEM-09 and MEM-12. Full envelope, recovery and qualification cases remain
+open.
+
+The arithmetic model shows the retained quote bytes alone exceed the
+request limit with four wire bytes per quote and a nonnegative remainder.
+Rocq kernel-checked the model. Removing the outer escaping cost invalidated
+the proof. The runtime probe independently measured the transmitted prefix.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts
