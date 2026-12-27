@@ -1,5 +1,5 @@
 {
-  "next_id": 289,
+  "next_id": 290,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2727,6 +2727,15 @@
       "status": "accepted",
       "status_evidence": "docs/review/histogram-resources-owner-decision-2026-12-26.md",
       "summary": "Owner decision, 2026-12-26: a large resource histogram draws only the resources that the user chooses"
+    },
+    {
+      "id": "DOC-0289",
+      "path": "docs/testing/memory-inventory.md",
+      "kind": "evidence",
+      "status": "current",
+      "status_evidence": "docs/testing/memory-inventory.md",
+      "stated_status": "current.",
+      "summary": "Memory inventory (MR-0): every path that can use much memory, its bounds, measurements, findings and open decisions"
     }
   ],
   "planned": [
