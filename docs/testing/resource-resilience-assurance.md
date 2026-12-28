@@ -70,8 +70,7 @@ disagree. The inventory's original task-count estimate remains unmeasured.
 | Stored state | A separate small chart saved and read back through the App methods. After refusal, an in-process reread returned the original imported chart byte for byte with revision 1. |
 
 The probe returned the same byte counts and outcomes on macOS 27.3.1 arm64
-and Ubuntu 26.04.1 amd64, with Node and the Wails HTTP handler on loopback. Installed editor display, input retention, restart recovery, and
-native transport remain unverified. The probe measured request bytes for
+and Ubuntu 26.04.1 amd64, with Node and the Wails HTTP handler on loopback. That loopback test did not exercise a native window or reopen the database. The probe measured request bytes for
 part of MEM-02 and confirmed the stored revision and content for part of
 MEM-09 and MEM-12. Full envelope, recovery and qualification cases remain
 open.
@@ -92,6 +91,30 @@ Run `npx vitest run GanttEditor.test.ts` in `frontend`. The mounted editor
 test adds a task, observes the inline warning and pending navigation error,
 then checks that retry submits both tasks and allows navigation. It uses
 real autosave and navigation state with a simulated desktop bridge.
+
+#### Native transport and fresh-process readback (2026-12-27)
+
+A diagnostic built from `d42c29e0` used a Wails window with local JavaScript
+and registered App methods on macOS 27.3.1 and Ubuntu 26.04.1 (Xvfb,
+WebKitGTK 2.52.6). To repeat, import the quote-heavy fixture above into a
+disposable project, retain the returned chart and create a separate one-node
+control. From the window, use the pinned runtime's ByName to read and rename
+the control, then read the imported chart, append ` edited` to the first
+node label and submit the reserialized chart through App.SaveChart.
+
+Both windows returned the updated control and reported
+`Invalid runtime call: assembled body too large` for the large edit. After
+process exit, a separate process opened the same database. On both hosts
+the entire imported chart matched the pre-edit record at revision 1
+(34,477,812 data bytes). The control matched the expected rename at
+revision 2, excluding its generated update time.
+
+Ubuntu logged a session-bus warning. Only Ubuntu emitted the explicit
+database-close marker. The readback establishes persisted state after exit,
+without establishing graceful shutdown on macOS. The diagnostic used a
+custom entry point and bypassed the application lifecycle middleware and
+editor UI. Packaged navigation, draft retention, crash recovery and a
+successful oversized save remain open.
 
 The arithmetic model shows the retained quote bytes alone exceed the
 request limit with four wire bytes per quote and a nonnegative remainder.
