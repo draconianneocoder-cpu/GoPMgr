@@ -52,6 +52,58 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### Large project archive restore (PROJ-07)
+
+Backup could report success while restore refused any project snapshot over
+1 GiB. The restore path now checks the destination's available space before
+decoding the selected project. If the query fails, restore retains the 1 GiB
+ceiling. The combined-entry allowance still charges up to 1 GiB for the selected
+project and charges all other entries in full. Metadata and certificate limits
+remain in force. The space reading describes one instant. It does not reserve
+disk space or include later database migration writes.
+
+The database-layer tests check a 1,073,741,825-byte synthetic snapshot
+against an independently computed digest, rejection before decoding when
+its declared size cannot fit, and the combined limit on an archive with both
+project entry names. Run them with
+`GOPMGR_TEST_LARGE_RESTORE=1 python3 scripts/native-go-env.py go -- go test ./internal/db -run TestRestoreArchivalBundle -count=1`.
+The opt-in test needs more than 1 GiB of available disk space. This suite
+also includes existing CRC/decoded-size, digest, and publication tests.
+With Go 1.27.5, the focused suite passed on macOS 27.3.1 arm64 and Ubuntu
+26.04.1 amd64. The large restore failed with the old fixed ceiling, the
+insufficient-space case failed with the old generic size error, and the
+combined-limit test failed when the selected project's charge was omitted.
+The macOS race run also exercised desktop restore tests. The Windows
+space-query helper cross-compiled for amd64. Its runtime path is unverified.
+
+The desktop service test uses the normal encrypted project writer and
+backup path, with 36 chart saves. On macOS 27.3.1 the former limit refused
+the 1,233,784,832-byte snapshot and left the projects directory empty.
+With the restore-space check, the same-size project appeared in the picker
+list, opened under the same account, and retained its encryption, project ID,
+and final chart revision and contents on macOS 27.3.1 arm64 and Ubuntu
+26.04.1 amd64 with Go 1.27.5. Run with
+`GOPMGR_TEST_LARGE_RESTORE=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestRestoreLargeEncryptedProject$' -count=1 -v`.
+Use a disk-backed temporary directory with at least 6 GiB free.
+
+A macOS 27.3.1 test used a 96 MiB HFS+ disk image. A separate writer filled
+the volume after restore created its staging file. The destination write
+returned ENOSPC. Restore left neither the destination nor its staging file
+and left the other writer's file at its original size. After removing that file, the same
+archive restored byte-for-byte. The original implementation passed those
+checks but failed the test's recovery-message assertion. It now tells the
+user to free disk space and retry. A separate run that disabled staging
+cleanup failed because the partial file remained.
+
+To reproduce, mount a disposable disk image of at most 128 MiB with at least
+8 MiB free. Keep the archive and Go temporary directory on the host volume.
+Run `GOPMGR_TEST_RESTORE_VOLUME=/path/to/mount python3 scripts/native-go-env.py go -- go test ./internal/db -run '^TestRestoreArchivalBundleCanRetryAfterDestinationFills$' -count=1 -v`.
+The test fills the disposable volume and removes its own temporary files.
+
+The encrypted fixture has the current SQLCipher schema. Packaged UI,
+migration of a large older project, other filesystems' late disk-full
+behavior, and application-wide MEM acceptance remain open.
+
 ### MI-4 import-to-save boundary (2026-12-27)
 
 The source revision was `f75fbbdab43897181bf6d2e63e29f015e3845541`, with

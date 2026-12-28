@@ -257,9 +257,8 @@ func (db *Database) Migrate() error {
 	-- guarantee every other project table already has -- so no second
 	-- application-layer encryption pass is added here. Size and per-entry
 	-- count are bounded in Go (see maxAttachmentBytes / maxAttachmentsPerEntry
-	-- / maxAttachmentTotalBytesPerProject in cost_control_attachments.go) so a
-	-- project file cannot silently grow past what internal/db/backup.go's
-	-- maxBackupProjectSize can later restore.
+	-- / maxAttachmentTotalBytesPerProject in cost_control_attachments.go) to
+	-- bound the growth attributable to attachments.
 	CREATE TABLE IF NOT EXISTS cost_entry_attachments (
 		id TEXT PRIMARY KEY, project_id TEXT NOT NULL, cost_entry_id TEXT NOT NULL,
 		filename TEXT NOT NULL, content_type TEXT NOT NULL DEFAULT '',
