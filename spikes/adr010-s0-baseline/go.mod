@@ -35,7 +35,7 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/richardlehane/mscfb v1.0.10 // indirect
 	github.com/richardlehane/msoleps v1.0.6 // indirect
-	github.com/rickar/cal/v2 v2.1.37 // indirect
+	github.com/rickar/cal/v2 v2.1.38 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
 	github.com/wailsapp/wails/v3 v3.2.0 // indirect
 	github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec // indirect
