@@ -8,7 +8,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 GoPMgr moved from Wails 3.1.0 to 3.2.0 (released 2026-12-23), at the owner's
 request. The Go module, the `wails3` program and the `@wailsio/runtime` npm
 package move together. The generated bindings are identical. No GoPMgr source
-code changed; two comments that name the version did.
+code changed; three comments that name the version did.
 
 ## Changes in Wails that reach GoPMgr
 
@@ -69,7 +69,9 @@ libraries were updated on 2026-12-07. The shell's instructions now turn GLX on.
 ## Real app on macOS 27.3.1
 
 Stopping the app with `SIGTERM`, once after it had started and three times
-during start, gave exit status 0.
+during start, gave exit status 0. On macOS the log then has no "exited cleanly"
+line; an app built with 3.1.0 from the commit before this change behaves the
+same.
 
 ## Calendar library in the same change
 
@@ -82,16 +84,23 @@ Kingdom days differ, and all are corrections of real bank holidays:
 | 2002-06-03, 2002-06-04, 2011-04-29, 2012-06-04, 2012-06-05, 2022-09-19 | Working day | Holiday |
 | 2002-05-27, 2012-05-28 | Holiday | Working day |
 
-A United Kingdom schedule that covers one of these days can get different dates
-when it is calculated again. Stored dates and issued documents do not change by
-themselves.
+GoPMgr calculates a schedule's dates each time it shows them. So a United
+Kingdom schedule that covers one of these days shows different dates after the
+update, without an edit. Opening it saves nothing. Saved baselines, levelled
+start dates and issued documents keep the dates they have; a baseline can then
+show a difference of a day. The "levelling is out of date" notice does not
+appear for this, because it follows the project's country and not its list of
+holidays.
 
 ## Limits
 
+- The real macOS window was not tried: the first drawing of the page, Cmd+Q and
+  the close button with unsaved work, and file dialogs. The Mac's screen was
+  locked.
 - No package was built or installed with 3.2.0. The
   [package checks of 2026-12-25](native-qualification-2026-12-25.md) used 3.1.0.
 - Wayland, a real Linux screen and a Linux window manager were not used.
 - No Windows desktop has run this version. CI builds it and runs the tests there.
-- The other npm updates that Dependabot offers were left out. Svelte 5.63.0
-  marks older syntax as deprecated, which gives 77 warnings in 35 files, and
-  GoPMgr's type check does not allow warnings.
+- The other npm updates that Dependabot offers were left out, to keep this change
+  to Wails. Svelte 5.63.0 also marks older syntax as deprecated, which gives 77
+  warnings in 35 files, and GoPMgr's type check does not allow warnings.
