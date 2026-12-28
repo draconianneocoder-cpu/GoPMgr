@@ -266,7 +266,7 @@ ADR-010 worker architecture are partial foundations.
 On 2026-12-27 the owner selected a [bounded chart transfer](design/chart-save-transfer.md)
 for MI-4 design review. The subsequent A3 selection adds durable restart
 recovery, subject to MR-0 budget and MR-3 storage gates.
-A3.1 starts with a disposable changed-update experiment under MR-0.
+A3.1 [phase measurements](testing/resource-resilience-assurance.md#a31-phase-measurements-2026-12-28) identify audit append as the next MR-0 memory target.
 Production implementation and packaged CPM recovery checks remain open.
 
 | Required stage | When it must happen |

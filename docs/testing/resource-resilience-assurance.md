@@ -164,6 +164,41 @@ separately before selecting bounds. Whole-app peak memory, peak disk use,
 encrypted projects, durable key custody, power loss, create, replay,
 concurrency and the packaged editor remain unqualified.
 
+#### A3.1 phase measurements (2026-12-28)
+
+On source `3cbba557` with Go 1.27.5, two runs per host and size repeated
+the disposable experiment above. All retained the exit and fresh-open
+checks. The table gives the two large runs in order, in decimal MB.
+Each cell reports cumulative process RSS high-water marks at that point
+(Getrusage self). Seal, recovery before the committed update, the writer
+and fresh verification run in separate children.
+
+| Phase | macOS arm64 | Ubuntu amd64 |
+| --- | ---: | ---: |
+| Seal | 296.2 / 296.0 | 264.8 / 264.9 |
+| Recover | 225.7 / 225.7 | 505.2 / 505.2 |
+| Writer before chart audit JSON | 460.1 / 461.3 | 539.7 / 539.6 |
+| Writer after chart audit JSON | 525.8 / 527.1 | 539.7 / 539.6 |
+| Writer after audit append | 2329.9 / 2072.3 | 2050.8 / 2050.5 |
+| Writer after commit | 2329.9 / 2072.4 | 2050.8 / 2050.5 |
+| Fresh chart read | 85.1 / 84.9 | 539.7 / 539.6 |
+| After audit and receipt checks | 532.4 / 532.8 | 539.7 / 539.6 |
+
+Linux readings can include pre-exec parent memory. Even the small control
+loads both fixtures in the parent. Short children escaped some process
+samples (5 to 11 of 11 observed). Summing parent and child RSS can count
+shared pages twice. These samples cannot establish a whole-app budget.
+
+The committed update allocated 2487 to 2771 MB of Go heap cumulatively
+during `appendAuditEventTx` across the four large runs (TotalAlloc deltas,
+excluding native allocations). Two additional macOS runs isolated the
+largest allocation interval inside that call. In both, the high-water
+mark rose from 912 to 2055 MB across `eventHash`, with 1732 MB allocated,
+then reached 2330 MB after insertion. This includes payload serialization
+and concatenation. Compare incremental hashing against the existing exact
+audit bytes and historical chain fixtures before considering adoption.
+Production saves and the MR-3 gates remain unchanged.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts
