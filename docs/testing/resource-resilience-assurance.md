@@ -85,6 +85,14 @@ and retries the latest content. The simulated retry accepts a small edit.
 This adds MEM-09 failure handling evidence. It does not establish that the
 original oversized chart can be saved or that a draft survives closing.
 
+A follow-up on 2026-12-27 found that Gantt converted the refusal to
+`false`, leaving Save and Continue with a generic error. Registered saves
+now propagate the failed write's error after updating the inline alert.
+Run `npx vitest run GanttEditor.test.ts` in `frontend`. The mounted editor
+test adds a task, observes the inline warning and pending navigation error,
+then checks that retry submits both tasks and allows navigation. It uses
+real autosave and navigation state with a simulated desktop bridge.
+
 The arithmetic model shows the retained quote bytes alone exceed the
 request limit with four wire bytes per quote and a nonnegative remainder.
 Rocq kernel-checked the model. Removing the outer escaping cost invalidated
