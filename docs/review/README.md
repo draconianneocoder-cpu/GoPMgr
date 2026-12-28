@@ -31,6 +31,7 @@ as written; later decisions are new records, not edits.
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
 | DOC-0277 | [`macos-check-after-merge-owner-decision-2026-12-22.md`](macos-check-after-merge-owner-decision-2026-12-22.md) | decision | accepted | Owner decision, 2026-12-22: macOS coverage check after each merge, license check on Ubuntu for every pull request |
+| DOC-0291 | [`older-audit-hash-owner-decision-2026-12-28.md`](older-audit-hash-owner-decision-2026-12-28.md) | decision | accepted | Owner decision, 2026-12-28: an audit event with text that is not UTF-8 may also match its older hash |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
 | DOC-0261 | [`owner-decisions-2026-12-04.md`](owner-decisions-2026-12-04.md) | decision | accepted | Owner decisions, 2026-12-04: publish the website |

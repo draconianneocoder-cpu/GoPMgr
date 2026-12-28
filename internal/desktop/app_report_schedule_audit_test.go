@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gopmgr/internal/db"
 	"gopmgr/internal/documents"
 	"gopmgr/internal/rfc3161"
 	"gopmgr/internal/update"
@@ -54,6 +55,12 @@ func TestCombinedReportRecordsTheScheduleAuditItRan(t *testing.T) {
 	t.Parallel()
 	app, chartID := openAuditReportProject(t)
 	d := app.requireDB()
+	if _, err := d.Conn.Exec("INSERT INTO project (id, name) VALUES ('foreign', 'Foreign project')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SaveBaseline(db.Baseline{ID: "foreign-baseline", ProjectID: "foreign", ChartID: chartID, Data: "{}"}); err != nil {
+		t.Fatal(err)
+	}
 
 	path, err := app.ExportCombinedReportWithOptions("Audit Pack", "", []documents.ReportSection{{
 		ScheduleAudit: &documents.ScheduleAuditSection{ChartID: chartID, ReportingDate: "2026-06-10", Profile: "default"},

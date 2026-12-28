@@ -5,6 +5,7 @@ package auth
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"io"
 	"reflect"
@@ -28,11 +29,43 @@ func TestHashPasswordReturnsEntropyFailure(t *testing.T) {
 	}
 }
 
-func TestVerifyPasswordRejectsOutOfRangeThreadCount(t *testing.T) {
-	hash := "$argon2id$v=19$m=65536,t=3,p=256$c2FsdHNhbHRzYWx0MTIzNA$YWJjZA"
+// A damaged or altered hash must be refused before it can cost memory or
+// time (MI-6). Each row differs from what HashPassword writes in one setting.
+// The recorder stands in for Argon2id, because the unguarded function would
+// really ask for the 4 TiB.
+func TestVerifyPasswordRefusesSettingsAboveThoseItWrites(t *testing.T) {
+	calls := 0
+	old := deriveKey
+	deriveKey = func(_, _ []byte, _, _ uint32, _ uint8, _ uint32) []byte {
+		calls++
+		return nil
+	}
+	t.Cleanup(func() { deriveKey = old })
 
-	if err := VerifyPassword("password", hash); !errors.Is(err, ErrInvalidHash) {
-		t.Fatalf("VerifyPassword err = %v, want ErrInvalidHash", err)
+	encoded := func(settings string, keyLen int) string {
+		return "$argon2id$v=19$" + settings +
+			"$" + base64.RawStdEncoding.EncodeToString(make([]byte, 16)) +
+			"$" + base64.RawStdEncoding.EncodeToString(make([]byte, keyLen))
+	}
+	for _, tc := range []struct {
+		name, encoded string
+		wantErr       error
+		wantCalls     int
+	}{
+		{"as written", encoded("m=65536,t=3,p=4", 32), ErrMismatch, 1},
+		{"memory", encoded("m=65537,t=3,p=4", 32), ErrInvalidHash, 0},
+		{"most memory", encoded("m=4294967295,t=3,p=4", 32), ErrInvalidHash, 0},
+		{"passes", encoded("m=65536,t=4,p=4", 32), ErrInvalidHash, 0},
+		{"threads", encoded("m=65536,t=3,p=5", 32), ErrInvalidHash, 0},
+		{"threads that wrap to zero", encoded("m=65536,t=3,p=256", 32), ErrInvalidHash, 0},
+		{"key length", encoded("m=65536,t=3,p=4", 33), ErrInvalidHash, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls = 0
+			if err := VerifyPassword("password", tc.encoded); !errors.Is(err, tc.wantErr) || calls != tc.wantCalls {
+				t.Fatalf("VerifyPassword = %v after %d derivations, want %v after %d", err, calls, tc.wantErr, tc.wantCalls)
+			}
+		})
 	}
 }
 

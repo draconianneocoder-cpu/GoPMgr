@@ -4,12 +4,15 @@
 package users
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"io"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopmgr/internal/auth"
 )
 
 type failingRecoveryReader struct{}
@@ -641,5 +644,28 @@ func TestResetWithRecoveryCode_HashPasswordEntropyFailure(t *testing.T) {
 	err = store.ResetWithRecoveryCode("alice", codes[0], "brand-new-password")
 	if err == nil || !strings.Contains(err.Error(), "read salt") {
 		t.Fatalf("ResetWithRecoveryCode with HashPassword entropy failure = %v, want a read-salt error", err)
+	}
+}
+
+// The refusal of a damaged password hash tells the user to use a recovery
+// code, so a code must bring back the account and its key (MI-6).
+func TestARecoveryCodeRepairsADamagedPasswordHash(t *testing.T) {
+	t.Parallel()
+	store, dek := newPasswordStore(t)
+	codes, err := store.IssueRecoveryCodes("alice", dek)
+	if err != nil {
+		t.Fatalf("IssueRecoveryCodes: %v", err)
+	}
+	damageHash(t, store, `UPDATE users SET password_hash = replace(password_hash, 'm=65536', 'm=65537') WHERE username = 'alice'`)
+
+	if _, err := authenticate(store, "alice", oldPassword); !errors.Is(err, auth.ErrInvalidHash) {
+		t.Fatalf("sign-in with a damaged hash = %v, want %v", err, auth.ErrInvalidHash)
+	}
+	if err := store.ResetWithRecoveryCode("alice", codes[0], newPassword); err != nil {
+		t.Fatalf("ResetWithRecoveryCode: %v", err)
+	}
+	got, err := unlockDEK(store, "alice", newPassword)
+	if err != nil || !bytes.Equal(got, dek) {
+		t.Fatalf("key after the repair differs (err %v)", err)
 	}
 }

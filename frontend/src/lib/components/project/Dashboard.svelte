@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseDocumentDefinition, signatureMethodValue } from '../../desktop-dtos';
-  import { desktopApi } from '../../desktop-api';
+  import { desktopApi, type ChartSummary } from '../../desktop-api';
   import { methodologyName } from '../../methodologies';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
@@ -57,7 +57,7 @@ import Button from '../Button.svelte';
 
   let chartKinds = $state<ChartDefinition[]>([]);
   let docKinds = $state<DocumentDefinition[]>([]);
-  let charts = $state<ChartRecord[]>([]);
+  let charts = $state<ChartSummary[]>([]);
   let docs = $state<DocumentRecord[]>([]);
   let agileEnabled = $state(false);
   let loading = $state(true);
@@ -80,7 +80,7 @@ import Button from '../Button.svelte';
     try {
       chartKinds = (await desktopApi.ListChartKinds()) ?? [];
       docKinds = ((await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition)) ?? [];
-      charts = (await desktopApi.ListCharts('')) ?? [];
+      charts = (await desktopApi.ListChartSummaries('')) ?? [];
       docs = (await desktopApi.ListDocuments('')) ?? [];
       // One-time default (matches ChartCatalog/DocumentCatalog's own prior
       // initiallyExpanded contract): an empty project's catalog opens

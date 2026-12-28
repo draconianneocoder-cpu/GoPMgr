@@ -16,17 +16,17 @@ const chart = (id: string, title: string, kind: string) => ({ id, title, kind })
 
 describe('ChartPicker', () => {
   it('loads the charts of its kind once and offers them', async () => {
-    const ListCharts = vi.fn(async () => [chart('c1', 'Release plan', 'gantt')]);
-    desktopApiMock.current = { ListCharts };
+    const ListChartSummaries = vi.fn(async () => [chart('c1', 'Release plan', 'gantt')]);
+    desktopApiMock.current = { ListChartSummaries };
     const ui = render(ChartPicker, { chartKind: 'gantt' });
     expect(await ui.findByRole('option', { name: 'Release plan · gantt' })).toBeInTheDocument();
-    expect(ListCharts).toHaveBeenCalledExactlyOnceWith('gantt');
+    expect(ListChartSummaries).toHaveBeenCalledExactlyOnceWith('gantt');
   });
 
   it('keeps the charts of the newest kind when older replies arrive late', async () => {
     const replies = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
     desktopApiMock.current = {
-      ListCharts: vi.fn((kind: string) => new Promise((resolve, reject) => { replies.set(kind, { resolve, reject }); })),
+      ListChartSummaries: vi.fn((kind: string) => new Promise((resolve, reject) => { replies.set(kind, { resolve, reject }); })),
     };
     const ui = render(ChartPicker, { chartKind: 'gantt' });
     for (const chartKind of ['cpm', 'raci', 'swot']) {

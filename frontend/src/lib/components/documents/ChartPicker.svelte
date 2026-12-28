@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { desktopApi } from '../../desktop-api';
+  import { desktopApi, type ChartSummary } from '../../desktop-api';
   import { latestRequest } from '../../latest-request';
   // ChartPicker is a self-contained dropdown that lists the charts
   // in the currently-open project and lets the user pick one. Used
@@ -28,7 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     chartKind?: string;
   } = $props();
 
-  let charts = $state<ChartRecord[]>([]);
+  let charts = $state<ChartSummary[]>([]);
   let loading = $state(true);
   let error = $state('');
 
@@ -39,10 +39,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading = true;
     error = '';
     try {
-      // The backend's ListCharts(projectID, kind) filters server-side
-      // when kind is non-empty. The Wails binding takes only `kind`
-      // because the currently-open project is on the Go side.
-      const all = (await desktopApi.ListCharts(chartKind || '')) ?? [];
+      const all = (await desktopApi.ListChartSummaries(chartKind || '')) ?? [];
       if (isLatest()) charts = all;
     } catch (err: any) {
       if (!isLatest()) return;

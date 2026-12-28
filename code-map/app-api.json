@@ -4,7 +4,7 @@
     {
       "method": "AcceptEncryptionWithoutRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 559,
+      "line": 561,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -324,7 +324,7 @@
     {
       "method": "ChangePassword",
       "file": "internal/desktop/app_session.go",
-      "line": 471,
+      "line": 473,
       "params": "currentPassword string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [
@@ -377,7 +377,7 @@
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1551,
+      "line": 1581,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -398,7 +398,7 @@
     {
       "method": "CompareScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 334,
+      "line": 380,
       "params": "chartID string, baselineID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -409,7 +409,7 @@
     {
       "method": "CompleteFirstSignIn",
       "file": "internal/desktop/app_session.go",
-      "line": 356,
+      "line": 358,
       "params": "username string, currentPassword string, newPassword string",
       "returns": "users.Account, error",
       "uses_internal_packages": [
@@ -468,7 +468,7 @@
     {
       "method": "ComputeScheduleEVM",
       "file": "internal/desktop/app_charts.go",
-      "line": 390,
+      "line": 435,
       "params": "chartID string, asOfDate string",
       "returns": "kernel.EVMetrics, error",
       "uses_internal_packages": [
@@ -479,7 +479,7 @@
     {
       "method": "ConfirmRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 600,
+      "line": 602,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -492,6 +492,14 @@
       "line": 12,
       "params": "codes []string",
       "returns": "error",
+      "uses_internal_packages": []
+    },
+    {
+      "method": "CountScheduleBaselines",
+      "file": "internal/desktop/app_charts.go",
+      "line": 340,
+      "params": "chartID string",
+      "returns": "int, error",
       "uses_internal_packages": []
     },
     {
@@ -527,7 +535,7 @@
     {
       "method": "CurrentUser",
       "file": "internal/desktop/app_session.go",
-      "line": 651,
+      "line": 653,
       "params": "",
       "returns": "*users.Account",
       "uses_internal_packages": []
@@ -535,7 +543,7 @@
     {
       "method": "DeleteChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 178,
+      "line": 191,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -609,7 +617,7 @@
     {
       "method": "DeleteScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 312,
+      "line": 358,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -647,7 +655,7 @@
     {
       "method": "DiscardRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 621,
+      "line": 623,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -681,7 +689,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1516,
+      "line": 1546,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -699,15 +707,17 @@
     {
       "method": "ExportAuditRepairEvidence",
       "file": "internal/desktop/app_settings.go",
-      "line": 156,
+      "line": 158,
       "params": "",
       "returns": "string, error",
-      "uses_internal_packages": []
+      "uses_internal_packages": [
+        "gopmgr/internal/exportfs"
+      ]
     },
     {
       "method": "ExportAuditVerificationReport",
       "file": "internal/desktop/app_settings.go",
-      "line": 111,
+      "line": 113,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -715,7 +725,7 @@
     {
       "method": "ExportChartMonteCarloRiskReport",
       "file": "internal/desktop/app_charts.go",
-      "line": 533,
+      "line": 578,
       "params": "chartID string, iterations int, workers int",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -920,7 +930,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 897,
+      "line": 942,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -944,7 +954,7 @@
     {
       "method": "GetChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 90,
+      "line": 103,
       "params": "id string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -982,7 +992,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1589,
+      "line": 1619,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -1010,7 +1020,7 @@
     {
       "method": "GetSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 24,
+      "line": 27,
       "params": "",
       "returns": "db.UserSettings, error",
       "uses_internal_packages": [
@@ -1058,7 +1068,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 1022,
+      "line": 1067,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": []
@@ -1066,7 +1076,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1504,
+      "line": 1534,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1076,7 +1086,7 @@
     {
       "method": "IssueRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 502,
+      "line": 504,
       "params": "",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1096,7 +1106,7 @@
     {
       "method": "LayoutChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 207,
+      "line": 220,
       "params": "id string",
       "returns": "charts.LayoutResult, error",
       "uses_internal_packages": [
@@ -1106,7 +1116,7 @@
     {
       "method": "LevelChartResources",
       "file": "internal/desktop/app_charts.go",
-      "line": 641,
+      "line": 686,
       "params": "chartID string, strategy string, priorityCritical bool, allowSplitting bool",
       "returns": "LevelResult, error",
       "uses_internal_packages": [
@@ -1150,6 +1160,14 @@
       "uses_internal_packages": [
         "gopmgr/internal/charts"
       ]
+    },
+    {
+      "method": "ListChartSummaries",
+      "file": "internal/desktop/app_charts.go",
+      "line": 51,
+      "params": "kind string",
+      "returns": "[]db.ChartSummary, error",
+      "uses_internal_packages": []
     },
     {
       "method": "ListCharts",
@@ -1298,9 +1316,17 @@
       "uses_internal_packages": []
     },
     {
+      "method": "ListScheduleBaselineSummaries",
+      "file": "internal/desktop/app_charts.go",
+      "line": 349,
+      "params": "chartID string",
+      "returns": "[]db.BaselineSummary, error",
+      "uses_internal_packages": []
+    },
+    {
       "method": "ListScheduleBaselines",
       "file": "internal/desktop/app_charts.go",
-      "line": 296,
+      "line": 309,
       "params": "chartID string",
       "returns": "[]db.Baseline, error",
       "uses_internal_packages": []
@@ -1343,7 +1369,7 @@
     {
       "method": "Logout",
       "file": "internal/desktop/app_session.go",
-      "line": 642,
+      "line": 644,
       "params": "",
       "returns": "error",
       "uses_internal_packages": []
@@ -1419,7 +1445,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1423,
+      "line": 1453,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -1452,7 +1478,7 @@
     {
       "method": "PrepareRecoveryCodes",
       "file": "internal/desktop/app_session.go",
-      "line": 573,
+      "line": 575,
       "params": "currentPassword string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1463,7 +1489,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 821,
+      "line": 866,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1502,7 +1528,7 @@
     {
       "method": "RecoveryCodeStatus",
       "file": "internal/desktop/app_session.go",
-      "line": 538,
+      "line": 540,
       "params": "",
       "returns": "RecoveryCodeStatusWire, error",
       "uses_internal_packages": [
@@ -1543,7 +1569,7 @@
     {
       "method": "ResetProjectSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 58,
+      "line": 61,
       "params": "",
       "returns": "db.UserSettings, error",
       "uses_internal_packages": [
@@ -1555,7 +1581,7 @@
     {
       "method": "ResetWithRecoveryCode",
       "file": "internal/desktop/app_session.go",
-      "line": 631,
+      "line": 633,
       "params": "username string, code string, newPassword string",
       "returns": "error",
       "uses_internal_packages": [
@@ -1573,7 +1599,7 @@
     {
       "method": "RunChartMonteCarlo",
       "file": "internal/desktop/app_charts.go",
-      "line": 435,
+      "line": 480,
       "params": "chartID string, iterations int, workers int",
       "returns": "kernel.SimResult, error",
       "uses_internal_packages": [
@@ -1623,7 +1649,7 @@
     {
       "method": "SaveChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 102,
+      "line": 115,
       "params": "c db.Chart",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1735,7 +1761,7 @@
     {
       "method": "SaveSettings",
       "file": "internal/desktop/app_settings.go",
-      "line": 32,
+      "line": 35,
       "params": "s db.UserSettings",
       "returns": "error",
       "uses_internal_packages": [
@@ -1784,7 +1810,7 @@
     {
       "method": "SecureArchive",
       "file": "internal/desktop/app_settings.go",
-      "line": 232,
+      "line": 278,
       "params": "projectPath string, includeSigningCert bool",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -1824,7 +1850,7 @@
     {
       "method": "SetScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 260,
+      "line": 273,
       "params": "chartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -2059,7 +2085,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1602,
+      "line": 1632,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [

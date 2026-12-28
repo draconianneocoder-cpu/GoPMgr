@@ -1385,15 +1385,45 @@ func (a *App) GenerateBugReport() (string, error) {
 
 // logTail returns up to maxLines lines from the end of the file at path.
 func logTail(path string, maxLines int) (string, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- path is the GoPMgr log file, resolved at startup.
+	file, err := os.Open(path) // #nosec G304 -- startup log path.
 	if err != nil {
 		return "", err
 	}
-	lines := strings.Split(string(data), "\n")
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
 	}
-	return strings.Join(lines, "\n"), nil
+	if maxLines <= 0 || info.Size() == 0 {
+		return "", nil
+	}
+
+	// Scan the initial extent only. An LF at EOF terminates the last line.
+	end := info.Size()
+	start := end
+	var block [32 * 1024]byte
+	for start > 0 && maxLines > 0 {
+		size := min(start, int64(len(block)))
+		start -= size
+		if _, err := file.ReadAt(block[:size], start); err != nil {
+			return "", err
+		}
+		for i := size - 1; i >= 0; i-- {
+			if block[i] == '\n' && start+i != end-1 {
+				maxLines--
+				if maxLines == 0 {
+					start += i + 1
+					break
+				}
+			}
+		}
+	}
+
+	var tail strings.Builder
+	if _, err := io.CopyN(&tail, io.NewSectionReader(file, start, end-start), end-start); err != nil {
+		return "", err
+	}
+	return tail.String(), nil
 }
 
 // applyGlobalDefaults seeds a freshly created project's settings with the

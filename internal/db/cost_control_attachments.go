@@ -28,12 +28,8 @@ const (
 
 // maxAttachmentTotalBytesPerProject bounds the sum of every attachment blob
 // in one project. Attachments live inside the project's SQLCipher database
-// file, so this is a direct budget against internal/db/backup.go's
-// maxBackupProjectSize (1 GiB): a project must stay well under that ceiling
-// with attachments included, or a resulting .pmba archive would be
-// unrestorable (CreateArchivalBundle does not itself cap project size;
-// RestoreArchivalBundle does). 200 MiB leaves ample headroom for the rest of
-// a project's normal data.
+// file, so the 200 MiB attachment budget limits growth from attachments
+// when the project is saved, copied, backed up or restored.
 //
 // A package-level var, not a const: proving the boundary check itself works
 // at the real 200 MiB scale would mean allocating and writing on that order

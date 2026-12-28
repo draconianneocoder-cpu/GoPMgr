@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  import { desktopApi } from '../../desktop-api';
+  import { desktopApi, type BaselineSummary } from '../../desktop-api';
   import ConfirmDialog from '../ConfirmDialog.svelte';
 
   // Lists a schedule chart's baselines, newest first, and deletes one after
@@ -15,12 +15,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let open = $state(false);
   let loading = $state(false);
-  let baselines = $state<BaselineRecord[]>([]);
+  let baselines = $state<BaselineSummary[]>([]);
   let error = $state('');
-  let pending = $state<BaselineRecord | null>(null);
+  let pending = $state<BaselineSummary | null>(null);
   let deleting = $state(false);
 
-  function label(b: BaselineRecord): string {
+  function label(b: BaselineSummary): string {
     const when = new Date(b.created_at).toLocaleString();
     return b.name ? `${b.name} · ${when}` : when;
   }
@@ -29,7 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading = true;
     error = '';
     try {
-      baselines = (await desktopApi.ListScheduleBaselines(chartId)) ?? [];
+      baselines = (await desktopApi.ListScheduleBaselineSummaries(chartId)) ?? [];
     } catch (err: any) {
       error = `Could not load baselines: ${err?.message ?? err}`;
     } finally {
