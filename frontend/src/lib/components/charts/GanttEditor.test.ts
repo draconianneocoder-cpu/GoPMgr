@@ -4,14 +4,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 
-// autosave.register sets up a timer; stub it so the mounted editor doesn't
-// leave a live interval running through the test.
-vi.mock('../../autosave.svelte', () => ({
-  autosave: { register: () => () => {} },
-}));
-
+import { autosave } from '../../autosave.svelte';
 import GanttEditor from './GanttEditor.svelte';
-import { session } from '../../session.svelte';
+import { cancelNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 import { chartConflict, leaveChartConflict } from '../../chart-conflict.svelte';
 import { getToasts } from '../../toast.svelte';
 import { t } from '../../i18n/i18n.svelte';
@@ -39,7 +34,7 @@ function installApp(overrides: Partial<AppMock> = {}): AppMock {
     GetChart: vi.fn(async () => chart),
     SaveChart: vi.fn(async (c: unknown) => c),
     LayoutChart: vi.fn(async () => emptyLayout),
-    ListScheduleBaselines: vi.fn(async () => []),
+    CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => ({})),
     LevelChartResources: vi.fn(async () => ({ pinned: 0, split_labels: ['A'] })),
     PreviewSplitLeveling: vi.fn(async () => ({ split_task_labels: ['A'], resolves_overallocation: true })),
@@ -68,6 +63,33 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+});
+
+it('keeps oversized save guidance in the navigation prompt until retry succeeds', async () => {
+  const app = installApp();
+  const refusal = new Error('Invalid runtime call: assembled body too large');
+  app.SaveChart.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+  const { getByRole, findByRole, unmount } = await mountLoaded(app);
+  const originalView = session.view;
+  try {
+    await fireEvent.click(getByRole('button', { name: '+ Task' }));
+    expect((await findByRole('alert')).textContent).toContain('too large to save');
+    requestNavigation('dashboard');
+    await saveAndContinueNavigation();
+    expect(navigation.pending?.view).toBe('dashboard');
+    expect(navigation.error).toBe(t('chartConflict.tooLarge'));
+    expect(autosave.hasDirty()).toBe(true);
+
+    await saveAndContinueNavigation();
+    expect(navigation.pending).toBeNull();
+    expect(session.view).toBe('dashboard');
+    expect(JSON.parse(app.SaveChart.mock.calls.at(-1)![0].data).nodes).toHaveLength(2);
+    expect(autosave.hasDirty()).toBe(false);
+  } finally {
+    cancelNavigation();
+    unmount();
+    session.view = originalView;
+  }
 });
 
 describe('GanttEditor open', () => {

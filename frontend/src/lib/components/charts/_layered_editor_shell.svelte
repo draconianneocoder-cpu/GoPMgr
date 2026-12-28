@@ -23,7 +23,7 @@ not routed directly.
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
-  import { unlessChartChanged } from '../../chart-conflict.svelte';
+  import { ChartTooLargeError, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
@@ -114,7 +114,7 @@ not routed directly.
     nodeDetailPanel?: Snippet<[LayeredNode]>;
     nodeContent?: Snippet<[LayeredNode, LayeredLayoutNode]>;
     /** Optional kind-specific toolbar buttons (e.g. CPM's Set baseline). */
-    toolbarExtra?: Snippet<[]>;
+    toolbarExtra?: Snippet<[string | null]>;
     /** Optional chart-level panel at the bottom of the aside (e.g. CPM's EVM card). */
     asideExtra?: Snippet<[]>;
     /** Called after a new layout of the stored chart is shown. */
@@ -151,20 +151,22 @@ not routed directly.
     }
   }
 
+  let destroyed = false;
+
   // Load
-  // loadChart shows the chart and its layout. When it repaired repeated IDs it
-  // returns true without a layout: the backend refuses to lay out the stored
-  // chart until the repair is stored, which needs the auto-save entry.
+  // Skip layout until autosave owns the stored document. A repaired chart
+  // must also be saved before requesting layout.
   async function loadChart(): Promise<boolean> {
     if (!session.editingId) return false;
     try {
-      if (showChart(await desktopApi.GetChart(session.editingId))) return true;
+      const loaded = await desktopApi.GetChart(session.editingId);
+      if (destroyed) return false;
+      return showChart(loaded);
     } catch (err: any) {
+      if (destroyed) return false;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return false;
     }
-    await refreshLayout();
-    return false;
   }
 
   // showChart makes `loaded` the chart this editor holds and shows. It
@@ -229,14 +231,19 @@ not routed directly.
   // The string is the stored chart, not the layout result.
   const snapshotDoc = () => JSON.stringify(storedDoc());
 
+  function registerAutosave() {
+    stopAutosave = autosave.register(snapshotDoc, () => writeChart('registered'));
+  }
+
   onMount(async () => {
     const repaired = await loadChart();
-    if (loadError) return; // failed load: no editor to auto-save
+    if (destroyed || !chart || loadError) return; // failed load: no editor to auto-save
     // Register after load so the baseline snapshot is the saved doc and
     // auto-save only fires on real edits.
-    stopAutosave = autosave.register(snapshotDoc, () => writeChart());
+    registerAutosave();
     // Through auto-save, so an edit made meanwhile still counts as unsaved.
-    if (repaired && (await autosave.saveRegisteredNow(snapshotDoc))) await refreshLayout();
+    if (repaired && !(await autosave.saveRegisteredNow(snapshotDoc))) return;
+    await refreshLayout(!repaired);
   });
 
   // levelling is set while runLevelling runs. The editing controls are
@@ -304,8 +311,8 @@ not routed directly.
   // dropped, and the newer document is laid out instead.
   const writer = createChartWriter();
 
-  async function refreshLayout() {
-    if (!chart) return;
+  async function refreshLayout(initial = false) {
+    if (destroyed || !chart) return;
     const current = writer.begin();
     layoutOwed = false;
     failure = '';
@@ -317,12 +324,12 @@ not routed directly.
         const saved = await autosave.saveRegisteredIfDirty(snapshotDoc);
         if (!saved) {
           // writeChart, or the reload-or-overwrite prompt, says why.
-          if (current()) layoutOwed = true;
+          if (!destroyed && current()) layoutOwed = true;
           return;
         }
       }
       const res = await desktopApi.LayoutChart(chart.id);
-      if (!current()) return;
+      if (destroyed || !current()) return;
       if (snapshotDoc() !== sent) {
         void refreshLayout();
         return;
@@ -335,9 +342,15 @@ not routed directly.
       } else {
         layout = body;
       }
+      if (initial) {
+        // Only an accepted initial layout can normalize the clean document.
+        // The writer token and snapshot check above reject intervening edits.
+        stopAutosave?.();
+        registerAutosave();
+      }
       onLaidOut?.();
     } catch (err: any) {
-      if (!current()) return;
+      if (destroyed || !current()) return;
       layoutOwed = true;
       failure = t('chart.layoutFailed', { error: String(err?.message ?? err) });
     }
@@ -429,7 +442,7 @@ not routed directly.
   }
 
   // writeChart writes the editor's content to the stored chart.
-  async function writeChart(): Promise<boolean> {
+  async function writeChart(source: 'direct' | 'registered' = 'direct'): Promise<boolean> {
     if (!chart) return false;
     saving = true;
     status = '';
@@ -444,6 +457,8 @@ not routed directly.
       return true;
     } catch (err: any) {
       failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
+      // Autosave uses the rejection to explain why navigation stopped.
+      if (source === 'registered' && err instanceof ChartTooLargeError) throw err;
       return false;
     } finally {
       saving = false;
@@ -516,6 +531,7 @@ not routed directly.
   // navigation away from a half-edited chart doesn't fire a save
   // call on an unmounted component. (DEVELOPER_HANDBOOK.md §10.5.)
   onDestroy(() => {
+    destroyed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -559,7 +575,7 @@ not routed directly.
     <div class="flex flex-wrap items-center justify-end gap-2">
       <SavedAt at={lastSavedAt} />
       {#if toolbarExtra}
-        {@render toolbarExtra()}
+        {@render toolbarExtra(chart?.id ?? null)}
       {/if}
       <button onclick={addNode} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">
         + Node

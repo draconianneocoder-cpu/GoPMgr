@@ -60,6 +60,8 @@ func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 		{"LayoutChart", func(c db.Chart) error { _, err := app.LayoutChart(c.ID); return err }},
 		{"SetScheduleBaseline", func(c db.Chart) error { _, err := app.SetScheduleBaseline(c.ID, "x"); return err }},
 		{"ListScheduleBaselines", func(c db.Chart) error { _, err := app.ListScheduleBaselines(c.ID); return err }},
+		{"CountScheduleBaselines", func(c db.Chart) error { _, err := app.CountScheduleBaselines(c.ID); return err }},
+		{"ListScheduleBaselineSummaries", func(c db.Chart) error { _, err := app.ListScheduleBaselineSummaries(c.ID); return err }},
 		{"CompareScheduleBaseline", func(c db.Chart) error { _, err := app.CompareScheduleBaseline(c.ID, ""); return err }},
 		{"ComputeScheduleEVM", func(c db.Chart) error { _, err := app.ComputeScheduleEVM(c.ID, ""); return err }},
 		{"RunChartMonteCarlo", func(c db.Chart) error { _, err := app.RunChartMonteCarlo(c.ID, 10, 1); return err }},
@@ -82,6 +84,19 @@ func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 				t.Fatalf("%s mutated or deleted foreign chart: %v", tc.name, err)
 			}
 		})
+	}
+
+	own, err := app.SaveChart(db.Chart{Kind: "cpm", Title: "Open chart", Data: `{"nodes":[],"edges":[]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaries, err := app.ListChartSummaries("cpm")
+	if err != nil || len(summaries) != 1 || summaries[0].ID != own.ID || summaries[0].Title != "Open chart" {
+		t.Fatalf("open project summaries = %+v, %v", summaries, err)
+	}
+	full, err := app.GetChart(own.ID)
+	if err != nil || full.Data != `{"nodes":[],"edges":[]}` {
+		t.Fatalf("chart payload after summary read = %q, %v", full.Data, err)
 	}
 
 	foreign := seedForeignChart(t, "delete")
@@ -173,6 +188,12 @@ func TestScheduleBaselineAppMethodsRejectForeignOrWrongChartBaseline(t *testing.
 		t.Fatalf("ListScheduleBaselines: %v", err)
 	} else if len(listed) != 0 {
 		t.Fatalf("ListScheduleBaselines exposed foreign baseline: %+v", listed)
+	}
+	if count, err := app.CountScheduleBaselines(chartA.ID); err != nil || count != 0 {
+		t.Fatalf("CountScheduleBaselines returned %d, %v for a foreign baseline", count, err)
+	}
+	if listed, err := app.ListScheduleBaselineSummaries(chartA.ID); err != nil || len(listed) != 0 {
+		t.Fatalf("ListScheduleBaselineSummaries returned %+v, %v for a foreign baseline", listed, err)
 	}
 	if compared, err := app.CompareScheduleBaseline(chartA.ID, ""); err != nil {
 		t.Fatalf("CompareScheduleBaseline(newest): %v", err)

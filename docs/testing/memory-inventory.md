@@ -7,6 +7,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 **Status:** current. Inventory and baseline recorded 2026-12-26 at `eac1215b`.
 The numeric decision that MR-0 also needs is open, so MR-0 is not complete.
+The measurements, limits and method counts below describe that commit. The
+[findings](#findings) and the [current limits](../STATUS.md#limits-that-are-easy-to-confuse)
+say what changed later.
 
 This is the MR-0 inventory that the
 [resource contract](../design/resource-resilience.md#work-sequence-and-delivery-gates)
@@ -62,7 +65,7 @@ grows with the size of that text.
 | P16 Password work: sign in, change password, recovery codes | 64 MiB for each key derived, one after another | Go | Fixed, but a stored value is trusted ([MI-6](#findings)) | None |
 | P17 Fonts | One face; an export loads the faces it uses | Go | 64 MiB a file | None |
 | P18 Update download | Streamed | Disk | 500 MiB; manifest 64 KiB | Checksum before use |
-| P19 Problem report | The last 200 lines, scanned backwards in 32 KiB blocks | Go | Output depends on retained line lengths ([MI-7](#findings)) | None |
+| P19 Problem report | The whole log of the day | Go | None ([MI-7](#findings)) | None |
 | N1 Web view screens | The chart as text, as objects, as page elements and as a canvas | Web view | None. Tables show pages of rows; a large histogram draws the chosen resources | None |
 | N2 Database engine | A cache of about 2 MB for each connection; temporary tables stay in memory | C | No limit on connections; two stay open when idle | None |
 | N3 Plugin workers | A worker is its own process. No product code starts one yet | Other process | 4 MiB for one message; memory and scratch limits for each release, checked at intervals | [Worker records](resource-resilience-assurance.md#worker-memory-limit-tpt-013-2026-12-21) |
@@ -185,13 +188,13 @@ numbers below are approved, the contract keeps MR-0 open.
 
 | ID | Finding | Severity | State |
 | --- | --- | --- | --- |
-| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, and the schedule editors save after each pause in editing. 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save, and the project was 1,101 MB after 64 saves. At that rate 1,000 such tasks would pass 1 GiB after about 640 edits. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Open: the fix needs an owner decision (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
-| MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Open |
-| MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Open |
-| MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open, not reproduced |
+| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, and the schedule editors save after each pause in editing. 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save, and the project was 1,101 MB after 64 saves. At that rate 1,000 such tasks would pass 1 GiB after about 640 edits. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Fixed 2026-12-28 (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
+| MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Fixed 2026-12-28: the export is [streamed](resource-resilience-assurance.md#streamed-audit-repair-evidence-mi-2) |
+| MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Fixed 2026-12-28: these screens read [titles](resource-resilience-assurance.md#metadata-only-chart-lists-mi-3) and [baseline names](resource-resilience-assurance.md#scoped-baseline-reads-mi-3) only |
+| MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open. Native windows reproduced the mismatch with 10,000 quote-heavy task names. Task count alone cannot predict encoded size. [Evidence and limits](resource-resilience-assurance.md#mi-4-import-to-save-boundary-2026-12-27). |
 | MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Open, read in the code |
-| MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-27. [Evidence](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
+| MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-28: the report reads only the [end of the log](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
 | MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Open, the failure was not reproduced |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)

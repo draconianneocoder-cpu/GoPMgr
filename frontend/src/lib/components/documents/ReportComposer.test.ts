@@ -47,7 +47,7 @@ describe('ReportComposer migrated header "&larr; Dashboard" button', () => {
 
 describe('ReportComposer schedule audits', () => {
   it('exports an audit section with no document ID, and allows signing it', async () => {
-    app.ListCharts = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);
+    app.ListChartSummaries = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);
     app.ListDocuments = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word', version: 1, status: 'draft' }]);
     app.ExportCombinedReportWithOptions = vi.fn(async () => '/tmp/report.pdf');
     const { getByRole, findByRole, getByLabelText } = render(ReportComposer);

@@ -12,6 +12,8 @@ export function createScheduleBaseline(chartId: () => string | null) {
   let count = $state(0);
   let variances = $state.raw<Record<string, ScheduleVariance>>({});
   let latest = 0;
+  let latestLoad = 0;
+  let loadedChart: string | null = null;
 
   // Only the newest answer applies. A late older one would set the baseline
   // against a schedule that is no longer shown.
@@ -19,23 +21,41 @@ export function createScheduleBaseline(chartId: () => string | null) {
     const request = ++latest;
     const id = chartId();
     let compared: Record<string, ScheduleVariance> = {};
-    if (id && count > 0) {
+    if (id && id === loadedChart && count > 0) {
       try {
         compared = definedEntries(await desktopApi.CompareScheduleBaseline(id, ''));
       } catch {
         // Refused, for example, until a repaired chart is stored.
       }
     }
-    if (request === latest) variances = compared;
+    if (request === latest && id === chartId()) variances = compared;
   }
 
   async function load(): Promise<void> {
+    const request = ++latestLoad;
     const id = chartId();
-    if (!id) return;
-    try {
-      count = (await desktopApi.ListScheduleBaselines(id))?.length ?? 0;
-    } catch {
+    if (id !== loadedChart) {
+      ++latest;
+      loadedChart = id;
       count = 0;
+      variances = {};
+    }
+    if (!id) return;
+    let loaded = 0;
+    try {
+      loaded = await desktopApi.CountScheduleBaselines(id);
+    } catch {
+      // Baseline metadata is auxiliary.
+    }
+    if (request !== latestLoad || id !== chartId()) return;
+    count = loaded;
+    await compare();
+  }
+
+  async function refresh(): Promise<void> {
+    if (chartId() !== loadedChart) {
+      await load();
+      return;
     }
     await compare();
   }
@@ -45,5 +65,6 @@ export function createScheduleBaseline(chartId: () => string | null) {
     get variances() { return variances; },
     load,
     compare,
+    refresh,
   };
 }

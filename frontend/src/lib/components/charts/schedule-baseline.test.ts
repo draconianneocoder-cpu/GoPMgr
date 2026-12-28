@@ -8,6 +8,7 @@ import type { Component } from 'svelte';
 import { autosave } from '../../autosave.svelte';
 import { session } from '../../session.svelte';
 import { dismissToast, getToasts } from '../../toast.svelte';
+import { createScheduleBaseline } from './schedule-baseline.svelte';
 import CPMEditor from './CPMEditor.svelte';
 import GanttEditor from './GanttEditor.svelte';
 
@@ -34,7 +35,7 @@ async function open(Editor: Component, tasks: Task[], baseline: Record<string, n
     if (new Set(nodes.map((n) => n.id)).size !== nodes.length) throw new Error('repeated ID');
     return nodes;
   };
-  const CompareScheduleBaseline = vi.fn(async () => {
+  const CompareScheduleBaseline = vi.fn(async (_id: string, _baselineId: string) => {
     const asked = CompareScheduleBaseline.mock.calls.length;
     const compared = Object.fromEntries(read().filter((n) => baseline && n.id in baseline).map((n) => [n.id, { task_id: n.id, start_var_days: 0, finish_var_days: n.duration - baseline![n.id] }]));
     await answer?.(asked);
@@ -55,7 +56,7 @@ async function open(Editor: Component, tasks: Task[], baseline: Record<string, n
         },
       };
     },
-    ListScheduleBaselines: async () => (baseline ? [{ id: 'b', name: 'Before', data: '{}' }] : []),
+    CountScheduleBaselines: async () => (baseline ? 1 : 0),
     CompareScheduleBaseline,
   } as Record<string, unknown>, { get: (target, name: string) => target[name] ?? vi.fn(async () => []) });
   session.editingId = 'c';
@@ -153,6 +154,20 @@ describe.each(Object.entries(editors))('the baseline comparison in the %s editor
     await waitFor(() => expect(ui.container.querySelector('rect.fill-slate-500')).toBeNull());
   });
 
+  it('compares the displayed chart when the route changes before the editor is replaced', async () => {
+    const { ui, CompareScheduleBaseline } = await open(Editor, [{ id: 'a', label: 'Pour', duration: 1 }], { a: 1 });
+    const box = await durationBox(ui, 'Pour');
+    await waitFor(() => expect(baselineFinish(ui, 1)).toBe(1));
+
+    const prior = CompareScheduleBaseline.mock.calls.length;
+    session.editingId = 'next';
+    await setDuration(box, 4);
+    await waitFor(() => expect(CompareScheduleBaseline.mock.calls.length).toBeGreaterThan(prior));
+    for (const call of CompareScheduleBaseline.mock.calls.slice(prior)) {
+      expect(call).toEqual(['c', '']);
+    }
+  });
+
   it('asks for no comparison while the chart has no baseline', async () => {
     const { ui, stored, CompareScheduleBaseline } = await open(Editor, [{ id: 'a', label: 'Pour', duration: 1 }], null);
     await setDuration(await durationBox(ui, 'Pour'), 4);
@@ -160,4 +175,25 @@ describe.each(Object.entries(editors))('the baseline comparison in the %s editor
     await new Promise((r) => setTimeout(r, 0));
     expect(CompareScheduleBaseline).not.toHaveBeenCalled();
   });
+});
+
+it('ignores a count for a chart that has been replaced', async () => {
+  let chartId = 'old';
+  let reply!: (count: number) => void;
+  const old = new Promise<number>((resolve) => { reply = resolve; });
+  const count = async (id: string) => id === 'old' ? old : 0;
+  const compare = vi.fn(async () => ({}));
+  backend.current = {
+    CountScheduleBaselines: count,
+    ListScheduleBaselines: async (id: string) => Array.from({ length: await count(id) }, () => ({})),
+    CompareScheduleBaseline: compare,
+  };
+  const baseline = createScheduleBaseline(() => chartId);
+  const oldLoad = baseline.load();
+  chartId = 'new';
+  await baseline.load();
+  reply(1);
+  await oldLoad;
+  expect(baseline.count).toBe(0);
+  expect(compare).not.toHaveBeenCalled();
 });

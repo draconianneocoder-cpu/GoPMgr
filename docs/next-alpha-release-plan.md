@@ -129,6 +129,13 @@ Before the tag, also require:
 | Recovery-code printing (ADR-005 part 3b) | macOS: printer listing and a refused print to a missing queue run against real CUPS; a real print not yet run. Linux: unit tests only (CI has no CUPS). Windows: built and unit-tested, never run (owner decision: ships marked unverified); a field-separator bug in the Windows listing was found by review, not by running it. | Run one real print on macOS and Linux before the tag, or say in the release notes that it was not run; the notes must say Windows printing is unverified. |
 | Keyboard and assistive technology | Focused macOS keyboard work exists; broad VoiceOver and all Windows AT coverage remain open. | Run the flows advertised in the alpha notes and record the exact screen reader, OS, route, and outcome. |
 
+The untagged 2026-12-25 native runs provide partial evidence for macOS and
+Ubuntu. The Mac upgrade used a copy of data written by alpha.2. The Ubuntu
+package exercise did not run the alpha.2 app on Ubuntu 26.04. The candidate
+still needs the macOS upgrade, editor and recovery checks on the actual
+artifacts. Include restoration of a large project backup and recovery after
+an insufficient-space refusal. See the [native pass record](testing/native-qualification-2026-12-25.md).
+
 ## Publication sequence
 
 1. Freeze the candidate commit and complete the entry gate.

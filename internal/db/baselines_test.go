@@ -6,6 +6,7 @@ package db
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 // newBaselineFixture creates the project + chart rows the baselines
@@ -143,5 +144,51 @@ func TestDeleteBaselineRefusesAScenarioSource(t *testing.T) {
 	}
 	if n := countAudit(); n != 1 {
 		t.Fatalf("delete wrote %d audit events, want 1", n)
+	}
+}
+
+func TestOwnedBaselineReadsKeepScopeAndNewestWithoutScanningOlderBodies(t *testing.T) {
+	d := newBackupTestDB(t)
+	d.Conn.SetMaxOpenConns(1)
+	if _, err := d.Conn.Exec(`CREATE TEMP TABLE baselines (
+		id TEXT, project_id TEXT, chart_id TEXT, name TEXT, data TEXT,
+		created_at TEXT, created_at_unixnano INTEGER
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Conn.Exec(`INSERT INTO baselines VALUES
+		('z-first', 'mine', 'chart', 'Approved', '{"task":{}}', '2026-01-01T10:00:00.5Z', 500),
+		('a-tie', 'mine', 'chart', 'Same time', NULL, '2026-01-01T10:00:00.5Z', 500),
+		('old', 'mine', 'chart', 'Older', NULL, '2026-01-01T10:00:00Z', 1),
+		('foreign', 'theirs', 'chart', 'Foreign', '{}', '2026-01-01T10:00:01Z', 1000),
+		('other-chart', 'mine', 'second', 'Other chart', '{}', '2026-01-01T10:00:01Z', 1000)`); err != nil {
+		t.Fatal(err)
+	}
+
+	count, err := d.CountBaselines("mine", "chart")
+	if err != nil || count != 3 {
+		t.Fatalf("count = %d, %v; want three scoped rows", count, err)
+	}
+	summaries, err := d.ListBaselineSummaries("mine", "chart")
+	if err != nil || len(summaries) != 3 {
+		t.Fatalf("summaries = %+v, %v", summaries, err)
+	}
+	if summaries[0].ID != "z-first" || summaries[0].Name != "Approved" ||
+		summaries[0].CreatedAt.Format(time.RFC3339Nano) != "2026-01-01T10:00:00.5Z" ||
+		summaries[1].ID != "a-tie" || summaries[2].ID != "old" {
+		t.Fatalf("summaries lost metadata or order: %+v", summaries)
+	}
+	newest, err := d.NewestBaseline("mine", "chart")
+	if err != nil || newest.ID != "z-first" || newest.Data != `{"task":{}}` {
+		t.Fatalf("newest = %+v, %v; want first row's full body", newest, err)
+	}
+	if _, err := d.NewestBaseline("mine", "missing"); !errors.Is(err, ErrNoBaseline) {
+		t.Fatalf("missing baseline error = %v", err)
+	}
+	if _, err := d.Conn.Exec("UPDATE baselines SET data = NULL WHERE id = 'z-first'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.NewestBaseline("mine", "chart"); err == nil || errors.Is(err, ErrNoBaseline) {
+		t.Fatalf("unreadable newest body error = %v; want scan failure", err)
 	}
 }
