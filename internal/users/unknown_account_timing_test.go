@@ -108,4 +108,28 @@ func TestRecoveryResetSpendsAFullSetOfChecks(t *testing.T) {
 			t.Fatalf("%s: %d unknown-account checks, want %d", s.name, *calls, s.wantCalls)
 		}
 	}
+
+	// A code whose stored hash is refused unread costs no check, so the
+	// unknown-account check makes up for it and for the used code.
+	damageHash(t, store, `UPDATE recovery_codes SET code_hash = replace(code_hash, 'm=65536', 'm=65537')
+		WHERE id = (SELECT MIN(id) FROM recovery_codes WHERE used = 0)`)
+	*calls = 0
+	if err := store.ResetWithRecoveryCode("alice", "AAAA-BBBB-CCCC", newPassword); !errors.Is(err, ErrInvalidRecoveryCode) {
+		t.Fatalf("wrong code, one damaged: error = %v, want %v", err, ErrInvalidRecoveryCode)
+	}
+	if *calls != 2 {
+		t.Fatalf("wrong code, one used and one damaged: %d unknown-account checks, want 2", *calls)
+	}
+}
+
+// damageHash runs an update that must change exactly one stored hash.
+func damageHash(t *testing.T, store *Store, update string) {
+	t.Helper()
+	res, err := store.conn.Exec(update)
+	if err != nil {
+		t.Fatalf("damage hash: %v", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("damaged %d hashes (err %v), want 1", n, err)
+	}
 }

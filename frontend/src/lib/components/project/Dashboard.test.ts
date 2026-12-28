@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
+import type { ChartSummary } from '../../desktop-api';
 import Dashboard from './Dashboard.svelte';
 import { getToasts } from '../../toast.svelte';
 import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
@@ -26,15 +27,10 @@ const docKinds: DocumentDefinition[] = [
   { kind: 'business_case', name: 'Business Case', phase: 'initiation', description: 'Justification.', fields: [] },
 ];
 
-const chart: ChartRecord = {
+const chart: ChartSummary = {
   id: 'chart-1',
-  project_id: 'p1',
   kind: 'wbs',
   title: 'Existing WBS',
-  data: '{}',
-  config: '{}',
-  template_id: '',
-  created_at: '',
   updated_at: '2026-08-01T00:00:00Z',
 };
 
@@ -53,13 +49,13 @@ const doc: DocumentRecord = {
 
 // Default mock returns an empty project (so both catalogs auto-expand, per
 // Dashboard's `initiallyExpanded={charts.length === 0}` contract) unless a
-// test overrides ListCharts/ListDocuments.
+// test overrides ListChartSummaries/ListDocuments.
 function makeApp(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
   return {
     CheckOpenProject: vi.fn(async () => ({ checked: true, damaged: false, dismissed: false })),
     ListChartKinds: vi.fn(async () => chartKinds),
     ListDocumentKinds: vi.fn(async () => docKinds),
-    ListCharts: vi.fn(async () => []),
+    ListChartSummaries: vi.fn(async () => []),
     ListDocuments: vi.fn(async () => []),
     AgileEnabled: vi.fn(async () => false),
     SetAgileEnabled: vi.fn(async () => undefined),
@@ -159,9 +155,9 @@ async function switchTab(getByRole: ReturnType<typeof render>['getByRole'], name
 
 describe('Dashboard load', () => {
   it('shows a spinner while data is loading, then the loaded content', async () => {
-    let resolveCharts: (v: ChartRecord[]) => void;
+    let resolveCharts: (v: ChartSummary[]) => void;
     setApp({
-      ListCharts: vi.fn(() => new Promise<ChartRecord[]>((resolve) => (resolveCharts = resolve))),
+      ListChartSummaries: vi.fn(() => new Promise<ChartSummary[]>((resolve) => (resolveCharts = resolve))),
     });
 
     const { getByText, queryByText } = render(Dashboard);
@@ -175,7 +171,7 @@ describe('Dashboard load', () => {
 
   it('renders existing charts and documents with backend-provided kind labels', async () => {
     const { getByText } = await renderLoaded({
-      ListCharts: vi.fn(async () => [chart]),
+      ListChartSummaries: vi.fn(async () => [chart]),
       ListDocuments: vi.fn(async () => [doc]),
     });
 
@@ -190,7 +186,7 @@ describe('Dashboard load', () => {
   it('shows a retry-able error message when loading fails', async () => {
     let attempt = 0;
     setApp({
-      ListCharts: vi.fn(async () => {
+      ListChartSummaries: vi.fn(async () => {
         attempt += 1;
         if (attempt === 1) throw new Error('backend unavailable');
         return [chart];
@@ -205,13 +201,13 @@ describe('Dashboard load', () => {
     await fireEvent.click(getByRole('button', { name: /retry/i }));
 
     await waitFor(() => expect(getByText('Existing WBS')).toBeInTheDocument());
-    expect(app.ListCharts).toHaveBeenCalledTimes(2);
+    expect(app.ListChartSummaries).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('Dashboard chart deletion', () => {
   it('requires an explicit Yes before deleting, and No leaves the chart untouched', async () => {
-    const { getByText, getByRole } = await renderLoaded({ ListCharts: vi.fn(async () => [chart]) });
+    const { getByText, getByRole } = await renderLoaded({ ListChartSummaries: vi.fn(async () => [chart]) });
     await waitFor(() => expect(getByText('Existing WBS')).toBeInTheDocument());
 
     await fireEvent.click(getByRole('button', { name: /^delete existing wbs$/i }));
@@ -223,7 +219,7 @@ describe('Dashboard chart deletion', () => {
   });
 
   it('deletes the chart and removes it from the list once Yes is confirmed', async () => {
-    const { getByText, getByRole, queryByText } = await renderLoaded({ ListCharts: vi.fn(async () => [chart]) });
+    const { getByText, getByRole, queryByText } = await renderLoaded({ ListChartSummaries: vi.fn(async () => [chart]) });
     await waitFor(() => expect(getByText('Existing WBS')).toBeInTheDocument());
 
     await fireEvent.click(getByRole('button', { name: /^delete existing wbs$/i }));
@@ -235,7 +231,7 @@ describe('Dashboard chart deletion', () => {
 
   it('keeps the chart and shows an error toast when the delete call fails', async () => {
     const { getByText, getByRole } = await renderLoaded({
-      ListCharts: vi.fn(async () => [chart]),
+      ListChartSummaries: vi.fn(async () => [chart]),
       DeleteChart: vi.fn(async () => {
         throw new Error('locked by another process');
       }),
@@ -453,7 +449,7 @@ describe('Dashboard Agile Pack toggle', () => {
 
   it('leaves the toggle enabled (not stuck) when the load fails before reaching AgileEnabled', async () => {
     setApp({
-      ListCharts: vi.fn(async () => {
+      ListChartSummaries: vi.fn(async () => {
         throw new Error('backend unavailable');
       }),
     });
@@ -637,7 +633,7 @@ describe('Dashboard project close', () => {
 describe('Dashboard tabs', () => {
   it('defaults to the Overview tab, with the existing-work lists visible and the other tabs empty', async () => {
     const { getByRole, getByText, queryByRole } = await renderLoaded({
-      ListCharts: vi.fn(async () => [chart]),
+      ListChartSummaries: vi.fn(async () => [chart]),
       ListDocuments: vi.fn(async () => [doc]),
     });
 
@@ -710,7 +706,7 @@ describe('Dashboard tabs', () => {
 
   it('the load-error message renders regardless of the active tab', async () => {
     setApp({
-      ListCharts: vi.fn(async () => {
+      ListChartSummaries: vi.fn(async () => {
         throw new Error('backend unavailable');
       }),
     });

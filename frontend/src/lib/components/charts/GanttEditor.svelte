@@ -53,7 +53,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // levelling; the editor keeps its own stored document.
   let levellingStale = $state(false);
   let staleDismissed = $state(false);
-  const baseline = createScheduleBaseline(() => session.editingId);
+  const baselineChartId = $derived(chart?.id ?? null);
+  const baseline = createScheduleBaseline(() => baselineChartId);
   let status = $state('');
   let failure = $state('');
   let saving = $state(false);
@@ -137,10 +138,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function setBaseline() {
-    if (!session.editingId) return;
+    const chartId = baselineChartId;
+    if (!chartId) return;
     failure = '';
     try {
-      await desktopApi.SetScheduleBaseline(session.editingId, '');
+      await desktopApi.SetScheduleBaseline(chartId, '');
       await baseline.load();
       status = t('chart.baselineSet');
       clearStatusAfter(2000);
@@ -405,8 +407,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
       <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
-      {#if session.editingId}
-        <BaselineList chartId={session.editingId} onchange={baseline.load} />
+      {#if baselineChartId}
+        <BaselineList chartId={baselineChartId} onchange={baseline.load} />
       {/if}
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>

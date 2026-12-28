@@ -10,8 +10,8 @@
 //
 // This format embeds the algorithm, parameters, salt, and hash in one
 // string, so rotating parameters in the future does not require a
-// schema migration: we just verify against whatever params each hash
-// was generated with and re-hash on the next successful login.
+// schema migration: each hash is verified with its own parameters, up to
+// the limits below, and re-hashed on the next successful login.
 package auth
 
 import (
@@ -34,17 +34,28 @@ const (
 	pwThreads = 4
 	pwKeyLen  = 32
 	pwSaltLen = 16
+)
 
-	maxArgon2Threads = 1<<8 - 1
-	maxArgon2KeyLen  = 1<<32 - 1
+// The most a stored hash may ask for: the largest values any GoPMgr has
+// written. A damaged hash could otherwise claim 4 TiB of memory or run for
+// days (MI-6). Never lower them, or existing accounts are locked out. When
+// they are raised, raise systemSchemaReader (internal/users) too, so that an
+// older build asks for a newer one instead of calling the hash damaged.
+const (
+	maxTime    = pwTime
+	maxMemory  = pwMemory
+	maxThreads = pwThreads
+	maxKeyLen  = pwKeyLen
 )
 
 // deriveKey is argon2.IDKey; a variable so that tests can see the work
 // VerifyPassword and VerifyUnknownAccount do.
 var deriveKey = argon2.IDKey
 
-// ErrInvalidHash is returned when the stored hash string is malformed.
-var ErrInvalidHash = errors.New("auth: invalid password hash format")
+// ErrInvalidHash is returned when the stored hash string is malformed or asks
+// for more work than any GoPMgr has written. Its text reaches a
+// signed-in user as written; the sign-in screen does not show it.
+var ErrInvalidHash = errors.New("the saved password is damaged; set a new one with a recovery code, or ask your administrator for help")
 
 // ErrMismatch is returned when the password does not match the hash.
 // Callers SHOULD return a generic "invalid credentials" message to the
@@ -77,7 +88,8 @@ func HashPassword(password string) (string, error) {
 
 // VerifyPassword checks `password` against a stored PHC hash string.
 // Returns nil on success, ErrMismatch on a bad password, or
-// ErrInvalidHash if the stored value is malformed.
+// ErrInvalidHash, without doing the work, if the stored value is malformed or
+// its parameters are above the limits.
 //
 // The hash and the computed key are compared with crypto/subtle to
 // avoid timing-based username enumeration.
@@ -110,14 +122,14 @@ func VerifyPassword(password, encoded string) error {
 	if err != nil {
 		return ErrInvalidHash
 	}
-	if memory == 0 || time == 0 || threads == 0 || threads > maxArgon2Threads {
+	if memory == 0 || time == 0 || threads == 0 || memory > maxMemory || time > maxTime || threads > maxThreads {
 		return ErrInvalidHash
 	}
-	if len(salt) == 0 || len(want) == 0 || uint64(len(want)) > maxArgon2KeyLen {
+	if len(salt) == 0 || len(want) == 0 || len(want) > maxKeyLen {
 		return ErrInvalidHash
 	}
-	threads8 := uint8(threads)  // #nosec G115 -- bounded by maxArgon2Threads above.
-	keyLen := uint32(len(want)) // #nosec G115 -- bounded by maxArgon2KeyLen above.
+	threads8 := uint8(threads)  // #nosec G115 -- bounded by maxThreads above.
+	keyLen := uint32(len(want)) // #nosec G115 -- bounded by maxKeyLen above.
 
 	got := deriveKey([]byte(password), salt, time, memory, threads8, keyLen)
 	if subtle.ConstantTimeCompare(got, want) == 1 {

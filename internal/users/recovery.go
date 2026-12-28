@@ -249,10 +249,15 @@ func (s *Store) ResetWithRecoveryCode(username, code, newPassword string) error 
 			if err := rows.Scan(&id, &hash, &wrap); err != nil {
 				return err
 			}
-			checked++
-			if auth.VerifyPassword(canon, hash) == nil {
+			err := auth.VerifyPassword(canon, hash)
+			if err == nil {
 				matchID, matchWrap = id, wrap
 				break
+			}
+			// A damaged hash is refused without the work, so it does not
+			// count as a check.
+			if errors.Is(err, auth.ErrMismatch) {
+				checked++
 			}
 		}
 		// Not tested: fires only on a mid-iteration cursor I/O error, the

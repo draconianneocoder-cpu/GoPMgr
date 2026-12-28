@@ -102,7 +102,7 @@ func runChartAudit(ctx context.Context, d *db.Database, chartID, reportingDate, 
 	}
 	sort.Slice(tasks, func(i, j int) bool { return tasks[i].ID < tasks[j].ID })
 
-	baselines, err := d.ListBaselines(c.ID)
+	baselines, err := d.ListBaselineSummaries(proj.ID, c.ID)
 	if err != nil {
 		return reporting.AuditResolution{}, err
 	}

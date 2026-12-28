@@ -6,6 +6,7 @@ package db
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -277,5 +279,152 @@ func TestRestoreArchivalBundleRejectsChangedExtractionBytes(t *testing.T) {
 				t.Fatalf("failed extraction left output: %v, %v", entries, err)
 			}
 		})
+	}
+}
+
+// This integration test needs more than 1 GiB of free space for the restore.
+func TestRestoreArchivalBundleLargerThanOneGiB(t *testing.T) {
+	if os.Getenv("GOPMGR_TEST_LARGE_RESTORE") != "1" {
+		t.Skip("set GOPMGR_TEST_LARGE_RESTORE=1 to run the large archive integration test")
+	}
+	const projectBytes = 1<<30 + 1
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "large.pmba")
+	f, err := os.Create(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zw := zip.NewWriter(f)
+	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(w, flate.BestSpeed)
+	})
+	w, err := zw.Create("project.gopmgr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.New()
+	project := io.MultiWriter(w, h)
+	block := make([]byte, 1<<20)
+	for i := 0; i < 1024; i++ {
+		if _, err := project.Write(block); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := project.Write([]byte{0x42}); err != nil {
+		t.Fatal(err)
+	}
+	w, err = zw.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewEncoder(w).Encode(BackupManifest{
+		SchemaVersion: 2,
+		EntrySHA256:   map[string]string{"project.gopmgr": hex.EncodeToString(h.Sum(nil))},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := filepath.Join(dir, "restored.gopmgr")
+	if _, err := RestoreArchivalBundle(archive, dest); err != nil {
+		t.Fatalf("restore %d bytes: %v", projectBytes, err)
+	}
+	restored, err := os.Open(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	h.Reset()
+	n, err := io.Copy(h, restored)
+	if err != nil || n != projectBytes {
+		t.Fatalf("read restored project: got %d bytes, error %v", n, err)
+	}
+	wantHash := "2d83dd93884a310e86e5fdb4d9e6ac8edfff48f9ca84045297849859bc651b12"
+	if got := hex.EncodeToString(h.Sum(nil)); got != wantHash {
+		t.Fatalf("restored project digest = %s, want %s", got, wantHash)
+	}
+}
+
+func TestRestoreArchivalBundleReportsInsufficientDestinationSpaceBeforeDecoding(t *testing.T) {
+	switch runtime.GOOS {
+	case "darwin", "linux", "windows":
+	default:
+		t.Skip("this platform does not query filesystem space")
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "no-space.pmba")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewEncoder(w).Encode(BackupManifest{
+		SchemaVersion: 2,
+		EntrySHA256:   map[string]string{"project.gopmgr": strings.Repeat("0", 64)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The body is absent. The space check must reject its declared size
+	// before decoding the body or preparing an output file.
+	if _, err := zw.CreateRaw(&zip.FileHeader{
+		Name: "project.gopmgr", Method: zip.Deflate, UncompressedSize64: 1 << 62,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archive, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = RestoreArchivalBundle(archive, filepath.Join(dir, "restored.gopmgr"))
+	if err == nil || !strings.Contains(err.Error(), "Free disk space and try restoring again") {
+		t.Fatalf("restore error = %v, want actionable insufficient-space error", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "no-space.pmba" {
+		t.Fatalf("restore changed destination directory: %v, error %v", entries, err)
+	}
+}
+
+func TestRestoreArchivalBundlePreservesCombinedLimitForTwoProjectEntries(t *testing.T) {
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewEncoder(w).Encode(BackupManifest{
+		SchemaVersion: 2,
+		EntrySHA256:   map[string]string{"project.gopmgr": strings.Repeat("0", 64)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"project.gopmgr", "project.pmforge"} {
+		if _, err := zw.CreateRaw(&zip.FileHeader{
+			Name: name, Method: zip.Deflate, UncompressedSize64: 1 << 30,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, "two-projects.pmba")
+	if err := os.WriteFile(archive, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = RestoreArchivalBundle(archive, filepath.Join(dir, "restored.gopmgr"))
+	if err == nil || !strings.Contains(err.Error(), "exceeds its total size limit") {
+		t.Fatalf("restore error = %v, want combined size rejection before decoding", err)
 	}
 }

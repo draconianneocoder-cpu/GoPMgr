@@ -79,6 +79,60 @@ func (db *Database) ListBaselines(chartID string) ([]Baseline, error) {
 	return out, rows.Err()
 }
 
+// BaselineSummary holds the information displayed in baseline lists.
+type BaselineSummary struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Use the same tie-break for the metadata list and the comparison default.
+const ownedBaselineOrder = " ORDER BY created_at_unixnano DESC, rowid ASC"
+
+func (db *Database) CountBaselines(projectID, chartID string) (int, error) {
+	var count int
+	err := db.Conn.QueryRow(
+		`SELECT COUNT(*) FROM baselines WHERE project_id = ? AND chart_id = ?`, projectID, chartID,
+	).Scan(&count)
+	return count, err
+}
+
+func (db *Database) ListBaselineSummaries(projectID, chartID string) ([]BaselineSummary, error) {
+	rows, err := db.Conn.Query(
+		`SELECT id, name, created_at FROM baselines WHERE project_id = ? AND chart_id = ?`+ownedBaselineOrder,
+		projectID, chartID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var summaries []BaselineSummary
+	for rows.Next() {
+		var b BaselineSummary
+		var created string
+		if err := rows.Scan(&b.ID, &b.Name, &created); err != nil {
+			return nil, err
+		}
+		b.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+		summaries = append(summaries, b)
+	}
+	return summaries, rows.Err()
+}
+
+// NewestBaseline reads only the snapshot needed for default comparison.
+func (db *Database) NewestBaseline(projectID, chartID string) (Baseline, error) {
+	row := db.Conn.QueryRow(`
+		SELECT id, project_id, chart_id, name, data, created_at
+		FROM baselines WHERE project_id = ? AND chart_id = ?`+ownedBaselineOrder+" LIMIT 1",
+		projectID, chartID,
+	)
+	b, err := readBaseline(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Baseline{}, ErrNoBaseline
+	}
+	return b, err
+}
+
 // BaselineInUseError refuses deleting a baseline that a scenario names as
 // its source: BranchScenarioChart looks that baseline up again whenever a
 // chart is branched into the scenario. Scenario charts already branched keep
@@ -181,13 +235,19 @@ func getBaselineTx(tx *sql.Tx, id string) (Baseline, error) {
 	`, id))
 }
 
-func scanBaseline(row interface {
-	Scan(dest ...interface{}) error
-}) (Baseline, error) {
+func scanBaseline(row *sql.Row) (Baseline, error) {
+	b, err := readBaseline(row)
+	if err != nil {
+		return Baseline{}, ErrNoBaseline
+	}
+	return b, nil
+}
+
+func readBaseline(row *sql.Row) (Baseline, error) {
 	var b Baseline
 	var created string
 	if err := row.Scan(&b.ID, &b.ProjectID, &b.ChartID, &b.Name, &b.Data, &created); err != nil {
-		return Baseline{}, ErrNoBaseline
+		return Baseline{}, err
 	}
 	b.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 	return b, nil

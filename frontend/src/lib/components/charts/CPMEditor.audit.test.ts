@@ -29,7 +29,7 @@ function installApp() {
     GetChart: vi.fn(async () => chart),
     SaveChart: vi.fn(async (c: unknown) => c),
     LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [], edges: [], width: 0, height: 0 } } })),
-    ListScheduleBaselines: vi.fn(async () => []),
+    CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => ({})),
     ListStakeholders: vi.fn(async () => []),
     AuditSchedule: vi.fn(async () => emptyResult),

@@ -4,6 +4,7 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"unicode/utf8"
 
 	"gopmgr/internal/debug"
 	"gopmgr/internal/exportfs"
@@ -273,59 +275,57 @@ func (db *Database) ReadAuditChain(projectID string) (AuditVerification, error) 
 // checks the previous-hash links and sequence continuity.
 func (db *Database) VerifyAuditChain(projectID string) (AuditVerification, error) {
 	report := AuditVerification{ProjectID: projectID, Valid: true}
-	rows, err := db.Conn.Query(
-		`SELECT id, project_id, sequence_number, previous_event_hash, event_hash,
-		        event_type, entity_type, entity_id, before_canonical_json,
-		        after_canonical_json, user_id, session_id, timestamp_utc,
-		        signature_status, signature_blob_optional
-		 FROM audit_events
-		 WHERE project_id = ?
-		 ORDER BY sequence_number ASC`,
-		projectID,
-	)
-	if err != nil {
-		return report, err
-	}
-	defer func() { _ = rows.Close() }()
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		report = checkAuditEvent(report, event)
+		return report.Valid, nil
+	})
+	return report, err
+}
 
-	var previousHash string
-	expectedSeq := int64(1)
-	for rows.Next() {
-		var event AuditEvent
-		if err := rows.Scan(
-			&event.ID, &event.ProjectID, &event.SequenceNumber,
-			&event.PreviousEventHash, &event.EventHash, &event.EventType,
-			&event.EntityType, &event.EntityID, &event.BeforeCanonicalJSON,
-			&event.AfterCanonicalJSON, &event.UserID, &event.SessionID,
-			&event.TimestampUTC, &event.SignatureStatus,
-			&event.SignatureBlobOptional,
-		); err != nil {
-			return report, err
+// StreamAuditEvidence publishes each raw event to writeEvent in sequence order
+// from one read cursor. Verification covers the same snapshot and keeps its
+// first failure while the stream continues to preserve the remaining evidence.
+func (db *Database) StreamAuditEvidence(projectID string, writeEvent func(AuditEvent) error) (AuditVerification, error) {
+	report := AuditVerification{ProjectID: projectID, Valid: true}
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		if report.Valid {
+			report = checkAuditEvent(report, event)
 		}
-		report.CheckedEvents++
-		if event.SequenceNumber != expectedSeq {
-			return invalidAudit(report, event, "sequence gap"), nil
-		}
-		if event.PreviousEventHash != previousHash {
-			return invalidAudit(report, event, "previous hash mismatch"), nil
-		}
-		if got := eventHash(event); got != event.EventHash {
-			return invalidAudit(report, event, "event hash mismatch"), nil
-		}
-		previousHash = event.EventHash
-		report.TerminalEventHash = previousHash
-		expectedSeq++
+		return true, writeEvent(event)
+	})
+	return report, err
+}
+
+func checkAuditEvent(report AuditVerification, event AuditEvent) AuditVerification {
+	report.CheckedEvents++
+	if event.SequenceNumber != int64(report.CheckedEvents) {
+		return invalidAudit(report, event, "sequence gap")
 	}
-	if err := rows.Err(); err != nil {
-		return report, err
+	if event.PreviousEventHash != report.TerminalEventHash {
+		return invalidAudit(report, event, "previous hash mismatch")
 	}
-	return report, nil
+	if eventHash(event) != event.EventHash && !matchesOlderHash(event) {
+		return invalidAudit(report, event, "event hash mismatch")
+	}
+	report.TerminalEventHash = event.EventHash
+	return report
 }
 
 // ListAuditEvents returns the raw hash-chain events for a project in
-// sequence order. It is used for compliance evidence exports and must
-// not attempt to repair or normalize damaged rows.
+// sequence order without repairing or normalizing damaged rows.
 func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
+	var events []AuditEvent
+	err := db.visitAuditEvents(projectID, func(event AuditEvent) (bool, error) {
+		events = append(events, event)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+func (db *Database) visitAuditEvents(projectID string, visit func(AuditEvent) (bool, error)) error {
 	rows, err := db.Conn.Query(
 		`SELECT id, project_id, sequence_number, previous_event_hash, event_hash,
 		        event_type, entity_type, entity_id, before_canonical_json,
@@ -337,11 +337,10 @@ func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
 		projectID,
 	)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 
-	var events []AuditEvent
 	for rows.Next() {
 		var event AuditEvent
 		if err := rows.Scan(
@@ -352,14 +351,14 @@ func (db *Database) ListAuditEvents(projectID string) ([]AuditEvent, error) {
 			&event.TimestampUTC, &event.SignatureStatus,
 			&event.SignatureBlobOptional,
 		); err != nil {
-			return nil, err
+			return err
 		}
-		events = append(events, event)
+		more, err := visit(event)
+		if err != nil || !more {
+			return err
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return events, nil
+	return rows.Err()
 }
 
 func invalidAudit(report AuditVerification, event AuditEvent, reason string) AuditVerification {
@@ -385,39 +384,110 @@ func canonicalJSON(raw string) (string, error) {
 	return string(out), nil
 }
 
-func eventHash(event AuditEvent) string {
-	payload := struct {
-		ProjectID             string `json:"project_id"`
-		SequenceNumber        int64  `json:"sequence_number"`
-		PreviousEventHash     string `json:"previous_event_hash"`
-		EventType             string `json:"event_type"`
-		EntityType            string `json:"entity_type"`
-		EntityID              string `json:"entity_id"`
-		BeforeCanonicalJSON   string `json:"before_canonical_json"`
-		AfterCanonicalJSON    string `json:"after_canonical_json"`
-		UserID                string `json:"user_id"`
-		SessionID             string `json:"session_id"`
-		TimestampUTC          string `json:"timestamp_utc"`
-		SignatureStatus       string `json:"signature_status"`
-		SignatureBlobOptional string `json:"signature_blob_optional"`
-	}{
-		ProjectID:             event.ProjectID,
-		SequenceNumber:        event.SequenceNumber,
-		PreviousEventHash:     event.PreviousEventHash,
-		EventType:             event.EventType,
-		EntityType:            event.EntityType,
-		EntityID:              event.EntityID,
-		BeforeCanonicalJSON:   event.BeforeCanonicalJSON,
-		AfterCanonicalJSON:    event.AfterCanonicalJSON,
-		UserID:                event.UserID,
-		SessionID:             event.SessionID,
-		TimestampUTC:          event.TimestampUTC,
-		SignatureStatus:       event.SignatureStatus,
-		SignatureBlobOptional: event.SignatureBlobOptional,
+// auditText is a text of an event under its name in the hashed JSON object.
+type auditText struct{ name, value string }
+
+// auditTexts lists an event's texts in the order in which they are hashed.
+// The sequence number, the only other value, follows the first.
+func auditTexts(event AuditEvent) [12]auditText {
+	return [12]auditText{
+		{"project_id", event.ProjectID},
+		{"previous_event_hash", event.PreviousEventHash},
+		{"event_type", event.EventType},
+		{"entity_type", event.EntityType},
+		{"entity_id", event.EntityID},
+		{"before_canonical_json", event.BeforeCanonicalJSON},
+		{"after_canonical_json", event.AfterCanonicalJSON},
+		{"user_id", event.UserID},
+		{"session_id", event.SessionID},
+		{"timestamp_utc", event.TimestampUTC},
+		{"signature_status", event.SignatureStatus},
+		{"signature_blob_optional", event.SignatureBlobOptional},
 	}
-	canonical, _ := json.Marshal(payload)
-	sum := sha256.Sum256(append([]byte(event.PreviousEventHash), canonical...))
-	return hex.EncodeToString(sum[:])
+}
+
+// eventHash is the SHA-256 of the previous event's hash and this event as a
+// JSON object, exactly as encoding/json writes it. Stored chains depend on
+// every byte: the names, their order and the escaping.
+func eventHash(event AuditEvent) string { return hashAuditEvent(event, false) }
+
+// matchesOlderHash reports whether the event has the hash that a GoPMgr built
+// before Go 1.27 gave it, where that differs. JSON then had the escape \ufffd
+// for each byte that is not valid UTF-8, and now has the character U+FFFD.
+// Such bytes are possible in the path of a signed file (REL-53).
+func matchesOlderHash(event AuditEvent) bool {
+	for _, text := range auditTexts(event) {
+		if !utf8.ValidString(text.value) {
+			return hashAuditEvent(event, true) == event.EventHash
+		}
+	}
+	return false
+}
+
+// auditHashBlock is how much of a text hashAuditEvent encodes at a time.
+const auditHashBlock = 32 << 10
+
+// hashAuditEvent computes eventHash, or its older form. The texts can be whole
+// charts, so they are encoded and hashed in blocks.
+func hashAuditEvent(event AuditEvent, older bool) string {
+	h := sha256.New() // Writing to a hash never fails.
+	var block bytes.Buffer
+	encoder := json.NewEncoder(&block)
+	_, _ = h.Write([]byte(event.PreviousEventHash + "{"))
+	for i, text := range auditTexts(event) {
+		if i > 0 {
+			_, _ = h.Write([]byte(","))
+		}
+		_, _ = fmt.Fprintf(h, `"%s":"`, text.name)
+		for value := text.value; value != ""; {
+			n := textBlock(value)
+			if older {
+				if n = validPrefix(value[:n]); n == 0 {
+					_, _ = h.Write([]byte(`\ufffd`))
+					value = value[1:]
+					continue
+				}
+			}
+			block.Reset()
+			_ = encoder.Encode(value[:n]) // A string always encodes.
+			encoded := block.Bytes()
+			_, _ = h.Write(encoded[1 : len(encoded)-2]) // Without the quotes and the line break.
+			value = value[n:]
+		}
+		_, _ = h.Write([]byte(`"`))
+		if i == 0 {
+			_, _ = fmt.Fprintf(h, `,"sequence_number":%d`, event.SequenceNumber)
+		}
+	}
+	_, _ = h.Write([]byte("}"))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// validPrefix is the length of s before its first byte that is not valid UTF-8.
+func validPrefix(s string) int {
+	for i, r := range s {
+		if r == utf8.RuneError {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				return i
+			}
+		}
+	}
+	return len(s)
+}
+
+// textBlock is the length of s's first block. It ends before a character that
+// would cross the limit. Bytes that form no character are encoded one by one,
+// so a block can end anywhere among them.
+func textBlock(s string) int {
+	if len(s) <= auditHashBlock {
+		return len(s)
+	}
+	for n := auditHashBlock; n > auditHashBlock-utf8.UTFMax; n-- {
+		if utf8.RuneStart(s[n]) {
+			return n
+		}
+	}
+	return auditHashBlock
 }
 
 // ExportAuditCSV dumps the audit_log table to a CSV file at the given
