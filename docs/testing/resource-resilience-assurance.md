@@ -85,7 +85,7 @@ Python program that follows the written rules calculated them, and the old code
 gave the same. `TestEventHashDoesNotDependOnWhereBlocksEnd` compares the new code
 with the old for characters and invalid bytes at every position around a block's
 end. The old function was the same in all four tagged releases. No project file
-written by one of them is in the repository, so none was checked. Planted
+written by one of them is in the repository; one was made for REL-53, below. Planted
 faults were caught: no HTML escaping, a block cut inside a character, one
 that steps back too little, the previous hash left out, two fields swapped, and a
 return to one object in memory. The memory test does not reliably catch a block
@@ -136,6 +136,17 @@ one before it, and both write valid text alike (20,000 random texts, compared wi
 `GOEXPERIMENT=nojsonv2` of Go 1.27.5, not with Go 1.26). That can make an old
 event look changed. It was so before this change:
 [REL-53](../STATUS.md#known-defects).
+
+**Older hashes (REL-53).** Since 2026-12-28 an event whose text is not valid UTF-8
+may also match the older form ([decision](../review/older-audit-hash-owner-decision-2026-12-28.md)).
+The code of v1.1.0-alpha.1, built with Go 1.27.5 and `GOEXPERIMENT=nojsonv2`, wrote
+two projects. The ordinary one always verified. In the other, a signature path with
+invalid bytes was given straight to `AppendAuditEvent`; it failed at that event
+before the fix and verifies now. Its five events are in `audit_older_hash_test.go`.
+Both forms of two more events come from the Python program. Six planted faults were
+caught. No build with Go 1.26 and no real signed export was used. Reading the other
+places that hash JSON found none that stores a hash and later computes it again from
+text that need not be valid UTF-8.
 
 | Requirement | State for this path |
 | --- | --- |
