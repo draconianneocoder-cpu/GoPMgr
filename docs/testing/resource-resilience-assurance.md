@@ -92,6 +92,14 @@ test adds a task, observes the inline warning and pending navigation error,
 then checks that retry submits both tasks and allows navigation. It uses
 real autosave and navigation state with a simulated desktop bridge.
 
+The dashboard opens MSPDI imports in CPM. On 2026-12-27, the shared
+layered editor began forwarding `ChartTooLargeError` to autosave so that
+Save and Continue retains the same guidance as the inline alert. Direct
+writes still return a boolean. Run `npx vitest run failed-save.test.ts`
+in `frontend`. With a simulated bridge, the mounted CPM test adds a node,
+checks the refused navigation, cancels navigation and verifies the pending
+node reaches the next successful save. Packaged checks should start in CPM.
+
 #### Native transport and fresh-process readback (2026-12-27)
 
 A diagnostic built from `d42c29e0` used a Wails window with local JavaScript
