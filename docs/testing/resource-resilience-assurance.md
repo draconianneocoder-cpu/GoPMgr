@@ -52,6 +52,44 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### Streamed audit repair evidence (MI-2)
+
+The existing audit repair export now writes each event directly to the
+private staging file. One ordered SQL cursor supplies the raw rows and their
+verification result. Verification records the first invalid event and retains
+the last valid hash. The export continues through later rows. A later scan or
+staging write error prevents publication through the existing private no-replace
+export path. Existing JSON fields and meanings are preserved. The verification
+object is written after the events array.
+
+The project and session are checked after destination selection and again
+after serialization, before the publisher syncs and publishes the file. The cursor stays open during
+output, so a slow destination can
+extend SQLite's read snapshot and retain WAL pages during concurrent saves.
+The application lock is released before choosing the destination, scanning
+or writing. The shared destination preference and filesystem publication
+retain their existing behavior.
+
+The focused tests cover destination selection before an unreadable row,
+discarding staged output after a late scan failure, and keeping rows after
+the first invalid event. Run
+`python3 scripts/native-go-env.py go -- go test -race ./internal/db ./internal/desktop -run 'Test(AuditRepairEvidence|ExportAuditRepairEvidence|ListAuditEvents|VerifyAuditChain)' -count=1`.
+
+A macOS race probe appended an event while the cursor was reading. The
+export callback saw the two original row IDs, and verification retained the
+second event's terminal hash. A subsequent read saw all three events.
+
+A paired macOS 27.3.1 arm64 probe with Go 1.27.5 exported 64 rows containing
+1 MiB each, in addition to the project's initial event. The injected rows start at sequence 1000,
+so verification stops at the first gap while the export still writes the full damaged history. Both
+outputs measured 67,144,677 bytes. Peak process RSS measured by
+`/usr/bin/time -l` was
+449,347,584 bytes before the change and 179,765,248 bytes with streaming.
+Each run includes fixture setup. These measurements exercise one workload.
+Memory still depends on the largest row and its encoding, plus SQLite's
+cache. No new global admission, disk reservation, cancellation deadline,
+native dialog qualification, or workload capacity is established here.
+
 ### Large project archive restore (PROJ-07)
 
 Backup could report success while restore refused any project snapshot over
