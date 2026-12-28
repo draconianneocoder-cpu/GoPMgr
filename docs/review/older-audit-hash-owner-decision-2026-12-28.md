@@ -22,7 +22,8 @@ on Linux need not be valid UTF-8, so such an event no longer matched its hash.
 **What this still detects:** every change that the current form detects in the same
 event. Neither form tells one invalid byte from another. The current form also
 cannot tell an invalid byte from a real U+FFFD; the older form can. That was so
-before this decision. The rated options did not say it.
+before this decision. The option as offered said that any other change is still
+detected, which was too strong.
 
 **Not chosen:** reporting such events as "cannot be confirmed", which adds a third
 result to understand; and only documenting the case, which keeps the false alarm.

@@ -144,9 +144,10 @@ two projects. The ordinary one always verified. In the other, a signature path w
 invalid bytes was given straight to `AppendAuditEvent`; it failed at that event
 before the fix and verifies now. Its five events are in `audit_older_hash_test.go`.
 Both forms of two more events come from the Python program. Six planted faults were
-caught. No build with Go 1.26 and no real signed export was used. Reading the other
-places that hash JSON found none that stores a hash and later computes it again from
-text that need not be valid UTF-8.
+caught. No build with Go 1.26 and no real signed export was used. By reading, only
+two other stored hashes over JSON are computed again later: the levelling digest,
+whose names come from decoded JSON and so are valid UTF-8, and the WBS receipt, which
+no part of the app calls yet.
 
 | Requirement | State for this path |
 | --- | --- |
