@@ -129,6 +129,41 @@ request limit with four wire bytes per quote and a nonnegative remainder.
 Rocq kernel-checked the model. Removing the outer escaping cost invalidated
 the proof. The runtime probe independently measured the transmitted prefix.
 
+#### A3.1 changed-update experiment
+
+On 2026-12-27, disposable copies of `b1d02dc2` exercised a title edit
+on the small control and the quote-heavy chart above. The harness seeded
+a plain project at revision 1 and kept a temporary key in the parent.
+Separate processes rejected an AES-GCM checkpoint marked incomplete
+(half the input) and a bit flip in a sealed checkpoint. Recovery of the
+intact seal returned the exact serialized edit.
+
+The instrumented Go save inserted an operation, chart ID and revision
+receipt inside the audited transaction. Exiting immediately before commit
+left the original chart and zero update events or receipts on fresh open.
+Exiting after commit before reply yielded the edited chart at revision 2,
+one matching receipt and one update event. The reader checked selected
+before fields and the full decoded after record. Omitting the receipt on
+the small macOS control correctly failed with one event and zero receipts.
+
+All figures are bytes from one run per case. RSS is the largest child
+high-water mark across phases, excluding the parent. Files sum logical
+lengths in the project directory including the checkpoint just after
+the post-commit exit, before readback.
+
+| Host | Snapshot | Maximum child RSS | Files |
+| --- | ---: | ---: | ---: |
+| macOS | 1,340 | 19,890,176 | 542,360 |
+| macOS | 68,579,079 | 2,326,757,376 | 482,704,523 |
+| Ubuntu | 1,340 | 160,415,744 | 542,360 |
+| Ubuntu | 68,579,079 | 2,051,547,136 | 482,704,523 |
+
+This whole-buffer baseline provides partial MEM-02 and MEM-09 evidence.
+It sets no budget. Measure staging, audit serialization, commit and readback
+separately before selecting bounds. Whole-app peak memory, peak disk use,
+encrypted projects, durable key custody, power loss, create, replay,
+concurrency and the packaged editor remain unqualified.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts

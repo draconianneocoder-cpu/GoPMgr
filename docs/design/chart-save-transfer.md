@@ -8,7 +8,8 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 **Proposed, 2026-12-27.** The owner selected option A for design review.
 The owner then selected A3, requiring durable transfer recovery across
 restarts. This supersedes the volatile-only proposal in `d8498c5c`.
-Implementation, resource budgets and changes to the desktop API require
+A3.1 starts with [disposable recovery measurements](../testing/resource-resilience-assurance.md#a31-changed-update-experiment).
+Production implementation, resource budgets and changes to the desktop API require
 further approval. No format change, durable draft, worker or plugin authority
 follows from this proposal.
 
