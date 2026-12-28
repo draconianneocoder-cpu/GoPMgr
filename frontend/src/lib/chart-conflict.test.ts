@@ -82,6 +82,26 @@ describe('the matched message', () => {
 });
 
 describe('saveVersionedChart', () => {
+  it.each([
+    'Invalid runtime call: assembled body too large\n',
+    'runtime request body exceeds 64 MiB\n',
+  ])('keeps edits pending after %s and retries the latest content', async (message) => {
+    const { SaveChart, stored } = backend(4);
+    const content = { data: '{"edit":1}' };
+    editor(4, content);
+    SaveChart.mockRejectedValueOnce(new Error(message));
+
+    expect(await autosave.saveAll()).toBe(false);
+    expect(autosave.lastError).toContain('too large to save');
+    expect(autosave.hasDirty()).toBe(true);
+    expect(chartConflict.chartId).toBeNull();
+
+    content.data = '{"edit":2}';
+    expect(await autosave.saveAll()).toBe(true);
+    expect(stored.data).toBe('{"edit":2}');
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
   it('opens the prompt on a refusal and then holds that chart\'s saves', async () => {
     const { SaveChart } = backend(5);
     const epoch = currentEpoch();

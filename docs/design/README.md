@@ -39,6 +39,7 @@ what is implemented today.
 | DOC-0037 | [`ADR-TBD-provider-neutral-integration-framework.md`](ADR-TBD-provider-neutral-integration-framework.md) | adr | proposed (APPROVED IN PRINCIPLE by maintainer on 2026-10-28…) | ADR-TBD — Provider-neutral external work-management integration framework |
 | DOC-0038 | [`CONTRACT-AND-RECOVERY-REFERENCE.md`](CONTRACT-AND-RECOVERY-REFERENCE.md) | design | current (Design reference. Examples and layouts below are not…) | Contract and recovery reference — provider-neutral framework v2.0 |
 | DOC-0047 | [`adr-010-g1-transport-design.md`](adr-010-g1-transport-design.md) | design | current (the basis for G1 implementation.) | ADR-010 G1 worker connection design (transport-neutral) |
+| DOC-0290 | [`chart-save-transfer.md`](chart-save-transfer.md) | design | proposed (Proposed, 2026-12-27.) | MI-4 bounded chart saves |
 | DOC-0068 | [`cost-control-phase-2-lifecycle.md`](cost-control-phase-2-lifecycle.md) | design | proposed (Proposed. Implementation is blocked on the decisions in…) | Cost Control Phase 2 lifecycle and authority contract |
 | DOC-0069 | [`dashboard-ia-restructuring-proposal.md`](dashboard-ia-restructuring-proposal.md) | design | accepted (R1–R4 implemented 2026-08-17/18 (see §7 for the…) | Dashboard information-architecture restructuring — design proposal |
 | DOC-0072 | [`duckdb-analytics-engine.md`](duckdb-analytics-engine.md) | design | superseded (Retired 2026-11-02. A Go-native engine replaced DuckDB; see…) | DuckDB analytics engine |

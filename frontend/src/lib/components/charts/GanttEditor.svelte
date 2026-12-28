@@ -100,7 +100,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const writer = createChartWriter();
 
   // Reports whether the chart saved; a newer refresh draws its own layout.
-  async function refreshLayout(): Promise<boolean> {
+  async function refreshLayout(source: 'manual' | 'registered' = 'manual'): Promise<boolean> {
     if (!chart) return false;
     status = '';
     const r = await writer.refresh({ chart: () => chart!, data: () => JSON.stringify(doc) });
@@ -109,6 +109,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.stored.wrote) lastSavedAt = new Date();
     }
     failure = refreshFailure(r);
+    // Let the navigation prompt report this save's cause instead of a generic refusal.
+    if (source === 'registered' && r.failed === 'save') throw r.error;
     if (failure) return false;
     if (r.layout) {
       const body = r.layout.body as { layout: GanttLayout; doc?: { levelling_stale?: boolean } };
@@ -120,15 +122,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return !!r.stored;
   }
 
-  async function save() {
+  async function save(source: 'manual' | 'registered' = 'manual') {
     saving = true;
-    const saved = await refreshLayout();
-    saving = false;
-    if (saved && !failure) {
-      status = t('chart.saved');
-      clearStatusAfter(2000);
+    try {
+      const saved = await refreshLayout(source);
+      if (saved && !failure) {
+        status = t('chart.saved');
+        clearStatusAfter(2000);
+      }
+      return saved;
+    } finally {
+      saving = false;
     }
-    return saved;
   }
 
   async function setBaseline() {
@@ -347,7 +352,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (loadError) return; // failed load: no editor to auto-save
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
-      () => save(),
+      () => save('registered'),
       true,
       writer.storedText,
     );
@@ -406,7 +411,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
       <button onclick={addTask} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">{t('chart.addTask')}</button>
-      <button onclick={save} disabled={saving || levelling} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
+      <button onclick={() => save()} disabled={saving || levelling} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded">
         {saving ? t('common.saving') : t('common.save')}
       </button>
     </div>

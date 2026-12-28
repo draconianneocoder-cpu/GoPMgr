@@ -31,6 +31,7 @@ export const en = {
   // waits, including in the unsaved-changes prompt, which hides it.
   'chartConflict.held':
     'Not saved: this chart was changed elsewhere since you opened it. Cancel, then choose Reload or Overwrite, or Discard to leave.',
+  'chartConflict.tooLarge': 'This chart is too large to save. Keep the editor open and copy your changes elsewhere before leaving. If possible, reduce the chart size and save again.',
   'chartConflict.heldDeleted': 'Not saved: this chart was deleted elsewhere. Discard to leave.',
   'chartConflict.again': 'The chart was saved again while you were overwriting it. Choose Reload or Overwrite again.',
   'chartConflict.failed': 'Could not save this chart.',

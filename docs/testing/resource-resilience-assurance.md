@@ -52,6 +52,153 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### MI-4 import-to-save boundary (2026-12-27)
+
+The source revision was `f75fbbdab43897181bf6d2e63e29f015e3845541`, with
+Go 1.27.5 and Wails Go and JavaScript runtime 3.1.0. A disposable project
+imported a 17,797,885-byte MSPDI file through the production file import
+with a synthetic picker. The default task limit accepted 10,000 independent
+tasks. Each name contained 1,700 literal ASCII quotes to exercise nested
+JSON escaping. This fixture establishes that import and save limits can
+disagree. The inventory's original task-count estimate remains unmeasured.
+
+| Check | Local result |
+| --- | --- |
+| Import and backend chart read | All 10,000 tasks were present, the last label matched its source, and chart JSON measured 34,477,812 bytes. |
+| Ordinary HTTP limit | A 67,108,864-byte body reached JSON validation. Adding one byte returned HTTP 413 before parsing. |
+| Pinned JavaScript runtime to Go HTTP handler | A small control reached binding lookup. The handler returned HTTP 422 with “assembled body too large” on chunk 129 of the edit. The client had sent 67,633,152 bytes through that chunk and stopped on refusal. The harness left the App service unregistered. |
+| Stored state | A separate small chart saved and read back through the App methods. After refusal, an in-process reread returned the original imported chart byte for byte with revision 1. |
+
+The probe returned the same byte counts and outcomes on macOS 27.3.1 arm64
+and Ubuntu 26.04.1 amd64, with Node and the Wails HTTP handler on loopback. That loopback test did not exercise a native window or reopen the database. The probe measured request bytes for
+part of MEM-02 and confirmed the stored revision and content for part of
+MEM-09 and MEM-12. Full envelope, recovery and qualification cases remain
+open.
+
+On 2026-12-27, `saveVersionedChart` began translating the two known
+Wails size errors into guidance to keep the editor open and copy changes
+elsewhere. In `frontend`, run `npx vitest run src/lib/chart-conflict.test.ts`.
+With SaveChart rejecting once for each error in separate cases, the real
+autosave registry reports failure, keeps the editor dirty without a conflict
+and retries the latest content. The simulated retry accepts a small edit.
+This adds MEM-09 failure handling evidence. It does not establish that the
+original oversized chart can be saved or that a draft survives closing.
+
+A follow-up on 2026-12-27 found that Gantt converted the refusal to
+`false`, leaving Save and Continue with a generic error. Registered saves
+now propagate the failed write's error after updating the inline alert.
+Run `npx vitest run GanttEditor.test.ts` in `frontend`. The mounted editor
+test adds a task, observes the inline warning and pending navigation error,
+then checks that retry submits both tasks and allows navigation. It uses
+real autosave and navigation state with a simulated desktop bridge.
+
+The dashboard opens MSPDI imports in CPM. On 2026-12-27, the shared
+layered editor began forwarding `ChartTooLargeError` to autosave so that
+Save and Continue retains the same guidance as the inline alert. Direct
+writes still return a boolean. Run `npx vitest run failed-save.test.ts`
+in `frontend`. With a simulated bridge, the mounted CPM test adds a node,
+checks the refused navigation, cancels navigation and verifies the pending
+node reaches the next successful save. Packaged checks should start in CPM.
+
+#### Native transport and fresh-process readback (2026-12-27)
+
+A diagnostic built from `d42c29e0` used a Wails window with local JavaScript
+and registered App methods on macOS 27.3.1 and Ubuntu 26.04.1 (Xvfb,
+WebKitGTK 2.52.6). To repeat, import the quote-heavy fixture above into a
+disposable project, retain the returned chart and create a separate one-node
+control. From the window, use the pinned runtime's ByName to read and rename
+the control, then read the imported chart, append ` edited` to the first
+node label and submit the reserialized chart through App.SaveChart.
+
+Both windows returned the updated control and reported
+`Invalid runtime call: assembled body too large` for the large edit. After
+process exit, a separate process opened the same database. On both hosts
+the entire imported chart matched the pre-edit record at revision 1
+(34,477,812 data bytes). The control matched the expected rename at
+revision 2, excluding its generated update time.
+
+Ubuntu logged a session-bus warning. Only Ubuntu emitted the explicit
+database-close marker. The readback establishes persisted state after exit,
+without establishing graceful shutdown on macOS. The diagnostic used a
+custom entry point and bypassed the application lifecycle middleware and
+editor UI. Packaged navigation, draft retention, crash recovery and a
+successful oversized save remain open.
+
+The arithmetic model shows the retained quote bytes alone exceed the
+request limit with four wire bytes per quote and a nonnegative remainder.
+Rocq kernel-checked the model. Removing the outer escaping cost invalidated
+the proof. The runtime probe independently measured the transmitted prefix.
+
+#### A3.1 changed-update experiment
+
+On 2026-12-27, disposable copies of `b1d02dc2` exercised a title edit
+on the small control and the quote-heavy chart above. The harness seeded
+a plain project at revision 1 and kept a temporary key in the parent.
+Separate processes rejected an AES-GCM checkpoint marked incomplete
+(half the input) and a bit flip in a sealed checkpoint. Recovery of the
+intact seal returned the exact serialized edit.
+
+The instrumented Go save inserted an operation, chart ID and revision
+receipt inside the audited transaction. Exiting immediately before commit
+left the original chart and zero update events or receipts on fresh open.
+Exiting after commit before reply yielded the edited chart at revision 2,
+one matching receipt and one update event. The reader checked selected
+before fields and the full decoded after record. Omitting the receipt on
+the small macOS control correctly failed with one event and zero receipts.
+
+All figures are bytes from one run per case. RSS is the largest child
+high-water mark across phases, excluding the parent. Files sum logical
+lengths in the project directory including the checkpoint just after
+the post-commit exit, before readback.
+
+| Host | Snapshot | Maximum child RSS | Files |
+| --- | ---: | ---: | ---: |
+| macOS | 1,340 | 19,890,176 | 542,360 |
+| macOS | 68,579,079 | 2,326,757,376 | 482,704,523 |
+| Ubuntu | 1,340 | 160,415,744 | 542,360 |
+| Ubuntu | 68,579,079 | 2,051,547,136 | 482,704,523 |
+
+This whole-buffer baseline provides partial MEM-02 and MEM-09 evidence.
+It sets no budget. Measure staging, audit serialization, commit and readback
+separately before selecting bounds. Whole-app peak memory, peak disk use,
+encrypted projects, durable key custody, power loss, create, replay,
+concurrency and the packaged editor remain unqualified.
+
+#### A3.1 phase measurements (2026-12-28)
+
+On source `3cbba557` with Go 1.27.5, two runs per host and size repeated
+the disposable experiment above. All retained the exit and fresh-open
+checks. The table gives the two large runs in order, in decimal MB.
+Each cell reports cumulative process RSS high-water marks at that point
+(Getrusage self). Seal, recovery before the committed update, the writer
+and fresh verification run in separate children.
+
+| Phase | macOS arm64 | Ubuntu amd64 |
+| --- | ---: | ---: |
+| Seal | 296.2 / 296.0 | 264.8 / 264.9 |
+| Recover | 225.7 / 225.7 | 505.2 / 505.2 |
+| Writer before chart audit JSON | 460.1 / 461.3 | 539.7 / 539.6 |
+| Writer after chart audit JSON | 525.8 / 527.1 | 539.7 / 539.6 |
+| Writer after audit append | 2329.9 / 2072.3 | 2050.8 / 2050.5 |
+| Writer after commit | 2329.9 / 2072.4 | 2050.8 / 2050.5 |
+| Fresh chart read | 85.1 / 84.9 | 539.7 / 539.6 |
+| After audit and receipt checks | 532.4 / 532.8 | 539.7 / 539.6 |
+
+Linux readings can include pre-exec parent memory. Even the small control
+loads both fixtures in the parent. Short children escaped some process
+samples (5 to 11 of 11 observed). Summing parent and child RSS can count
+shared pages twice. These samples cannot establish a whole-app budget.
+
+The committed update allocated 2487 to 2771 MB of Go heap cumulatively
+during `appendAuditEventTx` across the four large runs (TotalAlloc deltas,
+excluding native allocations). Two additional macOS runs isolated the
+largest allocation interval inside that call. In both, the high-water
+mark rose from 912 to 2055 MB across `eventHash`, with 1732 MB allocated,
+then reached 2330 MB after insertion. This includes payload serialization
+and concatenation. Compare incremental hashing against the existing exact
+audit bytes and historical chain fixtures before considering adoption.
+Production saves and the MR-3 gates remain unchanged.
+
 ### KRN-05 histogram point colors (2026-12-04)
 
 The owner approved scalar point fill and stroke colors for unflagged layouts
