@@ -24,8 +24,8 @@ require (
 	// countries. Used by internal/calendar and internal/export/ical.go
 	// to mark holidays on the Timeline view and to skip non-business
 	// days when emitting iCal events.
-	github.com/rickar/cal/v2 v2.1.37
-	github.com/wailsapp/wails/v3 v3.1.0
+	github.com/rickar/cal/v2 v2.1.38
+	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/xuri/excelize/v2 v2.11.1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
@@ -41,7 +41,7 @@ require (
 	github.com/apache/thrift v0.25.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
-	github.com/ebitengine/purego v0.11.1 // indirect
+	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
