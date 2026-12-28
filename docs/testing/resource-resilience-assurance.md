@@ -52,6 +52,270 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### MI-7 problem report log tail
+
+On 2026-12-27, the desktop report reader switched to scanning backwards in
+32 KiB blocks on one open file. The initial file length excludes later
+appends. The reader copies the selected suffix exactly and reports a short
+read as an error. A final LF terminates the last line. Blank lines, CRLF and
+unterminated text are preserved. Concurrent truncation and regrowth can
+still change bytes within the original extent.
+
+The desktop log-tail and report tests cover the 200-line boundary and a
+90,000-byte UTF-8 line. A macOS arm64 Go 1.27.5 probe compared the reader
+with forward splitting for every string of zero through eight bytes over
+`a` and LF, for limits zero through nine. All 5,110 comparisons matched.
+With 200 copies of `entry` followed by LF, the measured Go TotalAlloc delta
+was 3,056 bytes both with and without a 64 MiB sparse prefix before the
+preceding delimiter. This measures the helper only. Memory still scales
+with the selected text, which can include very long lines. Whole-process
+MEM-02 qualification remains open.
+
+### Audit event hashing (MR-0)
+
+Every save, baseline and approval appends an audit event that holds the record
+before and after the change. Its hash covers the event as one JSON object. Until
+2026-12-28 `eventHash` built that object in memory several times over, which the
+[A3.1 measurements](#a31-phase-measurements-2026-12-28) named as the next target.
+It now encodes and hashes the texts in blocks of 32 KiB. The hashed bytes, the
+stored rows and the file format are unchanged.
+
+**Same hashes.** Two events have fixed hashes in `TestEventHashKnownAnswers`. A
+Python program that follows the written rules calculated them, and the old code
+gave the same. `TestEventHashDoesNotDependOnWhereBlocksEnd` compares the new code
+with the old for characters and invalid bytes at every position around a block's
+end. The old function was the same in all four tagged releases. No project file
+written by one of them is in the repository; one was made for REL-53, below. Planted
+faults were caught: no HTML escaping, a block cut inside a character, one
+that steps back too little, the previous hash left out, two fields swapped, and a
+return to one object in memory. The memory test does not reliably catch a block
+that is merely too large.
+
+**Memory.** Hashing two texts of 16 MiB allocated 231 MiB before and 83 to 180 KiB
+now (`TestEventHashDoesNotCopyTheEvent`; more with the race detector, which
+empties buffer pools). The steps of the
+[inventory](memory-inventory.md#measurements) were repeated with its method and
+fixture at 50,000 tasks with Go 1.27.5, at `354fa727` ("before") and `3682c0bc`
+("now"). The cells give the range of the growth of the process in MB, from five
+runs before and two after on the Mac, and two and two on Ubuntu.
+
+| Step | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Save a chart, with Wails' copies | 322–409 | 337–367 | 415–445 | 371–382 |
+| Save a chart, in Go only | 297–320 | 215–221 | 327–334 | 231–256 |
+| Set a baseline | 248–343 | 212–238 | 269–330 | 228–250 |
+| Check the audit history | 219–296 | 51–52 | 298–332 | 153–169 |
+| Export the audit evidence | 217–330 | 293–295 | 389–420 | 370–380 |
+
+The export did not improve measurably, and neither did a save with Wails' copies on
+the Mac, where the ranges overlap. A save's highest Go heap stayed near
+200 MB, because other steps of the save reach it too. The time that a save keeps
+the project locked did not change measurably (1.0 s on the Mac, 2.0 to 2.1 s on
+Ubuntu), so MI-8 is as before.
+
+A chart whose text is mostly quotation marks is the worst case, because each
+layer of JSON makes them longer. One update of such a chart (34 MB) had these
+highest values in MB, in the database package alone. The process values are the
+highest of its whole life, which includes creating the chart:
+
+| | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Go heap | 1503 | 732–877 | 1488 | 802–869 |
+| Process | 2165–2276 | 1128–1406 | 2046–2050 | 1124–1309 |
+
+In an allocation profile of creating and updating that chart, the audit entry now
+takes 1343 of 2629 MB: 1147 MB for the sorted copies that are stored
+(`canonicalJSON`), and most of the rest for passing them to SQLite. Another 927 MB
+turns the chart into JSON before that. Encoding the sorted copy without its last
+duplicate was tried and did not lower the peak, so it was left out. Storing less
+in the audit history waits for DEC-AUDIT.
+
+**Limits.** The hash relies on Go's JSON encoder for escaping. The encoder that Go
+1.27 uses by default writes a byte that is not valid UTF-8 differently from the
+one before it, and both write valid text alike (20,000 random texts, compared with
+`GOEXPERIMENT=nojsonv2` of Go 1.27.5, not with Go 1.26). That can make an old
+event look changed. It was so before this change:
+[REL-53](../STATUS.md#known-defects).
+
+**Older hashes (REL-53).** Since 2026-12-28 an event whose text is not valid UTF-8
+may also match the older form ([decision](../review/older-audit-hash-owner-decision-2026-12-28.md)).
+The code of v1.1.0-alpha.1, built with Go 1.27.5 and `GOEXPERIMENT=nojsonv2`, wrote
+two projects. The ordinary one always verified. In the other, a signature path with
+invalid bytes was given straight to `AppendAuditEvent`; it failed at that event
+before the fix and verifies now. Its five events are in `audit_older_hash_test.go`.
+Both forms of two more events come from the Python program. Six planted faults were
+caught. No build with Go 1.26 and no real signed export was used. By reading, only
+two other stored hashes over JSON are computed again later: the levelling digest,
+whose names come from decoded JSON and so are valid UTF-8, and the WBS receipt, which
+no part of the app calls yet.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it adds no work, queue or limit. Admission for saves is open (MI-5) |
+| MEM-06 to MEM-10 | N/A for this change: no worker, retry or new stored state. The event is still committed with its data |
+| MEM-11 | N/A: nothing visible changes |
+| MEM-12 | Same bytes and hashes, as above. The installed app and Windows were not measured |
+
+No budget or profile is approved, so this makes no qualification claim, and MR-0
+stays open. The plan was reviewed by a separate model, not by an independent
+human.
+
+### Password settings (MI-6)
+
+Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for
+more memory, passes, threads or key length than GoPMgr has ever written
+(64 MiB, 3, 4 and 32 bytes, unchanged since the first commit). One check
+therefore uses at most the 64 MiB that a new hash uses. All callers go through
+this function: sign-in, first sign-in, password change, new recovery codes and
+a reset with a recovery code. Keys that encrypt data use fixed settings.
+
+Each limit has a test row one step above it that must be refused with no
+Argon2id work, and removing any one limit fails the test. No memory was
+measured, and nothing limits how many checks run at once. No profile or budget
+is approved, so this makes no qualification claim. The plan and the change were
+reviewed by a separate model, not by an independent human.
+
+### Metadata-only chart lists (MI-3)
+
+Dashboard, Chart Picker, Report Composer and scenario source selection use
+`ListChartSummaries`. It selects chart ID, title, kind and the existing
+updated timestamp, scoped to the open project. It preserves server-side
+kind filtering and chronological ordering for current and legacy databases.
+The full-chart endpoint still supplies data and configuration to its callers.
+The baseline reads are covered below.
+
+The SQLite fixture verifies ordering and isolation in both schema shapes. It
+also proves metadata stays readable when a nullable body would fail a full
+row scan. The App test checks that the open project's chart is listed and
+another project's charts in the same file stay out. The signed-out method
+sweep and four rendered component suites cover endpoint routing, selection
+and stale responses. The generated bindings and code map include the new
+method.
+
+An encrypted project probe with eight 1 MiB chart bodies on macOS 27.3.1
+arm64 and Go 1.27.5 encoded 8,390,945 bytes through the full endpoint and
+1,001 bytes through the summary endpoint. IDs, metadata and list order
+matched. This compares JSON payload sizes at the Go boundary. It leaves
+SQLite page I/O, installed-webview latency, and process peak memory unmeasured.
+
+### Scoped baseline reads (MI-3)
+
+CPM and Gantt use the count for the chart they display. The picker and
+schedule audit use ID, name and timestamp only. The combined report takes
+availability and provenance from the same project-scoped metadata result.
+Default comparison loads one body. The picker and default comparison sort
+by stored timestamp descending, with ascending row ID for ties. Explicit
+selection and the existing full-body list retain their contracts. Older
+writable projects use the existing timestamp retrofit.
+
+The database fixture checks ownership, missing rows, timestamp ties and
+unreadable bodies. App fixtures exercise the project boundary and combined
+report provenance. Both rendered editors reproduced a comparison against
+the new route ID while still showing the old chart. The corrected editors
+scope count, picker, creation and comparison to the loaded chart. Stale
+count responses are covered separately. The independent reviews also checked
+ordering, SQL errors and chart lifecycle. The layered shell registers autosave
+before its first layout, rebases the clean snapshot only for an accepted
+initial layout, and discards layout responses after unmount. Real-autosave
+regressions caught both an unwanted write after normalization and an
+autosave entry restored after unmount.
+
+In a local encrypted fixture with eight 1 MiB baseline bodies, the legacy
+Go JSON response measured 8,390,648 bytes, metadata measured 912 bytes, and
+the count measured 1 byte. These measurements cover response size.
+Packaged WebView behavior, disk I/O, peak memory, and application-wide
+memory admission still require their own evidence.
+
+### Streamed audit repair evidence (MI-2)
+
+The existing audit repair export now writes each event directly to the
+private staging file. One ordered SQL cursor supplies the raw rows and their
+verification result. Verification records the first invalid event and retains
+the last valid hash. The export continues through later rows. A later scan or
+staging write error prevents publication through the existing private no-replace
+export path. Existing JSON fields and meanings are preserved. The verification
+object is written after the events array.
+
+The project and session are checked after destination selection and again
+after serialization, before the publisher syncs and publishes the file. The cursor stays open during
+output, so a slow destination can
+extend SQLite's read snapshot and retain WAL pages during concurrent saves.
+The application lock is released before choosing the destination, scanning
+or writing. The shared destination preference and filesystem publication
+retain their existing behavior.
+
+The focused tests cover destination selection before an unreadable row,
+discarding staged output after a late scan failure, and keeping rows after
+the first invalid event. Run
+`python3 scripts/native-go-env.py go -- go test -race ./internal/db ./internal/desktop -run 'Test(AuditRepairEvidence|ExportAuditRepairEvidence|ListAuditEvents|VerifyAuditChain)' -count=1`.
+
+A macOS race probe appended an event while the cursor was reading. The
+export callback saw the two original row IDs, and verification retained the
+second event's terminal hash. A subsequent read saw all three events.
+
+A paired macOS 27.3.1 arm64 probe with Go 1.27.5 exported 64 rows containing
+1 MiB each, in addition to the project's initial event. The injected rows start at sequence 1000,
+so verification stops at the first gap while the export still writes the full damaged history. Both
+outputs measured 67,144,677 bytes. Peak process RSS measured by
+`/usr/bin/time -l` was
+449,347,584 bytes before the change and 179,765,248 bytes with streaming.
+Each run includes fixture setup. These measurements exercise one workload.
+Memory still depends on the largest row and its encoding, plus SQLite's
+cache. No new global admission, disk reservation, cancellation deadline,
+native dialog qualification, or workload capacity is established here.
+
+### Large project archive restore (PROJ-07)
+
+Backup could report success while restore refused any project snapshot over
+1 GiB. The restore path now checks the destination's available space before
+decoding the selected project. If the query fails, restore retains the 1 GiB
+ceiling. The combined-entry allowance still charges up to 1 GiB for the selected
+project and charges all other entries in full. Metadata and certificate limits
+remain in force. The space reading describes one instant. It does not reserve
+disk space or include later database migration writes.
+
+The database-layer tests check a 1,073,741,825-byte synthetic snapshot
+against an independently computed digest, rejection before decoding when
+its declared size cannot fit, and the combined limit on an archive with both
+project entry names. Run them with
+`GOPMGR_TEST_LARGE_RESTORE=1 python3 scripts/native-go-env.py go -- go test ./internal/db -run TestRestoreArchivalBundle -count=1`.
+The opt-in test needs more than 1 GiB of available disk space. This suite
+also includes existing CRC/decoded-size, digest, and publication tests.
+With Go 1.27.5, the focused suite passed on macOS 27.3.1 arm64 and Ubuntu
+26.04.1 amd64. The large restore failed with the old fixed ceiling, the
+insufficient-space case failed with the old generic size error, and the
+combined-limit test failed when the selected project's charge was omitted.
+The macOS race run also exercised desktop restore tests. The Windows
+space-query helper cross-compiled for amd64. Its runtime path is unverified.
+
+The desktop service test uses the normal encrypted project writer and
+backup path, with 36 chart saves. On macOS 27.3.1 the former limit refused
+the 1,233,784,832-byte snapshot and left the projects directory empty.
+With the restore-space check, the same-size project appeared in the picker
+list, opened under the same account, and retained its encryption, project ID,
+and final chart revision and contents on macOS 27.3.1 arm64 and Ubuntu
+26.04.1 amd64 with Go 1.27.5. Run with
+`GOPMGR_TEST_LARGE_RESTORE=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestRestoreLargeEncryptedProject$' -count=1 -v`.
+Use a disk-backed temporary directory with at least 6 GiB free.
+
+A macOS 27.3.1 test used a 96 MiB HFS+ disk image. A separate writer filled
+the volume after restore created its staging file. The destination write
+returned ENOSPC. Restore left neither the destination nor its staging file
+and left the other writer's file at its original size. After removing that file, the same
+archive restored byte-for-byte. The original implementation passed those
+checks but failed the test's recovery-message assertion. It now tells the
+user to free disk space and retry. A separate run that disabled staging
+cleanup failed because the partial file remained.
+
+To reproduce, mount a disposable disk image of at most 128 MiB with at least
+8 MiB free. Keep the archive and Go temporary directory on the host volume.
+Run `GOPMGR_TEST_RESTORE_VOLUME=/path/to/mount python3 scripts/native-go-env.py go -- go test ./internal/db -run '^TestRestoreArchivalBundleCanRetryAfterDestinationFills$' -count=1 -v`.
+The test fills the disposable volume and removes its own temporary files.
+
+The encrypted fixture has the current SQLCipher schema. Packaged UI,
+migration of a large older project, other filesystems' late disk-full
+behavior, and application-wide MEM acceptance remain open.
+
 ### MI-4 import-to-save boundary (2026-12-27)
 
 The source revision was `f75fbbdab43897181bf6d2e63e29f015e3845541`, with

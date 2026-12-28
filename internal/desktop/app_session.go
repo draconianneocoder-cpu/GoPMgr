@@ -340,8 +340,10 @@ func (a *App) Login(username, password string) (users.Account, error) {
 		if errors.Is(err, users.ErrSignInContended) {
 			return users.Account{}, errors.New("the account changed while signing in; try again")
 		}
-		// Also only after the password matched; the sign-in screen asks
-		// for a new password and calls CompleteFirstSignIn.
+		// ErrMustSetPassword also comes only after the password matched;
+		// the sign-in screen asks for a new password and calls
+		// CompleteFirstSignIn. auth.ErrInvalidHash comes without a check;
+		// the screen shows it, as any other error, like a wrong password.
 		return users.Account{}, err
 	}
 	return a.publishSignIn(s, acc, principal, dek)

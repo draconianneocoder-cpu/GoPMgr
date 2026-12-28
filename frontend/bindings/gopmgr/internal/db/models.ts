@@ -20,6 +20,15 @@ export interface Baseline {
 }
 
 /**
+ * BaselineSummary holds the information displayed in baseline lists.
+ */
+export interface BaselineSummary {
+    "id": string;
+    "name": string;
+    "created_at": string;
+}
+
+/**
  * Chart is one entry in the unified `charts` table. The semantic
  * validity of (Kind, Data, Config) is the caller's responsibility —
  * the database treats Data and Config as opaque JSON text.
@@ -65,6 +74,16 @@ export interface Chart {
      * read of a file from before chart versions.
      */
     "version": number;
+}
+
+/**
+ * ChartSummary contains the fields used to identify, display and open a chart.
+ */
+export interface ChartSummary {
+    "id": string;
+    "title": string;
+    "kind": string;
+    "updated_at": string;
 }
 
 /**

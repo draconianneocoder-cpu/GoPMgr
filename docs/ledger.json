@@ -1,5 +1,5 @@
 {
-  "next_id": 291,
+  "next_id": 292,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2745,6 +2745,14 @@
       "status_evidence": "docs/design/chart-save-transfer.md",
       "stated_status": "Proposed, 2026-12-27.",
       "summary": "MI-4 bounded chart saves"
+    },
+    {
+      "id": "DOC-0291",
+      "path": "docs/review/older-audit-hash-owner-decision-2026-12-28.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/older-audit-hash-owner-decision-2026-12-28.md",
+      "summary": "Owner decision, 2026-12-28: an audit event with text that is not UTF-8 may also match its older hash"
     }
   ],
   "planned": [

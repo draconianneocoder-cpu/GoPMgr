@@ -93,21 +93,29 @@ func TestLogTail_ReturnsAllLinesWhenUnderLimit(t *testing.T) {
 
 func TestLogTail_TruncatesExcessLines(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.log")
-	buildTestLog(t, path, 300) // 300 lines, limit 200
-
-	got, err := logTail(path, 200)
-	if err != nil {
-		t.Fatalf("logTail: %v", err)
-	}
-	// The first line of the 300-line file must be absent — it was trimmed.
-	if strings.Contains(got, "FIRST_LINE_SENTINEL") {
-		t.Error("logTail included the first line even though the log exceeds maxLines")
-	}
-	// The last line must always be present.
-	if !strings.Contains(got, "LAST_LINE_SENTINEL") {
-		t.Error("logTail omitted the last line")
+	longLine := strings.Repeat("界", 30000)
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"terminated", "omit\nfirst\nlast\n", "first\nlast\n"},
+		{"partial", "omit\nfirst\nlast", "first\nlast"},
+		{"blank", "omit\nfirst\n\n", "first\n\n"},
+		{"long CRLF", "omit\r\n" + longLine + "\r\nlast\r\n", longLine + "\r\nlast\r\n"},
+		{"empty", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "test.log")
+			if err := os.WriteFile(path, []byte(tc.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := logTail(path, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("wrong tail: got %d bytes, want %d", len(got), len(tc.want))
+			}
+		})
 	}
 }
 
@@ -156,7 +164,10 @@ func TestGenerateBugReport_TailIsLast200Lines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "gopmgr-x.log")
-	buildTestLog(t, logPath, 300)
+	lines := buildTestLog(t, logPath, 201)
+	if err := os.WriteFile(logPath, []byte(strings.Join(lines, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	app := &App{logDir: dir, logPath: logPath}
 	path, err := app.GenerateBugReport()
@@ -166,6 +177,9 @@ func TestGenerateBugReport_TailIsLast200Lines(t *testing.T) {
 
 	data, _ := os.ReadFile(path)
 	content := string(data)
+	if !strings.Contains(content, strings.Join(lines[1:], "\n")+"\n") {
+		t.Error("report omitted part of the 200-line tail")
+	}
 	if strings.Contains(content, "FIRST_LINE_SENTINEL") {
 		t.Error("bug report included log lines beyond the 200-line tail")
 	}

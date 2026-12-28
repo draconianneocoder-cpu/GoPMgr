@@ -45,6 +45,18 @@ type Chart struct {
 	Version int64 `json:"version"`
 }
 
+// CheckChartProject validates chart ownership without reading the chart body.
+func (db *Database) CheckChartProject(projectID, chartID string) error {
+	var exists int
+	err := db.Conn.QueryRow(
+		`SELECT 1 FROM charts WHERE id = ? AND project_id = ?`, chartID, projectID,
+	).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNoChart
+	}
+	return err
+}
+
 // ErrNoChart is returned when GetChart can't find the requested ID.
 var ErrNoChart = errors.New("db: chart not found")
 
@@ -299,17 +311,9 @@ func (db *Database) ListCharts(projectID, kind string) ([]Chart, error) {
 	if _, ok := present["version"]; ok {
 		version = "version"
 	}
-	query := `SELECT id, project_id, kind, title, data, config, template_id, created_at, updated_at, ` + version + ` FROM charts WHERE project_id = ?`
-	args := []any{projectID}
-	if kind != "" {
-		query += " AND kind = ?"
-		args = append(args, kind)
-	}
+	columns := "id, project_id, kind, title, data, config, template_id, created_at, updated_at, " + version
 	_, numericOrder := present["updated_at_unixnano"]
-	if numericOrder {
-		query += " ORDER BY updated_at_unixnano DESC"
-	}
-	rows, err := db.Conn.Query(query, args...)
+	rows, err := db.queryChartList(projectID, kind, columns, numericOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -332,6 +336,61 @@ func (db *Database) ListCharts(projectID, kind string) ([]Chart, error) {
 		})
 	}
 	return out, nil
+}
+
+// ChartSummary contains the fields used to identify, display and open a chart.
+type ChartSummary struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// ListChartSummaries uses the same project, kind and ordering contract as
+// ListCharts without reading chart documents or configuration.
+func (db *Database) ListChartSummaries(projectID, kind string) ([]ChartSummary, error) {
+	present, err := db.columnSet("charts")
+	if err != nil || len(present) == 0 {
+		return nil, err
+	}
+	_, numericOrder := present["updated_at_unixnano"]
+	rows, err := db.queryChartList(projectID, kind, "id, title, kind, updated_at", numericOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []ChartSummary
+	for rows.Next() {
+		var summary ChartSummary
+		if err := rows.Scan(&summary.ID, &summary.Title, &summary.Kind, &summary.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, summary)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !numericOrder {
+		sort.SliceStable(out, func(i, j int) bool {
+			return legacyTimestampUnixNano(out[i].UpdatedAt) > legacyTimestampUnixNano(out[j].UpdatedAt)
+		})
+	}
+	return out, nil
+}
+
+// columns comes only from the caller's fixed projection.
+func (db *Database) queryChartList(projectID, kind, columns string, numericOrder bool) (*sql.Rows, error) {
+	query := "SELECT " + columns + " FROM charts WHERE project_id = ?"
+	args := []any{projectID}
+	if kind != "" {
+		query += " AND kind = ?"
+		args = append(args, kind)
+	}
+	if numericOrder {
+		query += " ORDER BY updated_at_unixnano DESC"
+	}
+	return db.Conn.Query(query, args...)
 }
 
 // DeleteChart removes a chart by ID and adds actions to the plain audit log in
