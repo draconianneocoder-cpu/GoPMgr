@@ -95,8 +95,8 @@ func TestEventHashDoesNotCopyTheEvent(t *testing.T) {
 	runtime.ReadMemStats(&start)
 	eventHash(event)
 	runtime.ReadMemStats(&end)
-	// Encoding both texts whole allocated 231 MiB. In blocks it is almost
-	// nothing, or 33 MiB with the race detector, which empties buffer pools.
+	// Encoding both texts whole allocated 231 MiB. In blocks it is under 1 MiB,
+	// or 33 MiB with the race detector, which empties buffer pools.
 	if got := end.TotalAlloc - start.TotalAlloc; got > 3*size {
 		t.Fatalf("hashing two texts of %d MiB allocated %d MiB, want at most %d", size>>20, got>>20, 3*size>>20)
 	}

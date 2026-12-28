@@ -144,7 +144,7 @@ such a start is too small. The program is not in the repository.
 
 **Since then:** hashing an audit event no longer copies it. At 50,000 tasks, checking
 the audit history now takes up to 52 MB on the Mac and 169 MB on Ubuntu, and
-a save took up to 382 MB on Ubuntu. [Figures](resource-resilience-assurance.md#audit-event-hashing-mr-0).
+a save took up to 382 MB on Ubuntu. On the Mac a save did not change measurably. [Figures](resource-resilience-assurance.md#audit-event-hashing-mr-0).
 
 **Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline);
 Windows; several charts, long histories or several heavy steps at once; 100,000

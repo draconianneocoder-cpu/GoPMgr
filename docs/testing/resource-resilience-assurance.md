@@ -88,14 +88,16 @@ end. The old function was the same in all four tagged releases. No project file
 written by one of them is in the repository, so none was checked. Planted
 faults were caught: no HTML escaping, a block cut inside a character, one
 that steps back too little, the previous hash left out, two fields swapped, and a
-return to one object in memory.
+return to one object in memory. The memory test does not reliably catch a block
+that is merely too large.
 
-**Memory.** Hashing two texts of 16 MiB allocated 231 MiB before and almost
-nothing now (`TestEventHashDoesNotCopyTheEvent`). The steps of the
+**Memory.** Hashing two texts of 16 MiB allocated 231 MiB before and 83 to 180 KiB
+now (`TestEventHashDoesNotCopyTheEvent`; more with the race detector, which
+empties buffer pools). The steps of the
 [inventory](memory-inventory.md#measurements) were repeated with its method and
-fixture at 50,000 tasks, with `354fa727` and with this change. The cells give the
-range of the growth of the process in MB, from five runs before and two after on
-the Mac, and two and two on Ubuntu.
+fixture at 50,000 tasks with Go 1.27.5, at `354fa727` ("before") and `3682c0bc`
+("now"). The cells give the range of the growth of the process in MB, from five
+runs before and two after on the Mac, and two and two on Ubuntu.
 
 | Step | Mac before | Mac now | Ubuntu before | Ubuntu now |
 | --- | ---: | ---: | ---: | ---: |
@@ -105,31 +107,35 @@ the Mac, and two and two on Ubuntu.
 | Check the audit history | 219–296 | 51–52 | 298–332 | 153–169 |
 | Export the audit evidence | 217–330 | 293–295 | 389–420 | 370–380 |
 
-The export did not improve measurably. A save's highest Go heap stayed near
+The export did not improve measurably, and neither did a save with Wails' copies on
+the Mac, where the ranges overlap. A save's highest Go heap stayed near
 200 MB, because other steps of the save reach it too. The time that a save keeps
 the project locked did not change measurably (1.0 s on the Mac, 2.0 to 2.1 s on
 Ubuntu), so MI-8 is as before.
 
 A chart whose text is mostly quotation marks is the worst case, because each
 layer of JSON makes them longer. One update of such a chart (34 MB) had these
-highest values in MB, in the database package alone:
+highest values in MB, in the database package alone. The process values are the
+highest of its whole life, which includes creating the chart:
 
 | | Mac before | Mac now | Ubuntu before | Ubuntu now |
 | --- | ---: | ---: | ---: | ---: |
 | Go heap | 1503 | 732–877 | 1488 | 802–869 |
 | Process | 2165–2276 | 1128–1406 | 2046–2050 | 1124–1309 |
 
-What remains is mostly the sorted copy of the two texts that is stored
-(`canonicalJSON`) and the copies for SQLite. Encoding that copy without its last
+In an allocation profile of creating and updating that chart, the audit entry now
+takes 1343 of 2629 MB: 1147 MB for the sorted copies that are stored
+(`canonicalJSON`), and most of the rest for passing them to SQLite. Another 927 MB
+turns the chart into JSON before that. Encoding the sorted copy without its last
 duplicate was tried and did not lower the peak, so it was left out. Storing less
 in the audit history waits for DEC-AUDIT.
 
-**Limits.** The hash relies on Go's JSON encoder for escaping. Go 1.27 writes a
-byte that is not valid UTF-8 differently from Go 1.26. Records are always valid
-UTF-8, but the name of a signed file is stored as it is. A project in which a
-release built with Go 1.26 recorded a signed file whose name is not valid UTF-8
-would be reported as changed. This was so before this change and was found by
-reading and by comparing the two encoders, not in a project.
+**Limits.** The hash relies on Go's JSON encoder for escaping. The encoder that Go
+1.27 uses by default writes a byte that is not valid UTF-8 differently from the
+one before it, and both write valid text alike (20,000 random texts, compared with
+`GOEXPERIMENT=nojsonv2` of Go 1.27.5, not with Go 1.26). That can make an old
+event look changed. It was so before this change:
+[REL-53](../STATUS.md#known-defects).
 
 | Requirement | State for this path |
 | --- | --- |
