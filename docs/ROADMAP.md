@@ -264,7 +264,8 @@ input caps, the first two parts of the Monte Carlo pilot (2026-12-25 and 26) and
 ADR-010 worker architecture are partial foundations.
 
 On 2026-12-27 the owner selected a [bounded chart transfer](design/chart-save-transfer.md)
-for MI-4 design review. The proposal retains the MR-0 budget gates.
+for MI-4 design review. The subsequent A3 selection adds durable restart
+recovery, subject to MR-0 budget and MR-3 storage gates.
 Implementation and packaged CPM recovery checks remain open.
 
 | Required stage | When it must happen |
