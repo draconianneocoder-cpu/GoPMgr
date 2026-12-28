@@ -78,7 +78,7 @@ jobs:
         # depend on whichever release happened to be newest that day.
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
           # charset-normalizer extra: reuse's mandatory python-magic dep is a
           # ctypes binding to native libmagic, which pip does not ship. This
           # job runs on Linux where libmagic1 is preinstalled, but the extra
@@ -147,7 +147,7 @@ jobs:
           cli_bin="$PWD/.tmp/wails-v3/bin"
           mkdir -p "$cli_bin"
           if [ "$RUNNER_OS" = Windows ]; then cli_bin="$(cygpath -m "$cli_bin")"; fi
-          GOBIN="$cli_bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$cli_bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Define signed update-channel build identity
         run: |

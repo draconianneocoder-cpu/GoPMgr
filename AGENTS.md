@@ -191,7 +191,7 @@ selection; they do not waive existing required verification or release gates.
 
 ## Project Invariants
 
-- `go.mod` requires Go 1.27.5 or later and pins Wails v3.1.0. CGO is required.
+- `go.mod` requires Go 1.27.5 or later and pins Wails v3.2.0. CGO is required.
 - The root `main.go` embeds repo-root `frontend/dist` through `go:embed` and
   calls `desktop.Main`. The Wails service `App` lives in `internal/desktop`;
   its 220 exported methods are frontend API, listed in `code-map/app-api.json`.
@@ -204,8 +204,8 @@ selection; they do not waive existing required verification or release gates.
   calls retain wire null/empty distinctions. `desktop-runtime.ts` adapts
   `Events.On` and preserves listener-before-guard readiness and unsubscribe.
 - `make build` calls `scripts/wails-build.sh` and the reviewed v3 Taskfiles.
-  Use the task-local `.tmp/wails-v3/bin/wails3` CLI pinned to v3.1.0 and npm
-  `@wailsio/runtime` 3.1.0. Product metadata is `build/config.yml` `info.version`.
+  Use the task-local `.tmp/wails-v3/bin/wails3` CLI pinned to v3.2.0 and npm
+  `@wailsio/runtime` 3.2.0. Product metadata is `build/config.yml` `info.version`.
   CGO Linux builds use GTK 4 and WebKitGTK 6.0 without legacy backend tags.
 - The migration was approved on 2026-11-03; package/release qualification is
   separate. macOS 27 and Ubuntu 26.04 execution remain mandatory release gates

@@ -22,8 +22,8 @@ for path in Taskfile.yml build/Taskfile.yml build/config.yml build/darwin/Taskfi
 		cp "$ROOT/$path" "$fixture/$path"
 	fi
 done
-printf 'module gopmgr\nrequire github.com/wailsapp/wails/v3 v3.1.0\n' >"$fixture/go.mod"
-printf '{"dependencies":{"@wailsio/runtime":"3.1.0"}}\n' >"$fixture/frontend/package.json"
+printf 'module gopmgr\nrequire github.com/wailsapp/wails/v3 v3.2.0\n' >"$fixture/go.mod"
+printf '{"dependencies":{"@wailsio/runtime":"3.2.0"}}\n' >"$fixture/frontend/package.json"
 cat >"$fixture/bin/go" <<'STUB'
 #!/bin/bash
 set -eu
@@ -32,7 +32,7 @@ case "$1" in
  version)
    [ -f "$3" ] || exit 93
    if [ "${HOST_OS:-darwin}" = windows ]; then [[ "$3" = *.exe ]] || exit 94; fi
-   printf '\tmod\tgithub.com/wailsapp/wails/v3\t%s\n' "${CLI_VERSION:-v3.1.0}" ;;
+   printf '\tmod\tgithub.com/wailsapp/wails/v3\t%s\n' "${CLI_VERSION:-v3.2.0}" ;;
  build)
    printf 'go %s\nC=%s\nCXX=%s\nLD=%s\nCGO=%s\nMIN=%s\n' "$*" "${CGO_CFLAGS:-}" "${CGO_CXXFLAGS:-}" "${CGO_LDFLAGS:-}" "${CGO_ENABLED:-}" "${MACOSX_DEPLOYMENT_TARGET:-}" >> "$FIXTURE/trace"
    [ "${COMPILE_FAIL:-0}" = 0 ] || exit 42
@@ -46,7 +46,7 @@ cat >"$fixture/.tmp/wails-v3/bin/wails3" <<'STUB'
 set -eu
 printf 'wails3 %s\n' "$*" >> "$FIXTURE/trace"
 case "$1 ${2:-}" in
- 'version '*) echo v3.1.0 >&2 ;;
+ 'version '*) echo v3.2.0 >&2 ;;
  'generate bindings')
    printf 'BINDING_C=%s\nBINDING_CXX=%s\nBINDING_LD=%s\nBINDING_MIN=%s\n' "${CGO_CFLAGS:-}" "${CGO_CXXFLAGS:-}" "${CGO_LDFLAGS:-}" "${MACOSX_DEPLOYMENT_TARGET:-}" >> "$FIXTURE/trace"
    [ "${BINDINGS_FAIL:-0}" = 0 ] || exit 43

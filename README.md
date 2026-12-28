@@ -29,16 +29,16 @@ for planned work.
 ## Build and verify
 
 Prerequisites are Go 1.27.5 or later, Node.js, npm, Python 3, CGO, and the matching Wails CLI.
-Wails: the project uses Wails v3.1.0. Install that exact CLI version with:
+Wails: the project uses Wails v3.2.0. Install that exact CLI version with:
 
 ```sh
 mkdir -p .tmp/wails-v3/bin
-GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 ```
 
 Linux source builds require GTK 4 and WebKitGTK 6.0 development packages
 (`libgtk-4-dev`, `libwebkitgtk-6.0-dev`, and `pkg-config` on Debian/Ubuntu).
-The Go Wails module, task-local CLI, and npm `@wailsio/runtime` are pinned to 3.1.0.
+The Go Wails module, task-local CLI, and npm `@wailsio/runtime` are pinned to 3.2.0.
 Optional auxiliary-tool provisioning requires Python 3.11+; see the
 [ADR-013 setup and Make-only recovery guide](docs/engineering/adr-013-provisioning.md).
 

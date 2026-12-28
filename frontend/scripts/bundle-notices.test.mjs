@@ -55,7 +55,7 @@ pkg('alpha/node_modules/gamma', { name: 'gamma', version: '0.1.0', license: 'BSD
 put('node_modules/alpha/node_modules/gamma/g.js', 'export {}');
 pkg('vite', { name: 'vite', version: '8.3.4', license: 'MIT' }, { 'LICENSE.md': '# Vite core license\nMIT\n\n# Licenses of bundled dependencies\nmany more\n' });
 pkg('rolldown', { name: 'rolldown', version: '1.2.15', license: 'MIT' }, { LICENSE: 'Rolldown MIT', 'THIRD-PARTY-LICENSE': 'Rollup and esbuild MIT notices' });
-pkg('@wailsio/runtime', { name: '@wailsio/runtime', version: '3.1.0', license: 'MIT', author: 'The Wails Team' });
+pkg('@wailsio/runtime', { name: '@wailsio/runtime', version: '3.2.0', license: 'MIT', author: 'The Wails Team' });
 put('node_modules/@wailsio/runtime/dist/index.js', 'export {}');
 const wailsLicense = readFileSync(path.join(repoRoot, 'third_party/wails-runtime-LICENSE.txt'), 'utf8');
 put('../third_party/wails-runtime-LICENSE.txt', wailsLicense);

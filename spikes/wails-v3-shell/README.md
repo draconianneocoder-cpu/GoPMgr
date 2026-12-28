@@ -6,7 +6,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # Wails v3 native lifecycle qualification shell
 
 Isolated migration evidence, not a second application runtime or fallback.
-Wails v3.1.0/Go 1.27.3/CGO are pinned in this module. It uses an embedded
+Wails v3.2.0/Go 1.27.5/CGO are pinned in this module. It uses an embedded
 plain JavaScript test frontend, actual native windows/events, and a disposable
 file to model resource ownership. It never opens GoPMgr account/project data.
 It does not qualify SQLCipher, production editors or the 209-method bridge.
@@ -75,7 +75,7 @@ close routing. Current blocked checks and platform limits are in the
 
 ## Linux checks
 
-On a prepared local Linux target, verify `pkg-config --modversion gtk4 webkitgtk-6.0` first. Use Go 1.27.3 (a task-specific `GOTOOLCHAIN=go1.27.3`
+On a prepared local Linux target, verify `pkg-config --modversion gtk4 webkitgtk-6.0` first. Use Go 1.27.5 (a task-specific `GOTOOLCHAIN=go1.27.5`
 can retain the host's installed compiler), then:
 
 ```sh

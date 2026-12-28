@@ -28,7 +28,7 @@ identifiers used in this project are:
 | `CC0-1.0`            | Tiny config files, license notes, and compact ICC profile | https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt                  |
 | `OFL-1.1`            | Committed IBM Plex fonts (Sans, Serif, Mono, Sans Condensed, Sans JP, KR, SC, Arabic, Hebrew, Devanagari, Thai) and Source Sans 3; optional downloaded fonts (Liberation, Noto Sans, JetBrains Mono, Roboto, Arimo, Cousine, Ledger) | https://raw.githubusercontent.com/spdx/license-list-data/main/text/OFL-1.1.txt |
 | `Bitstream-Vera`     | Optional downloaded DejaVu Sans font      | https://raw.githubusercontent.com/spdx/license-list-data/main/text/Bitstream-Vera.txt |
-| `MIT`                | Wails-derived Windows installer templates and `third_party/wails-runtime-LICENSE.txt`; vendored `go-sqlcipher` Go code (`third_party/go-sqlcipher/`); website Hextra and Tailwind license files (`website/static/licenses/`) | https://github.com/wailsapp/wails/blob/v3.1.0/LICENSE                                             |
+| `MIT`                | Wails-derived Windows installer templates and `third_party/wails-runtime-LICENSE.txt`; vendored `go-sqlcipher` Go code (`third_party/go-sqlcipher/`); website Hextra and Tailwind license files (`website/static/licenses/`) | https://github.com/wailsapp/wails/blob/v3.2.0/LICENSE                                             |
 | `Apache-2.0`         | Companion website vendored FlexSearch assets (`website/assets/js/vendor/flexsearch.bundle.min.js`, `website/static/licenses/FlexSearch.txt`) | https://www.apache.org/licenses/LICENSE-2.0.txt |
 | `BSD-3-Clause`, `blessing`, `Unlicense` | Other vendored code in `third_party/go-sqlcipher/` (SQLCipher and SQLite sources, LibTomCrypt, one Go Authors file) | SPDX License List, via `reuse download` |
 | `LicenseRef-Third-Party-Notices` | The generated `third_party/GO-MODULE-NOTICES.txt` and `third_party/FRONTEND-NOTICES.txt`, whose sections keep their own terms (see [Go module notices](#go-module-notices-in-release-packages) and [Frontend package notices](#frontend-package-notices)) | Written for GoPMgr; `LICENSES/LicenseRef-Third-Party-Notices.txt` |
@@ -55,7 +55,7 @@ curl -L -o GFDL-1.3-or-later.txt  https://www.gnu.org/licenses/fdl-1.3.txt
 curl -L -o CC0-1.0.txt            https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt
 curl -L -o OFL-1.1.txt            https://raw.githubusercontent.com/spdx/license-list-data/main/text/OFL-1.1.txt
 curl -L -o Bitstream-Vera.txt     https://raw.githubusercontent.com/spdx/license-list-data/main/text/Bitstream-Vera.txt
-curl -L -o MIT.txt                https://raw.githubusercontent.com/wailsapp/wails/v3.1.0/LICENSE
+curl -L -o MIT.txt                https://raw.githubusercontent.com/wailsapp/wails/v3.2.0/LICENSE
 curl -L -o Apache-2.0.txt         https://www.apache.org/licenses/LICENSE-2.0.txt
 curl -L -o CC-BY-SA-4.0.txt       https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt
 ```
@@ -206,7 +206,7 @@ dev dependencies.
 
 Reviewed exceptions are recorded in `frontend/scripts/bundle-notices-lib.mjs`:
 
-- **`@wailsio/runtime`** (pinned to `3.1.0`) ships no license file in its npm
+- **`@wailsio/runtime`** (pinned to `3.2.0`) ships no license file in its npm
   package; its MIT license text is kept in `third_party/wails-runtime-LICENSE.txt`
   from the matching Wails release tag.
 - **`worker-f`**, a dependency of `read-excel-file`, ships no license file.

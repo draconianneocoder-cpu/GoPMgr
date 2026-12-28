@@ -179,7 +179,7 @@
       "line": 190,
       "rule": "SC2016",
       "severity": "info",
-      "source_line": "    echo 'Final build failed (install task-local Wails v3.1.0: GOBIN=\"$PWD/.tmp/wails-v3/bin\" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0).'",
+      "source_line": "    echo 'Final build failed (install task-local Wails v3.2.0: GOBIN=\"$PWD/.tmp/wails-v3/bin\" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0).'",
       "disposition": "approved-literal"
     },
     {
@@ -355,7 +355,7 @@
       "line": 43,
       "rule": "SC2016",
       "severity": "info",
-      "source_line": "\techo '  GOBIN=\"$PWD/.tmp/wails-v3/bin\" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0' >&2",
+      "source_line": "\techo '  GOBIN=\"$PWD/.tmp/wails-v3/bin\" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0' >&2",
       "disposition": "approved-literal"
     },
     {

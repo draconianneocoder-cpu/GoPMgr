@@ -13,9 +13,9 @@ fail() {
 	echo "package-windows: $*" >&2
 	exit 1
 }
-[ -x "$cli" ] || fail 'task-local Wails v3.1.0 CLI is required'
+[ -x "$cli" ] || fail 'task-local Wails v3.2.0 CLI is required'
 cli_version="$(go version -m "$cli" | awk '$1 == "mod" && $2 == "github.com/wailsapp/wails/v3" { print $3 }')"
-[ "$cli_version" = v3.1.0 ] || fail "requires CLI v3.1.0; found ${cli_version:-unknown}"
+[ "$cli_version" = v3.2.0 ] || fail "requires CLI v3.2.0; found ${cli_version:-unknown}"
 command -v makensis >/dev/null 2>&1 || fail 'makensis is required (release tool version is pinned in scripts/release-tool-versions.env)'
 scope="${WAILS_INSTALL_SCOPE:-machine}"
 case "$scope" in machine | user) ;; *) fail 'WAILS_INSTALL_SCOPE must be machine or user' ;; esac

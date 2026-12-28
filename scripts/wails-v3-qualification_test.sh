@@ -6,14 +6,14 @@ runner="$(cd "$(dirname "$0")" && pwd)/wails-v3-qualification.sh"
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/gopmgr-bindings-test.XXXXXX")
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/frontend/bindings" "$fixture/code-map" "$fixture/bin"
-printf 'module gopmgr\nrequire github.com/wailsapp/wails/v3 v3.1.0\n' >"$fixture/go.mod"
-printf '{"dependencies":{"@wailsio/runtime":"3.1.0"}}' >"$fixture/frontend/package.json"
+printf 'module gopmgr\nrequire github.com/wailsapp/wails/v3 v3.2.0\n' >"$fixture/go.mod"
+printf '{"dependencies":{"@wailsio/runtime":"3.2.0"}}' >"$fixture/frontend/package.json"
 printf '{"methods":[{"method":"AccountSetup"}]}' >"$fixture/code-map/app-api.json"
 printf 'existing output\n' >"$fixture/frontend/bindings/stale.ts"
 cat >"$fixture/bin/wails3" <<'EOF'
 #!/usr/bin/env bash
 set -eu
-if [[ "$1" == version ]]; then echo "${TEST_VERSION:-v3.1.0}" >&2; exit; fi
+if [[ "$1" == version ]]; then echo "${TEST_VERSION:-v3.2.0}" >&2; exit; fi
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -d ]]; then out=$2; shift 2; else shift; fi
 done
@@ -28,7 +28,7 @@ fail() {
 	exit 1
 }
 if TEST_VERSION=v2.17.0 run generate >"$fixture/out" 2>&1; then fail 'accepted wrong CLI'; fi
-grep -q 'CLI.*v3.1.0' "$fixture/out" || fail 'wrong-version diagnostic missing'
+grep -q 'CLI.*v3.2.0' "$fixture/out" || fail 'wrong-version diagnostic missing'
 if TEST_FAIL=1 run generate >"$fixture/out" 2>&1; then fail 'accepted failed generator'; fi
 [[ $(cat "$fixture/frontend/bindings/stale.ts") == 'existing output' ]] || fail 'failed generation replaced previous bindings'
 run generate

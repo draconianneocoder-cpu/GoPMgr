@@ -27,8 +27,8 @@ remains available below, as does building the installers yourself.
 
 ## Migration source status (2026-11-03)
 
-The current source targets Wails v3.1.0, including npm `@wailsio/runtime`
-3.1.0, GTK 4 and WebKitGTK 6.0. Published alpha.2 assets above are historical
+The current source targets Wails v3.2.0, including npm `@wailsio/runtime`
+3.2.0, GTK 4 and WebKitGTK 6.0. Published alpha.2 assets above are historical
 release artifacts; they do not qualify this migration. Source/frontend and
 native macOS bridge checks have passed, but package/install/upgrade and
 Windows NSIS qualification remain pending. macOS 27 and Ubuntu 26.04 remain
@@ -147,7 +147,7 @@ Prerequisites:
 
   ```sh
   mkdir -p .tmp/wails-v3/bin
-  GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+  GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
   ```
 
 - **Linux only:** GTK 4 and WebKitGTK 6.0 development packages, for example

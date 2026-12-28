@@ -192,7 +192,7 @@ jobs:
       - name: Install pinned Wails v3 CLI
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       # The repository keeps generated bindings; a Go API change must commit
       # them regenerated, so check before the next step overwrites them.
@@ -265,7 +265,7 @@ jobs:
       - name: Install pinned Wails v3 CLI
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Build Wails and repository Go packages
         env:
@@ -342,7 +342,7 @@ jobs:
       - name: Install pinned Wails v3 CLI
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$(cygpath -am .tmp/wails-v3/bin)" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Build Wails (creates frontend/dist for //go:embed)
         env:
@@ -455,7 +455,7 @@ jobs:
       - name: Install pinned Wails v3 CLI
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Generate actual Wails service bindings
         run: GOPMGR_BINDINGS_PRODUCTION=1 bash scripts/wails-v3-qualification.sh generate
@@ -535,7 +535,7 @@ jobs:
       - name: Install pinned Wails v3 CLI
         run: |
           mkdir -p .tmp/wails-v3/bin
-          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       # The v3 wrapper generates bindings, installs locked npm dependencies,
       # builds frontend/dist, and compiles the native target in order.

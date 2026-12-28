@@ -41,7 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   // The cause is typed into an in-app dialog: window.prompt() returns null
-  // at once in the macOS app (Wails v3.1.0's WKUIDelegate does not
+  // at once in the macOS app (Wails v3.2.0's WKUIDelegate does not
   // implement runJavaScriptTextInputPanel), so it silently added nothing.
   let addingTo = $state<number | null>(null);
   let newCause = $state('');

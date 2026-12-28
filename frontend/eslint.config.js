@@ -23,7 +23,7 @@ export default [
       // remediate them in focused follow-up changes instead of rewriting many
       // unrelated components as part of a dependency bump.
       // The desktop WebView may not implement alert/confirm/prompt panels
-      // (Wails v3.1.0's macOS WKUIDelegate implements none), so they can
+      // (Wails v3.2.0's macOS WKUIDelegate implements none), so they can
       // silently do nothing; use ConfirmDialog or an in-app dialog.
       'no-alert': 'error',
       'svelte/no-useless-mustaches': 'off',

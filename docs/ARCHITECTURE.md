@@ -16,7 +16,7 @@ For what is implemented, open or unverified today, see
 
 ## Runtime Shape
 
-- Backend: Go, exposed to the desktop UI through Wails v3 (3.1.0).
+- Backend: Go, exposed to the desktop UI through Wails v3 (3.2.0).
 - Frontend: Svelte 5 and TypeScript, bundled by Vite.
 - Persistence: SQLite-compatible databases, with SQLCipher support for
   encrypted per-project `.gopmgr` files.
@@ -26,7 +26,7 @@ For what is implemented, open or unverified today, see
   [ADR-006](design/ADR-006-pdfa-2u-archival-format.md)).
 - Build: `make build` runs `scripts/wails-build.sh`, which drives the
   reviewed Wails v3 Taskfiles with the task-local `wails3` CLI pinned to
-  3.1.0. The frontend is built into `frontend/dist` and embedded by the root
+  3.2.0. The frontend is built into `frontend/dist` and embedded by the root
   `main.go` through `go:embed`; the backend is compiled with CGO.
 
 ## Data Layout
