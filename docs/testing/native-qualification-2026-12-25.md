@@ -95,7 +95,7 @@ and compared, and `PRAGMA integrity_check` was run each time.
 | Wayland | GNOME Shell 50.1 without X11: sign in, failed save, retry adds one row, close | Verified |
 | Real screen and graphics card | Any check | Not run |
 | Orca | Listening to the screens | Not run: needs a person |
-| Upgrade | From the published alpha.2 | Second pass checked package replacement using new-build data only |
+| Upgrade | From the published alpha.2 | Done in the second pass, with the data of the new build only (corrected 2026-12-26: the alpha.2 app did not run here) |
 
 ## Defects found
 
@@ -153,7 +153,7 @@ the two are identical.
 | Go tests | Verified | Verified on `b0015b98` |
 | Race detector on `internal/desktop` and `internal/agile` | Verified on `b0015b98` | Verified on `b0015b98` |
 | `make verify`, lint, coverage drift | Verified | Not run |
-| Upgrade from the published alpha.2 | Verified: account signs in; project and stakeholder unchanged | Package replaced with new-build data unchanged. The alpha.2 app did not run |
+| Upgrade from the published alpha.2 | Verified: account signs in; project and stakeholder unchanged | Verified: package replaced, the data of the new build unchanged (corrected 2026-12-26: the alpha.2 app did not run here) |
 | Form opens on its first box (10) | Verified | Verified (X11) |
 | Failed stakeholder save: error in the dialog, Escape asks first, draft kept, retry adds one row (1) | Verified | Verified (X11, Wayland) |
 | Failed CPM chart save: named as a save error, nothing stored, retry stores the change (5) | Verified | Verified (X11) |

@@ -72,6 +72,13 @@ export function currentEpoch(): number {
 // contain the words, such as "db: scenario chart not found".
 export const NOT_FOUND_TEXT = 'db: chart not found';
 
+// Editors can forward recovery guidance without matching translated text.
+export class ChartTooLargeError extends Error {
+  constructor(cause: unknown) {
+    super(t('chartConflict.tooLarge'), { cause });
+  }
+}
+
 // HeldSaveError is how a save of the conflicted chart ends while the prompt
 // waits for the user's choice.
 export class HeldSaveError extends Error {
@@ -114,6 +121,12 @@ export async function saveVersionedChart(chart: ChartRecord, editorEpoch: number
       allowed.delete(chart.id);
       chartConflict.chartId = chart.id;
       chartConflict.deleted = true;
+    }
+    // Wails rejects oversized chunked and direct requests before dispatch.
+    const message = errorText(err).trim();
+    if (message === 'Invalid runtime call: assembled body too large' ||
+        message === 'runtime request body exceeds 64 MiB') {
+      throw new ChartTooLargeError(err);
     }
     throw err;
   }
