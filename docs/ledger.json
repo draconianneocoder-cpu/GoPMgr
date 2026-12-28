@@ -1,5 +1,5 @@
 {
-  "next_id": 290,
+  "next_id": 291,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2736,6 +2736,15 @@
       "status_evidence": "docs/testing/memory-inventory.md",
       "stated_status": "current.",
       "summary": "Memory inventory (MR-0): every path that can use much memory, its bounds, measurements, findings and open decisions"
+    },
+    {
+      "id": "DOC-0290",
+      "path": "docs/design/chart-save-transfer.md",
+      "kind": "design",
+      "status": "proposed",
+      "status_evidence": "docs/design/chart-save-transfer.md",
+      "stated_status": "Proposed, 2026-12-27.",
+      "summary": "MI-4 bounded chart saves"
     }
   ],
   "planned": [
