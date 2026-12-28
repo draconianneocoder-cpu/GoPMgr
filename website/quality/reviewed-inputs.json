@@ -33,32 +33,32 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "67e54f429fc9af4dd7af54f4c2e3d67905341b592393332dfac50c1bdb21f546",
+      "sha256": "c22d02ac6e89c1fedd1ef6df05cd850ad9fb68471e023e4d8e121145dc39b949",
       "size": 2188,
       "mode": "100644"
     },
     "content/community/_index.md": {
-      "sha256": "054725453a171a40312033db9c566260f4c865bd4915c5bd5d37e5c538d66fc6",
+      "sha256": "901abfd1d0edca2229da635a68ec4a448b60d3c6630a8beecb367eb288edf2df",
       "size": 1442,
       "mode": "100644"
     },
     "content/docs/_index.md": {
-      "sha256": "beafe14131324a7b4ec18e5ea8cc553e316d2c0dc9228e48f120f8a9dc0225c4",
+      "sha256": "bf4d30b5b77127e5dbead508abdfc4ea3d36c9117157bb407e40e43d4de1325c",
       "size": 4510,
       "mode": "100644"
     },
     "content/docs/getting-started/_index.md": {
-      "sha256": "e0bb896ece141443d9d3ae84f6e0f142ddab5f75be5de3d5ed52a168dbd03355",
+      "sha256": "a035c2fc87f566c44175603771d5012b18870ff7b7935cccf4ee26e7956ada23",
       "size": 2279,
       "mode": "100644"
     },
     "content/docs/getting-started/first-project.md": {
-      "sha256": "2a6f8de8d25c6a608aafc67f75277ec5af598c6adc0e8d10d0335f5fa4bcb866",
+      "sha256": "7d077998be750041f6803903ff0ea18890fef93a691fe3b0ea8f020475acb68d",
       "size": 2880,
       "mode": "100644"
     },
     "content/downloads/_index.md": {
-      "sha256": "b61f574f9cd2bd0d8fad499330aafa91f390b3731025b00ac05a236560f1d8d0",
+      "sha256": "8f82cfdd231de5f09363f6d737c58c06a52a076198c22b907fa10b26291c1ed9",
       "size": 2015,
       "mode": "100644"
     },
@@ -68,7 +68,7 @@
       "mode": "100644"
     },
     "content/legal/_index.md": {
-      "sha256": "aca656f9daa9151d547e38f4a170c018f4989353510699d06e190b822a0b504b",
+      "sha256": "5f701e52b2747cb5df880315409602e43b9e0e8a8f526348b391aa02bf942892",
       "size": 2344,
       "mode": "100644"
     },
@@ -163,7 +163,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "3c20d4f73db46190d05e20f06c8c7c594be78e5860437cd5e29fa6a1086a8165",
+      "sha256": "c63ac226858b844d8d99a6ecc626d3d7f443d25b00a84fdb417ce847113960b3",
       "size": 9186,
       "mode": "100644"
     },

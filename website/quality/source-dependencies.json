@@ -14,18 +14,18 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "0e8b163551a024d850579ac09646ecbfb57b908cc0f36687f1619c827170a3c5",
-          "reviewed_commit": "c6de9809ba6d737900e2e1b085ab8cf8927fbf03"
+          "sha256": "66cbe888461398911dbeb7e0b8bf5d1dff2b26a08df17982c776f89871bce65b",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "62ee33678ab1c41aaf64fcf8f448846361adadc4049949787ea9439c637fda12",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/branding.md",
-          "sha256": "ae49771aca611b92f0b750fa53cf5c7bffc01573e370e93920da362da4a6d1ca",
-          "reviewed_commit": "6090c342c049eb1175b4ef06c7bebe490079f744"
+          "sha256": "01f472e54e92736d02248aad87d3b78b401c26e38d9dfddec197c38ce4bc06bb",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/user-guide.md",
@@ -73,8 +73,8 @@
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "62ee33678ab1c41aaf64fcf8f448846361adadc4049949787ea9439c637fda12",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         }
       ]
     },
@@ -90,8 +90,8 @@
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "62ee33678ab1c41aaf64fcf8f448846361adadc4049949787ea9439c637fda12",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/user-guide.md",
@@ -117,8 +117,8 @@
         },
         {
           "path": "docs/INSTALL.md",
-          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "62ee33678ab1c41aaf64fcf8f448846361adadc4049949787ea9439c637fda12",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         }
       ]
     },
@@ -134,8 +134,8 @@
       "dependencies": [
         {
           "path": "docs/INSTALL.md",
-          "sha256": "5b05e094b81c1c16d6763decd645ac8894a90a458f7e98c7f5e8f532b096b04c",
-          "reviewed_commit": "62c798ddd7277a5ebf0b0a442beebd9f165bf96d"
+          "sha256": "62ee33678ab1c41aaf64fcf8f448846361adadc4049949787ea9439c637fda12",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/published-release-tags.txt",
@@ -206,8 +206,8 @@
       "dependencies": [
         {
           "path": "README.md",
-          "sha256": "0e8b163551a024d850579ac09646ecbfb57b908cc0f36687f1619c827170a3c5",
-          "reviewed_commit": "c6de9809ba6d737900e2e1b085ab8cf8927fbf03"
+          "sha256": "66cbe888461398911dbeb7e0b8bf5d1dff2b26a08df17982c776f89871bce65b",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         },
         {
           "path": "docs/SECURITY.md",
@@ -255,8 +255,8 @@
         },
         {
           "path": "docs/branding.md",
-          "sha256": "ae49771aca611b92f0b750fa53cf5c7bffc01573e370e93920da362da4a6d1ca",
-          "reviewed_commit": "6090c342c049eb1175b4ef06c7bebe490079f744"
+          "sha256": "01f472e54e92736d02248aad87d3b78b401c26e38d9dfddec197c38ce4bc06bb",
+          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
         }
       ]
     }
