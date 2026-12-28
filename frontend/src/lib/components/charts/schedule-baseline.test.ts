@@ -35,7 +35,7 @@ async function open(Editor: Component, tasks: Task[], baseline: Record<string, n
     if (new Set(nodes.map((n) => n.id)).size !== nodes.length) throw new Error('repeated ID');
     return nodes;
   };
-  const CompareScheduleBaseline = vi.fn(async (_id: string, _baselineId: string) => {
+  const CompareScheduleBaseline = vi.fn<(id: string, baselineId: string) => Promise<object>>(async () => {
     const asked = CompareScheduleBaseline.mock.calls.length;
     const compared = Object.fromEntries(read().filter((n) => baseline && n.id in baseline).map((n) => [n.id, { task_id: n.id, start_var_days: 0, finish_var_days: n.duration - baseline![n.id] }]));
     await answer?.(asked);
