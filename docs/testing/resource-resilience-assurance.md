@@ -71,6 +71,21 @@ preceding delimiter. This measures the helper only. Memory still scales
 with the selected text, which can include very long lines. Whole-process
 MEM-02 qualification remains open.
 
+### Password settings (MI-6)
+
+Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for
+more memory, passes, threads or key length than GoPMgr has ever written
+(64 MiB, 3, 4 and 32 bytes, unchanged since the first commit). One check
+therefore uses at most the 64 MiB that a new hash uses. All callers go through
+this function: sign-in, first sign-in, password change, new recovery codes and
+a reset with a recovery code. Keys that encrypt data use fixed settings.
+
+Each limit has a test row one step above it that must be refused with no
+Argon2id work, and removing any one limit fails the test. No memory was
+measured, and nothing limits how many checks run at once. No profile or budget
+is approved, so this makes no qualification claim. The plan and the change were
+reviewed by a separate model, not by an independent human.
+
 ### Metadata-only chart lists (MI-3)
 
 Dashboard, Chart Picker, Report Composer and scenario source selection use
