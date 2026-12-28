@@ -304,7 +304,7 @@ func checkAuditEvent(report AuditVerification, event AuditEvent) AuditVerificati
 	if event.PreviousEventHash != report.TerminalEventHash {
 		return invalidAudit(report, event, "previous hash mismatch")
 	}
-	if eventHash(event) != event.EventHash {
+	if eventHash(event) != event.EventHash && !matchesOlderHash(event) {
 		return invalidAudit(report, event, "event hash mismatch")
 	}
 	report.TerminalEventHash = event.EventHash
@@ -384,34 +384,14 @@ func canonicalJSON(raw string) (string, error) {
 	return string(out), nil
 }
 
-// auditHashBlock is how much of a text eventHash encodes at a time.
-const auditHashBlock = 32 << 10
+// auditText is a text of an event under its name in the hashed JSON object.
+type auditText struct{ name, value string }
 
-// eventHash is the SHA-256 of the previous event's hash and this event as a
-// JSON object, exactly as encoding/json writes it. Stored chains depend on
-// every byte: the names, their order and the escaping. The texts can be whole
-// charts, so they are encoded and hashed in blocks.
-func eventHash(event AuditEvent) string {
-	h := sha256.New() // Writing to a hash never fails.
-	var block bytes.Buffer
-	encoder := json.NewEncoder(&block)
-	text := func(name, value string) {
-		_, _ = fmt.Fprintf(h, `"%s":"`, name)
-		for value != "" {
-			n := textBlock(value)
-			block.Reset()
-			_ = encoder.Encode(value[:n]) // A string always encodes.
-			encoded := block.Bytes()
-			_, _ = h.Write(encoded[1 : len(encoded)-2]) // Without the quotes and the line break.
-			value = value[n:]
-		}
-		_, _ = h.Write([]byte(`"`))
-	}
-
-	_, _ = h.Write([]byte(event.PreviousEventHash + "{"))
-	text("project_id", event.ProjectID)
-	_, _ = fmt.Fprintf(h, `,"sequence_number":%d`, event.SequenceNumber)
-	for _, field := range [...]struct{ name, value string }{
+// auditTexts lists an event's texts in the order in which they are hashed.
+// The sequence number, the only other value, follows the first.
+func auditTexts(event AuditEvent) [12]auditText {
+	return [12]auditText{
+		{"project_id", event.ProjectID},
 		{"previous_event_hash", event.PreviousEventHash},
 		{"event_type", event.EventType},
 		{"entity_type", event.EntityType},
@@ -423,12 +403,76 @@ func eventHash(event AuditEvent) string {
 		{"timestamp_utc", event.TimestampUTC},
 		{"signature_status", event.SignatureStatus},
 		{"signature_blob_optional", event.SignatureBlobOptional},
-	} {
-		_, _ = h.Write([]byte(","))
-		text(field.name, field.value)
+	}
+}
+
+// eventHash is the SHA-256 of the previous event's hash and this event as a
+// JSON object, exactly as encoding/json writes it. Stored chains depend on
+// every byte: the names, their order and the escaping.
+func eventHash(event AuditEvent) string { return hashAuditEvent(event, false) }
+
+// matchesOlderHash reports whether the event has the hash that a GoPMgr built
+// before Go 1.27 gave it, where that differs. JSON then had the escape \ufffd
+// for each byte that is not valid UTF-8, and now has the character U+FFFD.
+// Such bytes are possible in the path of a signed file (REL-53).
+func matchesOlderHash(event AuditEvent) bool {
+	for _, text := range auditTexts(event) {
+		if !utf8.ValidString(text.value) {
+			return hashAuditEvent(event, true) == event.EventHash
+		}
+	}
+	return false
+}
+
+// auditHashBlock is how much of a text hashAuditEvent encodes at a time.
+const auditHashBlock = 32 << 10
+
+// hashAuditEvent computes eventHash, or its older form. The texts can be whole
+// charts, so they are encoded and hashed in blocks.
+func hashAuditEvent(event AuditEvent, older bool) string {
+	h := sha256.New() // Writing to a hash never fails.
+	var block bytes.Buffer
+	encoder := json.NewEncoder(&block)
+	_, _ = h.Write([]byte(event.PreviousEventHash + "{"))
+	for i, text := range auditTexts(event) {
+		if i > 0 {
+			_, _ = h.Write([]byte(","))
+		}
+		_, _ = fmt.Fprintf(h, `"%s":"`, text.name)
+		for value := text.value; value != ""; {
+			n := textBlock(value)
+			if older {
+				if n = validPrefix(value[:n]); n == 0 {
+					_, _ = h.Write([]byte(`\ufffd`))
+					value = value[1:]
+					continue
+				}
+			}
+			block.Reset()
+			_ = encoder.Encode(value[:n]) // A string always encodes.
+			encoded := block.Bytes()
+			_, _ = h.Write(encoded[1 : len(encoded)-2]) // Without the quotes and the line break.
+			value = value[n:]
+		}
+		_, _ = h.Write([]byte(`"`))
+		if i == 0 {
+			_, _ = fmt.Fprintf(h, `,"sequence_number":%d`, event.SequenceNumber)
+		}
 	}
 	_, _ = h.Write([]byte("}"))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// validPrefix is the length of s before its first byte that is not valid UTF-8.
+func validPrefix(s string) int {
+	for i, r := range s {
+		if r == utf8.RuneError {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				return i
+			}
+		}
+	}
+	return len(s)
 }
 
 // textBlock is the length of s's first block. It ends before a character that
