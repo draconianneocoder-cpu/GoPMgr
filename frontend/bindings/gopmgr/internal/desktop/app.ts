@@ -559,6 +559,13 @@ export function CopyRecoveryCodes(codes: string[] | null): $CancellablePromise<v
 }
 
 /**
+ * CountScheduleBaselines reports the number of baselines owned by the open project.
+ */
+export function CountScheduleBaselines(chartID: string): $CancellablePromise<number> {
+    return $Call.ByName("gopmgr/internal/desktop.App.CountScheduleBaselines", chartID);
+}
+
+/**
  * CreateAccount provisions a new user, signing them in only when nobody
  * is signed in.
  *
@@ -1173,6 +1180,13 @@ export function ListChartKinds(): $CancellablePromise<charts$0.Definition[] | nu
     return $Call.ByName("gopmgr/internal/desktop.App.ListChartKinds");
 }
 
+/**
+ * ListChartSummaries returns the chart list for the open project.
+ */
+export function ListChartSummaries(kind: string): $CancellablePromise<db$0.ChartSummary[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ListChartSummaries", kind);
+}
+
 export function ListCharts(kind: string): $CancellablePromise<db$0.Chart[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListCharts", kind);
 }
@@ -1278,6 +1292,13 @@ export function ListScenarioCharts(scenarioID: string): $CancellablePromise<db$0
  */
 export function ListScenarios(): $CancellablePromise<db$0.Scenario[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListScenarios");
+}
+
+/**
+ * ListScheduleBaselineSummaries returns baseline metadata, newest first.
+ */
+export function ListScheduleBaselineSummaries(chartID: string): $CancellablePromise<db$0.BaselineSummary[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ListScheduleBaselineSummaries", chartID);
 }
 
 /**

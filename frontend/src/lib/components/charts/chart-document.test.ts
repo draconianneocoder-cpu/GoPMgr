@@ -168,8 +168,9 @@ describe('what the writer says is stored', () => {
     const orders = (length: number): Step[][] =>
       length === 0 ? [[]] : orders(length - 1).flatMap((order) => steps.map((step) => [...order, step]));
     // Before an edit is refreshed or saved there is nothing to order.
+    // 4,802 orders take a second or two, and passed 5 on a busy computer.
     for (const first of ['refresh', 'save'] as const) {
       for (const order of orders(4)) await run(['type 1', first, ...order]);
     }
-  });
+  }, 30_000);
 });

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseReportPreflight, normaliseReportProfile, reportOptionsPayload, signatureMethodValue } from '../../desktop-dtos';
-  import { desktopApi } from '../../desktop-api';
+  import { desktopApi, type ChartSummary } from '../../desktop-api';
   // ReportComposer lets a user assemble multiple documents into one
   // PDF "Project Plan" / "Status Pack" / etc. The user names the
   // report, picks which documents to include from the project, drags
@@ -36,7 +36,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let subtitle = $state('');
   let available = $state<DocumentRecord[]>([]);
   let included = $state<ComposerItem[]>([]);
-  let cpmCharts = $state<ChartRecord[]>([]);
+  let cpmCharts = $state<ChartSummary[]>([]);
   let descriptions = $state<Record<string, string>>({});
   let status = $state('');
   let exporting = $state(false);
@@ -59,7 +59,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = `Could not load documents: ${err}`;
     }
     try {
-      cpmCharts = (await desktopApi.ListCharts('cpm')) ?? [];
+      cpmCharts = (await desktopApi.ListChartSummaries('cpm')) ?? [];
     } catch {
       // Schedule audits are optional sections; documents stay usable.
       cpmCharts = [];
@@ -71,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     included = [...included, { id: d.id, title: d.title, kind: d.kind }];
   }
 
-  function includeAudit(c: ChartRecord) {
+  function includeAudit(c: ChartSummary) {
     const id = `audit:${c.id}`;
     if (included.find((x) => x.id === id)) return;
     included = [...included, {

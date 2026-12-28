@@ -47,6 +47,19 @@ func (a *App) ListCharts(kind string) ([]db.Chart, error) {
 	return d.ListCharts(p.ID, kind)
 }
 
+// ListChartSummaries returns the chart list for the open project.
+func (a *App) ListChartSummaries(kind string) ([]db.ChartSummary, error) {
+	d := a.requireDB()
+	if d == nil {
+		return nil, errors.New("no project open")
+	}
+	p, err := d.GetProject()
+	if err != nil {
+		return nil, err
+	}
+	return d.ListChartSummaries(p.ID, kind)
+}
+
 // chartForProject resolves a bare chart ID without allowing records from a
 // different project row in the same database file to cross the App boundary.
 // Return the ordinary not-found sentinel so callers do not learn whether a
@@ -308,6 +321,39 @@ func (a *App) ListScheduleBaselines(chartID string) ([]db.Baseline, error) {
 	return baselinesForProject(d, proj.ID, chartID)
 }
 
+func (a *App) baselineListScope(chartID string) (*db.Database, string, error) {
+	d := a.requireDB()
+	if d == nil {
+		return nil, "", errors.New("no project open")
+	}
+	proj, err := d.GetProject()
+	if err != nil {
+		return nil, "", err
+	}
+	if err := d.CheckChartProject(proj.ID, chartID); err != nil {
+		return nil, "", err
+	}
+	return d, proj.ID, nil
+}
+
+// CountScheduleBaselines reports the number of baselines owned by the open project.
+func (a *App) CountScheduleBaselines(chartID string) (int, error) {
+	d, projectID, err := a.baselineListScope(chartID)
+	if err != nil {
+		return 0, err
+	}
+	return d.CountBaselines(projectID, chartID)
+}
+
+// ListScheduleBaselineSummaries returns baseline metadata, newest first.
+func (a *App) ListScheduleBaselineSummaries(chartID string) ([]db.BaselineSummary, error) {
+	d, projectID, err := a.baselineListScope(chartID)
+	if err != nil {
+		return nil, err
+	}
+	return d.ListBaselineSummaries(projectID, chartID)
+}
+
 // DeleteScheduleBaseline removes a baseline snapshot.
 func (a *App) DeleteScheduleBaseline(id string) error {
 	d := a.requireDB()
@@ -355,14 +401,13 @@ func (a *App) CompareScheduleBaseline(chartID, baselineID string) (map[string]ke
 			return nil, db.ErrNoBaseline
 		}
 	} else {
-		list, lerr := baselinesForProject(d, proj.ID, chartID)
-		if lerr != nil {
-			return nil, lerr
-		}
-		if len(list) == 0 {
+		base, err = d.NewestBaseline(proj.ID, chartID)
+		if errors.Is(err, db.ErrNoBaseline) {
 			return map[string]kernel.ScheduleVariance{}, nil
 		}
-		base = list[0]
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	baseline := make(map[string]*kernel.Task)

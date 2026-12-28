@@ -398,7 +398,7 @@
     {
       "method": "CompareScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 334,
+      "line": 380,
       "params": "chartID string, baselineID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -468,7 +468,7 @@
     {
       "method": "ComputeScheduleEVM",
       "file": "internal/desktop/app_charts.go",
-      "line": 390,
+      "line": 435,
       "params": "chartID string, asOfDate string",
       "returns": "kernel.EVMetrics, error",
       "uses_internal_packages": [
@@ -492,6 +492,14 @@
       "line": 12,
       "params": "codes []string",
       "returns": "error",
+      "uses_internal_packages": []
+    },
+    {
+      "method": "CountScheduleBaselines",
+      "file": "internal/desktop/app_charts.go",
+      "line": 340,
+      "params": "chartID string",
+      "returns": "int, error",
       "uses_internal_packages": []
     },
     {
@@ -535,7 +543,7 @@
     {
       "method": "DeleteChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 178,
+      "line": 191,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -609,7 +617,7 @@
     {
       "method": "DeleteScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 312,
+      "line": 358,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -717,7 +725,7 @@
     {
       "method": "ExportChartMonteCarloRiskReport",
       "file": "internal/desktop/app_charts.go",
-      "line": 533,
+      "line": 578,
       "params": "chartID string, iterations int, workers int",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -922,7 +930,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 897,
+      "line": 942,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -946,7 +954,7 @@
     {
       "method": "GetChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 90,
+      "line": 103,
       "params": "id string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1060,7 +1068,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 1022,
+      "line": 1067,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": []
@@ -1098,7 +1106,7 @@
     {
       "method": "LayoutChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 207,
+      "line": 220,
       "params": "id string",
       "returns": "charts.LayoutResult, error",
       "uses_internal_packages": [
@@ -1108,7 +1116,7 @@
     {
       "method": "LevelChartResources",
       "file": "internal/desktop/app_charts.go",
-      "line": 641,
+      "line": 686,
       "params": "chartID string, strategy string, priorityCritical bool, allowSplitting bool",
       "returns": "LevelResult, error",
       "uses_internal_packages": [
@@ -1152,6 +1160,14 @@
       "uses_internal_packages": [
         "gopmgr/internal/charts"
       ]
+    },
+    {
+      "method": "ListChartSummaries",
+      "file": "internal/desktop/app_charts.go",
+      "line": 51,
+      "params": "kind string",
+      "returns": "[]db.ChartSummary, error",
+      "uses_internal_packages": []
     },
     {
       "method": "ListCharts",
@@ -1300,9 +1316,17 @@
       "uses_internal_packages": []
     },
     {
+      "method": "ListScheduleBaselineSummaries",
+      "file": "internal/desktop/app_charts.go",
+      "line": 349,
+      "params": "chartID string",
+      "returns": "[]db.BaselineSummary, error",
+      "uses_internal_packages": []
+    },
+    {
       "method": "ListScheduleBaselines",
       "file": "internal/desktop/app_charts.go",
-      "line": 296,
+      "line": 309,
       "params": "chartID string",
       "returns": "[]db.Baseline, error",
       "uses_internal_packages": []
@@ -1465,7 +1489,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 821,
+      "line": 866,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1575,7 +1599,7 @@
     {
       "method": "RunChartMonteCarlo",
       "file": "internal/desktop/app_charts.go",
-      "line": 435,
+      "line": 480,
       "params": "chartID string, iterations int, workers int",
       "returns": "kernel.SimResult, error",
       "uses_internal_packages": [
@@ -1625,7 +1649,7 @@
     {
       "method": "SaveChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 102,
+      "line": 115,
       "params": "c db.Chart",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1826,7 +1850,7 @@
     {
       "method": "SetScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 260,
+      "line": 273,
       "params": "chartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [

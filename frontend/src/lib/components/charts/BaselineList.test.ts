@@ -19,7 +19,7 @@ let app: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
   app = {
-    ListScheduleBaselines: vi.fn(async () => [newer, older]),
+    ListScheduleBaselineSummaries: vi.fn(async () => [newer, older]),
     DeleteScheduleBaseline: vi.fn(async () => undefined),
   };
   desktopApiMock.current = app;
@@ -40,7 +40,7 @@ async function openList(onchange = vi.fn()) {
 describe('BaselineList', () => {
   it('lists the chart baselines newest first and marks the compared one', async () => {
     const { utils } = await openList();
-    expect(app.ListScheduleBaselines).toHaveBeenCalledWith('c1');
+    expect(app.ListScheduleBaselineSummaries).toHaveBeenCalledWith('c1');
     const items = utils.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent(/Replan.*\(compared\)/);
     expect(items[1]).not.toHaveTextContent('(compared)');
@@ -50,14 +50,14 @@ describe('BaselineList', () => {
     const { utils } = await openList();
     await fireEvent.click(utils.getByRole('button', { name: 'Baselines' }));
     await fireEvent.click(utils.getByRole('button', { name: 'Baselines' }));
-    await waitFor(() => expect(app.ListScheduleBaselines).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(app.ListScheduleBaselineSummaries).toHaveBeenCalledTimes(2));
   });
 
   it('deletes only after confirmation, then reloads and tells the editor', async () => {
     const { utils, onchange } = await openList();
     await fireEvent.click(utils.getByRole('button', { name: /Delete baseline Replan/ }));
     expect(app.DeleteScheduleBaseline).not.toHaveBeenCalled();
-    app.ListScheduleBaselines.mockResolvedValueOnce([older]);
+    app.ListScheduleBaselineSummaries.mockResolvedValueOnce([older]);
     await fireEvent.click(utils.getByRole('button', { name: 'Delete baseline' }));
     await waitFor(() => expect(onchange).toHaveBeenCalledOnce());
     expect(app.DeleteScheduleBaseline).toHaveBeenCalledWith('b2');

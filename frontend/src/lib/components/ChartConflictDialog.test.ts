@@ -46,7 +46,7 @@ function backend(kind: string, data: unknown, extra: Record<string, ReturnType<t
       return { ...stored };
     }),
     LayoutChart: vi.fn(async () => ({ body: { quadrants: QUADRANTS, layout: { nodes: [], edges: [], width: 0, height: 0 }, doc: JSON.parse(stored.data) } })),
-    ListScheduleBaselines: vi.fn(async () => []),
+    CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => []),
     GetProject: vi.fn(async () => ({ id: 'p1' })),
     ListResources: vi.fn(async () => []),
@@ -257,6 +257,44 @@ describe('chart conflict prompt in an editor', () => {
   // The layered shell (CPM, PERT, network) saves through auto-save before
   // each layout; its refusal opens the same prompt, and Overwrite stores
   // the editor's document.
+  it('leaves a chart clean when the initial layout normalizes stored fields', async () => {
+    session.view = 'cpm';
+    const stored = { nodes: [{ duration: 2, label: 'Pour', id: 'a' }], edges: [] };
+    const LayoutChart = vi.fn(async () => ({
+      body: {
+        doc: { nodes: [{ id: 'a', label: 'Pour', duration: 2, es: 0, ef: 2 }], edges: [] },
+        layout: { nodes: [], edges: [], width: 0, height: 0 },
+      },
+    }));
+    const b = backend('cpm', stored, { LayoutChart });
+    mount(CPMEditor);
+    await waitFor(() => expect(b.api.CountScheduleBaselines).toHaveBeenCalled());
+
+    expect(autosave.hasDirty()).toBe(false);
+    expect(await autosave.saveAll()).toBe(true);
+    expect(b.api.SaveChart).not.toHaveBeenCalled();
+    expect(JSON.parse(b.stored().data)).toEqual(stored);
+  });
+
+  it('does not restore the autosave entry if initial layout returns after unmount', async () => {
+    session.view = 'cpm';
+    const response = { body: { layout: { nodes: [], edges: [], width: 0, height: 0 } } };
+    let finishLayout!: (value: typeof response) => void;
+    const pending = new Promise<typeof response>((resolve) => { finishLayout = resolve; });
+    const LayoutChart = vi.fn(() => pending);
+    const b = backend('cpm', { nodes: [], edges: [] }, { LayoutChart });
+    const { route } = mount(CPMEditor);
+    await waitFor(() => expect(LayoutChart).toHaveBeenCalled());
+    route.unmount();
+    finishLayout(response);
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(b.api.CountScheduleBaselines).not.toHaveBeenCalled();
+    expect(await autosave.saveAllNow()).toBe(true);
+    expect(b.api.SaveChart).not.toHaveBeenCalled();
+  });
+
   it('works the same in the layered editors', async () => {
     session.view = 'cpm';
     const b = backend('cpm', { nodes: [], edges: [] });
