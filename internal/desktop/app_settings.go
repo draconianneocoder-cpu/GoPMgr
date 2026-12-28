@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"gopmgr/internal/db"
 	"gopmgr/internal/debug"
 	"gopmgr/internal/documents"
+	"gopmgr/internal/exportfs"
 	"gopmgr/internal/signing"
 )
 
@@ -100,10 +103,9 @@ type auditRepairEvidenceEventFile struct {
 }
 
 type auditRepairEvidenceFile struct {
-	ProjectID      string                         `json:"project_id"`
-	GeneratedAtUTC string                         `json:"generated_at_utc"`
-	Verification   auditVerificationReportFile    `json:"verification"`
-	Events         []auditRepairEvidenceEventFile `json:"events"`
+	ProjectID      string                      `json:"project_id"`
+	GeneratedAtUTC string                      `json:"generated_at_utc"`
+	Verification   auditVerificationReportFile `json:"verification"`
 }
 
 // ExportAuditVerificationReport writes a private JSON artifact describing
@@ -154,8 +156,9 @@ func (a *App) ExportAuditVerificationReport() (string, error) {
 // beside their verification result. It intentionally does not mutate or
 // repair the project database.
 func (a *App) ExportAuditRepairEvidence() (string, error) {
-	d := a.requireDB()
-	u := a.requireUser()
+	a.mu.RLock()
+	d, u, epoch := a.db, a.user, a.epoch
+	a.mu.RUnlock()
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
 	}
@@ -163,32 +166,46 @@ func (a *App) ExportAuditRepairEvidence() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	verification, err := d.VerifyAuditChain(proj.ID)
+	path, err := a.selectExportDestination(
+		filepath.Join(u.DataDir, "exports"),
+		fmt.Sprintf("%s-audit-repair-evidence-%s.json", sanitizeFilename(proj.Name), time.Now().UTC().Format("20060102-150405")),
+		".json", "Export audit repair evidence",
+	)
 	if err != nil {
 		return "", err
 	}
-	events, err := d.ListAuditEvents(proj.ID)
-	if err != nil {
+	checkProject := func() error {
+		a.mu.RLock()
+		defer a.mu.RUnlock()
+		if a.epoch != epoch {
+			return errSessionChanged
+		}
+		if a.db != d {
+			return errors.New("the open project changed while this export was in progress; try again")
+		}
+		return nil
+	}
+	if err := checkProject(); err != nil {
 		return "", err
 	}
-	generatedAt := time.Now().UTC()
-	evidence := auditRepairEvidenceFile{
-		ProjectID:      proj.ID,
-		GeneratedAtUTC: generatedAt.Format(time.RFC3339Nano),
-		Verification: auditVerificationReportFile{
-			ProjectID:            verification.ProjectID,
-			GeneratedAtUTC:       generatedAt.Format(time.RFC3339Nano),
-			CheckedEvents:        verification.CheckedEvents,
-			Valid:                verification.Valid,
-			FirstInvalidSequence: verification.FirstInvalidSequence,
-			FirstInvalidEventID:  verification.FirstInvalidEventID,
-			FirstInvalidReason:   verification.FirstInvalidReason,
-			TerminalEventHash:    verification.TerminalEventHash,
-		},
-		Events: make([]auditRepairEvidenceEventFile, 0, len(events)),
+	if err := exportfs.WriteNewPrivateStream(path, func(f *os.File) error {
+		if err := writeAuditRepairEvidence(f, d, proj.ID, time.Now().UTC()); err != nil {
+			return err
+		}
+		return checkProject()
+	}); err != nil {
+		return "", err
 	}
-	for _, event := range events {
-		evidence.Events = append(evidence.Events, auditRepairEvidenceEventFile{
+	return path, nil
+}
+
+func writeAuditRepairEvidence(w io.Writer, d *db.Database, projectID string, generatedAt time.Time) error {
+	if _, err := io.WriteString(w, "{\n  \"events\": ["); err != nil {
+		return err
+	}
+	first := true
+	verification, err := d.StreamAuditEvidence(projectID, func(event db.AuditEvent) error {
+		row, err := json.MarshalIndent(auditRepairEvidenceEventFile{
 			ID:                    event.ID,
 			ProjectID:             event.ProjectID,
 			SequenceNumber:        event.SequenceNumber,
@@ -205,24 +222,53 @@ func (a *App) ExportAuditRepairEvidence() (string, error) {
 			SignatureStatus:       event.SignatureStatus,
 			SignatureBlobOptional: event.SignatureBlobOptional,
 			SignatureBlobLength:   len(event.SignatureBlobOptional),
-		})
-	}
-	bytes, err := json.MarshalIndent(evidence, "", "  ")
+		}, "    ", "  ")
+		if err != nil {
+			return err
+		}
+		separator := ",\n    "
+		if first {
+			separator = "\n    "
+			first = false
+		}
+		if _, err := io.WriteString(w, separator); err != nil {
+			return err
+		}
+		if _, err := w.Write(row); err != nil {
+			return err
+		}
+		return nil
+	})
 	if err != nil {
-		return "", err
+		return err
 	}
-	path, err := a.selectExportDestination(
-		filepath.Join(u.DataDir, "exports"),
-		fmt.Sprintf("%s-audit-repair-evidence-%s.json", sanitizeFilename(proj.Name), generatedAt.Format("20060102-150405")),
-		".json", "Export audit repair evidence",
-	)
+	stamp := generatedAt.Format(time.RFC3339Nano)
+	summary, err := json.MarshalIndent(auditRepairEvidenceFile{
+		ProjectID:      projectID,
+		GeneratedAtUTC: stamp,
+		Verification: auditVerificationReportFile{
+			ProjectID:            verification.ProjectID,
+			GeneratedAtUTC:       stamp,
+			CheckedEvents:        verification.CheckedEvents,
+			Valid:                verification.Valid,
+			FirstInvalidSequence: verification.FirstInvalidSequence,
+			FirstInvalidEventID:  verification.FirstInvalidEventID,
+			FirstInvalidReason:   verification.FirstInvalidReason,
+			TerminalEventHash:    verification.TerminalEventHash,
+		},
+	}, "", "  ")
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err := writeNewPrivateExport(path, bytes); err != nil {
-		return "", err
+	if !first {
+		if _, err := io.WriteString(w, "\n  "); err != nil {
+			return err
+		}
 	}
-	return path, nil
+	// The summary follows the array so verification and exported rows
+	// can share one cursor. JSON field names and values stay the same.
+	_, err = fmt.Fprintf(w, "],%s", summary[1:])
+	return err
 }
 
 // SecureArchive writes a backup of the open project next to it and returns

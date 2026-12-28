@@ -263,6 +263,12 @@ bounded queues and supervised heavy-work recovery are **not implemented**. Exist
 input caps, the first two parts of the Monte Carlo pilot (2026-12-25 and 26) and the accepted
 ADR-010 worker architecture are partial foundations.
 
+On 2026-12-27 the owner selected a [bounded chart transfer](design/chart-save-transfer.md)
+for MI-4 design review. The subsequent A3 selection adds durable restart
+recovery, subject to MR-0 budget and MR-3 storage gates.
+A3.1 [phase measurements](testing/resource-resilience-assurance.md#a31-phase-measurements-2026-12-28) identify audit append as the next MR-0 memory target.
+Production implementation and packaged CPM recovery checks remain open.
+
 | Required stage | When it must happen |
 | --- | --- |
 | MR-0 / PS-00 / DEC-HARDWARE | Profile host, UI, database/native memory and job pipelines; assign component/global budgets, system/save headroom and independent acceptance oracles before affected implementation planning. Numeric values require evidence and owner approval. |

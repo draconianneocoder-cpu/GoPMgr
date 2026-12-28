@@ -74,6 +74,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0046 | [`adr-010-g1-implementation-plan.md`](design/adr-010-g1-implementation-plan.md) | plan | accepted | ADR-010 G1 implementation plan |
 | DOC-0047 | [`adr-010-g1-transport-design.md`](design/adr-010-g1-transport-design.md) | design | current | ADR-010 G1 worker connection design (transport-neutral) |
 | DOC-0048 | [`adr-010-implementation-plan.md`](design/adr-010-implementation-plan.md) | plan | accepted | ADR-010 v2.2 — Detailed engineering blueprint and phased implementation plan |
+| DOC-0290 | [`chart-save-transfer.md`](design/chart-save-transfer.md) | design | proposed | MI-4 bounded chart saves |
 | DOC-0068 | [`cost-control-phase-2-lifecycle.md`](design/cost-control-phase-2-lifecycle.md) | design | proposed | Cost Control Phase 2 lifecycle and authority contract |
 | DOC-0069 | [`dashboard-ia-restructuring-proposal.md`](design/dashboard-ia-restructuring-proposal.md) | design | accepted | Dashboard information-architecture restructuring — design proposal |
 | DOC-0070 | [`docs-reorganization-inventory.md`](design/docs-reorganization-inventory.md) | plan | historical | Documentation inventory, 2026-11-17 |

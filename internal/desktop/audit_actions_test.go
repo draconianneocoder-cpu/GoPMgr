@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -436,6 +437,50 @@ func TestExportAuditVerificationReportWritesPrivateJSONArtifact(t *testing.T) {
 	}
 }
 
+// Without a chosen destination, even a project with unreadable audit rows
+// should get the destination error instead of a failed audit scan.
+func TestAuditRepairEvidenceChoosesDestinationBeforeReadingEvents(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatal(err)
+	}
+	mustOpenProject(t, app, "Evidence destination")
+	d := app.requireDB()
+	if _, err := d.Conn.Exec("UPDATE audit_events SET sequence_number = 'unreadable'"); err != nil {
+		t.Fatal(err)
+	}
+	app.ctx = context.Background()
+	if _, err := app.ExportAuditRepairEvidence(); err == nil || !strings.Contains(err.Error(), "native save dialog is not ready") {
+		t.Fatalf("export error = %v, want destination error before reading damaged rows", err)
+	}
+}
+
+func TestAuditRepairEvidenceDoesNotPublishAfterLateScanFailure(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatal(err)
+	}
+	mustOpenProject(t, app, "Evidence scan failure")
+	if _, err := app.SaveChart(db.Chart{Kind: "wbs", Title: "Second event"}); err != nil {
+		t.Fatal(err)
+	}
+	d := app.requireDB()
+	if _, err := d.Conn.Exec(`UPDATE audit_events SET sequence_number = 'unreadable'
+		WHERE sequence_number = (SELECT MAX(sequence_number) FROM audit_events)`); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := app.ExportAuditRepairEvidence(); path != "" || err == nil || !strings.Contains(err.Error(), "sequence_number") {
+		t.Fatalf("export path = %q, error = %v; want late scan failure", path, err)
+	}
+	dir := filepath.Join(app.requireUser().DataDir, "exports")
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed export left entries %v, error %v", entries, err)
+	}
+}
+
 func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
@@ -457,7 +502,7 @@ func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 		`UPDATE audit_events
 		 SET after_canonical_json = ?
 		 WHERE project_id = ? AND sequence_number = (
-		   SELECT MAX(sequence_number) FROM audit_events WHERE project_id = ?
+		   SELECT MIN(sequence_number) FROM audit_events WHERE project_id = ?
 		 )`,
 		`{"tampered":true}`, project.ID, project.ID,
 	); err != nil {
@@ -515,8 +560,12 @@ func TestExportAuditRepairEvidencePreservesInvalidChain(t *testing.T) {
 	if len(evidence.Events) < 2 {
 		t.Fatalf("events length = %d, want at least 2", len(evidence.Events))
 	}
-	if got := evidence.Events[len(evidence.Events)-1].AfterCanonicalJSON; got != `{"tampered":true}` {
-		t.Fatalf("last after_canonical_json = %q, want tampered JSON", got)
+	if evidence.Verification.CheckedEvents != 1 || evidence.Events[0].AfterCanonicalJSON != `{"tampered":true}` {
+		t.Fatalf("verification or first damaged row changed: %+v", evidence)
+	}
+	last := evidence.Events[len(evidence.Events)-1]
+	if last.SequenceNumber != int64(len(evidence.Events)) || !strings.Contains(last.AfterCanonicalJSON, "Evidence WBS") {
+		t.Fatalf("last row after the damaged event = %+v", last)
 	}
 }
 

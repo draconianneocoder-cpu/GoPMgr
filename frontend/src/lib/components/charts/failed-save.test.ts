@@ -7,7 +7,7 @@ import type { Component } from 'svelte';
 
 import { autosave } from '../../autosave.svelte';
 import { t } from '../../i18n/i18n.svelte';
-import { session } from '../../session.svelte';
+import { cancelNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 import ActivityEditor from './ActivityEditor.svelte';
 import CauseEffectEditor from './CauseEffectEditor.svelte';
 import CPMEditor from './CPMEditor.svelte';
@@ -94,4 +94,36 @@ describe('an edit whose save fails', () => {
     if (kind !== 'matrix') await waitFor(() => expect(laidOut).toBe(stored.data)); // a matrix is drawn from its document
     await waitFor(() => expect(ui.queryByRole('alert')).toBeNull());
   });
+});
+
+it('keeps CPM edits and size guidance when Save and Continue fails', async () => {
+  const chart = { id: 'c', project_id: 'p', kind: 'cpm', title: 'Plan', data: JSON.stringify(layered), config: '{}', version: 1 };
+  const save = vi.fn(async (next: typeof chart) => ({ ...next, version: 2 }));
+  const refusal = new Error('Invalid runtime call: assembled body too large');
+  save.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal);
+  backend.current = {
+    GetChart: async () => chart,
+    SaveChart: save,
+    LayoutChart: async () => ({ body: { nodes: [], edges: [], critical_path: [], width: 1, height: 1 } }),
+    ListScheduleBaselines: async () => [],
+  };
+  session.editingId = chart.id;
+  const register = vi.spyOn(autosave, 'register');
+  const ui = render(CPMEditor);
+  await waitFor(() => expect(register).toHaveBeenCalled());
+  await fireEvent.click(ui.getByRole('button', { name: '+ Node' }));
+  expect(await ui.findByRole('alert')).toHaveTextContent('too large to save');
+
+  requestNavigation('dashboard');
+  try {
+    await saveAndContinueNavigation();
+    expect(navigation.pending?.view).toBe('dashboard');
+    expect(navigation.error).toBe(t('chartConflict.tooLarge'));
+  } finally {
+    cancelNavigation();
+  }
+  expect(autosave.hasDirty()).toBe(true);
+  expect(await autosave.saveAll()).toBe(true);
+  expect(JSON.parse(save.mock.calls[2][0].data).nodes).toHaveLength(1);
+  expect(autosave.hasDirty()).toBe(false);
 });

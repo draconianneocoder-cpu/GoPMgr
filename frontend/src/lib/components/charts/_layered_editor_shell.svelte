@@ -23,7 +23,7 @@ not routed directly.
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
-  import { unlessChartChanged } from '../../chart-conflict.svelte';
+  import { ChartTooLargeError, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
@@ -232,7 +232,7 @@ not routed directly.
   const snapshotDoc = () => JSON.stringify(storedDoc());
 
   function registerAutosave() {
-    stopAutosave = autosave.register(snapshotDoc, () => writeChart());
+    stopAutosave = autosave.register(snapshotDoc, () => writeChart('registered'));
   }
 
   onMount(async () => {
@@ -442,7 +442,7 @@ not routed directly.
   }
 
   // writeChart writes the editor's content to the stored chart.
-  async function writeChart(): Promise<boolean> {
+  async function writeChart(source: 'direct' | 'registered' = 'direct'): Promise<boolean> {
     if (!chart) return false;
     saving = true;
     status = '';
@@ -457,6 +457,8 @@ not routed directly.
       return true;
     } catch (err: any) {
       failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
+      // Autosave uses the rejection to explain why navigation stopped.
+      if (source === 'registered' && err instanceof ChartTooLargeError) throw err;
       return false;
     } finally {
       saving = false;

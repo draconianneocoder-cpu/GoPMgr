@@ -6,9 +6,10 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # Memory inventory (MR-0)
 
 **Status:** current. Inventory and baseline recorded 2026-12-26 at `eac1215b`.
-The method counts below describe that commit. The generated App map lists
-the current interface, including the new chart summary endpoint.
 The numeric decision that MR-0 also needs is open, so MR-0 is not complete.
+The measurements, limits and method counts below describe that commit. The
+[findings](#findings) and the [current limits](../STATUS.md#limits-that-are-easy-to-confuse)
+say what changed later.
 
 This is the MR-0 inventory that the
 [resource contract](../design/resource-resilience.md#work-sequence-and-delivery-gates)
@@ -187,10 +188,10 @@ numbers below are approved, the contract keeps MR-0 open.
 
 | ID | Finding | Severity | State |
 | --- | --- | --- | --- |
-| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, and the schedule editors save after each pause in editing. 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save, and the project was 1,101 MB after 64 saves. At that rate 1,000 such tasks would pass 1 GiB after about 640 edits. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Open: the fix needs an owner decision (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
-| MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Open |
-| MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Addressed by chart summaries, baseline counts and summaries, and a single-body default comparison. [Evidence](resource-resilience-assurance.md#scoped-baseline-reads-mi-3). |
-| MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open, not reproduced |
+| MI-1 | A backup is written and reported as made whatever the project's size, but restore refuses a project larger than 1 GiB. Every save of a chart adds the chart's text to the audit history twice, and the schedule editors save after each pause in editing. 10,000 tasks with notes and three links each (7.4 MB) added about 17 MB for each save, and the project was 1,101 MB after 64 saves. At that rate 1,000 such tasks would pass 1 GiB after about 640 edits. The backup took 25 s and reported success; its restore failed with "exceeds its size limit". The file inside the backup is whole | High | Fixed 2026-12-28 (PROJ-07 in [STATUS](../STATUS.md#known-defects)) |
+| MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Fixed 2026-12-28: the export is [streamed](resource-resilience-assurance.md#streamed-audit-repair-evidence-mi-2) |
+| MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Fixed 2026-12-28: these screens read [titles](resource-resilience-assurance.md#metadata-only-chart-lists-mi-3) and [baseline names](resource-resilience-assurance.md#scoped-baseline-reads-mi-3) only |
+| MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open. Native windows reproduced the mismatch with 10,000 quote-heavy task names. Task count alone cannot predict encoded size. [Evidence and limits](resource-resilience-assurance.md#mi-4-import-to-save-boundary-2026-12-27). |
 | MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Open, read in the code |
 | MI-7 | The problem report reads the whole log of the day to show its last 200 lines | Low | Open, read in the code |
