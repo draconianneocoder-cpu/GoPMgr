@@ -377,7 +377,7 @@
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1551,
+      "line": 1581,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -689,7 +689,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1516,
+      "line": 1546,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -992,7 +992,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1589,
+      "line": 1619,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -1076,7 +1076,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1504,
+      "line": 1534,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1445,7 +1445,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1423,
+      "line": 1453,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -2085,7 +2085,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1602,
+      "line": 1632,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [

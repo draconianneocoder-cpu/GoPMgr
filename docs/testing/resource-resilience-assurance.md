@@ -52,6 +52,25 @@ These specifications add no executed evidence or implementation authorization.
 The [memory inventory](memory-inventory.md) lists every path, with these records
 where they exist.
 
+### MI-7 problem report log tail
+
+On 2026-12-27, the desktop report reader switched to scanning backwards in
+32 KiB blocks on one open file. The initial file length excludes later
+appends. The reader copies the selected suffix exactly and reports a short
+read as an error. A final LF terminates the last line. Blank lines, CRLF and
+unterminated text are preserved. Concurrent truncation and regrowth can
+still change bytes within the original extent.
+
+The desktop log-tail and report tests cover the 200-line boundary and a
+90,000-byte UTF-8 line. A macOS arm64 Go 1.27.5 probe compared the reader
+with forward splitting for every string of zero through eight bytes over
+`a` and LF, for limits zero through nine. All 5,110 comparisons matched.
+With 200 copies of `entry` followed by LF, the measured Go TotalAlloc delta
+was 3,056 bytes both with and without a 64 MiB sparse prefix before the
+preceding delimiter. This measures the helper only. Memory still scales
+with the selected text, which can include very long lines. Whole-process
+MEM-02 qualification remains open.
+
 ### Metadata-only chart lists (MI-3)
 
 Dashboard, Chart Picker, Report Composer and scenario source selection use

@@ -194,7 +194,7 @@ numbers below are approved, the contract keeps MR-0 open.
 | MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open. Native windows reproduced the mismatch with 10,000 quote-heavy task names. Task count alone cannot predict encoded size. [Evidence and limits](resource-resilience-assurance.md#mi-4-import-to-save-boundary-2026-12-27). |
 | MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Open, read in the code |
-| MI-7 | The problem report reads the whole log of the day to show its last 200 lines | Low | Open, read in the code |
+| MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-28: the report reads only the [end of the log](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
 | MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Open, the failure was not reproduced |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
