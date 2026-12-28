@@ -63,7 +63,7 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "2cf8576bf5949d1239203f744ba831143a4f6c7c4585680278a33cfc41699c58",
+      "sha256": "49f1db8865cd7539dd0f84ec6a45bc52837ad67f0392d023333d1ac0b929bd50",
       "size": 7060,
       "mode": "100644"
     },
@@ -73,7 +73,7 @@
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
-      "sha256": "13c3c29f89cc69f49da8a17ec4ea9aed125959c0a3a7d0c7bc349ee5d5ddc30b",
+      "sha256": "c599f047ec8dd330bcbea260874ebdb42f5d3de7c5175e13992a6de6617fbbc6",
       "size": 8943,
       "mode": "100644"
     },
@@ -163,8 +163,8 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "6e6528484a74a4d062733c5cfdf066904cefc02fee76d64f3dff23870e2da252",
-      "size": 9205,
+      "sha256": "d81331d87d53881051ccb04c5435d198a09ad0a7c90bbc0cf0e8fdb77dc52a09",
+      "size": 9186,
       "mode": "100644"
     },
     "static/branding/bobby-dark.png": {
