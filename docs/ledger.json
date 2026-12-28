@@ -1,5 +1,5 @@
 {
-  "next_id": 292,
+  "next_id": 293,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2753,6 +2753,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/older-audit-hash-owner-decision-2026-12-28.md",
       "summary": "Owner decision, 2026-12-28: an audit event with text that is not UTF-8 may also match its older hash"
+    },
+    {
+      "id": "DOC-0292",
+      "path": "docs/testing/wails-3-2-upgrade.md",
+      "kind": "evidence",
+      "status": "historical",
+      "status_evidence": "docs/testing/wails-3-2-upgrade.md",
+      "summary": "Wails 3.2.0 upgrade evidence (2026-12-28)"
     }
   ],
   "planned": [

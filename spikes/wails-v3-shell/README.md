@@ -90,7 +90,7 @@ env GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" \
   XDG_CACHE_HOME="$probe_output/home/cache" \
   XDG_DATA_HOME="$probe_output/home/data" \
   WAILS_SHELL_BIN="$probe_output/shell" \
-  xvfb-run -a -s '-screen 0 1280x800x24 -extension GLX' \
+  xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' \
   dbus-run-session -- go test -race -count=1 -v -timeout=180s ./...
 ```
 
@@ -116,7 +116,9 @@ Do not substitute the active desktop's display.
 Remove only the retained `probe_output` directory after inspection and after
 all owned child processes have exited.
 
-The GLX setting is specific to the current Xvfb host. Keep a private,
+GLX must be on: without it, GTK 4.22.4 on the Ubuntu host crashes on opening a
+window (2026-12-28, Wails 3.1.0 and 3.2.0 alike). Earlier in 2026 the same host
+needed it off. Keep a private,
 mode-0700 `XDG_RUNTIME_DIR` when the host needs one. Preserve renderer and
 portal warnings in the evidence. Xvfb does not qualify Wayland, accelerated
 rendering, desktop accessibility, accepted file selections or installed

@@ -379,6 +379,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0224 | [`sqlcipher-4.20-upgrade.md`](testing/sqlcipher-4.20-upgrade.md) | evidence | historical | SQLCipher 4.20.0 upgrade evidence (2026-11-10) |
 | DOC-0253 | [`sqlcipher-cleanup-corrections.md`](testing/sqlcipher-cleanup-corrections.md) | evidence | historical | SQLCipher cleanup corrections: Three corrections to SQLCipher connection cleanup after failed transactions. |
 | DOC-0230 | [`tabular-import-paths.md`](testing/tabular-import-paths.md) | evidence | historical | Tabular import: selected-path verification |
+| DOC-0292 | [`wails-3-2-upgrade.md`](testing/wails-3-2-upgrade.md) | evidence | historical | Wails 3.2.0 upgrade evidence (2026-12-28) |
 | DOC-0231 | [`wails-v3-migration-evidence.md`](testing/wails-v3-migration-evidence.md) | evidence | historical | Wails v3 / GTK 4 migration evidence |
 | DOC-0254 | [`wbs-foundation-evidence-2026-10.md`](testing/wbs-foundation-evidence-2026-10.md) | evidence | historical | WBS foundation evidence, October 2026: model validation, write ordering and the storage boundary. |
 

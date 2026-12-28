@@ -105,7 +105,10 @@ only rebuilt executables carry the fixes.
 
 ## Core Go Dependencies
 
-- `github.com/wailsapp/wails/v3` v3.2.0: desktop application/services runtime.
+- `github.com/wailsapp/wails/v3` v3.2.0 (since 2026-12-28;
+  [evidence](testing/wails-3-2-upgrade.md)): desktop application/services runtime.
+  Since 3.2.0 it also links `github.com/ebitengine/purego` (Apache-2.0, macOS and
+  Linux) and `golang.org/x/term` (BSD-3-Clause).
   The matching `@wailsio/runtime` npm package is pinned to 3.2.0; generated
   bindings feed the frontend `desktop-api` namespace and narrow event adapter.
 - `github.com/mutecomm/go-sqlcipher/v4`: SQLCipher-capable SQLite driver
@@ -147,7 +150,9 @@ only rebuilt executables carry the fixes.
   of the archived jung-kurt/gofpdf; see ADR-003).
 - `github.com/gomutex/godocx`: DOCX generation.
 - `github.com/xuri/excelize/v2`: XLSX generation (released v2.11.1).
-- `github.com/rickar/cal/v2`: Country holiday calendars.
+- `github.com/rickar/cal/v2`: Country holiday calendars. An update can change
+  past or future working days, so compare the supported countries day by day, as
+  for [v2.1.38](testing/wails-3-2-upgrade.md#calendar-library-in-the-same-change).
 - `gonum.org/v1/gonum`: Numerical/statistical support.
 - `gopkg.in/yaml.v3` and `github.com/pelletier/go-toml/v2`: build-time
   configuration parsing for `make config-check`. These parser packages are
