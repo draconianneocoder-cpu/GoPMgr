@@ -71,6 +71,83 @@ preceding delimiter. This measures the helper only. Memory still scales
 with the selected text, which can include very long lines. Whole-process
 MEM-02 qualification remains open.
 
+### Audit event hashing (MR-0)
+
+Every save, baseline and approval appends an audit event that holds the record
+before and after the change. Its hash covers the event as one JSON object. Until
+2026-12-28 `eventHash` built that object in memory several times over, which the
+[A3.1 measurements](#a31-phase-measurements-2026-12-28) named as the next target.
+It now encodes and hashes the texts in blocks of 32 KiB. The hashed bytes, the
+stored rows and the file format are unchanged.
+
+**Same hashes.** Two events have fixed hashes in `TestEventHashKnownAnswers`. A
+Python program that follows the written rules calculated them, and the old code
+gave the same. `TestEventHashDoesNotDependOnWhereBlocksEnd` compares the new code
+with the old for characters and invalid bytes at every position around a block's
+end. The old function was the same in all four tagged releases. No project file
+written by one of them is in the repository, so none was checked. Planted
+faults were caught: no HTML escaping, a block cut inside a character, one
+that steps back too little, the previous hash left out, two fields swapped, and a
+return to one object in memory. The memory test does not reliably catch a block
+that is merely too large.
+
+**Memory.** Hashing two texts of 16 MiB allocated 231 MiB before and 83 to 180 KiB
+now (`TestEventHashDoesNotCopyTheEvent`; more with the race detector, which
+empties buffer pools). The steps of the
+[inventory](memory-inventory.md#measurements) were repeated with its method and
+fixture at 50,000 tasks with Go 1.27.5, at `354fa727` ("before") and `3682c0bc`
+("now"). The cells give the range of the growth of the process in MB, from five
+runs before and two after on the Mac, and two and two on Ubuntu.
+
+| Step | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Save a chart, with Wails' copies | 322–409 | 337–367 | 415–445 | 371–382 |
+| Save a chart, in Go only | 297–320 | 215–221 | 327–334 | 231–256 |
+| Set a baseline | 248–343 | 212–238 | 269–330 | 228–250 |
+| Check the audit history | 219–296 | 51–52 | 298–332 | 153–169 |
+| Export the audit evidence | 217–330 | 293–295 | 389–420 | 370–380 |
+
+The export did not improve measurably, and neither did a save with Wails' copies on
+the Mac, where the ranges overlap. A save's highest Go heap stayed near
+200 MB, because other steps of the save reach it too. The time that a save keeps
+the project locked did not change measurably (1.0 s on the Mac, 2.0 to 2.1 s on
+Ubuntu), so MI-8 is as before.
+
+A chart whose text is mostly quotation marks is the worst case, because each
+layer of JSON makes them longer. One update of such a chart (34 MB) had these
+highest values in MB, in the database package alone. The process values are the
+highest of its whole life, which includes creating the chart:
+
+| | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Go heap | 1503 | 732–877 | 1488 | 802–869 |
+| Process | 2165–2276 | 1128–1406 | 2046–2050 | 1124–1309 |
+
+In an allocation profile of creating and updating that chart, the audit entry now
+takes 1343 of 2629 MB: 1147 MB for the sorted copies that are stored
+(`canonicalJSON`), and most of the rest for passing them to SQLite. Another 927 MB
+turns the chart into JSON before that. Encoding the sorted copy without its last
+duplicate was tried and did not lower the peak, so it was left out. Storing less
+in the audit history waits for DEC-AUDIT.
+
+**Limits.** The hash relies on Go's JSON encoder for escaping. The encoder that Go
+1.27 uses by default writes a byte that is not valid UTF-8 differently from the
+one before it, and both write valid text alike (20,000 random texts, compared with
+`GOEXPERIMENT=nojsonv2` of Go 1.27.5, not with Go 1.26). That can make an old
+event look changed. It was so before this change:
+[REL-53](../STATUS.md#known-defects).
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it adds no work, queue or limit. Admission for saves is open (MI-5) |
+| MEM-06 to MEM-10 | N/A for this change: no worker, retry or new stored state. The event is still committed with its data |
+| MEM-11 | N/A: nothing visible changes |
+| MEM-12 | Same bytes and hashes, as above. The installed app and Windows were not measured |
+
+No budget or profile is approved, so this makes no qualification claim, and MR-0
+stays open. The plan was reviewed by a separate model, not by an independent
+human.
+
 ### Password settings (MI-6)
 
 Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for

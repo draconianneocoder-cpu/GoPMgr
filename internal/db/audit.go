@@ -4,6 +4,7 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"unicode/utf8"
 
 	"gopmgr/internal/debug"
 	"gopmgr/internal/exportfs"
@@ -382,39 +384,66 @@ func canonicalJSON(raw string) (string, error) {
 	return string(out), nil
 }
 
+// auditHashBlock is how much of a text eventHash encodes at a time.
+const auditHashBlock = 32 << 10
+
+// eventHash is the SHA-256 of the previous event's hash and this event as a
+// JSON object, exactly as encoding/json writes it. Stored chains depend on
+// every byte: the names, their order and the escaping. The texts can be whole
+// charts, so they are encoded and hashed in blocks.
 func eventHash(event AuditEvent) string {
-	payload := struct {
-		ProjectID             string `json:"project_id"`
-		SequenceNumber        int64  `json:"sequence_number"`
-		PreviousEventHash     string `json:"previous_event_hash"`
-		EventType             string `json:"event_type"`
-		EntityType            string `json:"entity_type"`
-		EntityID              string `json:"entity_id"`
-		BeforeCanonicalJSON   string `json:"before_canonical_json"`
-		AfterCanonicalJSON    string `json:"after_canonical_json"`
-		UserID                string `json:"user_id"`
-		SessionID             string `json:"session_id"`
-		TimestampUTC          string `json:"timestamp_utc"`
-		SignatureStatus       string `json:"signature_status"`
-		SignatureBlobOptional string `json:"signature_blob_optional"`
-	}{
-		ProjectID:             event.ProjectID,
-		SequenceNumber:        event.SequenceNumber,
-		PreviousEventHash:     event.PreviousEventHash,
-		EventType:             event.EventType,
-		EntityType:            event.EntityType,
-		EntityID:              event.EntityID,
-		BeforeCanonicalJSON:   event.BeforeCanonicalJSON,
-		AfterCanonicalJSON:    event.AfterCanonicalJSON,
-		UserID:                event.UserID,
-		SessionID:             event.SessionID,
-		TimestampUTC:          event.TimestampUTC,
-		SignatureStatus:       event.SignatureStatus,
-		SignatureBlobOptional: event.SignatureBlobOptional,
+	h := sha256.New() // Writing to a hash never fails.
+	var block bytes.Buffer
+	encoder := json.NewEncoder(&block)
+	text := func(name, value string) {
+		_, _ = fmt.Fprintf(h, `"%s":"`, name)
+		for value != "" {
+			n := textBlock(value)
+			block.Reset()
+			_ = encoder.Encode(value[:n]) // A string always encodes.
+			encoded := block.Bytes()
+			_, _ = h.Write(encoded[1 : len(encoded)-2]) // Without the quotes and the line break.
+			value = value[n:]
+		}
+		_, _ = h.Write([]byte(`"`))
 	}
-	canonical, _ := json.Marshal(payload)
-	sum := sha256.Sum256(append([]byte(event.PreviousEventHash), canonical...))
-	return hex.EncodeToString(sum[:])
+
+	_, _ = h.Write([]byte(event.PreviousEventHash + "{"))
+	text("project_id", event.ProjectID)
+	_, _ = fmt.Fprintf(h, `,"sequence_number":%d`, event.SequenceNumber)
+	for _, field := range [...]struct{ name, value string }{
+		{"previous_event_hash", event.PreviousEventHash},
+		{"event_type", event.EventType},
+		{"entity_type", event.EntityType},
+		{"entity_id", event.EntityID},
+		{"before_canonical_json", event.BeforeCanonicalJSON},
+		{"after_canonical_json", event.AfterCanonicalJSON},
+		{"user_id", event.UserID},
+		{"session_id", event.SessionID},
+		{"timestamp_utc", event.TimestampUTC},
+		{"signature_status", event.SignatureStatus},
+		{"signature_blob_optional", event.SignatureBlobOptional},
+	} {
+		_, _ = h.Write([]byte(","))
+		text(field.name, field.value)
+	}
+	_, _ = h.Write([]byte("}"))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// textBlock is the length of s's first block. It ends before a character that
+// would cross the limit. Bytes that form no character are encoded one by one,
+// so a block can end anywhere among them.
+func textBlock(s string) int {
+	if len(s) <= auditHashBlock {
+		return len(s)
+	}
+	for n := auditHashBlock; n > auditHashBlock-utf8.UTFMax; n-- {
+		if utf8.RuneStart(s[n]) {
+			return n
+		}
+	}
+	return auditHashBlock
 }
 
 // ExportAuditCSV dumps the audit_log table to a CSV file at the given
