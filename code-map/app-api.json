@@ -369,15 +369,17 @@
     {
       "method": "CloneProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 798,
+      "line": 797,
       "params": "path string",
       "returns": "ProjectFile, error",
-      "uses_internal_packages": []
+      "uses_internal_packages": [
+        "gopmgr/internal/db"
+      ]
     },
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1581,
+      "line": 1592,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -689,7 +691,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1546,
+      "line": 1557,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -919,7 +921,7 @@
     {
       "method": "GenerateBugReport",
       "file": "internal/desktop/app_projects.go",
-      "line": 1328,
+      "line": 1339,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -944,7 +946,7 @@
     {
       "method": "GetAppInfo",
       "file": "internal/desktop/app_projects.go",
-      "line": 1266,
+      "line": 1277,
       "params": "",
       "returns": "AppInfo, error",
       "uses_internal_packages": [
@@ -992,7 +994,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1619,
+      "line": 1630,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -1076,7 +1078,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1534,
+      "line": 1545,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1435,7 +1437,7 @@
     {
       "method": "OpenLogsFolder",
       "file": "internal/desktop/app_projects.go",
-      "line": 1314,
+      "line": 1325,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -1445,7 +1447,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1453,
+      "line": 1464,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -1500,7 +1502,7 @@
     {
       "method": "ProjectsOverview",
       "file": "internal/desktop/app_projects.go",
-      "line": 1143,
+      "line": 1154,
       "params": "",
       "returns": "[]ProjectSummary, error",
       "uses_internal_packages": [
@@ -1551,7 +1553,7 @@
     {
       "method": "ResetAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1301,
+      "line": 1312,
       "params": "",
       "returns": "AppSettings, error",
       "uses_internal_packages": []
@@ -1621,7 +1623,7 @@
     {
       "method": "SaveAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1284,
+      "line": 1295,
       "params": "s AppSettings",
       "returns": "error",
       "uses_internal_packages": []
@@ -2085,7 +2087,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1632,
+      "line": 1643,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [

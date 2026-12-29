@@ -255,6 +255,7 @@
         "gopmgr/internal/wbs"
       ],
       "notable_external_deps": [
+        "github.com/mutecomm/go-sqlcipher/v4",
         "golang.org/x/sys/unix"
       ]
     },

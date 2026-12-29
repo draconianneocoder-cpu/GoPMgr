@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -192,8 +193,7 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 		t.Fatalf("SaveChart before clone: %v", err)
 	}
 
-	// Clone while the project is open.  a.db != nil && samePath(a.dbPath, src)
-	// triggers the VACUUM INTO path.
+	// Clone while the project is open, so the chart is still in the WAL.
 	clone, err := app.CloneProject(srcPath)
 	if err != nil {
 		t.Fatalf("CloneProject (open project): %v", err)
@@ -206,7 +206,7 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 	}
 
 	// Open the clone as the active project and verify the chart is present.
-	// If VACUUM INTO missed WAL data, ListCharts would return empty here.
+	// If the clone missed WAL data, ListCharts would return empty here.
 	if _, err := app.OpenProject(clone.Path); err != nil {
 		t.Fatalf("OpenProject on clone: %v", err)
 	}
@@ -223,6 +223,77 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("chart %q (id %s) not found in clone; charts = %v", chart.Title, chart.ID, charts)
+	}
+}
+
+// A project can still be written to while it is cloned: by a save that goes on
+// after the project was closed, or by another running copy of GoPMgr. Every
+// save here gives the first and the last row the same version, so a clone in
+// which they differ holds parts of two states. The rows between them make the
+// file large enough for several saves to end while it is copied.
+func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	path := mustOpenProject(t, app, "Source")
+	if err := app.CloseProject(); err != nil {
+		t.Fatalf("CloseProject: %v", err)
+	}
+	dek := sessionDEK(app)
+	writer, err := db.InitEncryptedDB(path, dek)
+	if err != nil {
+		t.Fatalf("open the project a second time: %v", err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	if _, err := writer.Conn.Exec(`CREATE TABLE state (id INTEGER PRIMARY KEY, version INTEGER, filler BLOB);
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+		INSERT INTO state SELECT i, 0, zeroblob(20000) FROM n`); err != nil {
+		t.Fatalf("fill the project: %v", err)
+	}
+	stop, stopped := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				stopped <- nil
+				return
+			default:
+			}
+			if _, err := writer.Conn.Exec(`UPDATE state SET version = version + 1 WHERE id IN (1, 1000)`); err != nil {
+				stopped <- err
+				return
+			}
+			// Moves the saved pages from the -wal file into the project file.
+			if _, err := writer.Conn.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+				stopped <- err
+				return
+			}
+		}
+	}()
+	for i := range 10 {
+		clone, err := app.CloneProject(path)
+		if err != nil {
+			t.Errorf("clone %d: %v", i+1, err)
+			break
+		}
+		copied, err := db.OpenEncryptedReadOnly(clone.Path, dek)
+		if err != nil {
+			t.Errorf("open clone %d: %v", i+1, err)
+			break
+		}
+		var first, last int
+		err = copied.Conn.QueryRow(`SELECT (SELECT version FROM state WHERE id = 1), (SELECT version FROM state WHERE id = 1000)`).Scan(&first, &last)
+		_ = copied.Close()
+		if err != nil || first != last {
+			t.Errorf("clone %d holds the first row of save %d and the last row of save %d (%v)", i+1, first, last, err)
+			break
+		}
+	}
+	close(stop)
+	if err := <-stopped; err != nil {
+		t.Errorf("save: %v", err)
 	}
 }
 
@@ -259,6 +330,59 @@ func TestCloneFailsWhenAProjectFileCannotBeCopied(t *testing.T) {
 	}
 	if _, err := app.CloneProject(path); err != nil {
 		t.Errorf("CloneProject of a project without a -wal file: %v", err)
+	}
+}
+
+// A clone of a damaged project would be reported as made and could not be
+// relied on, so it is refused. A file that GoPMgr cannot read at all is still
+// copied, byte for byte.
+func TestCloneRefusesADamagedProjectAndCopiesAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	path := mustOpenProject(t, app, "Source")
+	if _, err := app.db.Conn.Exec(`CREATE TABLE filler AS SELECT zeroblob(200000) AS x`); err != nil {
+		t.Fatalf("fill the project: %v", err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatalf("CloseProject: %v", err)
+	}
+	projectsDir := filepath.Dir(filepath.Dir(path))
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for where, damaged := range map[string][2]int{
+		"the last pages, so the name can be read": {len(content) - 100000, len(content) - 99900},
+		"every page but the first":                {4096, len(content)},
+	} {
+		broken := bytes.Clone(content)
+		for i := damaged[0]; i < damaged[1]; i++ {
+			broken[i] ^= 0xff
+		}
+		if err := os.WriteFile(path, broken, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if clone, err := app.CloneProject(path); err == nil || !strings.Contains(err.Error(), "the project is damaged") {
+			t.Errorf("damage in %s: CloneProject = %+v, %v; want it refused as damaged", where, clone, err)
+		}
+		if entries, err := os.ReadDir(projectsDir); err != nil || len(entries) != 1 {
+			t.Errorf("damage in %s: the projects folder holds %v (%v), want only the source", where, entries, err)
+		}
+	}
+
+	unreadable := []byte("not a database under this key, padded well past any header")
+	if err := os.WriteFile(path, unreadable, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clone, err := app.CloneProject(path)
+	if err != nil {
+		t.Fatalf("CloneProject of an unreadable file: %v", err)
+	}
+	if got, err := os.ReadFile(clone.Path); err != nil || !bytes.Equal(got, unreadable) {
+		t.Errorf("the clone of an unreadable file holds %q (%v), want the same bytes", got, err)
 	}
 }
 
