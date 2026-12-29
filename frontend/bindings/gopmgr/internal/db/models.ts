@@ -231,6 +231,18 @@ export interface ScenarioChart {
 }
 
 /**
+ * ScenarioChartSummary is what a list of scenario charts shows. It leaves out
+ * the chart and the baseline, which can take many megabytes each.
+ */
+export interface ScenarioChartSummary {
+    "id": string;
+    "scenario_id": string;
+    "source_baseline_id": string;
+    "kind": string;
+    "title": string;
+}
+
+/**
  * Stakeholder is one entry in the project-level address book.
  * Promoted from per-document strings (Charter, Stakeholder Analysis)
  * to a shared project resource in V2.x so RACI rows, document fields,

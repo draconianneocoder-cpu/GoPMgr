@@ -194,9 +194,48 @@ func TestBranchScenarioChartCopiesChartAndBaselineData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListScenarioCharts: %v", err)
 	}
-	if len(list) != 1 || list[0].ID != branched.ID {
-		t.Fatalf("ListScenarioCharts = %+v, want branched chart", list)
+	want := ScenarioChartSummary{ID: branched.ID, ScenarioID: scenario.ID, SourceBaselineID: baseline.ID, Kind: "cpm", Title: chart.Title}
+	if len(list) != 1 || list[0] != want {
+		t.Fatalf("ListScenarioCharts = %+v, want %+v", list, want)
 	}
+}
+
+// Each update writes the copy and its baseline into the audit history twice.
+func TestSaveScenarioChartDoesNotRecordAnUnchangedCopy(t *testing.T) {
+	d := newBackupTestDB(t)
+	chart := versionedChart(t, d)
+	scenario, err := d.SaveScenario(Scenario{ProjectID: chart.ProjectID, Name: "S"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := d.BranchScenarioChart(scenario.ID, chart.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the window sends: no baseline, and spaces that a save drops.
+	again := ScenarioChart{ID: copied.ID, Title: " " + copied.Title, Data: copied.Data + "\n", Config: copied.Config}
+	got, err := d.SaveScenarioChart(again)
+	if err != nil || got != copied {
+		t.Fatalf("unchanged save = %+v, %v; want %+v", got, err, copied)
+	}
+	assertAuditEventTypes(t, d, chart.ProjectID, "scenario_chart", []string{"scenario_chart.create"})
+
+	for _, edit := range []func(*ScenarioChart){
+		func(c *ScenarioChart) { c.Title = "Other" },
+		func(c *ScenarioChart) { c.Data = `{"nodes":[{"id":"b"}]}` },
+		func(c *ScenarioChart) { c.Config = `{"other":1}` },
+	} {
+		edit(&again)
+		if got, err = d.SaveScenarioChart(again); err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := d.GetScenarioChart(copied.ID); err != nil || stored != got {
+			t.Fatalf("stored = %+v, %v; want %+v", stored, err, got)
+		}
+	}
+	assertAuditEventTypes(t, d, chart.ProjectID, "scenario_chart", []string{
+		"scenario_chart.create", "scenario_chart.update", "scenario_chart.update", "scenario_chart.update",
+	})
 }
 
 func TestPromoteScenarioChartToBaselineCreatesNamedBaseline(t *testing.T) {

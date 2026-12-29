@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseResourceCalendar, signatureMethodValue, exportThemeValue, definedEntries, normaliseFont } from '../../desktop-dtos';
-  import { desktopApi, type BaselineSummary, type ChartSummary } from '../../desktop-api';
+  import { desktopApi, type BaselineSummary, type ChartSummary, type ScenarioChartSummary } from '../../desktop-api';
   // ProjectSettings lets the user edit project-level metadata after
   // creation: name, description, industry, sub-category, methodology,
   // country, budget, owner, dates, status, phase.
@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { t, tParts } from '../../i18n/i18n.svelte';
   import { autosave, STILL_SAVING } from '../../autosave.svelte';
+  import { explainTooLarge } from '../../chart-conflict.svelte';
   import { METHODOLOGIES } from '../../methodologies';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
@@ -235,27 +236,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     baseline_id: '',
   });
 
-  type ScenarioChartDraft = {
-    id: string;
-    title: string;
-    data: string;
-    config: string;
-  };
-
-  const emptyScenarioChartDraft = (): ScenarioChartDraft => ({
-    id: '',
-    title: '',
-    data: '',
-    config: '',
+  const emptyScenarioChartDraft = (): ScenarioChart => ({
+    id: '', scenario_id: '', project_id: '', source_chart_id: '', source_baseline_id: '', kind: '',
+    title: '', data: '', config: '', baseline_data: '', created_at: '', updated_at: '',
   });
+
+  // What the list of copies shows. A copy's contents are loaded when it is
+  // edited: a large chart takes several MB.
+  function scenarioChartSummary(copy: ScenarioChart): ScenarioChartSummary {
+    const { id, scenario_id, source_baseline_id, kind, title } = copy;
+    return { id, scenario_id, source_baseline_id, kind, title };
+  }
 
   let scenarios = $state<Scenario[]>([]);
   let scenarioDraft = $state<ScenarioDraft>(emptyScenarioDraft());
   let scenarioSourceCharts = $state<ChartSummary[]>([]);
   let scenarioBaselines = $state<BaselineSummary[]>([]);
-  let scenarioChartCopies = $state<Record<string, ScenarioChart[]>>({});
+  let scenarioChartCopies = $state<Record<string, ScenarioChartSummary[]>>({});
   let scenarioCopyDraft = $state<ScenarioCopyDraft>(emptyScenarioCopyDraft());
-  let scenarioChartDraft = $state<ScenarioChartDraft>(emptyScenarioChartDraft());
+  let scenarioChartDraft = $state<ScenarioChart>(emptyScenarioChartDraft());
   let scenarioBusy = $state(false);
   let scenarioStatus = $state('');
   let scenarioError = $state('');
@@ -904,7 +903,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function loadScenarioChartCopies(items: Scenario[] = scenarios) {
-    const next: Record<string, ScenarioChart[]> = {};
+    const next: Record<string, ScenarioChartSummary[]> = {};
     for (const scenario of items) {
       next[scenario.id] = (await desktopApi.ListScenarioCharts(scenario.id)) ?? [];
     }
@@ -928,7 +927,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   }
 
-  function scenarioCopiesFor(id: string): ScenarioChart[] {
+  function scenarioCopiesFor(id: string): ScenarioChartSummary[] {
     return scenarioChartCopies[id] ?? [];
   }
 
@@ -1030,7 +1029,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       scenarioChartCopies = {
         ...scenarioChartCopies,
         [copied.scenario_id]: [
-          copied,
+          scenarioChartSummary(copied),
           ...scenarioCopiesFor(copied.scenario_id).filter((chart) => chart.id !== copied.id),
         ],
       };
@@ -1042,15 +1041,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  function editScenarioChart(chart: ScenarioChart) {
-    scenarioChartDraft = {
-      id: chart.id,
-      title: chart.title,
-      data: chart.data,
-      config: chart.config,
-    };
+  async function editScenarioChart(copy: ScenarioChartSummary) {
+    scenarioChartEditBusy = true;
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
+    try {
+      // The backend keeps the copy's baseline whatever a save sends.
+      scenarioChartDraft = { ...(await desktopApi.GetScenarioChart(copy.id)), baseline_data: '' };
+    } catch (err: any) {
+      scenarioChartEditError = `Could not open the copy: ${err?.message ?? err}`;
+    } finally {
+      scenarioChartEditBusy = false;
+    }
   }
 
   function cancelScenarioChartEdit() {
@@ -1065,20 +1067,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
     try {
-      const current = Object.values(scenarioChartCopies)
-        .flat()
-        .find((chart) => chart.id === scenarioChartDraft.id);
-      if (!current) throw new Error('Scenario chart copy is no longer loaded');
       const saved = await desktopApi.SaveScenarioChart({
-        ...current,
-        title: scenarioChartDraft.title.trim() || current.title,
+        ...scenarioChartDraft,
+        title: scenarioChartDraft.title.trim(), // blank keeps the stored one
         data: scenarioChartDraft.data.trim() || '{}',
         config: scenarioChartDraft.config.trim() || '{}',
       });
       scenarioChartCopies = {
         ...scenarioChartCopies,
         [saved.scenario_id]: [
-          saved,
+          scenarioChartSummary(saved),
           ...scenarioCopiesFor(saved.scenario_id).filter((chart) => chart.id !== saved.id),
         ],
       };
@@ -1088,13 +1086,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       scenarioChartDraft = emptyScenarioChartDraft();
       scenarioChartEditStatus = 'Scenario edits saved.';
     } catch (err: any) {
-      scenarioChartEditError = `Save failed: ${err?.message ?? err}`;
+      const shown: any = explainTooLarge(err);
+      scenarioChartEditError = `Save failed: ${shown?.message ?? shown}`;
     } finally {
       scenarioChartEditBusy = false;
     }
   }
 
-  async function promoteScenarioChart(chart: ScenarioChart) {
+  async function promoteScenarioChart(chart: ScenarioChartSummary) {
     scenarioPromotionBusy = chart.id;
     scenarioPromotionStatus = '';
     scenarioPromotionError = '';
@@ -1125,7 +1124,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return `${days > 0 ? '+' : ''}${days.toFixed(1)}d`;
   }
 
-  async function compareScenarioChart(chart: ScenarioChart) {
+  async function compareScenarioChart(chart: ScenarioChartSummary) {
     scenarioCompareBusy = chart.id;
     scenarioCompareError = '';
     try {

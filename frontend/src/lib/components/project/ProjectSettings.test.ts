@@ -1140,4 +1140,36 @@ describe('what-if scenarios', () => {
     await findByText('Promoted Recovery plan.');
     expect(app.PromoteScenarioChartToBaseline).toHaveBeenCalledWith('copy-1', 'Recovery plan');
   });
+
+  // The list holds no contents, so a project with large copies opens lightly.
+  it('loads a copy only when it is edited, and saves what was typed', async () => {
+    const summary = { id: 'copy-1', scenario_id: 'scenario-1', source_baseline_id: '', kind: 'cpm', title: 'Plan' };
+    const stored = { ...summary, project_id: 'project-1', source_chart_id: 'chart-1', data: '{"nodes":[]}', config: '{}', baseline_data: '{"a":{}}', created_at: '', updated_at: '' };
+    Object.assign(app, {
+      ListScenarios: vi.fn(async () => [{ id: 'scenario-1', name: 'Late vendor', is_active: false }]),
+      ListScenarioCharts: vi.fn(async () => [summary]),
+      GetScenarioChart: vi.fn().mockRejectedValueOnce(new Error('disk')).mockResolvedValue(stored),
+      SaveScenarioChart: vi.fn(async (c: Record<string, unknown>) => ({ ...stored, title: c.title, data: c.data })),
+    });
+    const { container, findByLabelText, findByText, findByRole, getByLabelText, getByRole, queryByLabelText } = render(ProjectSettings);
+    await findByRole('tab', { name: /general/i });
+    await switchTab(container, /^scenarios$/i);
+    const copy = within((await findByRole('button', { name: 'Compare to baseline' })).parentElement!);
+    expect(app.GetScenarioChart).not.toHaveBeenCalled();
+
+    await fireEvent.click(copy.getByRole('button', { name: 'Edit' }));
+    expect(await findByText('Could not open the copy: disk')).toHaveAttribute('role', 'alert');
+    expect(queryByLabelText('Scenario chart data JSON')).not.toBeInTheDocument();
+
+    await fireEvent.click(copy.getByRole('button', { name: 'Edit' }));
+    expect(await findByLabelText('Scenario chart data JSON')).toHaveValue('{"nodes":[]}');
+    await fireEvent.input(getByLabelText('Scenario chart title'), { target: { value: ' Faster ' } });
+    await fireEvent.input(getByLabelText('Scenario chart data JSON'), { target: { value: ' {"nodes":[1]} ' } });
+    await fireEvent.click(getByRole('button', { name: 'Save scenario edits' }));
+    await findByText('Scenario edits saved.');
+    expect(app.SaveScenarioChart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'copy-1', title: 'Faster', data: '{"nodes":[1]}', config: '{}', baseline_data: '' }),
+    );
+    expect(await findByText('Faster')).toBeInTheDocument();
+  });
 });

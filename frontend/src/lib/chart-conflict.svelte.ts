@@ -79,6 +79,16 @@ export class ChartTooLargeError extends Error {
   }
 }
 
+// explainTooLarge gives a save that Wails refused for its size, sent whole or
+// in parts, a message that says what to do. Any other error is returned as is.
+export function explainTooLarge(err: unknown): unknown {
+  const message = errorText(err).trim();
+  return message === 'Invalid runtime call: assembled body too large' ||
+    message === 'runtime request body exceeds 64 MiB'
+    ? new ChartTooLargeError(err)
+    : err;
+}
+
 // HeldSaveError is how a save of the conflicted chart ends while the prompt
 // waits for the user's choice.
 export class HeldSaveError extends Error {
@@ -122,13 +132,7 @@ export async function saveVersionedChart(chart: ChartRecord, editorEpoch: number
       chartConflict.chartId = chart.id;
       chartConflict.deleted = true;
     }
-    // Wails rejects oversized chunked and direct requests before dispatch.
-    const message = errorText(err).trim();
-    if (message === 'Invalid runtime call: assembled body too large' ||
-        message === 'runtime request body exceeds 64 MiB') {
-      throw new ChartTooLargeError(err);
-    }
-    throw err;
+    throw explainTooLarge(err);
   }
 }
 

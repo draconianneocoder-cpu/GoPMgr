@@ -45,6 +45,16 @@ type ScenarioChart struct {
 	UpdatedAt        string `json:"updated_at"`
 }
 
+// ScenarioChartSummary is what a list of scenario charts shows. It leaves out
+// the chart and the baseline, which can take many megabytes each.
+type ScenarioChartSummary struct {
+	ID               string `json:"id"`
+	ScenarioID       string `json:"scenario_id"`
+	SourceBaselineID string `json:"source_baseline_id"`
+	Kind             string `json:"kind"`
+	Title            string `json:"title"`
+}
+
 // ErrNoScenario is returned when GetScenario can't find the requested ID.
 var ErrNoScenario = errors.New("db: scenario not found")
 
@@ -344,11 +354,11 @@ func (db *Database) GetScenarioChart(id string) (ScenarioChart, error) {
 	return scanScenarioChart(row)
 }
 
-// ListScenarioCharts returns isolated chart copies for a scenario.
-func (db *Database) ListScenarioCharts(scenarioID string) ([]ScenarioChart, error) {
+// ListScenarioCharts returns summaries of a scenario's charts, the last
+// updated first.
+func (db *Database) ListScenarioCharts(scenarioID string) ([]ScenarioChartSummary, error) {
 	rows, err := db.Conn.Query(`
-		SELECT id, scenario_id, project_id, source_chart_id, source_baseline_id,
-		       kind, title, data, config, baseline_data, created_at, updated_at
+		SELECT id, scenario_id, source_baseline_id, kind, title
 		FROM scenario_charts
 		WHERE scenario_id = ?
 		ORDER BY updated_at_unixnano DESC, title ASC
@@ -358,10 +368,10 @@ func (db *Database) ListScenarioCharts(scenarioID string) ([]ScenarioChart, erro
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []ScenarioChart
+	var out []ScenarioChartSummary
 	for rows.Next() {
-		c, err := scanScenarioChart(rows)
-		if err != nil {
+		var c ScenarioChartSummary
+		if err := rows.Scan(&c.ID, &c.ScenarioID, &c.SourceBaselineID, &c.Kind, &c.Title); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -370,7 +380,8 @@ func (db *Database) ListScenarioCharts(scenarioID string) ([]ScenarioChart, erro
 }
 
 // SaveScenarioChart updates the editable fields of an isolated scenario
-// chart copy. Project/source/baseline/kind fields remain immutable.
+// chart copy. Project/source/baseline/kind fields remain immutable. A save that
+// changes nothing is not recorded.
 func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	if c.ID == "" {
 		return ScenarioChart{}, errors.New("scenario chart: id is required")
@@ -396,6 +407,9 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	config := strings.TrimSpace(c.Config)
 	if config == "" {
 		config = "{}"
+	}
+	if title == existing.Title && data == existing.Data && config == existing.Config {
+		return existing, nil
 	}
 	now := captureTimestamp()
 	if _, err = tx.Exec(`

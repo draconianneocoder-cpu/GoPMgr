@@ -121,6 +121,32 @@ describe('ScenarioChartEditor unsaved changes', () => {
     expect(session.view).toBe('project_settings');
   });
 
+  // The box shows the data with indentation, and the copy keeps the baseline
+  // it was made with. Sending either would make a large copy impossible to
+  // save (MI-4).
+  it('sends the data without indentation and without the baseline', async () => {
+    const stored = await app.GetScenarioChart();
+    const data = '{"nodes":[{"id":"a","cost":9007199254740993}],"edges":[]}';
+    app.GetScenarioChart = vi.fn(async () => ({ ...stored, data, baseline_data: '{"a":{"id":"a"}}' }));
+    const { utils, dataBox } = await openEditor();
+    expect(dataBox.value).toContain('\n      "cost": 9007199254740993\n');
+    await fireEvent.input(dataBox, { target: { value: dataBox.value.replace('"id": "a"', '"id": "b"') } });
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    await utils.findByText('Saved.');
+    const sent = app.SaveScenarioChart.mock.calls[0][0] as ScenarioChart;
+    expect(sent.data).toBe(data.replace('"id":"a"', '"id":"b"'));
+    expect(sent.baseline_data).toBe('');
+  });
+
+  it('says what to do when the copy is too large to save', async () => {
+    const { utils, dataBox } = await openEditor();
+    app.SaveScenarioChart = vi.fn(async () => { throw new Error('runtime request body exceeds 64 MiB'); });
+    await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    expect(await utils.findByText(/This chart is too large to save/)).toHaveAttribute('role', 'alert');
+    expect(dataBox.value).toBe('{"tasks":[1]}');
+  });
+
   it('has nothing unsaved after a manual save that reformats the JSON and trims the title', async () => {
     const { utils, dataBox } = await openEditor();
     await fireEvent.input(dataBox, { target: { value: '{"tasks":[1]}' } });

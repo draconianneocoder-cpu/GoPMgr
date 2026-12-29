@@ -7,7 +7,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { onDestroy, onMount } from 'svelte';
   import { autosave } from '../../autosave.svelte';
+  import { explainTooLarge } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
+  import { compactJSON, indentJSON } from '../../json-text';
   import { session, goto } from '../../session.svelte';
   import Button from '../Button.svelte';
 
@@ -26,29 +28,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let status = $state('');
   let error = $state('');
 
-  function pretty(raw: string): string {
-    try {
-      return JSON.stringify(JSON.parse(raw || '{}'), null, 2);
-    } catch {
-      return raw || '{}';
-    }
-  }
-
-  // JSON text compared by content, so pretty-printing it is not an edit.
-  function sameJSON(raw: string): string {
-    try {
-      return JSON.stringify(JSON.parse(raw || '{}'));
-    } catch {
-      return raw;
-    }
+  // show puts a stored copy into the boxes. Its baseline is only for the
+  // backend, which keeps it whatever a save sends, so it is dropped here.
+  function show(stored: ScenarioChart) {
+    chart = { ...stored, baseline_data: '' };
+    title = stored.title;
+    data = indentJSON(stored.data || '{}');
+    config = indentJSON(stored.config || '{}');
+    savedSnapshot = snapshot();
   }
 
   // What a save would store, for the unsaved-changes guard. A blank title
   // keeps the stored one and surrounding spaces are trimmed, as save does,
   // so the guard sees an edit exactly when saving would change the chart.
+  // Indentation is not an edit.
   function snapshot(): string {
     if (!chart) return '';
-    return JSON.stringify([title.trim() || chart.title, sameJSON(data), sameJSON(config)]);
+    return JSON.stringify([title.trim() || chart.title, compactJSON(data || '{}'), compactJSON(config || '{}')]);
   }
 
   // Registered once the chart loads: navigation, project close and window
@@ -90,11 +86,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       if (!session.editingId) throw new Error('No scenario chart selected');
       const loaded = await desktopApi.GetScenarioChart(session.editingId);
-      chart = loaded;
-      title = loaded.title;
-      data = pretty(loaded.data);
-      config = pretty(loaded.config);
-      savedSnapshot = snapshot();
+      show(loaded);
       void loadScenario(loaded.scenario_id);
       if (destroyed) return; // closed while loading: nothing to protect
       stopDirtyGuard = autosave.register(
@@ -138,20 +130,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const saved = await desktopApi.SaveScenarioChart({
         ...chart,
         title: title.trim() || chart.title,
-        data,
-        config,
+        data: compactJSON(data || '{}'),
+        config: compactJSON(config || '{}'),
       });
-      chart = saved;
-      title = saved.title;
-      data = pretty(saved.data);
-      config = pretty(saved.config);
+      show(saved);
       variances = {};
       comparisonLoaded = false;
-      savedSnapshot = snapshot();
       status = 'Saved.';
       return true;
     } catch (err: any) {
-      error = String(err?.message ?? err);
+      const shown: any = explainTooLarge(err);
+      error = String(shown?.message ?? shown);
       return false;
     } finally {
       saving = false;
