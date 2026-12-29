@@ -1836,7 +1836,7 @@ MR-1 stays partial.
 | Admission | In `simulateChart`, after the simulation has its turn, from one reading of the computer's memory. Before the chart is loaded, SQLite counts its tasks and links, unless its size alone is over the limit; that took 0.3 s for 37 MB. After it is decoded, the workers are set from the tasks and links that were loaded, because SQLite and Go do not read every chart alike. |
 | Cleanup and retry | A refusal holds nothing and gives up its turn. Repeating it gives the same answer unless more memory is free. |
 | Identity and durability | Not changed: nothing is stored, and a refused report writes no file. |
-| Built application | Ubuntu 26.04 at 1 GiB, 2026-12-29: a simulation of 83 MB was refused with the reason in the panel, and smaller ones ran ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)). |
+| Built application | Ubuntu 26.04 at 1 GiB, 2026-12-29: a simulation of 81 MB was refused with the reason in the panel, and smaller ones ran ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)). |
 | MEM-T results | MEM-T01, T03, T04, T11 and T12 NOT RUN as qualification cases. |
 | Residual | An estimate, not a hard boundary: memory can be taken by other programs after the reading. A chart whose lists SQLite does not see, or one that grew between the count and the load, is refused only after it was decoded. On macOS and where memory cannot be read, what is free is not known. |
 | Prohibited effects | No fewer iterations, no approximate result, no limit that is not reported when it refuses, and no unlimited fallback. |

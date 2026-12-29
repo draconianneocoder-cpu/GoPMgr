@@ -62,14 +62,16 @@ ran and one of 100,000 was refused (free).
 ## Results on macOS
 
 The tool that drives the window reaches only the first of two open copies, so a second
-one could not be driven: A5 and A6 are **BLOCKED** there. With one copy:
+one could not be driven: A5 is **BLOCKED** there. A6 is NOT RUN. With one copy:
 
 - While GoPMgr measured imports, a script that asked for the same lock got it only when
   the measurement had finished.
 - While the script held the lock, a second measurement waited, in the panel and in the
   notice. **Stop waiting** gave the reason in the panel. The end of the page could be
   scrolled clear of the notice.
-- Quit closed the copy that waited; its process was gone at the next look, 4 s later.
+- Quit closed the copy that waited; its process was gone at the next look, 4 s later. There
+  was no crash report, and the database had been closed: its write-ahead files were gone. On
+  macOS the log [never says that GoPMgr ended](wails-3-2-upgrade.md).
 
 Refusals are NOT RUN: with 34 GB they would need very large projects.
 
