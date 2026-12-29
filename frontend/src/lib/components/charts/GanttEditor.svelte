@@ -65,6 +65,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
+  // Until the chart's first layout is there, or has failed.
+  let opening = $state(true);
   let pxPerDay = $state(28);
   // DEVELOPER_HANDBOOK.md §10.5: every timer must be cleared on destroy.
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -86,6 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     await refreshLayout();
+    opening = false;
     void baseline.load();
   }
 
@@ -551,10 +554,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <!-- The space above the bars is the table's header row, so that each bar is
          beside its task. -->
     <main class="flex-1 overflow-auto px-4 pb-4" style="padding-top: {rowH}px" inert={levelling} aria-busy={levelling}>
-      {#if layout.rows.length > 0 || (chart && doc.nodes.length === 0)}
-        <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
-      {:else if !failure}
+      {#if opening}
         <p class="text-slate-500 text-sm">{t('common.loading')}</p>
+      {:else if layout.rows.length > 0 || doc.nodes.length === 0}
+        <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
       {/if}
       {#if layout.rows.length > 0}
         <p class="text-[10px] text-slate-500 mt-2 max-w-xl">

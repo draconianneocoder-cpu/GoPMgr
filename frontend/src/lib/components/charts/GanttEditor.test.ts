@@ -643,6 +643,18 @@ it('says that a chart is loading, and that it is empty only when it is', async (
   await waitFor(() => expect(ui.getByText(/No tasks yet/)).toBeInTheDocument());
 });
 
+it('does not say that a chart is loading, or empty, after its layout failed', async () => {
+  const app = installApp({ LayoutChart: vi.fn(async () => { throw new Error('the links form a loop'); }) });
+  const ui = render(GanttEditor);
+  await waitFor(() => expect(ui.getByText(/the links form a loop/)).toBeInTheDocument());
+  // Another action clears the message.
+  await fireEvent.click(ui.getByText('Preview splitting'));
+  await waitFor(() => expect(app.PreviewSplitLeveling).toHaveBeenCalled());
+  await waitFor(() => expect(ui.queryByText(/the links form a loop/)).toBeNull());
+  expect(ui.queryByText('Loading…')).toBeNull();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+});
+
 describe('GanttEditor with a large schedule', () => {
   const count = 1000;
   function largeApp(count = 1000) {
@@ -702,6 +714,11 @@ describe('GanttEditor with a large schedule', () => {
     await fireEvent.click(link.querySelector('button')!);
     await waitFor(() => expect(saved().edges).toHaveLength(count - 2));
     expect(saved().edges.some((e: { from: string }) => e.from === 'T520')).toBe(false);
+
+    // The last link stands after a gap.
+    await fireEvent.click([...container.querySelectorAll('[data-link] button')].at(-1)!);
+    await waitFor(() => expect(saved().edges).toHaveLength(count - 3));
+    expect(saved().edges.at(-1)).toMatchObject({ from: 'T997', to: 'T998' });
   });
 
   it('keeps every row and link in the Tab order, both ways', async () => {

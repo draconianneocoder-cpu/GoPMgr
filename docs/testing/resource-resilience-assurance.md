@@ -615,20 +615,23 @@ process, one run each except where the table says two:
 | Gantt | Everything built | Visible part |
 | --- | ---: | ---: |
 | 10,000 tasks, opened | 17 GB after about half a minute, not drawn, stopped | 258 and 280 MB (two runs) |
-| 10,000 tasks, after the steps below | not reached | 404 MB |
-| 50,000 tasks, opened | not run | 858 MB |
+| 10,000 tasks, after the steps below | not reached | 404 and 426 MB (two runs) |
+| 50,000 tasks, opened after the 10,000 | not run | 741 MB |
 
 Why the old editor needed so much more in the app than in the measuring page was not examined.
-So a figure from that page can be far too low for the app.
+The app was read through its accessibility tree meanwhile, and the page was not.
 
-Seen in the app with 10,000 tasks: rows and links after a jump to the end; a changed task name
-that was still there after reopening; Tab from a box that was scrolled out of view goes to the
+Seen in the app with 10,000 tasks: names, bars and link lines side by side after dragging the
+scroll bar to about row 370; names further down, at about rows 2,380 and 5,290; the list of
+links at the end; a changed name at about row 2,380, and one near the top that was still there
+after reopening; Tab from a box that was scrolled out of view goes to the
 next box and scrolls to it; a list for a new link opens, takes typed letters, and the new link
-is stored.
+is stored. In the measuring page, at four places between the first and the last row, every
+visible row had its bar within 2 px of its middle, and the table was as high as all its rows.
 
 `GanttEditor.test.ts` and `GanttBars.test.ts` cover what is built, scrolling, editing after
-scrolling and the tab order. Of 27 planted faults the tests caught 26. The other one changed
-which link is deleted only when a gap stands before it, and no test deletes that one.
+scrolling and the tab order. Of 27 planted faults the tests caught 26 at first. The other one
+deleted the wrong link when a gap stood before it; a test now does that.
 
 | Requirement | State for this path |
 | --- | --- |
