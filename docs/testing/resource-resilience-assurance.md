@@ -262,8 +262,20 @@ of the process, or the highest Go heap above the start, in MB.
 | Save a chart, with Wails' copies | 352–362 | 281–319 | 384–388 | 300–325 |
 | Set a baseline | 275–285 | 227–230 | 251–310 | 235–246 |
 
-The first change alone made the lock shorter but left the heap of a save at 191 MB,
-because the layout reached that too. The memory of an import was not measured again.
+The Mac figures for a baseline were taken before the validation changed, which
+setting a baseline does not use. The first two changes alone made the lock shorter
+but left the heap of a save at 191 MB, because the layout reached that too.
+
+On Ubuntu only, two runs each:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Save 100,000 tasks (21.6 MB), whole time in Go | 13.0 s | 7.5–7.6 s |
+| Time that it keeps the project locked | 3.9–4.0 s | 3.2 s |
+| Save 100,000 tasks, in Go only | 505–518 MB | 344–357 MB |
+| Save 100,000 tasks, with Wails' copies | 661–806 MB | 538–577 MB |
+| Import an MSPDI file of 50,000 tasks | 316–317 MB | 251–261 MB |
+| Time for that import | 8.0–8.2 s | 6.8–6.9 s |
 
 One update of the chart that is mostly quotation marks (34 MB) had these highest
 values in MB, in the database package alone:
@@ -277,8 +289,9 @@ values in MB, in the database package alone:
 what is stored, and the audit text with the old form, for text with quotation marks,
 control characters, bytes that are not valid UTF-8 and wrong values from the caller.
 They passed on the old code too. One text is written out by hand. The validation was
-compared with the layout for 1.47 million random schedules, as CPM and as Gantt: both
-refused the same ones, for the same reason. Sixteen planted faults were caught.
+compared with the layout for 1.47 million random schedules of up to six tasks, as CPM
+and as Gantt: both accepted the same 0.49 million and refused the others for the same
+reason, most of them as too long. Sixteen planted faults were caught.
 
 | Requirement | State for this path |
 | --- | --- |
@@ -288,8 +301,9 @@ refused the same ones, for the same reason. Sixteen planted faults were caught.
 | MEM-12 | Same bytes, results and refusals, as above. The installed app and Windows were not measured |
 
 No budget or profile is approved, so this makes no qualification claim, and MR-0
-stays open. The plan was reviewed by a separate model, not by an independent
-human.
+stays open. A separate model, not an independent human, reviewed the plan for the
+first two changes and the finished work. The change to the validation was added after
+that plan, when the measurement showed that the layout set the peak.
 
 ### Password settings (MI-6)
 
