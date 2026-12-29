@@ -14,6 +14,23 @@ import (
 // Windows itself, asked another way, must agree with Read. The page file and
 // the address space are the wrong figures that a reading could give instead.
 func TestReadAgreesWithWindows(t *testing.T) {
+	// Other programs take and give back memory between the two readings, so
+	// what is free may need more than one try. A wrong figure never agrees.
+	for try := 1; ; try++ {
+		info, free := readBoth(t)
+		if within(info.Available, free, info.Total/8) {
+			return
+		}
+		if try == 5 {
+			t.Fatalf("available = %d, Windows says %d", info.Available, free)
+		}
+	}
+}
+
+// readBoth compares what does not change and returns the reading and what
+// Windows says is free.
+func readBoth(t *testing.T) (Info, uint64) {
+	t.Helper()
 	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
 		`$o = Get-CimInstance Win32_OperatingSystem; "$($o.TotalVisibleMemorySize) $($o.FreePhysicalMemory) $($o.FreeVirtualMemory)"`).Output()
 	if err != nil {
@@ -34,10 +51,7 @@ func TestReadAgreesWithWindows(t *testing.T) {
 	if !within(info.Total, total*1024, total*1024/100) {
 		t.Errorf("total = %d, Windows says %d", info.Total, total*1024)
 	}
-	// Other programs take and give back memory between the two readings.
-	if free := min(physical, commit) * 1024; !within(info.Available, free, info.Total/8) {
-		t.Errorf("available = %d, Windows says %d", info.Available, free)
-	}
+	return info, min(physical, commit) * 1024
 }
 
 func within(a, b, by uint64) bool { return max(a, b)-min(a, b) <= by }

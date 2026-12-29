@@ -608,7 +608,7 @@ on 2026-12-29 that a small C function reads it.
   physical memory is free, and Go then ends the program. This is the author's reading of "free" in the
   [decision of 2026-12-28](../review/heavy-work-memory-owner-decision-2026-12-28.md), whose rules now apply as on Linux.
 - **What the user sees.** A large task may use 25% of the memory, at most half of what is free, and leaves 1 GB for
-  saving. **Measure this computer** works.
+  saving. **Measure this computer** is available.
 
 | Computer | Before | Now |
 | --- | ---: | ---: |
@@ -630,7 +630,7 @@ less than before.
 
 **Tests.** `TestReadAgreesWithWindows` compares the reading with what PowerShell gets from Windows through another
 interface. It runs in CI on Windows Server 2025, as does `TestRunCapacitySampleMeasures`, which makes a real
-import measurement of a small schedule. No failing run and no planted faults were seen on Windows. MEM-T01 is NOT RUN as an acceptance case.
+import measurement of a small schedule and deletes its file. The full measurement and its button were NOT RUN on Windows. No failing run and no planted faults were seen on Windows. MEM-T01 is NOT RUN as an acceptance case.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 

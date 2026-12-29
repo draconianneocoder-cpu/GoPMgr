@@ -232,14 +232,22 @@ func TestSynthMSPDITakesTheLevellingPath(t *testing.T) {
 	}
 }
 
-// A real measurement of a small schedule reports memory and time.
+// A real measurement of a small schedule reports memory and time, and deletes
+// its temporary file, which Windows refuses while the file is open.
 func TestRunCapacitySampleMeasures(t *testing.T) {
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
 	s, err := runCapacitySample(500)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if s.Tasks != 500 || s.PeakBytes == 0 || s.Seconds <= 0 {
 		t.Errorf("sample = %+v", s)
+	}
+	if left, err := os.ReadDir(temporary); err != nil || len(left) > 0 {
+		t.Errorf("the measurement left %v behind, %v", left, err)
 	}
 }
 
