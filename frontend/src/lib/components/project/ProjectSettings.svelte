@@ -20,6 +20,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t, tParts } from '../../i18n/i18n.svelte';
   import { autosave, STILL_SAVING } from '../../autosave.svelte';
   import { explainTooLarge } from '../../chart-conflict.svelte';
+  import { compactJSON } from '../../json-text';
   import { METHODOLOGIES } from '../../methodologies';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
@@ -1070,8 +1071,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const saved = await desktopApi.SaveScenarioChart({
         ...scenarioChartDraft,
         title: scenarioChartDraft.title.trim(), // blank keeps the stored one
-        data: scenarioChartDraft.data.trim() || '{}',
-        config: scenarioChartDraft.config.trim() || '{}',
+        data: compactJSON(scenarioChartDraft.data || '{}'),
+        config: compactJSON(scenarioChartDraft.config || '{}'),
       });
       scenarioChartCopies = {
         ...scenarioChartCopies,

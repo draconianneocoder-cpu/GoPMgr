@@ -22,6 +22,11 @@ describe('JSON text shown for editing', () => {
     expect(compactJSON(indentJSON(exact))).toBe(exact);
   });
 
+  it('ends a text at its own closing quote', () => {
+    const texts = JSON.stringify(['\\', '\\"', '" ]', '', ' ', '\\\\ '.repeat(3)]);
+    expect(compactJSON(indentJSON(texts))).toBe(texts);
+  });
+
   it('is shown as it is stored when it is not JSON', () => {
     expect(indentJSON('{"a": [1,}')).toBe('{"a": [1,}');
   });
