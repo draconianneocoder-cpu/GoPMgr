@@ -48,7 +48,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     [k: string]: unknown;
   }
 
-  import { untrack, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
+  import { DrawnArea } from './drawn-area.svelte';
 
   let {
     layout,
@@ -70,35 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const indexById = $derived(new Map(layout.nodes.map((n, i) => [n.id, i])));
   const placeOf = (id: string): LayoutNode | undefined => layout.nodes[indexById.get(id) ?? -1];
 
-  // The part of the drawing to show: the window and as much again on each
-  // side, so that ordinary scrolling does not reach the edge. It moves in
-  // steps of half a window, not with every pixel.
-  interface Area { left: number; top: number; right: number; bottom: number }
-  function areaAround(left: number, top: number): Area {
-    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    const x = (Math.round((left / w) * 2) * w) / 2, y = (Math.round((top / h) * 2) * h) / 2;
-    return { left: x - w, top: y - h, right: x + 2 * w, bottom: y + 2 * h };
-  }
-  let area = $state.raw(areaAround(0, 0));
-  const inArea = (left: number, top: number, right: number, bottom: number) =>
-    left < area.right && right > area.left && top < area.bottom && bottom > area.top;
-
-  // follow keeps the area up to date. The page scrolls down in the window and
-  // sideways in an element around the diagram, whose events do not bubble.
-  function follow(svg: SVGSVGElement) {
-    const look = () => {
-      const box = svg.getBoundingClientRect();
-      const next = areaAround(-box.left, -box.top);
-      if (next.left !== area.left || next.top !== area.top || next.right !== area.right || next.bottom !== area.bottom) area = next;
-    };
-    untrack(look);
-    window.addEventListener('scroll', look, { capture: true, passive: true });
-    window.addEventListener('resize', look);
-    return () => {
-      window.removeEventListener('scroll', look, { capture: true });
-      window.removeEventListener('resize', look);
-    };
-  }
+  const area = new DrawnArea();
 
   // Every node is a tab stop. The first and the last, and the neighbours of
   // the focused one, are always there, so Tab reaches each node in turn
@@ -110,7 +83,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return layout.nodes.filter(
       (n, i) =>
         i === 0 || i === last || Math.abs(i - focused) <= 1 || n.id === selectedId ||
-        inArea(n.x, n.y, n.x + n.width, n.y + n.height),
+        area.holds(n.x, n.y, n.x + n.width, n.y + n.height),
     );
   });
   // A link is drawn when the box around its path is in the area, also when
@@ -119,7 +92,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     layout.edges.flatMap((e) => {
       const from = placeOf(e.from), to = placeOf(e.to);
       if (!from || !to) return [];
-      const near = inArea(
+      const near = area.holds(
         Math.min(from.x, to.x), Math.min(from.y, to.y),
         Math.max(from.x + from.width, to.x + to.width), Math.max(from.y + from.height, to.y + to.height),
       );
@@ -140,7 +113,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <svg
-  {@attach follow}
+  {@attach area.follow}
   role="application"
   aria-label="Layered DAG diagram"
   width={Math.max(layout.width + 40, 600)}

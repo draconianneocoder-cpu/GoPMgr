@@ -14,11 +14,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     GANTT_ROW_H as rowH,
     baselineBar,
     barPieces,
+    depBox,
     depPath,
     rowPlaces,
     type GanttLayout,
     type GanttRow,
   } from './gantt_geometry';
+  import { DrawnArea } from './drawn-area.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -52,14 +54,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
   );
   const places = $derived(rowPlaces(layout.rows));
   const canvasH = $derived(Math.max(60, layout.rows.length * rowH + 24));
+
+  // Only the rows, links and days in and near the window are drawn (MI-10).
+  const area = new DrawnArea();
+  const drawnRows = $derived(area.rows(layout.rows.length, rowH));
+  // A link is drawn when the box around its path is in the area, also when
+  // both its bars are not.
+  const drawnDeps = $derived(
+    layout.deps.flatMap((dep) => {
+      const box = depBox(dep, places, pxPerDay);
+      if (!box || !area.holds(box.left, box.top, box.right, box.bottom)) return [];
+      return [{ from: dep.from, to: dep.to, path: depPath(dep, places, pxPerDay) }];
+    }),
+  );
+  const drawnDays = $derived.by(() => {
+    const first = Math.max(0, Math.floor(area.left / pxPerDay));
+    const last = Math.min(Math.ceil(layout.horizon), Math.ceil(area.right / pxPerDay));
+    return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+  });
 </script>
 
 {#if layout.rows.length === 0}
   <p class="text-slate-500 text-sm">No tasks yet. Click <strong>+ Task</strong> to add one.</p>
 {:else}
-  <svg width={canvasW} height={canvasH} role="img" aria-label={ariaLabel}>
+  <svg {@attach area.follow} width={canvasW} height={canvasH} role="img" aria-label={ariaLabel}>
     <!-- day grid -->
-    {#each Array(Math.ceil(layout.horizon) + 1) as _, d (d)}
+    {#each drawnDays as d (d)}
       <line x1={d * pxPerDay} y1="0" x2={d * pxPerDay} y2={layout.rows.length * rowH} class="stroke-slate-800" stroke-width="1" />
       {#if pxPerDay >= 20 || d % 5 === 0}
         <text x={d * pxPerDay + 2} y={layout.rows.length * rowH + 14} font-size="9" class="fill-slate-400">{d}</text>
@@ -67,14 +87,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/each}
 
     <!-- dependency arrows under the bars -->
-    {#each layout.deps as dep (dep.from + '>' + dep.to)}
-      {@const p = depPath(dep, places, pxPerDay)}
-      {#if p}
-        <path d={p} data-testid="dep-{dep.from}-{dep.to}" fill="none" class="stroke-slate-500" stroke-width="1.2" />
-      {/if}
+    {#each drawnDeps as dep (dep.from + '>' + dep.to)}
+      <path d={dep.path} data-testid="dep-{dep.from}-{dep.to}" fill="none" class="stroke-slate-500" stroke-width="1.2" />
     {/each}
 
-    {#each layout.rows as r, i (r.id)}
+    {#each drawnRows as i (layout.rows[i].id)}
+      {@const r = layout.rows[i]}
       {@const y = i * rowH + 6}
       {@const bb = baselineBar(r, variances[r.id], pxPerDay)}
       <g>

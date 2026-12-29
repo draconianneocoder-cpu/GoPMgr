@@ -92,6 +92,28 @@ export function rowPlaces(rows: GanttRow[]): Map<string, { row: GanttRow; index:
   return new Map(rows.map((row, index) => [row.id, { row, index }]));
 }
 
+// depBox is the box around depPath's arrow, or null when it has none. It is
+// found without the text of the path, so that a drawing can ask it of every
+// link and build only those in view.
+export function depBox(
+  dep: { from: string; to: string },
+  places: ReturnType<typeof rowPlaces>,
+  pxPerDay: number,
+  rowH: number = GANTT_ROW_H,
+): { left: number; top: number; right: number; bottom: number } | null {
+  const from = places.get(dep.from);
+  const to = places.get(dep.to);
+  if (!from || !to) return null;
+  const x1 = rowEnd(from.row) * pxPerDay;
+  const x2 = to.row.es * pxPerDay;
+  return {
+    left: Math.min(x1, x2),
+    top: Math.min(from.index, to.index) * rowH + rowH / 2,
+    right: Math.max(x1 + 8, x2),
+    bottom: Math.max(from.index, to.index) * rowH + rowH / 2,
+  };
+}
+
 // depPath builds the elbow SVG path for a dependency arrow. It leaves the
 // predecessor at its real finish (rowEnd — the last split segment end for an
 // interrupted task, else EF) and enters the successor at its ES. Returns

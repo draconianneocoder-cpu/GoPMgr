@@ -18,6 +18,7 @@ const backend = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../../desktop-api', () => ({ get desktopApi() { return backend.current; } }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   autosave.discardAll();
   session.editingId = null;
@@ -70,6 +71,9 @@ async function idReads(kind: string, Editor: Component, doc: (nodes: Item[]) => 
 // item from every link, so memory grew with their product: opening 10,000
 // tasks in the CPM editor needed more than 6 GB (MI-9, MI-10).
 it.each(editors)('%s: opening a chart reads its items in proportion to their number', async (kind, Editor, doc) => {
+  // Some editors draw only what is in and near the window: show all of it.
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(10_000);
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(10_000);
   const small = await idReads(kind, Editor, doc, 40);
   const large = await idReads(kind, Editor, doc, 160);
   expect(large).toBeLessThan(6 * small);
