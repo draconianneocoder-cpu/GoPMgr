@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import AccessNotice from '../auth/AccessNotice.svelte';
   import Spinner from '../Spinner.svelte';
   import { formatPerformanceIndex } from '../../evm-index';
+  import { formatAmount } from '../../amount';
   import { t } from '../../i18n/i18n.svelte';
 
   let projects = $state<ProjectSummary[]>([]);
@@ -106,12 +107,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  function fmtAmount(value: string): string {
-    const negative = value.startsWith('-');
-    const [whole, fraction] = (negative ? value.slice(1) : value).split('.');
-    return `${negative ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
-  }
-
   // ----- Local data-file import -----
   let dataset = $state<Dataset | null>(null);
   let importErr = $state('');
@@ -199,23 +194,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </div>
           <div class="min-w-0">
             <dt class="text-[10px] uppercase tracking-wider text-slate-500">Total budget</dt>
-            <dd class="text-slate-100 font-bold tabular-nums truncate" title={fmtAmount(rollup.total_budgeted_cost)}>
-              {fmtAmount(rollup.total_budgeted_cost)}
+            <dd class="text-slate-100 font-bold tabular-nums [overflow-wrap:anywhere]">
+              {formatAmount(rollup.total_budgeted_cost)}
             </dd>
           </div>
           <div class="min-w-0">
             <dt class="text-[10px] uppercase tracking-wider text-slate-500">Committed</dt>
-            <dd class="text-slate-100 font-bold tabular-nums truncate" title={fmtAmount(rollup.total_committed_cost)}>
-              {fmtAmount(rollup.total_committed_cost)}
+            <dd class="text-slate-100 font-bold tabular-nums [overflow-wrap:anywhere]">
+              {formatAmount(rollup.total_committed_cost)}
             </dd>
           </div>
           <div class="min-w-0">
             <dt class="text-[10px] uppercase tracking-wider text-slate-500">Remaining</dt>
             <dd
-              class="font-bold tabular-nums truncate {rollup.remaining.startsWith('-') ? 'text-red-400' : 'text-emerald-300'}"
-              title={fmtAmount(rollup.remaining)}
+              class="font-bold tabular-nums [overflow-wrap:anywhere] {rollup.remaining.startsWith('-') ? 'text-red-400' : 'text-emerald-300'}"
             >
-              {fmtAmount(rollup.remaining)}
+              {formatAmount(rollup.remaining)}
             </dd>
           </div>
         </dl>
@@ -232,20 +226,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <dl class="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wider text-slate-500">Planned value</dt>
-                <dd class="text-slate-100 font-bold tabular-nums truncate" title={fmtAmount(rollup.total_planned_value)}>
-                  {fmtAmount(rollup.total_planned_value)}
+                <dd class="text-slate-100 font-bold tabular-nums [overflow-wrap:anywhere]">
+                  {formatAmount(rollup.total_planned_value)}
                 </dd>
               </div>
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wider text-slate-500">Earned value</dt>
-                <dd class="text-slate-100 font-bold tabular-nums truncate" title={fmtAmount(rollup.total_earned_value)}>
-                  {fmtAmount(rollup.total_earned_value)}
+                <dd class="text-slate-100 font-bold tabular-nums [overflow-wrap:anywhere]">
+                  {formatAmount(rollup.total_earned_value)}
                 </dd>
               </div>
               <div class="min-w-0">
                 <dt class="text-[10px] uppercase tracking-wider text-slate-500">Actual cost</dt>
-                <dd class="text-slate-100 font-bold tabular-nums truncate" title={fmtAmount(rollup.total_actual_cost)}>
-                  {fmtAmount(rollup.total_actual_cost)}
+                <dd class="text-slate-100 font-bold tabular-nums [overflow-wrap:anywhere]">
+                  {formatAmount(rollup.total_actual_cost)}
                 </dd>
               </div>
               <div class="min-w-0">

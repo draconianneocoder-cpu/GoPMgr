@@ -420,6 +420,12 @@ describe('CostControlPanel', () => {
     expect(app.ListCostEntries).not.toHaveBeenCalled();
   });
 
+  it('sets a quantity apart from its unit in the ledger history', async () => {
+    installApp({ entries: [{ id: 'e1', cost_type_id: 'labor', kind: 'actual', amount: '1200.00', description: 'November engineering', cost_date: '2026-11-30', quantity: '340.000', unit: 'hours', item_name: '', sku: '', supplier_name: '', invoice_reference: '' }] });
+    const { findByRole } = render(CostControlPanel);
+    expect(await findByRole('cell', { name: '340.000 hours' })).toBeInTheDocument();
+  });
+
   it('shows the quantity aggregation table and lets a user attach a file to a ledger entry', async () => {
     const app = installApp({
       entries: [{ id: 'entry-1', cost_type_id: 'labor', kind: 'actual', cost_date: '2026-08-21', description: 'Steel beams', amount: '25.00' }],
@@ -521,9 +527,11 @@ describe('CostControlPanel', () => {
   it('shows an immutable baseline rationale and approval timestamp in history', async () => {
     const approvedAt = '2026-08-20T22:15:00.000000000Z';
     installApp({ baselines: [{ version: 1, currency_code: 'USD', planned: '100.00', contingency: '10.00', cost_baseline: '110.00', management_reserve: '5.00', authorised_funding: '115.00', approved_by: 'alice', approval_note: 'Approved after risk review', approved_at: approvedAt }] });
-    const { findByText } = render(CostControlPanel);
+    const { findByText, getByTitle } = render(CostControlPanel);
     expect(await findByText('Approved after risk review')).toBeInTheDocument();
-    expect(await findByText(approvedAt)).toHaveAttribute('datetime', approvedAt);
+    // The reader's own time is shown, and the exact stored one on pointing at it.
+    expect(getByTitle(approvedAt)).toHaveTextContent(/2026/);
+    expect(getByTitle(approvedAt)).toHaveAttribute('datetime', approvedAt);
   });
 });
 

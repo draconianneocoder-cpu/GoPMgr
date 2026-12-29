@@ -156,7 +156,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <text x={besideX(r)} y={y + 12} font-size="11" font-weight="bold" class="fill-amber-400">!</text>
       {/if}
       {#if note(r)}
-        <text x={noteX(r)} y={y + 12} font-size="9" class="fill-slate-400">{note(r)}</text>
+        <!-- The outline in the page's color keeps a link from crossing out the text. -->
+        <text x={noteX(r)} y={y + 12} font-size="9" class="fill-slate-400 stroke-slate-950" stroke-width="3" paint-order="stroke">{note(r)}</text>
       {/if}
       </g>
     {/each}

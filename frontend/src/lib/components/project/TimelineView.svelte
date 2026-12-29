@@ -10,12 +10,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   //
   // The strip auto-scales: x = (date − minDate) / (maxDate − minDate).
   // Sprint ranges render as a band; point events render as a tick
-  // with a label above/below the strip (alternating to reduce
-  // overlap).
+  // with a label in a row of its own above or below the strip.
 
   import { onMount } from 'svelte';
   import { goto } from '../../session.svelte';
   import Button from '../Button.svelte';
+  import { formatDate, t } from '../../i18n/i18n.svelte';
+  import { LABEL_GAP, placeLabels, type PlacedLabel } from './timeline-labels';
 
   let entries = $state<TimelineEntry[]>([]);
   let holidays = $state<HolidayEvent[]>([]);
@@ -29,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let exportStatus = $state('');
   let exportError = $state('');
   let moveStatus = $state('');
+  let moveError = $state('');
   let movingKey = $state('');
   let timelineSvg = $state<SVGSVGElement | null>(null);
 
@@ -46,10 +48,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const W = 1100;
   const H = 320;
   const PAD_L = 60;
-  const PAD_R = 30;
+  // Room for the text of the last event.
+  const PAD_R = 150;
   const STRIP_Y = 150;
   const STRIP_H = 24;
   const innerW = W - PAD_L - PAD_R;
+  const LABEL_SIZE = 11;
+  const LABEL_ROW_H = 14;
+  const LABEL_ROWS = 8;
 
   onMount(async () => {
     await loadTimeline(true);
@@ -212,13 +218,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function moveTimelineEntry(kind: TimelineKind, sourceID: string, dateISO: string, key: string) {
     movingKey = key;
     moveStatus = '';
+    moveError = '';
     try {
       entries = ((await desktopApi.MoveTimelineEntry(kind, sourceID, dateISO)) ?? []).map((entry) => ({ ...entry, end_date: entry.end_date ?? undefined }));
       error = '';
       await refreshHolidays(entries);
       moveStatus = `Saved ${dateISO}.`;
     } catch (err: any) {
-      moveStatus = `Move failed: ${err}`;
+      moveError = `Move failed: ${err}`;
       await loadTimeline(false);
     } finally {
       movingKey = '';
@@ -255,6 +262,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  const KIND_LABELS = {
+    sprint_start: 'timeline.kind.sprintStart',
+    sprint_end: 'timeline.kind.sprintEnd',
+    deployment: 'timeline.kind.deployment',
+    milestone: 'timeline.kind.milestone',
+    project_start: 'timeline.kind.projectStart',
+    project_end: 'timeline.kind.projectEnd',
+  } as const;
+
   // Non-color, non-shape cue for the same distinction, shown in the
   // detail list below the strip. Undefined milestone_source (e.g. a
   // stale cached response) reads as "charter", matching kindColor's
@@ -264,15 +280,36 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return e.milestone_source === 'chart' ? ' · chart' : ' · charter';
   }
 
+  let labels = $derived(
+    placeLabels(
+      entries.map((e) => ({ x: xFor(entryDisplayDate(e)), text: e.title })),
+      { right: W, fontSize: LABEL_SIZE, maxWidth: 200, rows: LABEL_ROWS },
+    ),
+  );
+  // The holidays reach a month past the events, which can be past the strip.
+  let stripHolidays = $derived(
+    holidays.filter((h) => {
+      const x = xFor(h.date);
+      return x >= PAD_L && x <= PAD_L + innerW;
+    }),
+  );
+  let hiddenLabels = $derived(labels.filter((label) => label === null).length);
+
+  function labelY(label: PlacedLabel): number {
+    return label.side === 'above'
+      ? STRIP_Y - 14 - label.row * LABEL_ROW_H
+      : STRIP_Y + STRIP_H + 30 + label.row * LABEL_ROW_H;
+  }
+
   // Generate a small number of x-axis ticks evenly spaced across
-  // the timeline span. The labels are dates in `MMM d` form.
+  // the timeline span. The labels are dates in `MMM d` form. A project's days
+  // are kept as midnight UTC, which is the day before in the Americas.
   function ticks(): { x: number; label: string }[] {
     const out: { x: number; label: string }[] = [];
     const n = 6;
     for (let i = 0; i <= n; i++) {
-      const t = minMS + (i / n) * span;
-      const date = new Date(t);
-      const label = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const ms = minMS + (i / n) * span;
+      const label = formatDate(ms, { month: 'short', day: 'numeric', timeZone: 'UTC' });
       out.push({ x: PAD_L + ((i / n) * (1 - 0.1) + 0.05) * innerW, label });
     }
     return out;
@@ -302,7 +339,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Timeline</h1>
       {#if !loadFailed}
-        <span class="text-xs text-slate-500">{entries.length} events</span>
+        <span class="text-xs text-slate-500">{t('timeline.events', { count: entries.length })}</span>
       {/if}
     </div>
     <div class="flex gap-2">
@@ -337,7 +374,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="text-xs text-red-400 mb-3" role="alert">{exportError}</p>
     {/if}
     {#if moveStatus}
-      <p class="text-xs text-cyan-400 mb-3">{moveStatus}</p>
+      <p class="text-xs text-cyan-400 mb-3" role="status">{moveStatus}</p>
+    {/if}
+    {#if moveError}
+      <p class="text-xs text-red-400 mb-3" role="alert">{moveError}</p>
     {/if}
 
     {#if loading}
@@ -350,6 +390,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
     {:else}
       <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded p-3">
+        {#snippet eventLabel(e: TimelineEntry, x: number, label: PlacedLabel | null)}
+          <title>{e.title}, {isoDate(e.date)}</title>
+          {#if label}
+            {@const y = labelY(label)}
+            {#if label.row > 0}
+              <line x1={x} y1={label.side === 'above' ? STRIP_Y - 8 : STRIP_Y + STRIP_H + 8} x2={x} y2={y - 4}
+                    style="stroke: rgb(var(--slate-600))" stroke-width="0.75" />
+            {/if}
+            <text x={x + LABEL_GAP} {y} font-size={LABEL_SIZE} style="fill: rgb(var(--slate-300))">{label.text}</text>
+          {/if}
+        {/snippet}
         <svg
           bind:this={timelineSvg}
           width={W}
@@ -366,17 +417,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 style="fill: rgb(var(--slate-800)); stroke: rgb(var(--slate-700))" stroke-width="0.5" />
 
           <!-- Axis ticks -->
-          {#each ticks() as t (t.label + t.x)}
-            <line x1={t.x} y1={STRIP_Y - 4} x2={t.x} y2={STRIP_Y + STRIP_H + 4}
+          {#each ticks() as tick (tick.x)}
+            <line x1={tick.x} y1={STRIP_Y - 4} x2={tick.x} y2={STRIP_Y + STRIP_H + 4}
                   style="stroke: rgb(var(--slate-500))" stroke-width="0.5" />
-            <text x={t.x} y={STRIP_Y + STRIP_H + 16}
+            <text x={tick.x} y={STRIP_Y + STRIP_H + 16}
                   font-size="9" style="fill: rgb(var(--slate-400))" text-anchor="middle">
-              {t.label}
+              {tick.label}
             </text>
           {/each}
 
           <!-- Holidays: faint vertical stripes -->
-          {#each holidays as h (h.date)}
+          {#each stripHolidays as h (h.date)}
             {@const hx = xFor(h.date)}
             <line x1={hx} y1={STRIP_Y} x2={hx} y2={STRIP_Y + STRIP_H}
                   style="stroke: rgb(var(--orange-300))" stroke-width="1" stroke-dasharray="2 2" opacity="0.7" />
@@ -418,13 +469,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         fill="transparent"
                         style="stroke: {movingKey === key ? 'rgb(var(--amber-400))' : 'rgb(var(--cyan-300))'}"
                         stroke-width="1" opacity="0.65" />
-                {#if i % 2 === 0}
-                  <text x={x + 4} y={STRIP_Y - 14}
-                        font-size="9" style="fill: rgb(var(--slate-300))">{e.title}</text>
-                {:else}
-                  <text x={x + 4} y={STRIP_Y + STRIP_H + 30}
-                        font-size="9" style="fill: rgb(var(--slate-300))">{e.title}</text>
-                {/if}
+                {@render eventLabel(e, x, labels[i])}
               </g>
             {:else}
               <g>
@@ -440,33 +485,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <circle cx={x} cy={STRIP_Y + STRIP_H / 2} r="3.5"
                           style="fill: {kindColor(e)}; stroke: rgb(var(--slate-900))" stroke-width="1" />
                 {/if}
-                {#if i % 2 === 0}
-                  <text x={x + 4} y={STRIP_Y - 14}
-                        font-size="9" style="fill: rgb(var(--slate-300))">{e.title}</text>
-                {:else}
-                  <text x={x + 4} y={STRIP_Y + STRIP_H + 30}
-                        font-size="9" style="fill: rgb(var(--slate-300))">{e.title}</text>
-                {/if}
+                {@render eventLabel(e, x, labels[i])}
               </g>
               {/if}
           {/each}
 
           {#if dragging}
             {@const previewX = xFor(dragging.previewISO)}
-            <line x1={previewX} y1={STRIP_Y - 28} x2={previewX} y2={STRIP_Y + STRIP_H + 38}
+            <line x1={previewX} y1={16} x2={previewX} y2={STRIP_Y + STRIP_H + 38}
                   style="stroke: rgb(var(--amber-400))" stroke-width="1" stroke-dasharray="4 3" />
-            <text x={previewX + 5} y={STRIP_Y - 30}
+            <text x={previewX + 5} y={14}
                   font-size="10" style="fill: rgb(var(--amber-400))">{dragging.previewISO}</text>
           {/if}
         </svg>
       </div>
 
+      {#if hiddenLabels > 0}
+        <p class="mt-3 text-xs text-slate-400">{t('timeline.hiddenLabels', { count: hiddenLabels })}</p>
+      {/if}
+
       <!-- Holiday legend -->
-      {#if holidays.length > 0}
+      {#if stripHolidays.length > 0}
         <p class="mt-3 text-[10px] text-slate-500">
           <span class="inline-block w-2 h-2 align-middle"
                 style="background: repeating-linear-gradient(0deg, rgb(var(--orange-300)) 0 2px, transparent 2px 4px)"></span>
-          Dashed lines mark {holidays.length} public holiday{holidays.length === 1 ? '' : 's'} near this project's dates, for the project's country (set in Project Settings).
+          Dashed lines mark {stripHolidays.length} public holiday{stripHolidays.length === 1 ? '' : 's'} near this project's dates, for the project's country (set in Project Settings).
         </p>
       {/if}
 
@@ -485,13 +528,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 onchange={(event) => moveEntryDate(e, (event.currentTarget as HTMLInputElement).value)}
               />
             {:else}
-              <span class="text-[10px] font-mono text-slate-500 w-28">
+              <span class="text-[10px] font-mono text-slate-500 w-32">
                 {isoDate(e.date)}
               </span>
             {/if}
             <span class="inline-block w-2 h-2 rounded-full" style="background:{kindColor(e)}"></span>
             <span class="text-xs text-slate-200 flex-1">{e.title}</span>
-            <span class="text-[10px] text-slate-500 uppercase tracking-widest">{e.kind}{milestoneSourceLabel(e)}</span>
+            <span class="text-[10px] text-slate-500 uppercase tracking-widest">{e.kind ? t(KIND_LABELS[e.kind]) : ''}{milestoneSourceLabel(e)}</span>
           </li>
         {/each}
       </ul>

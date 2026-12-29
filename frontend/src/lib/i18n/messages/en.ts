@@ -37,7 +37,6 @@ export const en = {
   'chartConflict.failed': 'Could not save this chart.',
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
   'chartConflict.leave': 'Back to dashboard',
-  // Shown when an error stopped the open page from updating.
   'help.sigma.phases.title': 'Moving between phases',
   'help.sigma.phases.body':
     'The bar at the top of a project shows the phase it is in. Select a finished phase to read or change its tools; the project stays where it is. Advance Phase moves the project on once the tollgate checks pass.',
@@ -46,6 +45,18 @@ export const en = {
   'help.sigma.capability.step': 'Process Capability',
   'help.sigma.capability.body': '— Cp, Cpk, sigma level and DPMO of the same values between two specification limits. Results are not saved.',
   'help.sigma.controlChart': 'For a baseline process signature, create a Control Chart from the Dashboard.',
+  'timeline.events': { one: '{count} event', other: '{count} events' },
+  'timeline.hiddenLabels': {
+    one: 'The drawing has no room for the name of {count} event. Every event is in the list below.',
+    other: 'The drawing has no room for the names of {count} events. Every event is in the list below.',
+  },
+  'timeline.kind.sprintStart': 'sprint start',
+  'timeline.kind.sprintEnd': 'sprint end',
+  'timeline.kind.deployment': 'deployment',
+  'timeline.kind.milestone': 'milestone',
+  'timeline.kind.projectStart': 'project start',
+  'timeline.kind.projectEnd': 'project end',
+  // Shown when an error stopped the open page from updating.
   'pageFailure.title': 'Something went wrong on this page',
   'pageFailure.advice':
     'What you see may be incomplete or out of date. Open the page again to continue. If an editor has unsaved changes, GoPMgr asks about them first.',

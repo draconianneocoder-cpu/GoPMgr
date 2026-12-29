@@ -214,3 +214,30 @@ func TestRenderChartToPDF_Workflow(t *testing.T) {
 		}
 	}
 }
+
+// The label of a link in an activity diagram lies on a dark lane, where the
+// ink meant for paper was 2.3:1.
+func TestRenderFlow_LinkLabelsAreLegibleOnLanesAndPaper(t *testing.T) {
+	nodes := `"nodes":[{"id":"a","label":"A","swimlane_id":"s"},{"id":"b","label":"B","swimlane_id":"s"}],"edges":[{"from":"a","to":"b","label":"yes"}]}`
+	lane := contrastOnWhite(17.0/255, 24.0/255, 39.0/255)
+	for kind, tc := range map[string]struct {
+		data   string
+		behind float64 // contrast of the background with white
+	}{
+		"activity": {`{"swimlanes":[{"id":"s","name":"Dev"}],` + nodes, lane},
+		"workflow": {`{` + nodes, 1},
+	} {
+		pdf := newTestPDF()
+		if err := RenderChartToPDF(pdf, kind, tc.data, kind, Frame{X: 20, Y: 20, W: 170, H: 120}); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		r, g, b, ok := textColour(outputBytes(t, pdf), "yes")
+		if !ok {
+			t.Fatalf("%s: the label was not drawn", kind)
+		}
+		ratio := contrastOnWhite(r, g, b) / tc.behind
+		if ratio = max(ratio, 1/ratio); ratio < 4.5 {
+			t.Errorf("%s: the label is %.1f:1 on its background, want at least 4.5", kind, ratio)
+		}
+	}
+}

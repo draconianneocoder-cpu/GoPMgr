@@ -4,8 +4,10 @@
 package flow
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"gopmgr/internal/charts/itemid"
 )
@@ -62,16 +64,16 @@ func ParseActivity(raw string) (ActivityDocument, error) {
 //
 // Geometry:
 //
-//   - Each swimlane occupies a vertical column of width SwimlaneWidth.
-//     Columns are placed left-to-right in the order they appear in
-//     Swimlanes.
+//   - Each swimlane occupies a vertical column, placed left-to-right in
+//     the order they appear in Swimlanes. A column is SwimlaneWidth wide
+//     for each step that stands beside another in its fullest row.
 //   - Nodes are vertically ranked by longest path from any source
-//     (same as Workflow), then horizontally placed at the center of
-//     their swimlane's column.
+//     (same as Workflow). Nodes of one rank and swimlane stand side by
+//     side, at most activityColumns in a row, centered in the column.
 //   - If a node has no SwimlaneID (or an unknown one), it is placed
 //     in a "default" column appended at the right.
-//   - Initial and Final nodes are sized smaller (circles); Fork/Join
-//     bars span the full swimlane width minus a margin.
+//   - Initial and Final nodes are sized smaller (circles); a Fork/Join
+//     bar alone in its row spans the full swimlane width minus a margin.
 func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 	if len(doc.Nodes) == 0 {
 		out := newLayout()
@@ -101,60 +103,95 @@ func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 		byID[doc.Nodes[i].ID] = &doc.Nodes[i]
 	}
 
+	laneOf := func(n *Node) int {
+		if i, ok := laneIndex[n.SwimlaneID]; ok && n.SwimlaneID != "" {
+			return i
+		}
+		return defaultLaneIdx
+	}
+
+	// ranks holds the nodes of each rank, those of one lane together. A lane
+	// is as wide as its fullest row, and a rank as high as its fullest lane.
+	ranks := make([][]*Node, len(layers))
+	laneColumns := make([]int, totalLanes)
+	for li, layer := range layers {
+		for _, id := range layer {
+			ranks[li] = append(ranks[li], byID[id])
+		}
+		slices.SortStableFunc(ranks[li], func(a, b *Node) int { return cmp.Compare(laneOf(a), laneOf(b)) })
+		inLane := 0
+		for i, n := range ranks[li] {
+			lane := laneOf(n)
+			if i == 0 || laneOf(ranks[li][i-1]) != lane {
+				inLane = 0
+			}
+			inLane++
+			laneColumns[lane] = max(laneColumns[lane], min(inLane, activityColumns))
+		}
+	}
+	// laneX holds the left edge of each lane, then the right edge of the last.
+	laneX := []float64{0}
+	for i, columns := range laneColumns {
+		laneX = append(laneX, laneX[i]+float64(max(columns, 1))*opt.SwimlaneWidth)
+	}
+
 	rowStride := opt.NodeHeight + opt.RowGap
 
 	out := newLayout()
 	// Swimlane bands first so they render behind nodes on the canvas.
-	for i, s := range doc.Swimlanes {
+	addLane := func(i int, id, name string) {
 		out.Swimlanes = append(out.Swimlanes, SwimlaneLayout{
-			ID:     s.ID,
-			Name:   s.Name,
-			X:      float64(i) * opt.SwimlaneWidth,
-			Y:      0,
-			Width:  opt.SwimlaneWidth,
-			Height: 0, // patched below once we know total height
+			ID: id, Name: name, X: laneX[i], Width: laneX[i+1] - laneX[i], // height patched below
 		})
 	}
+	for i, s := range doc.Swimlanes {
+		addLane(i, s.ID, s.Name)
+	}
 	if hasDefaultLane(doc) {
-		out.Swimlanes = append(out.Swimlanes, SwimlaneLayout{
-			ID:     "",
-			Name:   "(unassigned)",
-			X:      float64(defaultLaneIdx) * opt.SwimlaneWidth,
-			Y:      0,
-			Width:  opt.SwimlaneWidth,
-			Height: 0,
-		})
+		addLane(defaultLaneIdx, "", "(unassigned)")
 	}
 
 	var maxY float64
-	for li, layer := range layers {
-		y := opt.SwimlaneHeaderH + float64(li)*rowStride
-		for _, id := range layer {
-			n := byID[id]
-			laneIdx, ok := laneIndex[n.SwimlaneID]
-			if !ok || n.SwimlaneID == "" {
-				laneIdx = defaultLaneIdx
+	top := opt.SwimlaneHeaderH + opt.RowGap/2
+	for li, rest := range ranks {
+		rows := 1
+		for len(rest) > 0 {
+			lane := laneOf(rest[0])
+			end := slices.IndexFunc(rest, func(n *Node) bool { return laneOf(n) != lane })
+			if end < 0 {
+				end = len(rest)
 			}
+			nodes := rest[:end]
+			rest = rest[end:]
+			laneWidth := laneX[lane+1] - laneX[lane]
+			for i, n := range nodes {
+				row := i / activityColumns
+				rows = max(rows, row+1)
+				inRow := min(len(nodes)-row*activityColumns, activityColumns)
+				rowLeft := laneX[lane] + (laneWidth-float64(inRow)*opt.SwimlaneWidth)/2
 
-			// Node size by shape.
-			w, h := activityNodeSize(n.Shape, opt)
-			x := float64(laneIdx)*opt.SwimlaneWidth + (opt.SwimlaneWidth-w)/2
-
-			out.Nodes = append(out.Nodes, NodeLayout{
-				ID:         n.ID,
-				Label:      n.Label,
-				Shape:      resolveActivityShape(n.Shape),
-				SwimlaneID: n.SwimlaneID,
-				Rank:       li,
-				X:          x,
-				Y:          y,
-				Width:      w,
-				Height:     h,
-			})
-			if y+h > maxY {
-				maxY = y + h
+				w, h := activityNodeSize(n.Shape, opt)
+				x := rowLeft + float64(i%activityColumns)*opt.SwimlaneWidth + (opt.SwimlaneWidth-w)/2
+				if len(nodes) == 1 && (n.Shape == ShapeFork || n.Shape == ShapeJoin) {
+					// The bar spans the parallel steps beside each other.
+					x, w = laneX[lane]+20, laneWidth-40
+				}
+				y := top + float64(row)*rowStride
+				out.Nodes = append(out.Nodes, NodeLayout{
+					ID:         n.ID,
+					Label:      n.Label,
+					Shape:      resolveActivityShape(n.Shape),
+					SwimlaneID: n.SwimlaneID,
+					Rank:       li,
+					X:          x,
+					Y:          y,
+					Width:      w,
+					Height:     h,
+				})
+				maxY = max(maxY, y+h)
 			}
 		}
+		top += float64(rows) * rowStride
 	}
 
 	for _, e := range doc.Edges {
@@ -167,10 +204,14 @@ func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 		out.Swimlanes[i].Height = bottomY
 	}
 
-	out.Width = float64(totalLanes) * opt.SwimlaneWidth
+	out.Width = laneX[totalLanes]
 	out.Height = bottomY
 	return out, nil
 }
+
+// activityColumns is how many steps of one lane and rank stand beside each
+// other. More of them, such as steps not linked yet, continue below.
+const activityColumns = 4
 
 // activityNodeSize returns (width, height) for a given Activity shape.
 func activityNodeSize(shape string, opt LayoutOptions) (float64, float64) {

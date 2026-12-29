@@ -5,6 +5,9 @@ package flow
 
 import (
 	"errors"
+	"fmt"
+	"math/rand/v2"
+	"runtime"
 	"testing"
 )
 
@@ -449,5 +452,103 @@ func TestLayoutActivity_UnassignedNode_AddsDefaultLane(t *testing.T) {
 	}
 	if !found {
 		t.Error("expected unassigned (ID='') swimlane in output")
+	}
+}
+
+// Steps of one swimlane and rank, such as the two ways out of a decision,
+// were placed on top of each other, and the first row touched the lane's name.
+func TestLayoutActivity_KeepsEveryNodeApartAndInsideItsLane(t *testing.T) {
+	shapes := []string{ShapeActivity, ShapeADecision, ShapeFork, ShapeJoin, ShapeInitial, ShapeFinal}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for trial := range 300 {
+		doc := ActivityDocument{Swimlanes: []Swimlane{{ID: "a"}, {ID: "b"}}}
+		count := 1 + rng.IntN(14)
+		for i := range count {
+			doc.Nodes = append(doc.Nodes, Node{
+				ID: fmt.Sprintf("n%02d", i), Shape: shapes[rng.IntN(len(shapes))],
+				SwimlaneID: []string{"a", "b", ""}[rng.IntN(3)],
+			})
+			if i > 0 && rng.IntN(3) > 0 {
+				doc.Edges = append(doc.Edges, Edge{From: fmt.Sprintf("n%02d", rng.IntN(i)), To: fmt.Sprintf("n%02d", i)})
+			}
+		}
+		opt := DefaultOptions()
+		layout, err := LayoutActivity(doc, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lanes := map[string]SwimlaneLayout{}
+		right := 0.0
+		for _, lane := range layout.Swimlanes {
+			if lane.X != right {
+				t.Fatalf("trial %d: lane %q starts at %v, want %v", trial, lane.ID, lane.X, right)
+			}
+			right = lane.X + lane.Width
+			lanes[lane.ID] = lane
+		}
+		if layout.Width != right {
+			t.Fatalf("trial %d: width %v, want %v", trial, layout.Width, right)
+		}
+		for i, n := range layout.Nodes {
+			lane := lanes[n.SwimlaneID]
+			if n.X < lane.X || n.X+n.Width > lane.X+lane.Width || n.Y <= opt.SwimlaneHeaderH || n.Y+n.Height > layout.Height {
+				t.Fatalf("trial %d: node %+v is not inside its lane %+v", trial, n, lane)
+			}
+			for _, m := range layout.Nodes[i+1:] {
+				if n.X < m.X+m.Width && m.X < n.X+n.Width && n.Y < m.Y+m.Height && m.Y < n.Y+n.Height {
+					t.Fatalf("trial %d: %+v lies over %+v", trial, n, m)
+				}
+			}
+			for _, e := range doc.Edges {
+				if e.From != n.ID {
+					continue
+				}
+				for _, m := range layout.Nodes {
+					if m.ID == e.To && m.Y < n.Y+n.Height {
+						t.Fatalf("trial %d: %+v does not come after %+v", trial, m, n)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Steps that nothing links yet all have the first rank.
+func TestLayoutActivity_ManyUnlinkedStepsStayNarrow(t *testing.T) {
+	doc := ActivityDocument{Swimlanes: []Swimlane{{ID: "a"}}}
+	for i := range 100 {
+		doc.Nodes = append(doc.Nodes, Node{ID: fmt.Sprintf("n%02d", i), SwimlaneID: "a"})
+	}
+	layout, err := LayoutActivity(doc, DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if layout.Width != 800 {
+		t.Errorf("width = %v, want 800, for four steps in a row", layout.Width)
+	}
+}
+
+// A chart can hold many lanes and a long chain of steps at once. Holding a
+// place for every pair of rank and lane took 24 bytes each: about 100 MB here.
+func TestLayoutActivity_MemoryFollowsTheStepsNotRanksTimesLanes(t *testing.T) {
+	const n = 2000
+	var doc ActivityDocument
+	for i := range n {
+		id := fmt.Sprintf("%05d", i)
+		doc.Swimlanes = append(doc.Swimlanes, Swimlane{ID: "l" + id, Name: id})
+		doc.Nodes = append(doc.Nodes, Node{ID: id, Label: id, SwimlaneID: "l" + id})
+		if i > 0 {
+			doc.Edges = append(doc.Edges, Edge{From: fmt.Sprintf("%05d", i-1), To: id})
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	out, err := LayoutActivity(doc, DefaultOptions())
+	runtime.ReadMemStats(&after)
+	if err != nil || len(out.Nodes) != n {
+		t.Fatalf("LayoutActivity: %d nodes, %v", len(out.Nodes), err)
+	}
+	if got := (after.TotalAlloc - before.TotalAlloc) >> 20; got > 20 {
+		t.Errorf("laying out %d steps in %d lanes allocated %d MB, want at most 20", n, n, got)
 	}
 }
