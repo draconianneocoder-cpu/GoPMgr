@@ -113,7 +113,8 @@ holidays.
   [package checks of 2026-12-25](native-qualification-2026-12-25.md) used 3.1.0.
 - Wayland, a real Linux screen and a Linux window manager were not used.
 - No Windows desktop has run this version. CI builds it and runs the tests there.
-- The tests in the real app came before newer versions of chart.js, Vite and
-  other npm packages were merged into this change.
+- The tests above came before newer versions of chart.js, Vite and other npm
+  packages were merged into this change. The combined build was tried on macOS
+  only: sign in, open a project, draw a bar chart, quit.
 - Svelte stays at 5.61.1. Version 5.63.0 marks older syntax as deprecated, which
   gives 77 warnings in 35 files, and GoPMgr's type check does not allow warnings.
