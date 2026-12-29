@@ -636,9 +636,8 @@ func (a *App) RepairAndSwap() (db.RepairResult, error) {
 	}
 	afterRepairHeal()
 	// db.IsEncryptedFile's own error branch here (os.Open failing on
-	// the live path, which InformativeSelfHeal above just proved
-	// readable) needs a permission-based fixture this repo has
-	// already judged too fragile for its test suite for the same
+	// the live path, which takeProjectLocked above just opened) needs
+	// a permission-based fixture this repo has already judged too fragile for its test suite for the same
 	// class of branch (see repair_selfheal_test.go's documented
 	// deferral of the non-IsNotExist stat-live branch: root bypasses
 	// permission checks, a mid-test panic leaves an unremovable temp

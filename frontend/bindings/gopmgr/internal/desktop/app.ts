@@ -1519,10 +1519,11 @@ export function RecoveryCodeStatus(): $CancellablePromise<$models.RecoveryCodeSt
 }
 
 /**
- * RepairAndSwap runs InformativeSelfHeal and, when it wrote a healed
- * snapshot, swaps that snapshot into place and refreshes `a.db`. It holds
- * the write lock throughout, so no call can open another project or read
- * the handle mid-swap. A leftover .bak from an earlier run is never swapped
+ * RepairAndSwap checks the open project and, if it is damaged, swaps in a
+ * copy rebuilt from what can be read and refreshes `a.db`. It holds the write
+ * lock throughout, so no call can open another project or read the handle
+ * mid-swap, and it lets the saves that had started end before it makes the
+ * copy (takeProjectLocked). A leftover .bak from an earlier run is never swapped
  * in: it is an older copy of the project, and swapping it over a healthy
  * database would silently roll the project back.
  */

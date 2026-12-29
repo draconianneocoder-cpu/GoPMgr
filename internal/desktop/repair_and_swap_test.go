@@ -346,7 +346,8 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 }
 
 // A swap that fails before closing anything (for example, the snapshot
-// failed its check) keeps the same, still-working handle.
+// failed its check) keeps the handle that the repair works with, and a damage
+// notice that was dismissed stays dismissed.
 func TestRepairAndSwapKeepsTheOpenHandleWhenTheSwapFailsBeforeClosingIt(t *testing.T) {
 	app, _ := openHealableProject(t)
 	if check := mustCheckOpenProject(t, app); !check.Damaged {

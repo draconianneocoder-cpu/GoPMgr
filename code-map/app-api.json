@@ -784,7 +784,7 @@
     {
       "method": "ExportDocumentDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 719,
+      "line": 772,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -795,7 +795,7 @@
     {
       "method": "ExportDocumentODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 728,
+      "line": 781,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -806,7 +806,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1242,
+      "line": 1295,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -816,7 +816,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1315,
+      "line": 1368,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -828,7 +828,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1364,
+      "line": 1417,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -859,7 +859,7 @@
     {
       "method": "ExportScheduleReportCSV",
       "file": "internal/desktop/app_documents.go",
-      "line": 755,
+      "line": 808,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -869,7 +869,7 @@
     {
       "method": "ExportScheduleReportDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 737,
+      "line": 790,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -879,7 +879,7 @@
     {
       "method": "ExportScheduleReportHTML",
       "file": "internal/desktop/app_documents.go",
-      "line": 761,
+      "line": 814,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -889,7 +889,7 @@
     {
       "method": "ExportScheduleReportMSPDI",
       "file": "internal/desktop/app_documents.go",
-      "line": 768,
+      "line": 821,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -899,7 +899,7 @@
     {
       "method": "ExportScheduleReportODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 743,
+      "line": 796,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -909,7 +909,7 @@
     {
       "method": "ExportScheduleReportPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 749,
+      "line": 802,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -1538,7 +1538,7 @@
     {
       "method": "RepairAndSwap",
       "file": "internal/desktop/app_documents.go",
-      "line": 608,
+      "line": 611,
       "params": "",
       "returns": "db.RepairResult, error",
       "uses_internal_packages": [
