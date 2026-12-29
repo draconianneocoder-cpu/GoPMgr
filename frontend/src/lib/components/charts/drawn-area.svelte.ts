@@ -60,9 +60,8 @@ export class DrawnArea {
       });
   }
 
-  // follow is an attachment. It keeps the area up to date. The page scrolls down in
-  // the window and sideways in an element around the drawing, whose events do
-  // not bubble.
+  // follow is an attachment. It keeps the area up to date. What scrolls is the
+  // page or an element around the drawing, whose events do not bubble.
   follow = (element: Element) => {
     const look = () => {
       const box = element.getBoundingClientRect();

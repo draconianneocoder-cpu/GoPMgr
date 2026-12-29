@@ -828,6 +828,30 @@ held its data. One run each with the parts removed, highest memory in MiB:
 
 So this memory mostly follows the area that passes by and not the items on it.
 
+**Since REL-61** the diagram scrolls in an area of its own beside the panel, not with the whole
+page. Scrolling through a tall diagram then takes about half as much, and through a wide one (WBS)
+about the same. Same measuring page, highest memory in MiB; two runs for the activity diagrams with
+500 and 2,000 items, one for the others:
+
+| Drawing | Page scrolls (above) | Diagram scrolls | Diagram scrolls, all but about 20 parts removed |
+| --- | ---: | ---: | ---: |
+| Activity, 500 items | 515–520 | 272–273 | 272 |
+| Activity, 1,000 items | 785–792 | 415 | not run |
+| Activity, 2,000 items | 849–854 | 472–473 | 449 |
+| Cause and effect, 1,000 items | 727–728 | 412 | not run |
+| Workflow, 1,000 items | 456–457 | 341 | not run |
+| WBS, 1,000 items | 351–354 | 343 | not run |
+
+The fishbone editor has no such figure: what was tall there is the list of causes in the panel,
+which now scrolls on its own and was not scrolled in this run.
+
+The Gantt editor still scrolls with the page. In an area of its own it lost rows in the app: when
+its scroll bar was dragged quickly and let go while moving, WebKit showed the new place but told the
+page the one before it (2 of 5 drags), so the rows for the place shown were not built. With the
+page scrolling, 15 such drags left no row out. In the CPM editor, which also builds only the
+visible part, and in the activity editor the reported and the shown place agreed after all of 22
+and 6 such drags.
+
 **In the app** (unsigned local build with the change below, macOS 27, throwaway project), memory
 of the web process in MB, one run each:
 
