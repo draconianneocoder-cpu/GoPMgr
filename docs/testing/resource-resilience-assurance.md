@@ -338,6 +338,9 @@ the schedule as ODT, asked for at the same moment, at `e0640845` ("before") and
 
 Together they take longer now, as decided. One of them alone takes as long as before.
 
+Since 2026-12-29 [every large task is held to the share](#the-memory-share-for-every-large-task-mr-1)
+and leaves the reserve alone, not only the simulation. The table is as of 2026-12-28.
+
 | Requirement | State for this path |
 | --- | --- |
 | MEM-01 | Partial: installed memory is read for the simulation only |
@@ -392,7 +395,8 @@ most half of that and 1 GB less than it, but always 64 MB; 1 GiB where memory ca
 **How a task is estimated.** `startHeavy` reads the computer's memory when the task has its
 turn and asks the task's own check (`internal/desktop/heavy_memory.go`). SQLite counts a
 chart's bytes, tasks, links and the days that its tasks book resources for, without loading
-it. A chart whose bytes alone are too many is not counted.
+it. That took 0.15 s on the Mac and 0.31 s on Ubuntu for 50,000 tasks (10.3 MB). A chart whose
+bytes alone are too many is not counted.
 
 | Task | Base | per stored byte | per task | per link | per booked day |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -1347,7 +1351,7 @@ MR-1 stays partial.
 | Item | Record |
 | --- | --- |
 | Path and phase | The two host paths of the first part, above. |
-| MEM IDs | MEM-01 in part (installed memory, and what is free where the system says; not a container's limit or other running copies of GoPMgr), MEM-03 in part (estimated before the chart is loaded, and only one simulation runs at a time, so two cannot count on the same memory; imports, reports and other heavy work do not count against the limit), MEM-04 in part (a refusal says why and what to do), MEM-11 in part (a refusal is shown; that fewer workers were used is in the result and is not shown), MEM-12 in part (results do not change). |
+| MEM IDs | MEM-01 in part (installed memory, and what is free where the system says; not a container's limit or other running copies of GoPMgr), MEM-03 in part (estimated before the chart is loaded, and only one simulation runs at a time, so two cannot count on the same memory; imports, reports and other heavy work do not count against the limit; [since 2026-12-29](#the-memory-share-for-every-large-task-mr-1) the other large tasks are held to it too, one at a time), MEM-04 in part (a refusal says why and what to do), MEM-11 in part (a refusal is shown; that fewer workers were used is in the result and is not shown), MEM-12 in part (results do not change). |
 | Owners | The owner decided the rule and the values. Plan and result reviewed by a separate model. No independent human review. |
 | Input and output bounds | Unchanged from the first part. The limit adds a bound on workers and refuses a schedule that is too large; it sets no fixed number of tasks. |
 | Rule | [Owner decision, 2026-12-26](../review/simulation-memory-owner-decision-2026-12-26.md): fewer workers first, then a refusal if one does not fit; a cautious fixed limit where memory cannot be read. |

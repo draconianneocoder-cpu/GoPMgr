@@ -132,10 +132,15 @@ func (c workCost) of(e db.ChartExtent) uint64 {
 // chartMemory is c for a stored chart, which is not loaded. One that is not
 // there takes nothing: the task then says so itself.
 func (l memoryLimit) chartMemory(d *db.Database, c workCost, chartID string) (uint64, error) {
-	// A chart whose bytes alone are too many need not be counted.
-	// #nosec G115 -- a third of a uint64 can exceed an int64 only on a
-	// computer with exabytes of memory.
-	e, err := d.ChartExtent(chartID, int64(l.now/c.perByte))
+	// Counting reads the whole chart. One whose bytes alone are too many need
+	// not be counted, nor one whose contents cost nothing.
+	countUpTo := int64(0)
+	if c != (workCost{perByte: c.perByte}) {
+		// #nosec G115 -- a third of a uint64 can exceed an int64 only on a
+		// computer with exabytes of memory.
+		countUpTo = int64(l.now / c.perByte)
+	}
+	e, err := d.ChartExtent(chartID, countUpTo)
 	if errors.Is(err, db.ErrNoChart) {
 		return 0, nil
 	}

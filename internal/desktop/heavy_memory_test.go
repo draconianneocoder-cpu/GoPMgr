@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
@@ -217,6 +218,11 @@ func TestHistogramIsRefusedBeforeItsValuesAreBuilt(t *testing.T) {
 func TestEstimatesCoverWhatLargeTasksUse(t *testing.T) {
 	app, d, _, _ := heavyTestApp(t)
 	useMemory(t, sysmem.Info{Total: 64 * gib}, nil)
+	// The heap that is read includes what is not collected yet, which depends
+	// on what other tests left. Collecting early keeps that small.
+	t.Cleanup(func(percent int) func() {
+		return func() { debug.SetGCPercent(percent) }
+	}(debug.SetGCPercent(10)))
 	path := filepath.Join(t.TempDir(), "schedule.xml")
 	if err := os.WriteFile(path, synthMSPDI(3000), 0o600); err != nil {
 		t.Fatal(err)

@@ -15,8 +15,8 @@ other values of that decision stand.
 | Imports | 25% of installed memory, as for every other large task. The import measurement no longer offers an upper range of up to 40%, which the owner had accepted on 2026-12-01 behind a warning |
 | Small tasks | A task estimated at 64 MB or less runs even when little memory is free. It is still refused if it needs more than the computer's 25% |
 
-**Why.** With one rule, the measurement never offers a limit whose files would then
-be refused. Without the second decision, a computer with less than about 1 GB free
+**Why.** With one rule, the measurement does not offer a limit at which the memory
+share would refuse a schedule like the ones it measured. Without the second decision, a computer with less than about 1 GB free
 would refuse even a small levelling or report. If 1 GB was free, saving keeps at least
 936 MB of it.
 

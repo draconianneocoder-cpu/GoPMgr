@@ -109,9 +109,9 @@ func floorStep(n float64) int {
 
 // recommendImportLimits turns measured samples and the computer's memory
 // into limits. It uses the worst cost per task of any size, not a fitted
-// slope, and at least what importMemory estimates, because the memory limit
-// refuses an import by that (owner decision,
-// docs/review/heavy-work-share-owner-decision-2026-12-29.md). It offers
+// slope, and at least what importMemory estimates for the schedules that are
+// measured, because the memory limit refuses an import by that estimate (owner
+// decision, docs/review/heavy-work-share-owner-decision-2026-12-29.md). It offers
 // nothing measured beyond capacityExtrapolation times the largest size, or
 // beyond that size when costs grow faster than the schedule.
 func recommendImportLimits(samples []CapacitySampleWire, mem sysmem.Info) CapacityReportWire {

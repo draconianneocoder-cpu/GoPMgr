@@ -50,6 +50,11 @@ detailed record of each path that already has one.
 the web view, or only the disk. A chart is one JSON text, so a chart path
 grows with the size of that text.
 
+The table is as of 2026-12-26. Since then the large tasks of P3 to P10 [take turns](#what-can-run-together),
+imports included, and since 2026-12-29 each is refused if it is [estimated to need more than its
+share](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1). This does not
+hold for the timeline, reports of one document and opening a chart.
+
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |
 | P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
