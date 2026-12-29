@@ -35,6 +35,7 @@ vi.mock('../../autosave.svelte', () => ({ autosave: autosaveMock }));
 
 import CPMEditor from './CPMEditor.svelte';
 import { expectExactText } from '../__test_harness__/exact-text';
+import { heavyWork } from '../../heavy-work.svelte';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -231,6 +232,34 @@ describe('CPMEditor stopping a simulation', () => {
     expect(queryByRole('button', { name: 'Stop' })).toBeNull();
     // Keyboard focus was on Stop, which has gone.
     expect(getByRole('button', { name: 'Run' })).toHaveFocus();
+  });
+
+  it('says that a run or an export waits for another task until it starts', async () => {
+    const { getByRole, findByRole } = await open({
+      RunChartMonteCarlo: vi.fn(async () => simResult),
+      ExportChartMonteCarloRiskReport: pending().method,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(await findByRole('button', { name: 'Export PDF/A' }));
+    try {
+      heavyWork.receive({ revision: 1, running: 'report', waiting: ['risk_report'] });
+      expect(await findByRole('button', { name: 'Waiting…' })).toHaveAttribute('id', 'monte-carlo-export');
+      heavyWork.receive({ revision: 2, running: 'risk_report', waiting: [] });
+      expect(await findByRole('button', { name: 'Exporting…' })).toBeDisabled();
+    } finally {
+      heavyWork.reset();
+    }
+  });
+
+  it('says that a run waits for another task', async () => {
+    const { getByRole, findByRole } = await open({ RunChartMonteCarlo: pending().method });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    try {
+      heavyWork.receive({ revision: 1, running: '', waiting: ['simulation'] });
+      expect(await findByRole('button', { name: 'Waiting…' })).toHaveAttribute('id', 'monte-carlo-run');
+    } finally {
+      heavyWork.reset();
+    }
   });
 
   it('shows the result when the run finished before the stop reached it', async () => {

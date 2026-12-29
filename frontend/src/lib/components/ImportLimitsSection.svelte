@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import type { CapacityReportWire, ImportLimitsWire } from '../../../bindings/gopmgr/internal/desktop/models';
   import { desktopApi } from '../desktop-api';
+  import { heavyWork } from '../heavy-work.svelte';
   import { formatDate, formatNumber, t } from '../i18n/i18n.svelte';
 
   let limits = $state<ImportLimitsWire | null>(null);
@@ -83,7 +84,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (measuring || !limits || !limits.measurement_supported) return;
     measuring = true;
     error = '';
-    status = t('importLimits.measuring');
+    status = '';
     try {
       const r = await desktopApi.MeasureImportCapacity();
       limits = { ...limits, measurement: r };
@@ -325,7 +326,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   {/if}
 
-  <p class="text-cyan-400" role="status" aria-live="polite">{status}</p>
+  <p class="text-cyan-400" role="status" aria-live="polite">
+    {#if measuring}
+      {heavyWork.waits('import_measurement') ? t('heavy.waits') : t('importLimits.measuring')}
+    {:else}{status}{/if}
+  </p>
   {#if error}
     <p class="text-red-400" role="alert">{error}</p>
   {/if}

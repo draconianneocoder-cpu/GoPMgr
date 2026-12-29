@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // would describe an older revision. Severity is always written as text.
   import { desktopApi } from '../../desktop-api';
   import { normaliseAuditResult } from '../../desktop-dtos';
+  import { heavyWork } from '../../heavy-work.svelte';
   import { formatNumber, t } from '../../i18n/i18n.svelte';
   import { en, type MessageKey } from '../../i18n/messages/en';
   import { localDateString } from '../../local-date';
@@ -37,6 +38,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let result = $state<ScheduleAuditResult | null>(null);
   let announcement = $state('');
+  let waits = $derived(busy && heavyWork.waits('schedule_audit'));
 
   const severityKey: Record<string, MessageKey> = {
     error: 'audit.severity.error',
@@ -82,7 +84,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // A new run replaces the old result, so a failed run never leaves stale
     // findings beside its error; the status region says the audit started.
     result = null;
-    announcement = t('audit.running');
+    announcement = '';
     try {
       const chartId = currentChartId();
       if (!chartId || !(await saveIfDirty())) {
@@ -135,7 +137,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
   <div class="mt-2">
     <Button variant="secondary" size="compact" onclick={run} disabled={busy}>
-      {busy ? t('audit.running') : t('audit.run')}
+      {#if waits}{t('heavy.waits.short')}{:else}{busy ? t('audit.running') : t('audit.run')}{/if}
     </Button>
   </div>
 
@@ -145,7 +147,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   <!-- Announced politely: the summary when an audit finishes, and the task
        a "Show task" button selected. -->
-  <p role="status" class="sr-only">{announcement || summary}</p>
+  <p role="status" class="sr-only">
+    {#if waits}{t('heavy.waits')}{:else}{busy ? t('audit.running') : announcement || summary}{/if}
+  </p>
 
   {#if result}
     <div class="mt-2 p-2 bg-slate-950 rounded text-xs space-y-2">
@@ -175,10 +179,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <li class="border-t border-slate-800 pt-2">
                 <p>
                   <span
-                    class="font-bold"
-                    class:text-red-300={finding.severity === 'error'}
-                    class:text-amber-300={finding.severity === 'warning'}
-                    class:text-slate-300={finding.severity === 'info'}
+                    class={['font-bold', {
+                      'text-red-300': finding.severity === 'error',
+                      'text-amber-300': finding.severity === 'warning',
+                      'text-slate-300': finding.severity === 'info',
+                    }]}
                   >{t(severityKey[finding.severity] ?? 'audit.severity.info')}</span>
                   <span class="text-slate-400">· {finding.rule} {ruleName(finding.rule)}</span>
                 </p>

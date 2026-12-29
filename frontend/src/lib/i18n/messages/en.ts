@@ -44,6 +44,8 @@ export const en = {
   'heavy.running': 'In progress',
   'heavy.elsewhere': 'A task in another open copy of GoPMgr',
   'heavy.waiting': 'Waiting',
+  'heavy.waits': 'Waiting for another task to finish…',
+  'heavy.waits.short': 'Waiting…',
   'heavy.stopWaiting': 'Stop waiting',
   'heavy.stopFailed': 'The wait could not be stopped: {error}',
   'heavy.kind.simulation': 'Simulation',
