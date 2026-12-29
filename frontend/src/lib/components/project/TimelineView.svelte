@@ -49,7 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const H = 320;
   const PAD_L = 60;
   // Room for the text of the last event.
-  const PAD_R = 90;
+  const PAD_R = 150;
   const STRIP_Y = 150;
   const STRIP_H = 24;
   const innerW = W - PAD_L - PAD_R;
@@ -286,6 +286,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       { right: W, fontSize: LABEL_SIZE, maxWidth: 200, rows: LABEL_ROWS },
     ),
   );
+  // The holidays reach a month past the events, which can be past the strip.
+  let stripHolidays = $derived(
+    holidays.filter((h) => {
+      const x = xFor(h.date);
+      return x >= PAD_L && x <= PAD_L + innerW;
+    }),
+  );
   let hiddenLabels = $derived(labels.filter((label) => label === null).length);
 
   function labelY(label: PlacedLabel): number {
@@ -420,7 +427,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {/each}
 
           <!-- Holidays: faint vertical stripes -->
-          {#each holidays as h (h.date)}
+          {#each stripHolidays as h (h.date)}
             {@const hx = xFor(h.date)}
             <line x1={hx} y1={STRIP_Y} x2={hx} y2={STRIP_Y + STRIP_H}
                   style="stroke: rgb(var(--orange-300))" stroke-width="1" stroke-dasharray="2 2" opacity="0.7" />
@@ -498,11 +505,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
 
       <!-- Holiday legend -->
-      {#if holidays.length > 0}
+      {#if stripHolidays.length > 0}
         <p class="mt-3 text-[10px] text-slate-500">
           <span class="inline-block w-2 h-2 align-middle"
                 style="background: repeating-linear-gradient(0deg, rgb(var(--orange-300)) 0 2px, transparent 2px 4px)"></span>
-          Dashed lines mark {holidays.length} public holiday{holidays.length === 1 ? '' : 's'} near this project's dates, for the project's country (set in Project Settings).
+          Dashed lines mark {stripHolidays.length} public holiday{stripHolidays.length === 1 ? '' : 's'} near this project's dates, for the project's country (set in Project Settings).
         </p>
       {/if}
 
@@ -521,7 +528,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 onchange={(event) => moveEntryDate(e, (event.currentTarget as HTMLInputElement).value)}
               />
             {:else}
-              <span class="text-[10px] font-mono text-slate-500 w-28">
+              <span class="text-[10px] font-mono text-slate-500 w-32">
                 {isoDate(e.date)}
               </span>
             {/if}
