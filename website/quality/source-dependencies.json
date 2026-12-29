@@ -29,8 +29,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         }
       ]
     },
@@ -47,12 +47,12 @@
         {
           "path": "docs/ROADMAP.md",
           "sha256": "d3d998b19cdcf8ab30d23c9938fdf86915d24e8b53f487b050a27d80f644fad0",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         }
       ]
     },
@@ -68,8 +68,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         },
         {
           "path": "docs/INSTALL.md",
@@ -95,8 +95,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         }
       ]
     },
@@ -112,8 +112,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         },
         {
           "path": "docs/INSTALL.md",
@@ -162,7 +162,7 @@
         {
           "path": "docs/ROADMAP.md",
           "sha256": "d3d998b19cdcf8ab30d23c9938fdf86915d24e8b53f487b050a27d80f644fad0",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",
@@ -233,8 +233,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "13ba7d14280f9cf9765ff616a711790ed2825c18b798a99196c4a1214ee00385",
-          "reviewed_commit": "717d5a23ffc6130f5789d0d8f04edcd4bd79248b"
+          "sha256": "ca0b0fc2298f3e73bcf071ea7449d65cee8ccb4121b6f169eb9d827e67e804a8",
+          "reviewed_commit": "68ae7f85a36104384807b31e7172e12c5f794225"
         }
       ]
     },
