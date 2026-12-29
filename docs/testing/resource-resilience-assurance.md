@@ -430,8 +430,51 @@ table and link names searched; for those the measurement is the evidence.
 | MEM-12 | No MEM-T case was run |
 
 NOT RUN: the app with a Gantt chart, the web views on Ubuntu and Windows, and an 8 GB
-computer. **Open:** the drawings still contain what is out of view, and the Gantt editor
-builds every row, link and bar. A separate model, not an independent human, reviewed the plan.
+computer. **Open:** the drawings still contain what is out of view (for CPM, PERT and
+network see the next section), and the Gantt editor builds every row, link and bar. A separate model, not an independent human, reviewed the plan.
+
+### Drawing the visible part of a diagram (MI-9)
+
+The CPM, PERT and network editors share one drawing. With items found by ID it still held
+every task and link: 83,356 page elements for 10,000 tasks. Since 2026-12-28 it holds only
+what lies in the window or within one window of it on each side, and follows scrolling in
+steps of half a window. The first and the last task, the selected one, and the focused one
+with its two neighbours are always there, so Tab and Shift+Tab reach every task in order.
+
+**Measured** in the same page on the same computer, now at `5161f796`, three runs each
+except where the table says one. Highest memory of the web process in MiB:
+
+| CPM | Items by ID | Visible part |
+| --- | ---: | ---: |
+| 2,000 tasks, opened | 378–403 | 222–226, 0.2 s |
+| 10,000 tasks, opened | 1,198–1,208 | 446–470, 0.6 s |
+| 10,000 tasks, scrolled from corner to corner and back | 2,125 (one run) | 986–1,015 |
+| 50,000 tasks, opened | not run | 1,817, 2.7 s (one run) |
+
+While the page scrolled, the drawing never held more than 4,037 elements.
+
+**In the app** (unsigned local build, macOS 27, throwaway project with 10,000 tasks) the web
+process took 344 MB after opening in one run and 250 MB in another, instead of 1,081. After
+the steps below it had reached 707 MB and was back at 174. Seen there: tasks and links
+appear after a jump far down and to the far right; Tab and Shift+Tab move from task to task
+and scroll to them; Connect, a jump down and a click stored the link; a clicked task is
+marked; after two clicks on a task, **+ Node** keeps the new task selected (REL-58).
+
+`LayeredDiagram.test.ts` covers what is drawn, scrolling, the tab order and links that cross
+the window. Of 13 planted faults the tests caught 11. The other two left out the comparison
+of the area's left or top edge, which moves together with its right or bottom edge unless a
+resize happens to cancel the move out.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it adds no queue or limit. Opening a chart is not admitted or counted |
+| MEM-06 to MEM-10 | N/A: no worker, retry or stored state |
+| MEM-11 | Partly: **a screen reader that browses the diagram finds only the tasks that are drawn.** The user guide says so. No screen reader was run |
+| MEM-12 | No MEM-T case was run |
+
+NOT RUN: PERT and network charts in the app, the web views on Ubuntu and Windows, and an
+8 GB computer. **Open:** the memory for 50,000 tasks, and an agreed limit for an open chart.
+A separate model, not an independent human, reviewed the plan and the code.
 
 ### Password settings (MI-6)
 
