@@ -79,6 +79,15 @@ func TestSmallTasksRunWhenLittleMemoryIsFree(t *testing.T) {
 	}
 }
 
+// makeChartsOlder sets the times of the stored charts back, so that the next
+// one saved is the newest. Windows can give two saves in a row the same time.
+func makeChartsOlder(t *testing.T, d *db.Database) {
+	t.Helper()
+	if _, err := d.Conn.Exec(`UPDATE charts SET updated_at_unixnano = updated_at_unixnano - 60000000000`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // What a task needs must include every chart it loads, not only the one that
 // was asked for, and no chart that it does not load.
 func TestLargeTasksCountTheChartsTheyLoad(t *testing.T) {
@@ -129,6 +138,7 @@ func TestLargeTasksCountTheChartsTheyLoad(t *testing.T) {
 	}
 
 	// The newest chart is a small one, so a check of only the first passes.
+	makeChartsOlder(t, d)
 	small.Title += "."
 	if small, err = d.SaveChart(small); err != nil {
 		t.Fatal(err)
@@ -156,6 +166,7 @@ func TestLargeTasksCountTheChartsTheyLoad(t *testing.T) {
 			t.Errorf("%s: %v, want a refusal: %v", tc.name, tc.err, tc.refused)
 		}
 	}
+	makeChartsOlder(t, d)
 	save("cpm", "Large and newest")
 	if err := l.admitScheduleExport(d); err == nil {
 		t.Error("an export of a large newest schedule was admitted")
@@ -227,6 +238,7 @@ func TestEstimatesCoverWhatLargeTasksUse(t *testing.T) {
 	if err := os.WriteFile(path, synthMSPDI(3000), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	makeChartsOlder(t, d)
 	chart, err := importMSPDIInto(d, synthMSPDI(3000), capacityImportOptions, mspdiLimits(""))
 	if err != nil {
 		t.Fatal(err)
