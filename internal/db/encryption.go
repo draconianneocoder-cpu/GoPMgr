@@ -37,8 +37,7 @@ func InitEncryptedDB(path string, dek []byte) (*Database, error) {
 }
 
 // ErrCopyDamaged is returned by OpenEncryptedCopyReadOnly when the copy
-// fails SQLite's integrity check, for example because it was taken while
-// its owner was writing to the original.
+// fails SQLite's integrity check.
 var ErrCopyDamaged = errors.New("db: project copy fails its integrity check")
 
 // OpenEncryptedCopyReadOnly opens a copy of an encrypted project for

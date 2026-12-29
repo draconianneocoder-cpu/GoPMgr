@@ -1,5 +1,5 @@
 {
-  "next_id": 293,
+  "next_id": 294,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2761,6 +2761,14 @@
       "status": "historical",
       "status_evidence": "docs/testing/wails-3-2-upgrade.md",
       "summary": "Wails 3.2.0 upgrade evidence (2026-12-28)"
+    },
+    {
+      "id": "DOC-0293",
+      "path": "docs/review/administrator-view-copy-owner-decision-2026-12-28.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/administrator-view-copy-owner-decision-2026-12-28.md",
+      "summary": "Owner decision, 2026-12-28: the administrator's view takes one snapshot of the project"
     }
   ],
   "planned": [

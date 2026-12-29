@@ -813,7 +813,7 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	if source != nil {
 		defer func() { _ = source.Close() }()
 		// Without a readable name the clone keeps what is stored. Damage is
-		// found by the snapshot, which reads every page in use.
+		// found by the check of the snapshot.
 		if p, err := source.GetProject(); err == nil {
 			storedName = strings.TrimSpace(p.Name)
 		}
@@ -842,10 +842,11 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 		}
 	}()
 	if source != nil {
-		if err := source.SnapshotReadOnly(dest); err != nil {
+		checked, err := snapshotProject(source, dest, dek)
+		if err != nil {
 			return ProjectFile{}, cloneSourceError(err)
 		}
-		if err := os.Chmod(dest, 0o600); err != nil {
+		if err := checked.Close(); err != nil {
 			return ProjectFile{}, err
 		}
 	} else if err := copyProjectFiles(clean, dest); err != nil {
@@ -868,9 +869,45 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	}, nil
 }
 
+// snapshotProject copies the open source to dst and returns the copy, opened
+// for reading. A copy that fails the integrity check is an error. The source
+// is only read, and the caller removes a partial copy.
+func snapshotProject(source *db.Database, dst string, dek []byte) (*db.Database, error) {
+	if err := source.SnapshotReadOnly(dst, dek); err != nil {
+		return nil, err
+	}
+	return db.OpenEncryptedCopyReadOnly(dst, dek)
+}
+
+func isDamagedProject(err error) bool {
+	return db.IsDamaged(err) || errors.Is(err, db.ErrCopyDamaged)
+}
+
+// copyProjectFiles copies the project at src to dst with any -wal and -shm
+// files. The -wal file can hold saved data that src does not have yet, so a
+// file that cannot be copied is an error. The caller removes a partial copy.
+func copyProjectFiles(src, dst string) error {
+	if err := copyFile(src, dst); err != nil {
+		return fmt.Errorf("copy the project: %w", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		info, err := os.Lstat(src + suffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return errors.New("the project's files could not be copied")
+		}
+		if err := copyFile(src+suffix, dst+suffix); err != nil {
+			return fmt.Errorf("copy the project: %w", err)
+		}
+	}
+	return nil
+}
+
 // cloneSourceError says why a project could not be cloned.
 func cloneSourceError(err error) error {
-	if db.IsDamaged(err) {
+	if isDamagedProject(err) {
 		return fmt.Errorf("the project is damaged, so it was not cloned; open it and use Check and repair in Project Settings: %w", err)
 	}
 	return fmt.Errorf("copy the project: %w", err)

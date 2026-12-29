@@ -6,7 +6,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
@@ -49,24 +48,63 @@ func OpenReadOnly(path string) (*Database, error) {
 	return openReadOnly(path, dsn)
 }
 
-// SnapshotReadOnly writes a copy of the project to target, which must not
-// exist. db must come from OpenEncryptedReadOnly or OpenReadOnly. The copy
-// holds one saved state, even if another connection is saving meanwhile, and
-// that save does not have to wait. After an error, target may hold part of a
-// copy, which the caller removes.
-func (db *Database) SnapshotReadOnly(target string) error {
-	ctx := context.Background()
-	conn, err := db.Conn.Conn(ctx)
+// SnapshotReadOnly writes a copy of the encrypted project to target, which
+// must not exist, under the same key. db must come from OpenEncryptedReadOnly.
+// The copy holds one saved state, even if another connection is saving
+// meanwhile, and that save does not have to wait.
+//
+// It copies page by page and not with VACUUM INTO, which leaves out the
+// indexes of an empty table. They can be the only sign of a lost record, and
+// a check of the copy (OpenEncryptedCopyReadOnly) must still find it.
+//
+// After an error, target may hold part of a copy, which the caller removes,
+// and db must not be read again: SQLCipher disables a connection that has read
+// a damaged page.
+func (db *Database) SnapshotReadOnly(target string, dek []byte) (err error) {
+	dsn, err := encryptedDSN(target, dek)
 	if err != nil {
 		return err
 	}
-	// query_only also refuses to write a new file, so it is off for this
-	// connection, which is not used again. mode=ro still protects the project.
-	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
-	if _, err := conn.ExecContext(ctx, "PRAGMA query_only = OFF"); err != nil {
+	out, err := sql.Open(sqlitedriver.Name, dsn)
+	if err != nil {
 		return err
 	}
-	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", target)
+	defer func() { err = errors.Join(err, out.Close()) }()
+	ctx := context.Background()
+	to, err := out.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, to.Close()) }()
+	from, err := db.Conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, from.Close()) }()
+	if err := to.Raw(func(toConn any) error {
+		return from.Raw(func(fromConn any) error {
+			return copyPages(toConn.(*sqlite3.SQLiteConn), fromConn.(*sqlite3.SQLiteConn))
+		})
+	}); err != nil {
+		return err
+	}
+	return ensurePrivateSQLiteFiles(target)
+}
+
+// copyPages copies in one step. In parts, each save by another connection
+// makes the copy start again, so it might never end.
+func copyPages(to, from *sqlite3.SQLiteConn) error {
+	backup, err := to.Backup("main", from, "main")
+	if err != nil {
+		return err
+	}
+	done, err := backup.Step(-1)
+	if finishErr := backup.Finish(); err == nil {
+		err = finishErr
+	}
+	if err == nil && !done {
+		err = errors.New("db: the project is in use")
+	}
 	return err
 }
 
@@ -79,7 +117,7 @@ func IsDamaged(err error) bool { return hasSQLiteCode(err, sqlite3.ErrCorrupt) }
 
 func hasSQLiteCode(err error, code sqlite3.ErrNo) bool {
 	var e sqlite3.Error
-	return errors.As(err, &e) && e.Code == code
+	return errors.As(err, &e) && e.Code&0xff == code // the rest is SQLite's detail
 }
 
 // Resolve symlinks before cleaning .. so SQLite and file guards share the

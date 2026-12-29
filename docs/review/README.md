@@ -24,6 +24,7 @@ as written; later decisions are new records, not edits.
 | DOC-0142 | [`PS-04-owner-decisions-2026-10-27.md`](PS-04-owner-decisions-2026-10-27.md) | decision | historical | PS-04 owner decisions, 2026-10-27 |
 | DOC-0144 | [`PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md`](PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md) | decision | historical | Professional scheduling and project controls: maintainer decision |
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
+| DOC-0293 | [`administrator-view-copy-owner-decision-2026-12-28.md`](administrator-view-copy-owner-decision-2026-12-28.md) | decision | accepted | Owner decision, 2026-12-28: the administrator's view takes one snapshot of the project |
 | DOC-0148 | [`architecture-directive-2026-10-27.md`](architecture-directive-2026-10-27.md) | decision | historical | Maintainer architecture directive, 2026-10-27: addendum and baseline |
 | DOC-0281 | [`audit-owner-decisions-2026-12-24.md`](audit-owner-decisions-2026-12-24.md) | decision | accepted | Owner decisions, 2026-12-24: worker cleanup retry, damaged data, SIPOC readiness and unsaved Six Sigma text |
 | DOC-0258 | [`evm-status-date-owner-decision.md`](evm-status-date-owner-decision.md) | decision | accepted | Earned-value status date: through the end of the day |

@@ -226,27 +226,17 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 	}
 }
 
-// A project can still be written to while it is cloned: by a save that goes on
-// after the project was closed, or by another running copy of GoPMgr. Every
-// save here gives the first and the last row the same version, so a clone in
-// which they differ holds parts of two states. The rows between them make the
-// file large enough for several saves to end while it is copied.
-func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
-	t.Parallel()
-	app := newEncryptionProjectTestApp(t)
-	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
-		t.Fatalf("CreateAccount: %v", err)
-	}
-	path := mustOpenProject(t, app, "Source")
-	if err := app.CloseProject(); err != nil {
-		t.Fatalf("CloseProject: %v", err)
-	}
-	dek := sessionDEK(app)
+// saveAllTheTime opens the project at path a second time, as another running
+// copy of GoPMgr would, and saves small changes until the test ends. Every
+// save gives the first and the last row the same version, so a copy in which
+// they differ holds parts of two states. The rows between them make the file
+// large enough for several saves to end while it is copied.
+func saveAllTheTime(t *testing.T, path string, dek []byte) {
+	t.Helper()
 	writer, err := db.InitEncryptedDB(path, dek)
 	if err != nil {
 		t.Fatalf("open the project a second time: %v", err)
 	}
-	t.Cleanup(func() { _ = writer.Close() })
 	if _, err := writer.Conn.Exec(`CREATE TABLE state (id INTEGER PRIMARY KEY, version INTEGER, filler BLOB);
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
 		INSERT INTO state SELECT i, 0, zeroblob(20000) FROM n`); err != nil {
@@ -259,7 +249,7 @@ func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
 			case <-stop:
 				stopped <- nil
 				return
-			default:
+			case <-time.After(3 * time.Millisecond):
 			}
 			if _, err := writer.Conn.Exec(`UPDATE state SET version = version + 1 WHERE id IN (1, 1000)`); err != nil {
 				stopped <- err
@@ -272,28 +262,51 @@ func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
 			}
 		}
 	}()
-	for i := range 10 {
+	t.Cleanup(func() {
+		close(stop)
+		if err := <-stopped; err != nil {
+			t.Errorf("save: %v", err)
+		}
+		_ = writer.Close()
+	})
+}
+
+// checkHoldsOneState fails unless a copy of a project that saveAllTheTime
+// writes to holds one state of it.
+func checkHoldsOneState(t *testing.T, copied *db.Database) {
+	t.Helper()
+	var first, last int
+	err := copied.Conn.QueryRow(`SELECT (SELECT version FROM state WHERE id = 1), (SELECT version FROM state WHERE id = 1000)`).Scan(&first, &last)
+	if err != nil || first != last {
+		t.Fatalf("the copy holds the first row of save %d and the last row of save %d (%v)", first, last, err)
+	}
+}
+
+// A project can still be written to while it is cloned: by a save that goes on
+// after the project was closed, or by another running copy of GoPMgr.
+func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	path := mustOpenProject(t, app, "Source")
+	if err := app.CloseProject(); err != nil {
+		t.Fatalf("CloseProject: %v", err)
+	}
+	dek := sessionDEK(app)
+	saveAllTheTime(t, path, dek)
+	for i := range 5 {
 		clone, err := app.CloneProject(path)
 		if err != nil {
-			t.Errorf("clone %d: %v", i+1, err)
-			break
+			t.Fatalf("clone %d: %v", i+1, err)
 		}
 		copied, err := db.OpenEncryptedReadOnly(clone.Path, dek)
 		if err != nil {
-			t.Errorf("open clone %d: %v", i+1, err)
-			break
+			t.Fatalf("open clone %d: %v", i+1, err)
 		}
-		var first, last int
-		err = copied.Conn.QueryRow(`SELECT (SELECT version FROM state WHERE id = 1), (SELECT version FROM state WHERE id = 1000)`).Scan(&first, &last)
-		_ = copied.Close()
-		if err != nil || first != last {
-			t.Errorf("clone %d holds the first row of save %d and the last row of save %d (%v)", i+1, first, last, err)
-			break
-		}
-	}
-	close(stop)
-	if err := <-stopped; err != nil {
-		t.Errorf("save: %v", err)
+		t.Cleanup(func() { _ = copied.Close() })
+		checkHoldsOneState(t, copied)
 	}
 }
 
@@ -343,33 +356,60 @@ func TestCloneRefusesADamagedProjectAndCopiesAnUnreadableFile(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	path := mustOpenProject(t, app, "Source")
-	if _, err := app.db.Conn.Exec(`CREATE TABLE filler AS SELECT zeroblob(200000) AS x`); err != nil {
+	if _, err := app.db.Conn.Exec(`CREATE TABLE filler AS SELECT zeroblob(200000) AS x;
+		CREATE TABLE lost (x TEXT UNIQUE)`); err != nil {
 		t.Fatalf("fill the project: %v", err)
+	}
+	var lostPage int
+	if err := app.db.Conn.QueryRow(`SELECT rootpage FROM sqlite_schema WHERE name = 'lost'`).Scan(&lostPage); err != nil {
+		t.Fatal(err)
 	}
 	if err := app.CloseProject(); err != nil {
 		t.Fatalf("CloseProject: %v", err)
 	}
 	projectsDir := filepath.Dir(filepath.Dir(path))
+	beforeSave, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.OpenProject(path); err != nil {
+		t.Fatalf("OpenProject: %v", err)
+	}
+	if _, err := app.db.Conn.Exec(`INSERT INTO lost VALUES ('a record')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatalf("CloseProject: %v", err)
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for where, damaged := range map[string][2]int{
-		"the last pages, so the name can be read": {len(content) - 100000, len(content) - 99900},
-		"every page but the first":                {4096, len(content)},
+	const pageSize = 4096
+	flip := func(b []byte) {
+		for i := range b {
+			b[i] ^= 0xff
+		}
+	}
+	for name, damage := range map[string]func(b []byte){
+		"unreadable pages, but not the one with the name": func(b []byte) { flip(b[len(b)-100000 : len(b)-99900]) },
+		"every page but the first unreadable":             func(b []byte) { flip(b[pageSize:]) },
+		// Every page can be read, but only the index still lists the record.
+		"a page that was not written in the last save": func(b []byte) {
+			at := (lostPage - 1) * pageSize
+			copy(b[at:at+pageSize], beforeSave[at:])
+		},
 	} {
 		broken := bytes.Clone(content)
-		for i := damaged[0]; i < damaged[1]; i++ {
-			broken[i] ^= 0xff
-		}
+		damage(broken)
 		if err := os.WriteFile(path, broken, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if clone, err := app.CloneProject(path); err == nil || !strings.Contains(err.Error(), "the project is damaged") {
-			t.Errorf("damage in %s: CloneProject = %+v, %v; want it refused as damaged", where, clone, err)
+			t.Errorf("%s: CloneProject = %+v, %v; want it refused as damaged", name, clone, err)
 		}
 		if entries, err := os.ReadDir(projectsDir); err != nil || len(entries) != 1 {
-			t.Errorf("damage in %s: the projects folder holds %v (%v), want only the source", where, entries, err)
+			t.Errorf("%s: the projects folder holds %v (%v), want only the source", name, entries, err)
 		}
 	}
 

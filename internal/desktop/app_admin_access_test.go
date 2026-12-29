@@ -324,6 +324,28 @@ func TestAdminViewIncludesChangesStillInTheWriteAheadLog(t *testing.T) {
 	}
 }
 
+// SQLite's integrity check can pass a copy that mixes two saved states, so
+// the copy itself must be of one state (REL-56).
+func TestAdminViewShowsOneStateOfAProjectBeingSaved(t *testing.T) {
+	t.Parallel()
+	app, path := adminAccessApp(t)
+	_, _, bobDEK, err := app.store.SignInHeadless("bob", escrowTestPassword)
+	if err != nil {
+		t.Fatalf("SignInHeadless(bob): %v", err)
+	}
+	defer zeroBytes(bobDEK)
+	saveAllTheTime(t, path, bobDEK)
+	if err := app.AdminOpenUserData("bob", "checking"); err != nil {
+		t.Fatalf("AdminOpenUserData: %v", err)
+	}
+	for i := range 5 {
+		if _, err := app.AdminViewUserProject(path); err != nil {
+			t.Fatalf("view %d: %v", i+1, err)
+		}
+		checkHoldsOneState(t, app.access.view)
+	}
+}
+
 func TestAdminAccessRefusalsInPlainWords(t *testing.T) {
 	t.Parallel()
 	app, _ := adminAccessApp(t)

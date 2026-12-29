@@ -389,3 +389,8 @@ with a warning; phase 2 ships as a backend slice and then the Admin panel
 slice. The phase-1 escrow guard is replaced by one that blocks release until
 users are told at sign-in (phase 3), since decision 2 is accepted but not
 yet built.
+
+Decided 2026-12-28: the copy in item 7 is one snapshot taken by the database
+engine, not a copy of the files, because a copy that mixes two saved states can
+pass the integrity check
+([decision](../review/administrator-view-copy-owner-decision-2026-12-28.md)).
