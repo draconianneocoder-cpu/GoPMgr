@@ -27,9 +27,9 @@ export function createScheduleBaseline(chartId: () => string | null) {
     if (id && id === loadedChart && count > 0) {
       try {
         compared = definedEntries(await desktopApi.CompareScheduleBaseline(id, ''));
-      } catch (err: any) {
+      } catch (err) {
         // Refused, for example, until a repaired chart is stored.
-        refused = String(err?.message ?? err);
+        refused = err instanceof Error ? err.message : String(err);
       }
     }
     if (request !== latest || id !== chartId()) return;
