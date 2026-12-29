@@ -368,8 +368,9 @@ simulation went on to its result. Quitting during a simulation took about a seco
 This check found a defect. A user who left the CPM editor while its levelling waited
 could find the chart levelled afterwards. The simulation was stopped and the wait was
 ended by two calls at once, and the backend may handle them in either order. The wait
-now ends first (`CPMEditor.test.ts`, which failed before). At `840c546f` the same steps
-left the project file and the dates unchanged. Levelling then ran on purpose changed both.
+now ends first (`CPMEditor.test.ts`, which failed before). At `840c546f` the same steps,
+run once on a schedule that was not levelled, wrote nothing to the project's write-ahead
+log and left the dates as they were. Levelling run on purpose afterwards changed both.
 
 NOT RUN in the app: a second task while a save dialog is open, because the dialog blocks
 the page; the Gantt editor; and the windows on Ubuntu and Windows.
