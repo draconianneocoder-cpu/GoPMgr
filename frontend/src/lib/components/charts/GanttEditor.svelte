@@ -524,7 +524,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {@const e = doc.edges[i]}
           {#if gap}<div aria-hidden="true" style="height: {gap * LINK_H}px"></div>{/if}
           <div class="flex items-center gap-1 text-xs" style="height: {LINK_H}px" data-link onfocusin={() => (focusedLink = i)}>
-            <span class="flex-1 truncate text-slate-400">{labelFor(e.from)} → {labelFor(e.to)}</span>
+            <span class="flex-1 truncate text-slate-400" title={`${labelFor(e.from)} → ${labelFor(e.to)}`}>{labelFor(e.from)} → {labelFor(e.to)}</span>
             <input
               bind:value={e.label}
               onchange={onEdit}

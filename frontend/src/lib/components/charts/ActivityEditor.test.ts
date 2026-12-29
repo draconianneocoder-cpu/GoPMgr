@@ -223,6 +223,9 @@ describe('ActivityEditor "Delete edge" button (variant="remove")', () => {
       'text-slate-500 hover:text-red-400 disabled:opacity-50'.split(/\s+/).sort(),
     );
 
+    // Which link this is, in the words of the diagram and not its stored ids.
+    expect(deleteEdgeBtn.closest('li')).toHaveTextContent('Start → End');
+
     await fireEvent.click(deleteEdgeBtn);
     expect(queryByRole('button', { name: 'Delete edge' })).toBeNull();
   });

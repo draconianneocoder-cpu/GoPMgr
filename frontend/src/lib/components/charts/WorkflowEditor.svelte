@@ -202,6 +202,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  function labelFor(id: string): string {
+    return doc.nodes.find((n) => n.id === id)?.label || id;
+  }
+
   function deleteEdge(idx: number) {
     doc.edges = doc.edges.filter((_, i) => i !== idx);
     void refreshLayout();
@@ -429,8 +433,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {#each selectedEdges as e (e.idx)}
                   <li class="bg-slate-950 border border-slate-800 rounded p-2 text-xs">
                     <div class="flex justify-between items-center">
-                      <span class="font-mono text-slate-400">
-                        {e.from} → {e.to}
+                      <span class="min-w-0 break-words text-slate-400">
+                        {labelFor(e.from)} → {labelFor(e.to)}
                       </span>
                       <Button
                         variant="remove"
