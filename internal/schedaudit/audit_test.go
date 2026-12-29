@@ -631,18 +631,24 @@ func TestMissingProgressEvidence(t *testing.T) {
 	}
 }
 
-// SQA-016: A and B both use alice on days 0-2. A stored Overallocated flag
+// SQA-016: A and B both use alice and bob on days 0-2. Each is named once. A stored Overallocated flag
 // is never trusted: C carries one and uses no one.
 func TestOverallocationUsesTheCapacityPlan(t *testing.T) {
 	a, b := tk("A", 3), tk("B", 3)
-	a.Assignments = []kernel.Assignment{{Resource: "alice"}}
-	b.Assignments = []kernel.Assignment{{Resource: "alice"}}
+	a.Assignments = []kernel.Assignment{{Resource: "bob"}, {Resource: "alice"}}
+	b.Assignments = []kernel.Assignment{{Resource: "alice"}, {Resource: "bob"}}
 	c := tk("C", 1)
 	c.Overallocated = true
 	in := base(a, b, c)
-	wantSubjects(t, run(t, in), Overallocation, "A", "B")
+	r := run(t, in)
+	wantSubjects(t, r, Overallocation, "A", "B")
+	for _, f := range r.Findings {
+		if f.Rule == Overallocation && f.Observed != "over capacity: alice, bob" {
+			t.Errorf("%s: observed %q, want alice and bob once each", f.TaskID, f.Observed)
+		}
+	}
 
-	in.Capacity = kernel.ResourceCapacityPlan{Capacities: map[string]float64{"alice": 2}}
+	in.Capacity = kernel.ResourceCapacityPlan{Capacities: map[string]float64{"alice": 2, "bob": 2}}
 	wantSubjects(t, run(t, in), Overallocation)
 }
 

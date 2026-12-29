@@ -56,7 +56,7 @@ below passes against it unmodified.
   schedule), this is the day-total comparison `demand <= capacity + 1e-9`
   of earlier versions.
 - **Empty result.** No conflicts, including an empty or nil task map,
-  returns a nil slice, which marshals to `null`.
+  reports nothing. (Until 2026-12-29 it returned a nil slice.)
 - **Flags.** Every input task's `Overallocated` is cleared first, then set on
   each participant. Detection writes nothing else.
 - **Demand.** Each assignment occurrence adds its effective units times the
@@ -422,6 +422,15 @@ ready-queue scan dominates); whole-day T0 21–27 ms against 12–13 ms,
 because four fixture tasks that assign one resource twice for more than
 it has are now unplaced and search the whole horizon; part-day T1
 3.9–4.0 s and 19.6 MB.
+
+### Interface change, 2026-12-29 (MI-12)
+
+`DetectOverallocations` reports each record to a function and returns no list,
+because a list of every overbooked day took gigabytes. It takes the capacity
+plan; `DetectOverallocationsWithPlan` and the form with a map of capacities are
+gone. The records, their order and the marks are the same. The tests collect them
+with `collectOverallocations`, and only their calls changed. The record's
+`TaskIDs` are valid during the call only.
 
 ## Changing these tests
 

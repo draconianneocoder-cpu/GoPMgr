@@ -439,7 +439,7 @@ type instantSweep struct {
 	workDays map[int][]int // entry -> its sorted split days
 	occ      []occupancy
 	over     [][2]float64 // overloaded segments of the day, ascending
-	found    []int        // the day's participants
+	users    []int        // of the resource, on a day that they all cover whole
 	sweepBuffers
 }
 
@@ -521,9 +521,9 @@ func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]i
 		if demand <= minCap+boundaryEpsilon {
 			return nil, 0, false
 		}
-		s.found = append(s.found[:0], m.active...)
-		slices.Sort(s.found)
-		return s.found, minCap, true
+		s.users = append(s.users[:0], m.active...)
+		slices.Sort(s.users)
+		return s.users, minCap, true
 	}
 
 	s.occ = s.occ[:0]
@@ -562,7 +562,7 @@ func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]i
 	}
 
 	// Participants: entries in use during an overloaded segment.
-	participants := s.found[:0]
+	var participants []int
 	capacity := math.Inf(1)
 	for _, o := range s.occ {
 		j, _ := slices.BinarySearchFunc(s.over, o.start, func(seg [2]float64, at float64) int {
@@ -576,7 +576,6 @@ func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]i
 	}
 	slices.Sort(participants)
 	participants = slices.Compact(participants)
-	s.found = participants
 	for _, e := range participants {
 		capacity = s.minCapacity(e, d, capacity)
 	}

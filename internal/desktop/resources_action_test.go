@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -462,6 +463,25 @@ func TestLevelChartResourcesPriorityCriticalFlipsPersistedOutcome(t *testing.T) 
 	}
 	if on["F"].LevelStart == "" || on["F"].Constraint != "" {
 		t.Errorf("EDF+priorityCritical: F=%+v, want F levelled (yielded to critical C), no constraint", on["F"])
+	}
+}
+
+// A task that needs more of two resources than there is stays overbooked on
+// each of its days, however it is split. Each resource is named once.
+func TestPreviewSplitLevelingNamesWhatStaysOverbooked(t *testing.T) {
+	t.Parallel()
+	app, d, _ := newResourceTestApp(t)
+	c, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "cpm", Title: "Too much", Data: `{"nodes":[
+		{"id":"T","duration":3,"assignments":[{"resource":"carol","units":2},{"resource":"bob","units":2}]}],"edges":[]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := app.PreviewSplitLeveling(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := preview.RemainingOverallocatedResources; !slices.Equal(got, []string{"bob", "carol"}) || preview.ResolvesOverallocation {
+		t.Errorf("still overbooked: %v, resolved %v; want bob and carol, not resolved", got, preview.ResolvesOverallocation)
 	}
 }
 
