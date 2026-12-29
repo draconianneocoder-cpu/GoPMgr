@@ -50,7 +50,7 @@ grows with the size of that text.
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |
 | P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
-| P2 Chart write: save, baseline, scenario | The new text, the stored one, and both again as JSON for the audit entry, which is decoded, encoded and hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 5 s |
+| P2 Chart write: save, baseline, scenario | The new text, the stored one, and both again as JSON for the audit entry, which is decoded, encoded and hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 30 s |
 | P3 Levelling and histogram | The schedule two or three times; for a histogram a demand and a capacity value for each resource and day | Go, web view | None ([KRN-05](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)) | None |
 | P4 Schedule audit | The schedule and every saved baseline of it | Go | None | Stops when the call is cancelled |
 | P5 Timeline and calendar file | Every chart of the project, then a full layout of each CPM and Gantt chart in turn | Go, C | None | None |
@@ -159,8 +159,8 @@ goroutine. Only these wait or refuse:
 
 - two simulations: the second waits;
 - a schedule import and the capacity measurement: the later one is refused;
-- two writes to one project: the second waits up to 5 s, then fails with
-  "database is locked" ([MI-8](#findings));
+- two writes to one project: the second waits up to 30 s (5 s until
+  2026-12-28), then fails with "database is locked" ([MI-8](#findings));
 - one editor's automatic saves: the next one waits for the last.
 
 So a report, a layout, an import and a simulation can hold their memory at the
@@ -201,7 +201,7 @@ numbers below are approved, the contract keeps MR-0 open.
 | MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Fixed 2026-12-28: a hash that asks for more than GoPMgr has ever written is [refused before any work](resource-resilience-assurance.md#password-settings-mi-6) |
 | MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-28: the report reads only the [end of the log](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
-| MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Open, the failure was not reproduced |
+| MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Fixed 2026-12-28: the failure was reproduced with a chart of 41.8 MB, and a save now [waits up to 30 s](resource-resilience-assurance.md#waiting-for-another-save-mi-8) |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.
