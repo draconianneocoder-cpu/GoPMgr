@@ -769,6 +769,23 @@ arm64 and Go 1.27.5 encoded 8,390,945 bytes through the full endpoint and
 matched. This compares JSON payload sizes at the Go boundary. It leaves
 SQLite page I/O, installed-webview latency, and process peak memory unmeasured.
 
+### Document lists and the administrator's view (MI-13, 2026-12-29)
+
+The Dashboard and the report composer read the text of every document to show titles, kinds,
+versions and states. They now use `ListDocumentSummaries`, which reads those columns only. The
+administrator's view of another account's project loaded every chart, histograms included, to show
+the schedules, and every document's text to list titles. It now reads the two lists and then one
+schedule at a time.
+
+`TestListDocumentSummariesKeepProjectKindAndTimestampOrder` checks project, kind and order in
+both schema shapes, with a document whose text is missing. `TestAdminViewLoadsOnlyWhatItShows`
+views a project with a 24 MiB histogram and a 24 MiB document: each view allocated 25 MB before
+and must now stay below half of that. Six faults were planted and caught. The web view was not measured.
+
+`ListCharts`, `ListScheduleBaselines` and `ListDocuments` are no longer methods of the app: no
+window called the first two, and the third has no caller left. The tests that used them read the same records
+through the methods that remain.
+
 ### Scoped baseline reads (MI-3)
 
 CPM and Gantt use the count for the chart they display. The picker and
