@@ -33,7 +33,7 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "3786e4a9e5c6018996a23873ae44322bce23819a1f6886e0a5caad563c197220",
+      "sha256": "6af5fb173bb9bdf92f0f2f2014573de5776a60cabe2025afab8014404d5e9640",
       "size": 2188,
       "mode": "100644"
     },
@@ -43,17 +43,17 @@
       "mode": "100644"
     },
     "content/docs/_index.md": {
-      "sha256": "0d264015c731665c0291c992ea1d6a01869989cfed39954ea0531eda00521b82",
+      "sha256": "5200bcea8e9f7c22f6ff29476b456627134f770df1c2b3dd8a23bf3ca3214528",
       "size": 4510,
       "mode": "100644"
     },
     "content/docs/getting-started/_index.md": {
-      "sha256": "1be94b9ff5c9c5709105f33b5d5f33e044257268d1318b2cbaa1eace9bb15ffd",
+      "sha256": "8eea8d9e0c1bb979df72c8683b3ab451e2a6527d709dc9eab0c2de6617bd48e5",
       "size": 2279,
       "mode": "100644"
     },
     "content/docs/getting-started/first-project.md": {
-      "sha256": "c485f226072ac765b16cb2db0714f424b2cd31a55464fc2b0eaffb7cbbba4c11",
+      "sha256": "d5297978da1a4f53b41c012bd4b302402a6e993249fd65ce607692468d4259ce",
       "size": 2880,
       "mode": "100644"
     },
@@ -63,7 +63,7 @@
       "mode": "100644"
     },
     "content/features/_index.md": {
-      "sha256": "1e21d2bda638c2de5e87875297113e2cb147f4488bf2dd1fbb57ea61a4c40473",
+      "sha256": "fce2536cc20f3f3d2157eefc41813a8ac20a8a6d22b44b37576d3e8d723bec5e",
       "size": 7060,
       "mode": "100644"
     },
@@ -73,12 +73,12 @@
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
-      "sha256": "6d09d7dc0f3bd3a67f3814e393f39f3ed572bb5b94e7bc76718aa1d1fe7da02f",
+      "sha256": "e741e034146779bb954eb3778b58382b247060094a111f7f29ed7c426f94dd19",
       "size": 8943,
       "mode": "100644"
     },
     "content/security/_index.md": {
-      "sha256": "1ffaac71e84d74040fdc35ffe3cc54618638a809d07e91d86d0e846a479e3757",
+      "sha256": "72435e4ce87d6ab0f56d608046393626a9bfe5c8f8c258af07ac7ca3f787b9da",
       "size": 2180,
       "mode": "100644"
     },
@@ -163,7 +163,7 @@
       "mode": "100644"
     },
     "quality/source-dependencies.json": {
-      "sha256": "f0802bd9237dee7e4749640af74f082026b8e5ebacfcdca2d24c27d489ca2266",
+      "sha256": "7fdd67aabc8b332a788a6f32a020fe5064ab06be22904241f5905b5518c7aa39",
       "size": 9186,
       "mode": "100644"
     },
