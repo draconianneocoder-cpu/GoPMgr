@@ -425,6 +425,10 @@ needs more. The message says how much it needs, how much it may use and what you
 can do, such as closing other programs or choosing fewer report sections. Your
 project is not changed. A small task runs even when little memory is free.
 
+An import, a resource histogram and levelling also do not make a chart that would
+be too large to save after you edit it, about 66 MB. The message says so, and
+your project is not changed.
+
 The CPM editor aside also has a **Schedule quality** panel. Choose the
 thresholds (GoPMgr default or DCMA-style, which is guidance, not a DCMA
 assessment) and a status date, then choose **Run audit**. GoPMgr first saves
@@ -746,7 +750,8 @@ several gigabytes of memory while it is imported, and if the computer does
 not have it, GoPMgr may stop responding or close. Save your work before
 importing a large file and raise the limit a step at a time. Whatever the
 limit, GoPMgr does not import a file that it estimates to need more than a
-quarter of the computer's memory. The limit
+quarter of the computer's memory, or one whose chart would be too large to
+save after an edit (about 66 MB). The limit
 covers importing only; opening and editing schedules this large has not
 been tested. Each account keeps its own limit, and **Reset** returns it to
 100,000.

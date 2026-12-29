@@ -812,7 +812,11 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 	if err != nil {
 		return LevelResult{}, err
 	}
+	before := chartCallBytes(c)
 	c.Data = string(blob)
+	if err := admitMadeChart(heavyLevelling, before, c); err != nil {
+		return LevelResult{}, err
+	}
 	if _, err := chartUpdateResult(d.SaveChart(c)); err != nil {
 		return LevelResult{}, err
 	}
@@ -1078,6 +1082,9 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		return db.Chart{}, err
 	}
 	target.Data = string(blob)
+	if err := admitMadeChart(heavyHistogram, 0, target); err != nil {
+		return db.Chart{}, err
+	}
 	return chartSaveResult(d.SaveChart(target))
 }
 
@@ -1454,6 +1461,9 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 		Data:      string(blob),
 		Config:    string(receipt),
 	}}
+	if err := admitMadeChart(heavyScheduleImport, 0, prepared.chart); err != nil {
+		return preparedMSPDIImport{}, err
+	}
 	if startProj.StartDate != proj.StartDate {
 		prepared.adoptedStartDate = startProj.StartDate
 	}
