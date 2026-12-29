@@ -400,6 +400,19 @@ html {
   }
 }
 
+/* No button is smaller than 24 by 24 px, so that a pointer or a finger hits it
+   (WCAG 2.5.8). A link within a sentence keeps the height of its line. */
+@layer base {
+  button {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+  :is(p, li) button.underline {
+    min-width: 0;
+    min-height: 0;
+  }
+}
+
 /* Visible keyboard-focus indicator. Most components apply Tailwind's
    `outline-none` (which is a transparent outline, not `outline: none`),
    so keyboard users had no focus ring on buttons. This unlayered rule
