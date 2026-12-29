@@ -446,13 +446,12 @@ export function ChooseTSARootCertFile(): $CancellablePromise<string> {
 }
 
 /**
- * CloneProject duplicates a project file under a new, non-conflicting name in
- * the same folder and returns the new ProjectFile. The file is copied and the
- * new name is then stored in the copy; a project whose name cannot be read is
- * only copied. An encrypted project's clone stays encrypted under the same
- * user DEK.
- * WAL/SHM sidecars are copied when present so no committed data is lost if the
- * source had uncheckpointed pages.
+ * CloneProject copies a project under a new name into a new folder of the
+ * user's projects folder and returns the new ProjectFile. The clone holds one
+ * saved state of the project, also while the project is open or being saved,
+ * and stays encrypted under the same user DEK. A damaged project is refused. A
+ * file that is not a database, or that the key does not open, is copied as it
+ * is.
  */
 export function CloneProject(path: string): $CancellablePromise<$models.ProjectFile> {
     return $Call.ByName("gopmgr/internal/desktop.App.CloneProject", path);

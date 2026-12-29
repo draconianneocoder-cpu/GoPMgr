@@ -788,13 +788,12 @@ func (a *App) ListProjectDeletions() ([]ProjectDeletionWire, error) {
 	return out, nil
 }
 
-// CloneProject duplicates a project file under a new, non-conflicting name in
-// the same folder and returns the new ProjectFile. The file is copied and the
-// new name is then stored in the copy; a project whose name cannot be read is
-// only copied. An encrypted project's clone stays encrypted under the same
-// user DEK.
-// WAL/SHM sidecars are copied when present so no committed data is lost if the
-// source had uncheckpointed pages.
+// CloneProject copies a project under a new name into a new folder of the
+// user's projects folder and returns the new ProjectFile. The clone holds one
+// saved state of the project, also while the project is open or being saved,
+// and stays encrypted under the same user DEK. A damaged project is refused. A
+// file that is not a database, or that the key does not open, is copied as it
+// is.
 func (a *App) CloneProject(path string) (ProjectFile, error) {
 	clean, s, err := a.projectPathFor(path)
 	if err != nil {
@@ -806,7 +805,19 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	}
 	defer zeroBytes(dek)
 	projectsDir := filepath.Join(s.user.DataDir, "projects")
-	storedName := storedProjectName(clean, dek)
+	source, err := db.OpenEncryptedReadOnly(clean, dek)
+	if err != nil && !db.IsNotADatabase(err) {
+		return ProjectFile{}, cloneSourceError(err)
+	}
+	storedName := ""
+	if source != nil {
+		defer func() { _ = source.Close() }()
+		p, err := source.GetProject()
+		if err != nil && !errors.Is(err, db.ErrNoProject) {
+			return ProjectFile{}, cloneSourceError(err)
+		}
+		storedName = strings.TrimSpace(p.Name)
+	}
 	srcName := storedName
 	switch {
 	case srcName != "":
@@ -824,23 +835,15 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	if err != nil {
 		return ProjectFile{}, err
 	}
-	// When the source is the currently-open project, raw file copy can race
-	// against a WAL checkpoint and produce a clone missing committed data.
-	// Use VACUUM INTO for an atomic, fully-checkpointed snapshot instead.
-	a.mu.RLock()
-	isOpen := a.db != nil && samePath(a.dbPath, clean)
-	openDB := a.db
-	a.mu.RUnlock()
-
 	cloned := false
 	defer func() {
 		if !cloned {
 			_ = os.RemoveAll(filepath.Dir(dest)) // the folder newProjectPath made for this clone
 		}
 	}()
-	if isOpen {
-		if err := openDB.CreateSnapshot(dest); err != nil {
-			return ProjectFile{}, fmt.Errorf("clone snapshot: %w", err)
+	if source != nil {
+		if err := source.SnapshotReadOnly(dest); err != nil {
+			return ProjectFile{}, cloneSourceError(err)
 		}
 		if err := os.Chmod(dest, 0o600); err != nil {
 			return ProjectFile{}, err
@@ -863,6 +866,14 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 		Name:     cloneName,
 		Modified: modified,
 	}, nil
+}
+
+// cloneSourceError says why a project could not be cloned.
+func cloneSourceError(err error) error {
+	if db.IsDamaged(err) {
+		return fmt.Errorf("the project is damaged, so it was not cloned; open it and use Check and repair in Project Settings: %w", err)
+	}
+	return fmt.Errorf("copy the project: %w", err)
 }
 
 // renameProjectFile stores name in the project database at path.

@@ -4,11 +4,16 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	sqlite3 "github.com/mutecomm/go-sqlcipher/v4"
 
 	"gopmgr/internal/crypto"
 	"gopmgr/internal/sqlitedriver"
@@ -42,6 +47,39 @@ func OpenReadOnly(path string) (*Database, error) {
 		return nil, err
 	}
 	return openReadOnly(path, dsn)
+}
+
+// SnapshotReadOnly writes a copy of the project to target, which must not
+// exist. db must come from OpenEncryptedReadOnly or OpenReadOnly. The copy
+// holds one saved state, even if another connection is saving meanwhile, and
+// that save does not have to wait. After an error, target may hold part of a
+// copy, which the caller removes.
+func (db *Database) SnapshotReadOnly(target string) error {
+	ctx := context.Background()
+	conn, err := db.Conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	// query_only also refuses to write a new file, so it is off for this
+	// connection, which is not used again. mode=ro still protects the project.
+	defer func() { _ = conn.Raw(func(any) error { return driver.ErrBadConn }) }()
+	if _, err := conn.ExecContext(ctx, "PRAGMA query_only = OFF"); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", target)
+	return err
+}
+
+// IsNotADatabase reports whether err says that a file is not a database, or
+// not one that the key opens.
+func IsNotADatabase(err error) bool { return hasSQLiteCode(err, sqlite3.ErrNotADB) }
+
+// IsDamaged reports whether err says that a database file is damaged.
+func IsDamaged(err error) bool { return hasSQLiteCode(err, sqlite3.ErrCorrupt) }
+
+func hasSQLiteCode(err error, code sqlite3.ErrNo) bool {
+	var e sqlite3.Error
+	return errors.As(err, &e) && e.Code == code
 }
 
 // Resolve symlinks before cleaning .. so SQLite and file guards share the
