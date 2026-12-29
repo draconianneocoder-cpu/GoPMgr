@@ -74,9 +74,9 @@ func ParseActivity(raw string) (ActivityDocument, error) {
 //     bars span the full swimlane width minus a margin.
 func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 	if len(doc.Nodes) == 0 {
-		return Layout{
-			Swimlanes: layoutEmptySwimlanes(doc.Swimlanes, opt),
-		}, nil
+		out := newLayout()
+		out.Swimlanes = layoutEmptySwimlanes(doc.Swimlanes, opt)
+		return out, nil
 	}
 
 	_, layers, ok := layerNodes(doc.Nodes, doc.Edges)
@@ -103,7 +103,7 @@ func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 
 	rowStride := opt.NodeHeight + opt.RowGap
 
-	out := Layout{}
+	out := newLayout()
 	// Swimlane bands first so they render behind nodes on the canvas.
 	for i, s := range doc.Swimlanes {
 		out.Swimlanes = append(out.Swimlanes, SwimlaneLayout{

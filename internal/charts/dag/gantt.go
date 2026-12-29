@@ -100,7 +100,11 @@ func workDayRuns(t *kernel.Task) []WorkSegment {
 }
 
 func ganttFromDoc(doc LayeredDocument, tasks map[string]*kernel.Task, anchored bool) GanttLayout {
-	layout := GanttLayout{Anchored: anchored}
+	layout := GanttLayout{
+		Rows:     make([]GanttRow, 0, len(doc.Nodes)),
+		Deps:     make([]GanttDep, 0, len(doc.Edges)),
+		Anchored: anchored,
+	}
 	for _, n := range doc.Nodes {
 		layout.Rows = append(layout.Rows, GanttRow{
 			ID:                  n.ID,

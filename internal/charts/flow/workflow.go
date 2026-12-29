@@ -62,7 +62,7 @@ func ParseWorkflow(raw string) (WorkflowDocument, error) {
 //     accounts for the diamond's full footprint.
 func LayoutWorkflow(doc WorkflowDocument, opt LayoutOptions) (Layout, error) {
 	if len(doc.Nodes) == 0 {
-		return Layout{}, nil
+		return newLayout(), nil
 	}
 
 	_, layers, ok := layerNodes(doc.Nodes, doc.Edges)
@@ -80,7 +80,7 @@ func LayoutWorkflow(doc WorkflowDocument, opt LayoutOptions) (Layout, error) {
 	colStride := opt.NodeWidth + opt.ColGap
 
 	var (
-		out  Layout
+		out  = newLayout()
 		minX float64
 		maxX float64
 		maxY float64

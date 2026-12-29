@@ -227,8 +227,9 @@ func DefaultLayeredOptions() LayeredLayoutOptions {
 //
 // Returns ErrCycle if the graph is not acyclic.
 func LayoutLayered(doc LayeredDocument, opt LayeredLayoutOptions) (Layout, error) {
+	out := newLayout()
 	if len(doc.Nodes) == 0 {
-		return Layout{}, nil
+		return out, nil
 	}
 
 	// Index by ID for fast lookup.
@@ -350,7 +351,6 @@ func LayoutLayered(doc LayeredDocument, opt LayeredLayoutOptions) (Layout, error
 	rowStride := opt.NodeHeight + opt.RowGap
 
 	var (
-		out  Layout
 		maxY float64
 		maxX float64
 	)

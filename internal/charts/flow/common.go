@@ -79,6 +79,9 @@ type Layout struct {
 	Height    float64          `json:"height"`
 }
 
+// newLayout has empty lists, which the window needs: a nil one is null there.
+func newLayout() Layout { return Layout{Nodes: []NodeLayout{}, Edges: []EdgeLayout{}} }
+
 // LayoutOptions controls visual spacing for the top-down flow layout.
 type LayoutOptions struct {
 	NodeWidth  float64
