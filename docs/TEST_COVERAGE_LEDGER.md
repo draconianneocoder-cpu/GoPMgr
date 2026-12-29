@@ -289,7 +289,7 @@ Working-day/holiday calendars per country, used by scheduling.
 | --- | --- | --- | --- | --- |
 | `calendar_test.go` (updated 2026-12-23) | 9 | `For` (country lookup + fallback), `IsWorkday` (weekends, and New Year's Day as a non-workday in every supported country), `HolidaysIn`, supported policies | table-driven | Every supported country's policy must actually validate against its declared regions (not silently accept garbage), and each country's holiday pack must be loaded, since scheduling skips non-workdays. The `IsHoliday`/`WorkdaysFrom` tests went with those unused functions (2026-09-29); fault-seeded by dropping the DE holiday pack. 2026-12-23 (REL-31): the default time zone is accepted for every country, including "UK" and one without a policy, and a holiday range over 200 years is refused. |
 
-## `internal/charts` — 95.3%
+## `internal/charts` — 96.1%
 
 Chart taxonomy/dispatch layer: 22 chart kinds routed to one of 4 layout engines (DAG, Stats, Matrix, Flow).
 
@@ -299,7 +299,7 @@ Chart taxonomy/dispatch layer: 22 chart kinds routed to one of 4 layout engines 
 | `validate_test.go` (added 2026-12-28) | 2 | `Validate` gives the error that `Layout` gives, for schedules with a cycle, an own successor, an ID used twice, values beyond the limit and text that is not JSON; of a CPM or Gantt chart it makes no layout (MR-0) | table-driven comparison with `Layout`, allocation, fault seeding | Every save and MSPDI import depends on it: a missed error would store a chart that the editor cannot show. Three planted faults were caught. That `App.SaveChart` calls it, and not `Layout`, has no test, because the difference is only memory and time |
 | `engines_schedule_test.go` | 4 | `LayoutWithSchedulePlan` (CPM date-anchoring dispatch); CPM and Gantt layouts, anchored or not, report stale levelling (2026-11-21) | unit | Only CPM charts anchor to real dates; other DAG-family charts must delegate to plain layout, and a zero project start must fall back safely rather than producing garbage dates. |
 
-## `internal/charts/dag` — 97.0%
+## `internal/charts/dag` — 96.6%
 
 DAG-family chart engines: WBS, CPM/Network/PERT, layered (Workflow-adjacent), Fishbone, causal tree.
 
@@ -464,7 +464,7 @@ which the tests of its callers check.
 ordinary file in its folder is open to all users, because the usual test folder
 is private and would pass with no protection at all.
 
-## `internal/db` — 79.9%
+## `internal/db` — 80.1%
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
