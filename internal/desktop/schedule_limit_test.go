@@ -53,7 +53,7 @@ func TestSaveChartRejectsAnOverlongSchedule(t *testing.T) {
 	for _, kind := range []string{"cpm", "gantt"} {
 		_, err := app.SaveChart(db.Chart{Kind: kind, Title: "Too long", Data: overlongChartData})
 		assertScheduleTooLong(t, "SaveChart("+kind+")", err)
-		if saved, err := d.ListCharts("project-1", kind); err != nil || len(saved) != 0 {
+		if saved, err := storedCharts(d, "project-1", kind); err != nil || len(saved) != 0 {
 			t.Fatalf("after refused save: %d %s charts stored (err %v), want 0", len(saved), kind, err)
 		}
 	}
@@ -80,7 +80,7 @@ func TestImportRefusesAnOverlongScheduleAndStoresNothing(t *testing.T) {
 	if !errors.Is(err, kernel.ErrScheduleTooLong) || !strings.Contains(err.Error(), "this file was not imported") {
 		t.Fatalf("import = %v, want a not-imported kernel.ErrScheduleTooLong", err)
 	}
-	if saved, err := d.ListCharts("project-1", "cpm"); err != nil || len(saved) != 0 {
+	if saved, err := storedCharts(d, "project-1", "cpm"); err != nil || len(saved) != 0 {
 		t.Fatalf("after refused import: %d charts stored (err %v), want 0", len(saved), err)
 	}
 	proj, err := d.GetProject()

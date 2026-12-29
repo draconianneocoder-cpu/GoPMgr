@@ -158,17 +158,8 @@ func (db *Database) ListDocuments(projectID, kind string) ([]Document, error) {
 	if err != nil || len(present) == 0 {
 		return nil, err
 	}
-	query := `SELECT id, project_id, kind, title, content, template_id, version, status, created_at, updated_at FROM documents WHERE project_id = ?`
-	args := []any{projectID}
-	if kind != "" {
-		query += " AND kind = ?"
-		args = append(args, kind)
-	}
 	_, numericOrder := present["updated_at_unixnano"]
-	if numericOrder {
-		query += " ORDER BY updated_at_unixnano DESC"
-	}
-	rows, err := db.Conn.Query(query, args...)
+	rows, err := db.queryDocumentList(projectID, kind, "id, project_id, kind, title, content, template_id, version, status, created_at, updated_at", numericOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +182,63 @@ func (db *Database) ListDocuments(projectID, kind string) ([]Document, error) {
 		})
 	}
 	return out, nil
+}
+
+// DocumentSummary holds what a list of documents shows, and not the content.
+type DocumentSummary struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	Version   int    `json:"version"`
+	Status    string `json:"status"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// ListDocumentSummaries lists what ListDocuments does, in the same order,
+// without reading the documents' content.
+func (db *Database) ListDocumentSummaries(projectID, kind string) ([]DocumentSummary, error) {
+	present, err := db.columnSet("documents")
+	if err != nil || len(present) == 0 {
+		return nil, err
+	}
+	_, numericOrder := present["updated_at_unixnano"]
+	rows, err := db.queryDocumentList(projectID, kind, "id, kind, title, version, status, updated_at", numericOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []DocumentSummary
+	for rows.Next() {
+		var d DocumentSummary
+		if err := rows.Scan(&d.ID, &d.Kind, &d.Title, &d.Version, &d.Status, &d.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !numericOrder {
+		sort.SliceStable(out, func(i, j int) bool {
+			return legacyTimestampUnixNano(out[i].UpdatedAt) > legacyTimestampUnixNano(out[j].UpdatedAt)
+		})
+	}
+	return out, nil
+}
+
+// columns comes only from the caller's fixed projection.
+func (db *Database) queryDocumentList(projectID, kind, columns string, numericOrder bool) (*sql.Rows, error) {
+	query := "SELECT " + columns + " FROM documents WHERE project_id = ?"
+	args := []any{projectID}
+	if kind != "" {
+		query += " AND kind = ?"
+		args = append(args, kind)
+	}
+	if numericOrder {
+		query += " ORDER BY updated_at_unixnano DESC"
+	}
+	return db.Conn.Query(query, args...)
 }
 
 // DeleteDocument removes a document by ID and adds actions to the plain audit

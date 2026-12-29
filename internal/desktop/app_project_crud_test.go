@@ -25,7 +25,7 @@ func TestAppMethodsRequireOpenProject(t *testing.T) {
 		name string
 		call func() error
 	}{
-		{"ListDocuments", func() error { _, err := app.ListDocuments("charter"); return err }},
+		{"ListDocumentSummaries", func() error { _, err := app.ListDocumentSummaries("charter"); return err }},
 		{"GetDocument", func() error { _, err := app.GetDocument("missing"); return err }},
 		{"ListStakeholders", func() error { _, err := app.ListStakeholders(""); return err }},
 		{"SaveStakeholder", func() error { _, err := app.SaveStakeholder(db.Stakeholder{}); return err }},
@@ -83,7 +83,7 @@ func TestListDocumentsAndGetDocument(t *testing.T) {
 		t.Fatalf("NewDocument: %v", err)
 	}
 
-	docs, err := app.ListDocuments("brief")
+	docs, err := app.ListDocumentSummaries("brief")
 	if err != nil {
 		t.Fatalf("ListDocuments: %v", err)
 	}

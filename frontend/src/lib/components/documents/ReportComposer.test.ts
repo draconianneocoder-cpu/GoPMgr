@@ -16,7 +16,7 @@ let app: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
   app = {
-    ListDocuments: vi.fn(async () => []),
+    ListDocumentSummaries: vi.fn(async () => []),
     ListReportProfiles: vi.fn(async () => []),
   };
   desktopApiMock.current = app;
@@ -36,7 +36,7 @@ afterEach(() => {
 describe('ReportComposer migrated header "&larr; Dashboard" button', () => {
   it('Button variant="nav"', async () => {
     const { getByText } = render(ReportComposer);
-    await waitFor(() => expect(app.ListDocuments).toHaveBeenCalled());
+    await waitFor(() => expect(app.ListDocumentSummaries).toHaveBeenCalled());
 
     const btn = getByText('← Dashboard');
     expect(btn.className.split(/\s+/).filter(Boolean).sort()).toEqual(
@@ -48,7 +48,7 @@ describe('ReportComposer migrated header "&larr; Dashboard" button', () => {
 describe('ReportComposer schedule audits', () => {
   it('exports an audit section with no document ID, and allows signing it', async () => {
     app.ListChartSummaries = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);
-    app.ListDocuments = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word', version: 1, status: 'draft' }]);
+    app.ListDocumentSummaries = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word', version: 1, status: 'draft' }]);
     app.ExportCombinedReportWithOptions = vi.fn(async () => '/tmp/report.pdf');
     const { getByRole, findByRole, getByLabelText } = render(ReportComposer);
 

@@ -35,18 +35,6 @@ import (
 
 func (a *App) ListChartKinds() []charts.Definition { return charts.All() }
 
-func (a *App) ListCharts(kind string) ([]db.Chart, error) {
-	d := a.requireDB()
-	if d == nil {
-		return nil, errors.New("no project open")
-	}
-	p, err := d.GetProject()
-	if err != nil {
-		return nil, err
-	}
-	return d.ListCharts(p.ID, kind)
-}
-
 // ListChartSummaries returns the chart list for the open project.
 func (a *App) ListChartSummaries(kind string) ([]db.ChartSummary, error) {
 	d := a.requireDB()
@@ -84,20 +72,6 @@ func baselineForProject(d *db.Database, projectID, baselineID string) (db.Baseli
 		return db.Baseline{}, db.ErrNoBaseline
 	}
 	return b, nil
-}
-
-func baselinesForProject(d *db.Database, projectID, chartID string) ([]db.Baseline, error) {
-	baselines, err := d.ListBaselines(chartID)
-	if err != nil {
-		return nil, err
-	}
-	owned := make([]db.Baseline, 0, len(baselines))
-	for _, baseline := range baselines {
-		if baseline.ProjectID == projectID {
-			owned = append(owned, baseline)
-		}
-	}
-	return owned, nil
 }
 
 func (a *App) GetChart(id string) (db.Chart, error) {
@@ -303,22 +277,6 @@ func (a *App) SetScheduleBaseline(chartID, name string) (db.Baseline, error) {
 		Name:      name,
 		Data:      string(blob),
 	})
-}
-
-// ListScheduleBaselines returns a chart's baselines, newest first.
-func (a *App) ListScheduleBaselines(chartID string) ([]db.Baseline, error) {
-	d := a.requireDB()
-	if d == nil {
-		return nil, errors.New("no project open")
-	}
-	proj, err := d.GetProject()
-	if err != nil {
-		return nil, err
-	}
-	if err := d.CheckChartProject(proj.ID, chartID); err != nil {
-		return nil, err
-	}
-	return baselinesForProject(d, proj.ID, chartID)
 }
 
 func (a *App) baselineListScope(chartID string) (*db.Database, string, error) {

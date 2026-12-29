@@ -130,9 +130,9 @@ func TestEncryptProjectAtRestMigratesAfterRecoveryCodeReissue(t *testing.T) {
 		t.Fatalf("project = %#v, want migrated legacy project", proj)
 	}
 	openDB := app.requireDB()
-	charts, err := openDB.ListCharts(proj.ID, "")
+	charts, err := storedCharts(openDB, proj.ID, "")
 	if err != nil {
-		t.Fatalf("ListCharts migrated: %v", err)
+		t.Fatalf("storedCharts migrated: %v", err)
 	}
 	if len(charts) != 1 || charts[0].Title != "Legacy Chart" {
 		t.Fatalf("charts = %#v, want Legacy Chart preserved", charts)

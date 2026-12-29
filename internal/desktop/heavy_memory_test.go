@@ -54,7 +54,7 @@ func TestLargeTasksAreRefusedBeforeTheyLoad(t *testing.T) {
 	if entries, err := os.ReadDir(filepath.Join(app.user.DataDir, "exports")); err == nil && len(entries) > 0 {
 		t.Errorf("refused tasks wrote %d files", len(entries))
 	}
-	if charts, err := d.ListCharts(chart.ProjectID, ""); err != nil || len(charts) != 2 {
+	if charts, err := storedCharts(d, chart.ProjectID, ""); err != nil || len(charts) != 2 {
 		t.Errorf("refused tasks left %d charts, want the 2 before them (%v)", len(charts), err)
 	}
 	next, err := app.startHeavy(heavyReport, app.heavyScope(), nil, nil)

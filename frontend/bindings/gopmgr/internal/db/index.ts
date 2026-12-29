@@ -12,6 +12,7 @@ export type {
     ChartSummary,
     CostType,
     Document,
+    DocumentSummary,
     RepairResult,
     ResourceCalendar,
     Scenario,

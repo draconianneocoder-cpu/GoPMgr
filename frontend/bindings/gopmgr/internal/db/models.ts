@@ -131,6 +131,18 @@ export interface Document {
 }
 
 /**
+ * DocumentSummary holds what a list of documents shows, and not the content.
+ */
+export interface DocumentSummary {
+    "id": string;
+    "kind": string;
+    "title": string;
+    "version": number;
+    "status": string;
+    "updated_at": string;
+}
+
+/**
  * RepairResult is what the UI receives from a self-heal attempt. The
  * `Log` field is meant to be rendered verbatim in a scrollable panel so
  * the user can see what was attempted, in order.

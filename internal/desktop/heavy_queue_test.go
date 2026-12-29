@@ -266,7 +266,7 @@ func TestHeavyTasksWaitForTheirTurn(t *testing.T) {
 	if entries, err := os.ReadDir(filepath.Join(app.user.DataDir, "exports")); err == nil && len(entries) > 0 {
 		t.Errorf("tasks that did not start wrote %d files", len(entries))
 	}
-	if charts, err := d.ListCharts(chart.ProjectID, ""); err != nil || len(charts) != 1 {
+	if charts, err := storedCharts(d, chart.ProjectID, ""); err != nil || len(charts) != 1 {
 		t.Errorf("tasks that did not start left %d charts, want the 1 before them (%v)", len(charts), err)
 	}
 }
@@ -466,4 +466,21 @@ func TestACancelledAuditStopsWaiting(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the cancelled audit still waits")
 	}
+}
+
+// storedCharts loads every chart of a project, the last updated first.
+func storedCharts(d *db.Database, projectID, kind string) ([]db.Chart, error) {
+	summaries, err := d.ListChartSummaries(projectID, kind)
+	if err != nil {
+		return nil, err
+	}
+	var out []db.Chart
+	for _, s := range summaries {
+		c, err := d.GetChart(s.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }

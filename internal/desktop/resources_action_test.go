@@ -704,9 +704,9 @@ func TestGenerateResourceHistogram(t *testing.T) {
 	if again.ID != hist.ID {
 		t.Errorf("regeneration created a new chart: %s != %s", again.ID, hist.ID)
 	}
-	bars, err := d.ListCharts("project-1", "bar")
+	bars, err := storedCharts(d, "project-1", "bar")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	if len(bars) != 1 {
 		t.Errorf("bar charts = %d, want 1", len(bars))

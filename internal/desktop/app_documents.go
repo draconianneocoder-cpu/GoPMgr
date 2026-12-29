@@ -69,7 +69,8 @@ func (runtime padesExportRuntime) timestamp(database *db.Database) (*signing.Pre
 
 func (a *App) ListDocumentKinds() []documents.Definition { return documents.All() }
 
-func (a *App) ListDocuments(kind string) ([]db.Document, error) {
+// ListDocumentSummaries returns the document list for the open project.
+func (a *App) ListDocumentSummaries(kind string) ([]db.DocumentSummary, error) {
 	d := a.requireDB()
 	if d == nil {
 		return nil, errors.New("no project open")
@@ -78,7 +79,7 @@ func (a *App) ListDocuments(kind string) ([]db.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return d.ListDocuments(p.ID, kind)
+	return d.ListDocumentSummaries(p.ID, kind)
 }
 
 func documentForProject(d *db.Database, projectID, documentID string) (db.Document, error) {

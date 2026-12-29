@@ -43,9 +43,9 @@ func TestSaveChartCountsVersions(t *testing.T) {
 	if err != nil || got.Version != 2 {
 		t.Fatalf("GetChart = version %d, %v; want 2", got.Version, err)
 	}
-	listed, err := d.ListCharts(c.ProjectID, "")
+	listed, err := storedCharts(d, c.ProjectID, "")
 	if err != nil || len(listed) != 1 || listed[0].Version != 2 {
-		t.Fatalf("ListCharts = %+v, %v; want one chart at version 2", listed, err)
+		t.Fatalf("storedCharts = %+v, %v; want one chart at version 2", listed, err)
 	}
 }
 
@@ -198,7 +198,7 @@ func TestImportedScheduleRechecksAfterAnotherConnectionWrites(t *testing.T) {
 			if err != nil || stored.StartDate != project.StartDate || stored.CountryCode != project.CountryCode {
 				t.Errorf("stored date = %q, country = %q, error %v, want the other connection's values", stored.StartDate, stored.CountryCode, err)
 			}
-			charts, err := d.ListCharts(project.ID, "")
+			charts, err := storedCharts(d, project.ID, "")
 			if err != nil || len(charts) != 0 {
 				t.Errorf("stored charts = %d, error %v, want none", len(charts), err)
 			}
@@ -226,8 +226,8 @@ func TestChartVersionColumnMigration(t *testing.T) {
 	if err != nil || legacy.Version != 0 {
 		t.Fatalf("GetChart on a legacy file = v%d, %v; want it read with version unknown (0)", legacy.Version, err)
 	}
-	if listed, err := d.ListCharts(c.ProjectID, ""); err != nil || len(listed) != 1 {
-		t.Fatalf("ListCharts on a legacy file = %d, %v", len(listed), err)
+	if listed, err := storedCharts(d, c.ProjectID, ""); err != nil || len(listed) != 1 {
+		t.Fatalf("storedCharts on a legacy file = %d, %v", len(listed), err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)

@@ -170,9 +170,9 @@ func TestMigratePlaintextToEncryptedPreservesData(t *testing.T) {
 	if gotProject.Name != project.Name || gotProject.Owner != project.Owner {
 		t.Fatalf("project after migration = %#v, want name %q owner %q", gotProject, project.Name, project.Owner)
 	}
-	charts, err := encrypted.ListCharts(project.ID, "")
+	charts, err := storedCharts(encrypted, project.ID, "")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	if len(charts) != 1 || charts[0].Title != "Source Chart" {
 		t.Fatalf("charts after migration = %#v", charts)

@@ -1187,10 +1187,6 @@ export function ListChartSummaries(kind: string): $CancellablePromise<db$0.Chart
     return $Call.ByName("gopmgr/internal/desktop.App.ListChartSummaries", kind);
 }
 
-export function ListCharts(kind: string): $CancellablePromise<db$0.Chart[] | null> {
-    return $Call.ByName("gopmgr/internal/desktop.App.ListCharts", kind);
-}
-
 export function ListCostBaselines(): $CancellablePromise<$models.CostBaselineWire[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListCostBaselines");
 }
@@ -1227,8 +1223,11 @@ export function ListDocumentKinds(): $CancellablePromise<documents$0.Definition[
     return $Call.ByName("gopmgr/internal/desktop.App.ListDocumentKinds");
 }
 
-export function ListDocuments(kind: string): $CancellablePromise<db$0.Document[] | null> {
-    return $Call.ByName("gopmgr/internal/desktop.App.ListDocuments", kind);
+/**
+ * ListDocumentSummaries returns the document list for the open project.
+ */
+export function ListDocumentSummaries(kind: string): $CancellablePromise<db$0.DocumentSummary[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ListDocumentSummaries", kind);
 }
 
 /**
@@ -1299,13 +1298,6 @@ export function ListScenarios(): $CancellablePromise<db$0.Scenario[] | null> {
  */
 export function ListScheduleBaselineSummaries(chartID: string): $CancellablePromise<db$0.BaselineSummary[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListScheduleBaselineSummaries", chartID);
-}
-
-/**
- * ListScheduleBaselines returns a chart's baselines, newest first.
- */
-export function ListScheduleBaselines(chartID: string): $CancellablePromise<db$0.Baseline[] | null> {
-    return $Call.ByName("gopmgr/internal/desktop.App.ListScheduleBaselines", chartID);
 }
 
 /**

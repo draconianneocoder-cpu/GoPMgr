@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseDocumentDefinition, signatureMethodValue } from '../../desktop-dtos';
-  import { desktopApi, type ChartSummary } from '../../desktop-api';
+  import { desktopApi, type ChartSummary, type DocumentSummary } from '../../desktop-api';
   import { methodologyName } from '../../methodologies';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
@@ -58,7 +58,7 @@ import Button from '../Button.svelte';
   let chartKinds = $state<ChartDefinition[]>([]);
   let docKinds = $state<DocumentDefinition[]>([]);
   let charts = $state<ChartSummary[]>([]);
-  let docs = $state<DocumentRecord[]>([]);
+  let docs = $state<DocumentSummary[]>([]);
   let agileEnabled = $state(false);
   let loading = $state(true);
   let loadError = $state('');
@@ -81,7 +81,7 @@ import Button from '../Button.svelte';
       chartKinds = (await desktopApi.ListChartKinds()) ?? [];
       docKinds = ((await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition)) ?? [];
       charts = (await desktopApi.ListChartSummaries('')) ?? [];
-      docs = (await desktopApi.ListDocuments('')) ?? [];
+      docs = (await desktopApi.ListDocumentSummaries('')) ?? [];
       // One-time default (matches ChartCatalog/DocumentCatalog's own prior
       // initiallyExpanded contract): an empty project's catalog opens
       // automatically. Setting it here, once per successful load, rather
@@ -112,9 +112,9 @@ import Button from '../Button.svelte';
   let pendingCertPathForDash = $state('');
   let pendingGPGKeyIDForDash = $state('');
   let pendingSignatureMethodForDash = $state<SignatureMethod>('pades');
-  let pendingDocForSign: DocumentRecord | null = $state(null);
+  let pendingDocForSign: DocumentSummary | null = $state(null);
 
-  async function exportSignedDocument(d: DocumentRecord) {
+  async function exportSignedDocument(d: DocumentSummary) {
     signingDocId = d.id;
     pendingDocForSign = d;
 

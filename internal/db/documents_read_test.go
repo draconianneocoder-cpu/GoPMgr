@@ -5,6 +5,7 @@ package db
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -380,4 +381,40 @@ func stringContainsAll(s string, substrs ...string) bool {
 		}
 	}
 	return true
+}
+
+// A list shows titles, so it must not need the documents' content, which is
+// NULL here for one. The rest is what ListDocuments promises.
+func TestListDocumentSummariesKeepProjectKindAndTimestampOrder(t *testing.T) {
+	for name, numeric := range map[string]bool{"current timestamps": true, "legacy timestamps": false} {
+		t.Run(name, func(t *testing.T) {
+			d := newBackupTestDB(t)
+			d.Conn.SetMaxOpenConns(1)
+			if _, err := d.Conn.Exec(`CREATE TEMP TABLE documents (
+				id TEXT, project_id TEXT, kind TEXT, title TEXT, content TEXT, version INTEGER, status TEXT, updated_at TEXT);
+				INSERT INTO documents VALUES
+				('old', 'mine', 'brief', 'Old', '{}', 1, 'draft', '2026-01-01T10:00:00Z'),
+				('new', 'mine', 'brief', 'New', NULL, 3, 'approved', '2026-01-01T10:00:00.5Z'),
+				('other-kind', 'mine', 'charter', 'Other kind', '{}', 1, 'draft', '2026-01-01T10:00:01Z'),
+				('other-project', 'theirs', 'brief', 'Other project', '{}', 1, 'draft', '2026-01-01T10:00:02Z')`); err != nil {
+				t.Fatal(err)
+			}
+			if numeric {
+				if _, err := d.Conn.Exec(`ALTER TABLE documents ADD COLUMN updated_at_unixnano INTEGER;
+					UPDATE documents SET updated_at_unixnano = CASE id WHEN 'old' THEN 1 WHEN 'new' THEN 2 WHEN 'other-kind' THEN 3 ELSE 4 END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := []DocumentSummary{
+				{ID: "new", Kind: "brief", Title: "New", Version: 3, Status: "approved", UpdatedAt: "2026-01-01T10:00:00.5Z"},
+				{ID: "old", Kind: "brief", Title: "Old", Version: 1, Status: "draft", UpdatedAt: "2026-01-01T10:00:00Z"},
+			}
+			if got, err := d.ListDocumentSummaries("mine", "brief"); err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("one kind = %+v, %v; want %+v", got, err, want)
+			}
+			if got, err := d.ListDocumentSummaries("mine", ""); err != nil || len(got) != 3 || got[0].ID != "other-kind" || !reflect.DeepEqual(got[1:], want) {
+				t.Errorf("every kind = %+v, %v", got, err)
+			}
+		})
+	}
 }

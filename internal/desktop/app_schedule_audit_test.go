@@ -104,13 +104,13 @@ func TestAuditScheduleLeavesTheEncryptedProjectUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetChart: %v", err)
 		}
-		charts, err := d.ListCharts(proj.ID, "")
+		charts, err := storedCharts(d, proj.ID, "")
 		if err != nil {
-			t.Fatalf("ListCharts: %v", err)
+			t.Fatalf("storedCharts: %v", err)
 		}
-		baselines, err := d.ListBaselines(c.ID)
+		baselines, err := d.ListBaselineSummaries(proj.ID, c.ID)
 		if err != nil {
-			t.Fatalf("ListBaselines: %v", err)
+			t.Fatalf("ListBaselineSummaries: %v", err)
 		}
 		events, err := d.ListAuditEvents(proj.ID)
 		if err != nil {
