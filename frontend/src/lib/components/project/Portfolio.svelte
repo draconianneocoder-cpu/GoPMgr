@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { formatPerformanceIndex } from '../../evm-index';
   import { formatAmount } from '../../amount';
   import { t } from '../../i18n/i18n.svelte';
+  import { projectStatusLabel, projectStatusStyle } from '../../project-status';
 
   let projects = $state<ProjectSummary[]>([]);
   let loading = $state(true);
@@ -68,14 +69,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     done:   projects.filter(isDone).length,
   });
 
-  const statusStyles: Record<string, string> = {
-    active: 'bg-emerald-600/20 text-emerald-300 border-emerald-700/40',
-    planning: 'bg-cyan-600/20 text-cyan-300 border-cyan-700/40',
-    on_hold: 'bg-amber-600/20 text-amber-300 border-amber-700/40',
-    complete: 'bg-slate-600/20 text-slate-300 border-slate-600/40',
-    cancelled: 'bg-red-600/20 text-red-300 border-red-700/40',
-  };
-  const statusLabel = (s: string) => (s ? s.replace('_', ' ') : 'unknown');
 
   async function open(p: ProjectSummary) {
     error = '';
@@ -334,7 +327,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 ? 'bg-cyan-700 text-white'
                 : 'bg-slate-800 text-slate-400 hover:text-slate-200'}"
             >
-              {label} <span class="opacity-60">{counts[t]}</span>
+              {label} <span class="font-normal">{counts[t]}</span>
             </button>
           {/each}
         </div>
@@ -368,13 +361,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
               class="w-full h-full text-left p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg"
             >
               <div class="flex items-start justify-between gap-3">
-                <div class="font-bold text-slate-50 truncate">{p.name}</div>
+                <div class="font-bold text-slate-50 truncate" title={p.name}>{p.name}</div>
                 <span
                   class={`shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                    statusStyles[p.status] ?? 'bg-slate-700/30 text-slate-300 border-slate-600/40'
+                    projectStatusStyle(p.status)
                   }`}
                 >
-                  {statusLabel(p.status)}
+                  {projectStatusLabel(p.status)}
                 </span>
               </div>
               <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">

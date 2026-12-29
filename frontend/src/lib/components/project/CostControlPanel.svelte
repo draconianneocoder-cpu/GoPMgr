@@ -11,6 +11,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Spinner from '../Spinner.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
 
+  // onnotsaved: the leave prompt could not save a draft of this panel, which
+  // may be on a tab that is not open.
+  let { onnotsaved }: { onnotsaved?: () => void } = $props();
+
   type CatalogSupplierOption = { id: string; name: string };
   type CatalogItemOption = { id: string; name: string; sku: string; default_unit: string };
 
@@ -149,7 +153,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // the saving flag, so they run one after the other.
   let promptSaves: Promise<unknown> = Promise.resolve();
   function oneAtATime(saveDraft: () => Promise<boolean>): Promise<boolean> {
-    const run = promptSaves.then(saveDraft);
+    const run = promptSaves.then(saveDraft).then((saved) => {
+      if (!saved) onnotsaved?.();
+      return saved;
+    });
     promptSaves = run;
     return run;
   }
@@ -169,7 +176,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // confirmation, so the leave prompt never does it.
   const approvalGuard = createDraftGuard(
     () => approvalNote,
-    async () => false,
+    () => oneAtATime(async () => false),
     () => 'Approve the cost baseline in Cost Control, or discard the note.',
     () => saving,
   );
