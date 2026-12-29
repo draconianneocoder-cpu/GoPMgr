@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 83.2%
+## `internal/desktop` — 83.1%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 through generated Wails v3 bindings in
