@@ -267,6 +267,11 @@ func TestFindChartByConfig(t *testing.T) {
 			newest = saved
 		}
 	}
+	// Windows can give saves this close together one time, so the stored charts
+	// get times of their own. The save that follows makes the oldest the newest.
+	if _, err := d.Conn.Exec(`UPDATE charts SET updated_at_unixnano = CASE id WHEN ? THEN 1 ELSE 2 END`, newest.ID); err != nil {
+		t.Fatal(err)
+	}
 	newest.Title = "Renamed"
 	if newest, err = d.SaveChart(newest); err != nil {
 		t.Fatal(err)
