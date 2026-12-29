@@ -43,7 +43,7 @@ async function idReads(kind: string, Editor: Component, doc: (nodes: Item[]) => 
   const ids = Array.from({ length: count }, (_, i) => `T${i}`);
   const nodes = ids.map((id, i) =>
     Object.defineProperty(
-      { id, label: id, title: id, shape: 'process', depth: i, x: i * 20, y: 0, width: 10, height: 10, es: i, ef: i + 1, percent_complete: 0 },
+      { id, label: id, title: id, shape: 'process', depth: i, x: i * 5, y: 0, width: 10, height: 10, es: i, ef: i + 1, percent_complete: 0 },
       'id',
       { enumerable: true, get: () => (reads++, id) },
     ),

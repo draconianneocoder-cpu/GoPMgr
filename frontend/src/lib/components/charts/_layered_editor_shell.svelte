@@ -544,16 +544,6 @@ not routed directly.
       debounceTimer = null;
     }
   });
-
-  // Bridge LayeredDiagram's selection events back through handleNodeClick
-  // so the connect-mode flow gets a chance to claim the click.
-  let diagSelectedId: string | null = $state(null);
-  $effect(() => {
-    if (diagSelectedId && diagSelectedId !== selectedId) {
-      handleNodeClick(diagSelectedId);
-      diagSelectedId = null;
-    }
-  });
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
@@ -625,7 +615,8 @@ not routed directly.
         <LayeredDiagram
           {layout}
           nodes={doc.nodes}
-          bind:selectedId={diagSelectedId}
+          {selectedId}
+          onselect={handleNodeClick}
           {nodeContent}
         />
       {/if}
