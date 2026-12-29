@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
+	"runtime/metrics"
 	"slices"
 	"sync"
 	"testing"
@@ -146,6 +148,31 @@ func TestTasksOfOneCopyDoNotWaitForThemselves(t *testing.T) {
 	tasks.Wait()
 	if sawOther() {
 		t.Error("a task was told that another copy has the turn")
+	}
+}
+
+// Go keeps the memory of a finished task to use it again. Another copy of
+// GoPMgr cannot, so taking turns alone left both copies as large as before.
+func TestAFinishedTaskGivesItsMemoryBack(t *testing.T) {
+	kept := func() uint64 {
+		s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/memory/classes/heap/free:bytes"}}
+		metrics.Read(s)
+		return s[0].Value.Uint64() + s[1].Value.Uint64()
+	}
+	q := heavyQueue{lockPath: filepath.Join(t.TempDir(), "turn")}
+	task, err := q.enter(heavyReport, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := kept()
+	work := make([]byte, 256<<20)
+	runtime.KeepAlive(work)
+	if grown := kept() - before; grown < 200<<20 {
+		t.Fatalf("the task took %d MiB, too little to show anything", grown>>20)
+	}
+	task.leave()
+	if after := kept(); after > before+64<<20 {
+		t.Errorf("after its turn GoPMgr keeps %d MiB more than before", (after-before)>>20)
 	}
 }
 

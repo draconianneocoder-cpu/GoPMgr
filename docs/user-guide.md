@@ -419,7 +419,8 @@ data file imports, levelling, resource histograms, schedule audits, schedule and
 calendar exports, and combined reports. If one has to wait, a notice at the
 bottom left says what is in progress and what waits. **Stop waiting** ends the
 wait, and what waited is then not done. Leaving an editor also ends the wait of
-its levelling. Saving never waits for a large task.
+its levelling. If several copies of GoPMgr are open, they take turns too, and the
+notice says that another copy is at work. Saving never waits for a large task.
 
 Each large task may use up to a quarter of the computer's memory, or about 1 GB
 where GoPMgr cannot read how much there is, as on Windows. If Linux limits the

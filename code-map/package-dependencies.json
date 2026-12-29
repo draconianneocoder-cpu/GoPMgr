@@ -310,6 +310,7 @@
         "gopmgr/internal/documents",
         "gopmgr/internal/export",
         "gopmgr/internal/exportfs",
+        "gopmgr/internal/filelock",
         "gopmgr/internal/fonts",
         "gopmgr/internal/kernel",
         "gopmgr/internal/money",
@@ -406,6 +407,16 @@
       ],
       "imports_internal": [],
       "notable_external_deps": []
+    },
+    "gopmgr/internal/filelock": {
+      "dir": "internal/filelock",
+      "imported_by_internal": [
+        "gopmgr/internal/desktop"
+      ],
+      "imports_internal": [],
+      "notable_external_deps": [
+        "golang.org/x/sys/unix"
+      ]
     },
     "gopmgr/internal/fonts": {
       "dir": "internal/fonts",
