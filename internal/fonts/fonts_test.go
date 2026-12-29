@@ -353,6 +353,59 @@ func TestImportFontAndRegister(t *testing.T) {
 	assertEveryStyleUses(t, reg, "Acme", bold)
 }
 
+// TestFontWithTheNameOfASuppliedFamily: documents use the supplied font of a
+// name, so a second font of that name would be offered and never used. Roboto
+// is in the catalog but not in a release build, where an imported one counts.
+func TestFontWithTheNameOfASuppliedFamily(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "roboto-Regular.ttf")
+	if err := os.WriteFile(src, fakeTTF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	origins := func(m *Manager) (out []string) {
+		for _, f := range m.Available() {
+			out = append(out, f.Name+" "+f.Origin)
+		}
+		return out
+	}
+
+	t.Run("supplied by this build", func(t *testing.T) {
+		userDir := t.TempDir()
+		mgr := newManagerWithBundledFS(userDir, fstest.MapFS{
+			"assets/Roboto-Regular.ttf": &fstest.MapFile{Data: fakeTTF()},
+		})
+		_, err := mgr.ImportFont(src)
+		if want := `rename the file, for example to "My roboto-Regular.ttf"`; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ImportFont err = %v, want it to say %q", err, want)
+		}
+		if entries, _ := os.ReadDir(userDir); len(entries) != 0 {
+			t.Errorf("a refused font was copied into the user font directory: %v", entries)
+		}
+
+		// One imported before names were checked is not offered beside it.
+		if err := os.WriteFile(filepath.Join(userDir, "roboto-Regular.ttf"), fakeTTF(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := origins(mgr), []string{"Roboto bundled"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("Available = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("not in this build", func(t *testing.T) {
+		mgr := newManagerWithBundledFS(t.TempDir(), fstest.MapFS{})
+		if _, err := mgr.ImportFont(src); err != nil {
+			t.Fatalf("ImportFont: %v", err)
+		}
+		if got, want := origins(mgr), []string{"roboto user"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("Available = %v, want %v", got, want)
+		}
+		reg := &recordingRegistrar{}
+		if err := mgr.RegisterAs(reg, "roboto", "Helvetica"); err != nil {
+			t.Fatalf("RegisterAs: %v", err)
+		}
+		assertEveryStyleUses(t, reg, "Helvetica", fakeTTF())
+	})
+}
+
 func TestImportFontTightensExistingUserDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no POSIX permission bits; a file takes its folder's access list")

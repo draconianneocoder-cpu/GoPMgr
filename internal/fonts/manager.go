@@ -193,8 +193,12 @@ func (m *Manager) Available() []FamilyInfo {
 		})
 	}
 
-	// User.
+	// User. One imported before ImportFont refused supplied names is left
+	// out: RegisterAs would use the bundled family instead.
 	for _, uf := range m.scanUserFonts() {
+		if _, ok := m.suppliedFamily(uf.name); ok {
+			continue
+		}
 		out = append(out, FamilyInfo{
 			Name:        uf.name,
 			Category:    "user",
@@ -219,8 +223,8 @@ func (m *Manager) Available() []FamilyInfo {
 // instead of the real family name. After a successful call, the caller can
 // SetFont(aliasName, "B"/"I"/"BI"/"", size).
 //
-// Lookup order: bundled catalog first, then user fonts. Returns an error if
-// the family is unknown or has no usable Regular face.
+// Lookup order: bundled families whose files are in this build, then user
+// fonts. Returns an error if the family is unknown or has no usable face.
 //
 // Registering under an alias is how GoPMgr swaps the
 // document font without touching renderer code: registering the chosen
@@ -236,25 +240,20 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 	}
 
 	// Bundled?
-	if fam, ok := CatalogFamily(family); ok {
+	if fam, ok := m.suppliedFamily(family); ok {
 		regName := fam.Name
 		if aliasName != "" {
 			regName = aliasName
 		}
 		faces := make(map[Style][]byte, len(AllStyles))
 		// present is the set of distinct embedded files this family
-		// resolved to, whether or not they turned out to be valid fonts.
-		// It separates "files are there but unusable" from "files were
-		// never fetched", which otherwise reported the same error and sent
-		// the reader to the wrong problem.
+		// resolved to, whether or not they turned out to be valid fonts,
+		// so that the error below can count them.
 		//
-		// A set rather than a counter, and populated before validation
-		// rather than after, for two reasons that are easy to get wrong:
-		// the loop walks AllStyles while FontFamily.File falls back to the
-		// Regular face for undefined styles, so a single-file family
-		// resolves the same file once per style and a counter reported 4
-		// files for 1; and membership here means "readable", since the
-		// validity verdict is what registered tracks.
+		// A set rather than a counter: the loop walks AllStyles while
+		// FontFamily.File falls back to the Regular face for undefined
+		// styles, so a single-file family resolves the same file once per
+		// style and a counter reported 4 files for 1.
 		present := make(map[string]struct{}, len(fam.Files))
 		for _, style := range AllStyles {
 			ff, ok := fam.File(style)
@@ -272,34 +271,31 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 			faces[style] = b
 		}
 		if !registerFaces(r, regName, faces) {
-			if len(present) > 0 {
-				// Three constraints shape this remedy, and an earlier
-				// version of it violated all three by saying
-				// "scripts/fetch-fonts.sh --force".
-				//
-				// It must be runnable: fetch-fonts.sh is tracked mode
-				// 100644, so invoking it directly gives "Permission
-				// denied"; the Makefile targets run it under bash.
-				//
-				// It must be targeted. --force is catalog-wide: it
-				// re-downloads every family, including the git-tracked,
-				// SHA-256-pinned IBM Plex and Source Sans 3 files that
-				// check-required-font-assets.sh verifies, IBM Plex Sans
-				// among them as the PDF/A baseline. (When this remedy was written, fetch() also
-				// did `rm -f "$dest"` on a failed download, so one offline
-				// run deleted every asset it could not re-fetch; the
-				// script now replaces a file only after a verified
-				// download.) Deleting only the corrupt files and
-				// re-running plain `make fonts` re-downloads exactly
-				// those, because the script skips what already exists.
-				//
-				// It must mention the rebuild. These assets are
-				// //go:embed-ed, so a re-fetch alone leaves a built
-				// binary byte-identical and reproduces this same error;
-				// fetch-fonts.sh says as much on its own last line.
-				return fmt.Errorf("fonts: bundled family %q has %d embedded .ttf file(s) but none is a usable TrueType font; the embedded assets are corrupt: delete them from internal/fonts/assets, re-run 'make fonts' to re-download just those, then 'make build' to re-embed them (the assets are compiled in, so re-fetching alone does not change a built binary)", family, len(present))
-			}
-			return fmt.Errorf("fonts: bundled family %q has no fetched .ttf files (run 'make fonts')", family)
+			// Three constraints shape this remedy, and an earlier
+			// version of it violated all three by saying
+			// "scripts/fetch-fonts.sh --force".
+			//
+			// It must be runnable: fetch-fonts.sh is tracked mode
+			// 100644, so invoking it directly gives "Permission
+			// denied"; the Makefile targets run it under bash.
+			//
+			// It must be targeted. --force is catalog-wide: it
+			// re-downloads every family, including the git-tracked,
+			// SHA-256-pinned IBM Plex and Source Sans 3 files that
+			// check-required-font-assets.sh verifies, IBM Plex Sans
+			// among them as the PDF/A baseline. (When this remedy was written, fetch() also
+			// did `rm -f "$dest"` on a failed download, so one offline
+			// run deleted every asset it could not re-fetch; the
+			// script now replaces a file only after a verified
+			// download.) Deleting only the corrupt files and
+			// re-running plain `make fonts` re-downloads exactly
+			// those, because the script skips what already exists.
+			//
+			// It must mention the rebuild. These assets are
+			// //go:embed-ed, so a re-fetch alone leaves a built
+			// binary byte-identical and reproduces this same error;
+			// fetch-fonts.sh says as much on its own last line.
+			return fmt.Errorf("fonts: bundled family %q has %d embedded .ttf file(s) but none is a usable TrueType font; the embedded assets are corrupt: delete them from internal/fonts/assets, re-run 'make fonts' to re-download just those, then 'make build' to re-embed them (the assets are compiled in, so re-fetching alone does not change a built binary)", family, len(present))
 		}
 		return nil
 	}
@@ -333,6 +329,9 @@ func (m *Manager) RegisterAs(r FontRegistrar, family, aliasName string) error {
 		return nil
 	}
 
+	if _, ok := CatalogFamily(family); ok {
+		return fmt.Errorf("fonts: bundled family %q has no fetched .ttf files (run 'make fonts')", family)
+	}
 	return fmt.Errorf("fonts: unknown family %q", family)
 }
 
@@ -374,7 +373,8 @@ func registerFaces(r FontRegistrar, regName string, faces map[Style][]byte) bool
 // with a clear error, because fpdf UTF-8 font path parses
 // TrueType tables only. Also rejects a font whose license does not allow
 // embedding it in PDFs (ErrEmbeddingNotAllowed), since every document
-// that uses it would embed it.
+// that uses it would embed it, and a font with the name of a supplied one
+// (owner decision of 2026-12-29), since documents would never use it.
 func (m *Manager) ImportFont(srcPath string) (FamilyInfo, error) {
 	if m.userDir == "" {
 		return FamilyInfo{}, fmt.Errorf("fonts: no user font directory configured")
@@ -382,6 +382,12 @@ func (m *Manager) ImportFont(srcPath string) (FamilyInfo, error) {
 	ext := strings.ToLower(filepath.Ext(srcPath))
 	if ext != ".ttf" {
 		return FamilyInfo{}, fmt.Errorf("fonts: only .ttf files are supported (got %q); OpenType/CFF .otf and WOFF are not supported by the PDF engine", ext)
+	}
+
+	file := filepath.Base(srcPath)
+	name, _ := deriveFamilyAndStyle(file)
+	if fam, ok := m.suppliedFamily(name); ok {
+		return FamilyInfo{}, fmt.Errorf("fonts: %q can't be imported, because GoPMgr comes with a font named %s and documents would use that one; rename the file, for example to %q, and import it again", file, fam.Name, "My "+file)
 	}
 
 	b, err := readFontFileBounded(srcPath)
@@ -392,19 +398,18 @@ func (m *Manager) ImportFont(srcPath string) (FamilyInfo, error) {
 		return FamilyInfo{}, err
 	}
 	if err := checkEmbeddingAllowed(b); err != nil {
-		return FamilyInfo{}, fmt.Errorf("fonts: %q can't be used in documents: %w; choose a font that allows embedding, such as IBM Plex Sans", filepath.Base(srcPath), err)
+		return FamilyInfo{}, fmt.Errorf("fonts: %q can't be used in documents: %w; choose a font that allows embedding, such as IBM Plex Sans", file, err)
 	}
 
 	if err := ensurePrivateDir(m.userDir); err != nil {
 		return FamilyInfo{}, fmt.Errorf("fonts: create font dir: %w", err)
 	}
 
-	dest := filepath.Join(m.userDir, filepath.Base(srcPath))
+	dest := filepath.Join(m.userDir, file)
 	if err := writeFileAtomic(dest, b); err != nil {
 		return FamilyInfo{}, fmt.Errorf("fonts: write font: %w", err)
 	}
 
-	name, _ := deriveFamilyAndStyle(filepath.Base(srcPath))
 	uf, ok := m.findUserFont(name)
 	if !ok {
 		// Shouldn't happen — we just wrote it — but report defensively.
@@ -418,6 +423,13 @@ func (m *Manager) ImportFont(srcPath string) (FamilyInfo, error) {
 		Origin:      OriginUser.String(),
 		Styles:      styleNames(uf.styleList()),
 	}, nil
+}
+
+// suppliedFamily returns the catalog family with this name if this build
+// has any of its files. Documents use it rather than an imported font.
+func (m *Manager) suppliedFamily(name string) (FontFamily, bool) {
+	fam, ok := CatalogFamily(name)
+	return fam, ok && len(m.presentBundledStyles(fam)) > 0
 }
 
 // presentBundledStyles returns the styles of a bundled family whose

@@ -929,8 +929,10 @@ Latin text. The choice applies to the project's documents exported as PDF,
 DOCX, or ODT; schedule reports always use IBM Plex Sans. You can also import a
 `.ttf` font there. Imported fonts are stored in your GoPMgr data area and can
 be selected for document exports. GoPMgr refuses a font whose license doesn't
-allow embedding it in documents. If you haven't imported a bold or italic file
-for a font, PDFs draw that text with the closest of its files you did import.
+allow embedding it in documents, and a font with the name of one that GoPMgr
+comes with, because documents would use that one; rename the file to import it.
+If you haven't imported a bold or italic file for a font, PDFs draw that text
+with the closest of its files you did import.
 
 The app shows Arabic, Hebrew, Devanagari, and Thai text in IBM Plex. PDFs
 can't lay out those scripts, so their letters print unjoined, backwards, or
@@ -1014,6 +1016,11 @@ dialog that names the log path.
 
 The CLI maintenance paths continue to log to stderr, which is visible in
 the terminal.
+
+If an error stops the open page from working, a message at the bottom of the
+window says so. **Open the page again** loads the page anew and first asks
+about unsaved changes in an editor. If that does not help, leave the page with
+the message's other button, and copy its last line into your problem report.
 
 For common problems — forgotten passphrase, no-administrator lockout,
 suspected corruption, unsigned exports, missing glyphs — see the

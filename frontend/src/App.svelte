@@ -11,6 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, type Component } from 'svelte';
   import {
     session,
+    navigation,
     goto,
     leaveProject,
     lockPage,
@@ -20,11 +21,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { applyTheme, readCachedTheme, rememberTheme } from './lib/theme';
   import { autosave } from './lib/autosave.svelte';
   import { keepTypedText } from './lib/exact-typing';
+  import { heavyWork } from './lib/heavy-work.svelte';
+  import { pageFailure } from './lib/page-failure.svelte';
   import { showToast } from './lib/toast.svelte';
   import { shouldAutoCheckForUpdates } from './lib/update-gate';
 
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import HeavyWorkNotice from './lib/components/HeavyWorkNotice.svelte';
+  import PageFailureNotice from './lib/components/PageFailureNotice.svelte';
 
   // Set once an automatic update check has run this session, so a second
   // sign-in (e.g. after Logout -> Login without restarting the app)
@@ -229,8 +233,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   $effect(() => {
     const view = session.view;
     const loader = routeLoaders[view];
+    void pageFailure.reopened;
     routeProps = propsForView(view);
     routeError = '';
+    // The message was about the page that closes here.
+    pageFailure.clear();
 
     if (!loader) {
       RouteComponent = null;
@@ -369,7 +376,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <ToastContainer />
-<HeavyWorkNotice />
+
+<!-- The notices stay at the bottom of the window but have their own place at the
+     end of the page, so that whatever they cover can be scrolled clear of them.
+     The unsaved-changes prompt covers a page failure, but not a waiting task:
+     its save may be what waits. -->
+<div class={['pointer-events-none sticky bottom-0 w-fit max-w-sm', navigation.pending && !heavyWork.shown ? 'z-40' : 'z-[9998]']}>
+  <PageFailureNotice />
+  <HeavyWorkNotice />
+</div>
 
 {#if nativeCloseLocked}
   <div class="fixed inset-0 z-[60] bg-slate-950/75" aria-hidden="true"></div>

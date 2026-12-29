@@ -466,9 +466,9 @@ summary:focus-visible,
   }
 }
 
-/* What gets the focus while the notice about a waiting task shows is scrolled to
-   above the notice, not behind it. */
-html:has(.heavy-notice > *) {
+/* What gets the focus while a notice shows at the bottom of the window is
+   scrolled to above the notice, not behind it. */
+html:has(:is(.page-failure, .heavy-notice) > *) {
   scroll-padding-bottom: 14rem;
 }
 
