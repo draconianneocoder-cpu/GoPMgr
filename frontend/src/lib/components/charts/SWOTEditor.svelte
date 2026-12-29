@@ -255,7 +255,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {q.key} · {q.title}
           </h2>
           <ul class="space-y-1.5">
-            {#each listFor(q.key) as _, i}
+            {#each listFor(q.key) as _, i (i)}
               <li class="flex gap-2 items-start">
                 <span class="text-slate-500 mt-2">·</span>
                 <textarea
@@ -297,7 +297,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {q.key} · {q.title}
           </h2>
           <ul class="space-y-1.5">
-            {#each listFor(q.key) as _, i}
+            {#each listFor(q.key) as _, i (i)}
               <li class="flex gap-2 items-start">
                 <span class="text-slate-500 mt-2">·</span>
                 <textarea

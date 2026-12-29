@@ -416,7 +416,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     ['MS Project XML (.xml)', 'Round-trip interchange with MS Project and compatible tools'],
                     ['CSV', 'Spreadsheet task lists'],
                     ['HTML', 'Browser viewing or publishing'],
-                  ] as [fmt, use]}
+                  ] as [fmt, use] (fmt)}
                     <tr class="border-b border-slate-800">
                       <td class="py-1.5 pr-4 whitespace-nowrap font-medium text-slate-100">{fmt}</td>
                       <td class="py-1.5">{use}</td>

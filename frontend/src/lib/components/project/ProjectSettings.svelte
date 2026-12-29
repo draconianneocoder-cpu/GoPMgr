@@ -1920,7 +1920,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
              <!-- SEC-04: the kept copy is the whole project unencrypted, so say
                   so, and offer to delete it once the encrypted project is open. -->
              <p class="text-xs text-amber-300" data-testid="encryption-backup-notice">
-               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
+               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part, i (i)}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
              </p>
              {#if plaintextCopyPath}
                <Button variant="danger" size="compact" onclick={() => (copyDeleteConfirming = true)} disabled={copyDeleteBusy}>
