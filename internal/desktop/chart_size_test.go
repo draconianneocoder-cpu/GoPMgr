@@ -65,7 +65,7 @@ func TestImportRefusesAChartTooLargeToSave(t *testing.T) {
 	_, err = app.importMSPDIFromBytesWithOptions([]byte(`<Project><StartDate>2026-06-01T08:00:00</StartDate><Tasks><Task><UID>1</UID><Name>`+
 		name+`</Name><Duration>PT8H0M0S</Duration></Task></Tasks></Project>`), allMSPDIFields, app.captureMSPDIImportTarget())
 	wantTooLarge(t, err, heavyScheduleImport)
-	if saved, err := d.ListCharts(proj.ID, "cpm"); err != nil || len(saved) != 1 {
+	if saved, err := storedCharts(d, proj.ID, "cpm"); err != nil || len(saved) != 1 {
 		t.Errorf("a refused import left %d charts, want the 1 before it (%v)", len(saved), err)
 	}
 	if now, err := d.GetProject(); err != nil || now.StartDate != "" {
@@ -86,7 +86,7 @@ func TestHistogramTooLargeToSaveIsRefused(t *testing.T) {
 	}
 	_, err = app.GenerateResourceHistogram(chart.ID)
 	wantTooLarge(t, err, heavyHistogram)
-	if saved, err := d.ListCharts(chart.ProjectID, "bar"); err != nil || len(saved) != 0 {
+	if saved, err := storedCharts(d, chart.ProjectID, "bar"); err != nil || len(saved) != 0 {
 		t.Errorf("a refused histogram left %d charts (%v)", len(saved), err)
 	}
 }

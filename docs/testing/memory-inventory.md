@@ -57,7 +57,7 @@ hold for the timeline, reports of one document and opening a chart.
 
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |
-| P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
+| P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. | Go, C, web view | None | None |
 | P2 Chart write: save, baseline, scenario | The new text, the stored one, the scheduled tasks while a schedule is checked, and both texts again as JSON for the audit entry, which is hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 30 s |
 | P3 Levelling and histogram | The schedule two or three times; for a histogram a demand and a capacity value for each resource and day | Go, web view | None ([KRN-05](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)) | None |
 | P4 Schedule audit | The schedule and every saved baseline of it | Go | None | Stops when the call is cancelled |
@@ -70,7 +70,7 @@ hold for the timeline, reports of one document and opening a chart.
 | P11 Audit history | Checking reads one entry at a time. The evidence export holds every entry, the same entries as records, and the whole file | Go | None | None |
 | P12 Whole project file: open, check, back up, restore, repair, clone, encrypt, delete | Streamed in small blocks | Disk, up to three copies of the project | Restore: 1 GiB for a project, 34 entries. Backup: none ([MI-1](#findings)) | None |
 | P13 Every project: portfolio, project lists | One project at a time; the portfolio decodes its schedule | Go, C | None on projects | None |
-| P14 Whole-project lists: documents, costs, work items, deployments | Every row, with a document's whole content; then the answer as JSON | Go, C, web view | None on rows | None |
+| P14 Whole-project lists: documents, costs, work items, deployments | Every row; for the timeline and one document, its whole content; then the answer as JSON | Go, C, web view | None on rows | None |
 | P15 Attachments | One file, twice while it is written | Go, C | 10 MiB a file, 10 for each entry, 200 MiB a project | None |
 | P16 Password work: sign in, change password, recovery codes | 64 MiB for each key derived, one after another | Go | Fixed, but a stored value is trusted ([MI-6](#findings)) | None |
 | P17 Fonts | One face; an export loads the faces it uses | Go | 64 MiB a file | None |
@@ -229,6 +229,7 @@ keeps MR-0 open. The numbers below were approved on 2026-12-28.
 | MI-10 | The Gantt, activity, cause and effect, WBS and workflow editors searched in the same way. Opening 2,000 tasks in the Gantt editor took 1,742–2,357 MiB in a measuring page | High | Reduced 2026-12-28 with MI-9, still open: 597–621 MiB for 2,000 tasks. 10,000 still took 2,252–2,317 MiB, because the Gantt editor built every table row, link and bar. Since 2026-12-29 it builds [the visible ones](resource-resilience-assurance.md#drawing-the-visible-part-of-the-gantt-editor-mi-10): 395–402 MiB |
 | MI-11 | A resource histogram keeps a value for every resource on every day. 50,000 tasks on 5,000 resources over 13,409 days made 270 MB of text and took 3.6 GB on the Mac and 4.2 GB on Ubuntu. A chart that large could not be opened or saved from its editor either (MI-4) | Medium | Reduced 2026-12-29: it is [refused](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1) before the values are built if they do not fit in the share. Since the same day a histogram too large for its editor to save is refused on every computer (MI-4) |
 | MI-12 | Finding overbooked resources keeps a record for each overbooked day. 4,000 tasks of 3,000 days each took up to 2.7 GB in an audit, 2.9 GB in the preview of splitting and 2.8 GB in the calendar export. Opening such a chart does the same work | Low | **Fixed 2026-12-29**: [the days are not kept](resource-resilience-assurance.md#overbooked-days-are-not-kept-mi-12). The same chart takes 12 MB to open on the Mac |
+| MI-13 | The Dashboard and the report composer load the text of every document to show titles. The administrator's view of a project loads every chart to show the schedules, and every document's text to list titles | Low | Fixed 2026-12-29: [they read what they show](resource-resilience-assurance.md#document-lists-and-the-administrators-view-mi-13-2026-12-29) |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.
@@ -252,10 +253,10 @@ The list says what was asked.
 
 ## Every method
 
-The 102 methods in a family:
+The 99 methods in a family:
 
-- **P1 Chart read:** `GetChart`, `ListCharts`, `LayoutChart`,
-  `CompareScheduleBaseline`, `ComputeScheduleEVM`, `ListScheduleBaselines`,
+- **P1 Chart read:** `GetChart`, `LayoutChart`,
+  `CompareScheduleBaseline`, `ComputeScheduleEVM`,
   `ListScenarioCharts`, `GetScenarioChart`, `CompareScenarioChart`,
   `PreviewSplitLeveling`.
 - **P2 Chart write:** `SaveChart`, `DeleteChart`, `SetScheduleBaseline`,
@@ -286,7 +287,7 @@ The 102 methods in a family:
   `RestoreProjectArchive`, `AdminViewUserProject`.
 - **P13 Every project:** `RunPortfolioAnalytics`, `ProjectsOverview`,
   `ListProjects`, `AdminListUserProjects`.
-- **P14 Whole-project lists:** `ListDocuments`, `ListCostEntries`, `SearchCostEntries`,
+- **P14 Whole-project lists:** `ListCostEntries`, `SearchCostEntries`,
   `AggregateCostEntryQuantities`, `ComputeBudget`, `ComputeCostSummary`,
   `ComputeCostClassificationSummary`, `ApproveCostBaseline`,
   `AdminViewSchedule`, `AdminViewCosts`, `AdminViewDocuments`, `ListWorkItems`,
@@ -301,7 +302,7 @@ The 102 methods in a family:
 - **P18 Update download:** `DownloadAndInstallUpdate`, `CheckLatestVersion`.
 - **P19 Diagnostics:** `GenerateBugReport`.
 
-The other 115, which read or write small records, one setting or a fixed list.
+The other 120, which read or write small records, one setting or a fixed list.
 Some return rows without a limit on their number, such as sprints, stakeholders or accounts; each row is short:
 
 - `app.go`: `CompleteNativeClose`, `EnableNativeCloseGuard`.
@@ -314,17 +315,20 @@ Some return rows without a limit on their number, such as sprints, stakeholders 
   `SaveWorkItem`, `SetAgileEnabled`, `WIPCounts`.
 - `app_catalog.go`: `ListCatalogItems`, `ListCatalogVendors`,
   `SaveCatalogItem`, `SaveCatalogVendor`.
-- `app_charts.go`: `ListChartKinds`.
+- `app_charts.go`: `CountScheduleBaselines`, `ListChartKinds`,
+  `ListChartSummaries`, `ListScheduleBaselineSummaries`.
 - `app_cost_control.go`: `ListCostBaselines`, `ListCostReserves`,
   `ListCostTypes`, `SaveCostEntry`, `SaveCostReserve`.
 - `app_cost_control_attachments.go`: `ListCostEntryAttachments`.
-- `app_documents.go`: `DismissOpenProjectCheck`, `ListDocumentKinds`, `ListReportProfiles`.
+- `app_documents.go`: `DismissOpenProjectCheck`, `ListDocumentKinds`,
+  `ListDocumentSummaries`, `ListReportProfiles`.
 - `app_fonts.go`: `GetDefaultFont`, `SetDefaultFont`.
 - `app_foundation.go`: `DeleteResourceCalendar`, `DeleteStakeholder`,
   `GetScenario`, `LaunchpadEvaluate`, `ListCalendarPolicies`, `ListHolidays`,
   `ListResourceCalendars`, `ListScenarios`, `ListStakeholders`,
   `QuitToInstallUpdate`, `SaveResourceCalendar`, `SaveScenario`,
   `SaveStakeholder`.
+- `heavy_queue.go`: `StopWaitingWork`.
 - `app_import_limits.go`: `GetImportLimits`, `ResetImportLimits`, `SetImportTaskLimit`.
 - `app_plaintext_copy.go`: `DeletePlaintextCopy`, `PlaintextCopyPath`.
 - `app_projects.go`: `CloseProject`, `GetAppInfo`, `GetProjectMeta`,

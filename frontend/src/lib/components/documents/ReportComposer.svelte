@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { normaliseReportPreflight, normaliseReportProfile, reportOptionsPayload, signatureMethodValue } from '../../desktop-dtos';
-  import { desktopApi, type ChartSummary } from '../../desktop-api';
+  import { desktopApi, type ChartSummary, type DocumentSummary } from '../../desktop-api';
   // ReportComposer lets a user assemble multiple documents into one
   // PDF "Project Plan" / "Status Pack" / etc. The user names the
   // report, picks which documents to include from the project, drags
@@ -34,7 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let reportTitle = $state('Project Report');
   let subtitle = $state('');
-  let available = $state<DocumentRecord[]>([]);
+  let available = $state<DocumentSummary[]>([]);
   let included = $state<ComposerItem[]>([]);
   let cpmCharts = $state<ChartSummary[]>([]);
   let descriptions = $state<Record<string, string>>({});
@@ -52,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     try {
-      const all = (await desktopApi.ListDocuments('')) ?? [];
+      const all = (await desktopApi.ListDocumentSummaries('')) ?? [];
       available = all;
 	  profiles = ((await desktopApi.ListReportProfiles() ?? []).map(normaliseReportProfile)) ?? [];
     } catch (err: any) {
@@ -66,7 +66,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
-  function include(d: DocumentRecord) {
+  function include(d: DocumentSummary) {
     if (included.find((x) => x.id === d.id)) return;
     included = [...included, { id: d.id, title: d.title, kind: d.kind }];
   }

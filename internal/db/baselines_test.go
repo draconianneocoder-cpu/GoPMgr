@@ -66,15 +66,15 @@ func TestBaselineCRUD(t *testing.T) {
 	if _, err := d.Conn.Exec(`UPDATE baselines SET created_at_unixnano = created_at_unixnano + 1 WHERE id = ?`, second.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, err := d.ListBaselines(chartID)
+	list, err := d.ListBaselineSummaries(projectID, chartID)
 	if err != nil {
-		t.Fatalf("ListBaselines: %v", err)
+		t.Fatalf("ListBaselineSummaries: %v", err)
 	}
 	if len(list) != 2 {
-		t.Fatalf("ListBaselines returned %d rows, want 2", len(list))
+		t.Fatalf("ListBaselineSummaries returned %d rows, want 2", len(list))
 	}
 	if list[0].ID != second.ID {
-		t.Error("ListBaselines must order newest first")
+		t.Error("ListBaselineSummaries must order newest first")
 	}
 
 	if err := d.DeleteBaseline(saved.ID); err != nil {
@@ -83,17 +83,17 @@ func TestBaselineCRUD(t *testing.T) {
 	if _, err := d.GetBaseline(saved.ID); err == nil {
 		t.Error("GetBaseline after delete must fail")
 	}
-	list, _ = d.ListBaselines(chartID)
+	list, _ = d.ListBaselineSummaries(projectID, chartID)
 	if len(list) != 1 {
 		t.Errorf("after delete: %d rows, want 1", len(list))
 	}
 }
 
-func TestListBaselinesEmptyChart(t *testing.T) {
+func TestListBaselineSummariesEmptyChart(t *testing.T) {
 	d := newBackupTestDB(t)
-	list, err := d.ListBaselines("no-such-chart")
+	list, err := d.ListBaselineSummaries("no-such-project", "no-such-chart")
 	if err != nil {
-		t.Fatalf("ListBaselines: %v", err)
+		t.Fatalf("ListBaselineSummaries: %v", err)
 	}
 	if len(list) != 0 {
 		t.Errorf("expected no baselines, got %d", len(list))

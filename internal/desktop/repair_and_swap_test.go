@@ -412,7 +412,7 @@ func TestRepairAndSwapKeepsASaveThatIsUnderWay(t *testing.T) {
 	if saveErr != nil || repairErr != nil {
 		t.Fatalf("save = %v, repair = %v; want both to finish", saveErr, repairErr)
 	}
-	documents, err := app.ListDocuments("")
+	documents, err := app.ListDocumentSummaries("")
 	if err != nil || len(documents) != 1 {
 		t.Fatalf("documents after the repair = %d, %v; want the save that was reported as stored", len(documents), err)
 	}

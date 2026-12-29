@@ -49,12 +49,12 @@ func TestListCharts_OrdersByMostRecentlyUpdatedDescending(t *testing.T) {
 	setChartUpdatedAt(t, d, middle.ID, "2026-01-01T10:00:00.5Z")
 	setChartUpdatedAt(t, d, newest.ID, "2026-01-01T10:00:00.9Z")
 
-	got, err := d.ListCharts(project.ID, "")
+	got, err := storedCharts(d, project.ID, "")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	if len(got) != 3 {
-		t.Fatalf("ListCharts returned %d charts, want 3", len(got))
+		t.Fatalf("storedCharts returned %d charts, want 3", len(got))
 	}
 	wantOrder := []string{"Newest", "Middle", "Oldest"}
 	for i, want := range wantOrder {
@@ -84,12 +84,12 @@ func TestListCharts_WholeSecondTimestampSortsByTime(t *testing.T) {
 	setChartUpdatedAt(t, d, wholeSecond.ID, "2026-01-01T10:00:00Z")
 	setChartUpdatedAt(t, d, halfSecondLater.ID, "2026-01-01T10:00:00.5Z")
 
-	got, err := d.ListCharts(project.ID, "")
+	got, err := storedCharts(d, project.ID, "")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("ListCharts returned %d charts, want 2", len(got))
+		t.Fatalf("storedCharts returned %d charts, want 2", len(got))
 	}
 	if got[0].Title != "HalfSecondLater" || got[1].Title != "ExactSecond" {
 		t.Errorf("ListCharts returned %q, %q; want HalfSecondLater, then ExactSecond", got[0].Title, got[1].Title)
@@ -327,9 +327,26 @@ func TestListChartSummariesKeepProjectKindAndTimestampOrder(t *testing.T) {
 			if err != nil || len(all) != 3 || all[0].ID != "other-kind" || !reflect.DeepEqual(all[1:], want) {
 				t.Fatalf("unfiltered project summaries = %+v, %v", all, err)
 			}
-			if _, err := d.ListCharts("mine", "cpm"); err == nil {
+			if _, err := storedCharts(d, "mine", "cpm"); err == nil {
 				t.Fatal("fixture's NULL chart data unexpectedly scanned as a full chart")
 			}
 		})
 	}
+}
+
+// storedCharts loads every chart of a project, the last updated first.
+func storedCharts(d *Database, projectID, kind string) ([]Chart, error) {
+	summaries, err := d.ListChartSummaries(projectID, kind)
+	if err != nil {
+		return nil, err
+	}
+	var out []Chart
+	for _, s := range summaries {
+		c, err := d.GetChart(s.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }

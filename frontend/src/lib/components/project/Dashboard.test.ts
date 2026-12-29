@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
-import type { ChartSummary } from '../../desktop-api';
+import type { ChartSummary, DocumentSummary } from '../../desktop-api';
 import Dashboard from './Dashboard.svelte';
 import { getToasts } from '../../toast.svelte';
 import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
@@ -34,29 +34,25 @@ const chart: ChartSummary = {
   updated_at: '2026-08-01T00:00:00Z',
 };
 
-const doc: DocumentRecord = {
+const doc: DocumentSummary = {
   id: 'doc-1',
-  project_id: 'p1',
   kind: 'business_case',
   title: 'Existing Business Case',
-  content: '{}',
-  template_id: '',
   version: 2,
   status: 'review',
-  created_at: '',
   updated_at: '',
 };
 
 // Default mock returns an empty project (so both catalogs auto-expand, per
 // Dashboard's `initiallyExpanded={charts.length === 0}` contract) unless a
-// test overrides ListChartSummaries/ListDocuments.
+// test overrides ListChartSummaries/ListDocumentSummaries.
 function makeApp(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
   return {
     CheckOpenProject: vi.fn(async () => ({ checked: true, damaged: false, dismissed: false })),
     ListChartKinds: vi.fn(async () => chartKinds),
     ListDocumentKinds: vi.fn(async () => docKinds),
     ListChartSummaries: vi.fn(async () => []),
-    ListDocuments: vi.fn(async () => []),
+    ListDocumentSummaries: vi.fn(async () => []),
     AgileEnabled: vi.fn(async () => false),
     SetAgileEnabled: vi.fn(async () => undefined),
     ComputeBudget: vi.fn(async () => ({
@@ -172,7 +168,7 @@ describe('Dashboard load', () => {
   it('renders existing charts and documents with backend-provided kind labels', async () => {
     const { getByText } = await renderLoaded({
       ListChartSummaries: vi.fn(async () => [chart]),
-      ListDocuments: vi.fn(async () => [doc]),
+      ListDocumentSummaries: vi.fn(async () => [doc]),
     });
 
     expect(getByText('Existing WBS')).toBeInTheDocument();
@@ -249,7 +245,7 @@ describe('Dashboard chart deletion', () => {
 
 describe('Dashboard document deletion', () => {
   it('requires confirmation and calls DeleteDocument with the document id', async () => {
-    const { getByText, getByRole, queryByText } = await renderLoaded({ ListDocuments: vi.fn(async () => [doc]) });
+    const { getByText, getByRole, queryByText } = await renderLoaded({ ListDocumentSummaries: vi.fn(async () => [doc]) });
     await waitFor(() => expect(getByText('Existing Business Case')).toBeInTheDocument());
 
     await fireEvent.click(getByRole('button', { name: /^delete existing business case$/i }));
@@ -484,7 +480,7 @@ describe('Dashboard signed document export', () => {
   }
 
   it('exports without a digital signature and shows a success toast', async () => {
-    const { getByRole } = await renderLoaded({ ListDocuments: vi.fn(async () => [doc]) });
+    const { getByRole } = await renderLoaded({ ListDocumentSummaries: vi.fn(async () => [doc]) });
 
     await openSignModal(getByRole);
     await fireEvent.change(getByRole('combobox', { name: /signing method/i }), { target: { value: 'none' } });
@@ -500,7 +496,7 @@ describe('Dashboard signed document export', () => {
   });
 
   it('exports with a GnuPG detached signature', async () => {
-    const { getByRole } = await renderLoaded({ ListDocuments: vi.fn(async () => [doc]) });
+    const { getByRole } = await renderLoaded({ ListDocumentSummaries: vi.fn(async () => [doc]) });
 
     await openSignModal(getByRole);
     await fireEvent.change(getByRole('combobox', { name: /signing method/i }), { target: { value: 'gpg' } });
@@ -512,7 +508,7 @@ describe('Dashboard signed document export', () => {
 
   it('shows an error toast when the signed export fails', async () => {
     const { getByRole } = await renderLoaded({
-      ListDocuments: vi.fn(async () => [doc]),
+      ListDocumentSummaries: vi.fn(async () => [doc]),
       ExportDocumentPDF: vi.fn(async () => {
         throw new Error('export engine crashed');
       }),
@@ -634,7 +630,7 @@ describe('Dashboard tabs', () => {
   it('defaults to the Overview tab, with the existing-work lists visible and the other tabs empty', async () => {
     const { getByRole, getByText, queryByRole } = await renderLoaded({
       ListChartSummaries: vi.fn(async () => [chart]),
-      ListDocuments: vi.fn(async () => [doc]),
+      ListDocumentSummaries: vi.fn(async () => [doc]),
     });
 
     expect(getByRole('tab', { selected: true })).toHaveTextContent('Overview');

@@ -4,7 +4,7 @@
 import { Call } from '@wailsio/runtime';
 
 import { App } from '../../bindings/gopmgr/internal/desktop/index';
-export type { BaselineSummary, ChartSummary } from '../../bindings/gopmgr/internal/db/models';
+export type { BaselineSummary, ChartSummary, DocumentSummary } from '../../bindings/gopmgr/internal/db/models';
 
 // BackendError is an error a Go method returned. Its text is the method's
 // own message: Wails delivers these as RuntimeError, whose default text

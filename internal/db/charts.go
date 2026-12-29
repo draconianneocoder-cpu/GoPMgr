@@ -328,44 +328,6 @@ func (db *Database) chartVersionColumn() (string, error) {
 	return "0", nil
 }
 
-// ListCharts returns every chart belonging to a project, ordered by
-// updated_at descending. Pass kind == "" to list all kinds.
-func (db *Database) ListCharts(projectID, kind string) ([]Chart, error) {
-	present, err := db.columnSet("charts")
-	if err != nil || len(present) == 0 {
-		return nil, err
-	}
-	version := "0"
-	if _, ok := present["version"]; ok {
-		version = "version"
-	}
-	columns := "id, project_id, kind, title, data, config, template_id, created_at, updated_at, " + version
-	_, numericOrder := present["updated_at_unixnano"]
-	rows, err := db.queryChartList(projectID, kind, columns, numericOrder)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []Chart
-	for rows.Next() {
-		c, err := scanChart(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if !numericOrder {
-		sort.SliceStable(out, func(i, j int) bool {
-			return legacyTimestampUnixNano(out[i].UpdatedAt) > legacyTimestampUnixNano(out[j].UpdatedAt)
-		})
-	}
-	return out, nil
-}
-
 // ChartSummary contains the fields used to identify, display and open a chart.
 type ChartSummary struct {
 	ID        string `json:"id"`
@@ -374,8 +336,9 @@ type ChartSummary struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
-// ListChartSummaries uses the same project, kind and ordering contract as
-// ListCharts without reading chart documents or configuration.
+// ListChartSummaries lists the charts of a project, the last updated first,
+// without reading chart documents or configuration. Pass kind == "" to list
+// all kinds.
 func (db *Database) ListChartSummaries(projectID, kind string) ([]ChartSummary, error) {
 	present, err := db.columnSet("charts")
 	if err != nil || len(present) == 0 {
@@ -407,7 +370,7 @@ func (db *Database) ListChartSummaries(projectID, kind string) ([]ChartSummary, 
 	return out, nil
 }
 
-// NewestChartID returns the ID of the chart that ListCharts puts first,
+// NewestChartID returns the ID of the chart that was updated last,
 // without loading any, or ErrNoChart.
 func (db *Database) NewestChartID(projectID, kind string) (string, error) {
 	summaries, err := db.ListChartSummaries(projectID, kind)

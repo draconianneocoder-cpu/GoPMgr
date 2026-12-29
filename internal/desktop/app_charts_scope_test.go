@@ -59,7 +59,6 @@ func TestChartAppMethodsRejectForeignProjectRowsInSameFile(t *testing.T) {
 		{"SaveChart", func(c db.Chart) error { _, err := app.SaveChart(c); return err }},
 		{"LayoutChart", func(c db.Chart) error { _, err := app.LayoutChart(c.ID); return err }},
 		{"SetScheduleBaseline", func(c db.Chart) error { _, err := app.SetScheduleBaseline(c.ID, "x"); return err }},
-		{"ListScheduleBaselines", func(c db.Chart) error { _, err := app.ListScheduleBaselines(c.ID); return err }},
 		{"CountScheduleBaselines", func(c db.Chart) error { _, err := app.CountScheduleBaselines(c.ID); return err }},
 		{"ListScheduleBaselineSummaries", func(c db.Chart) error { _, err := app.ListScheduleBaselineSummaries(c.ID); return err }},
 		{"CompareScheduleBaseline", func(c db.Chart) error { _, err := app.CompareScheduleBaseline(c.ID, ""); return err }},
@@ -183,11 +182,6 @@ func TestScheduleBaselineAppMethodsRejectForeignOrWrongChartBaseline(t *testing.
 
 	if err := app.DeleteScheduleBaseline(foreign.ID); err != nil {
 		t.Fatalf("DeleteScheduleBaseline(foreign) error = %v, want nil no-op", err)
-	}
-	if listed, err := app.ListScheduleBaselines(chartA.ID); err != nil {
-		t.Fatalf("ListScheduleBaselines: %v", err)
-	} else if len(listed) != 0 {
-		t.Fatalf("ListScheduleBaselines exposed foreign baseline: %+v", listed)
 	}
 	if count, err := app.CountScheduleBaselines(chartA.ID); err != nil || count != 0 {
 		t.Fatalf("CountScheduleBaselines returned %d, %v for a foreign baseline", count, err)

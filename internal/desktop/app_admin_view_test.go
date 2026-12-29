@@ -6,6 +6,7 @@ package desktop
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -224,5 +225,39 @@ func TestAdminViewWarnsAboutABrokenAuditTrail(t *testing.T) {
 	}
 	if !strings.Contains(view.AuditWarning, "audit trail fails its tamper check") {
 		t.Fatalf("audit warning = %q; want the broken trail named", view.AuditWarning)
+	}
+}
+
+// The view shows schedules and document titles. A histogram and a document's
+// text can be tens of megabytes, and it shows neither.
+func TestAdminViewLoadsOnlyWhatItShows(t *testing.T) {
+	const large = 4 << 20
+	padding := `{"note":"` + strings.Repeat("x", large) + `"}`
+	app, _ := viewerFixtureAppWithPreparation(t, func(d *db.Database) {
+		proj, err := d.GetProject()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.SaveChart(db.Chart{ProjectID: proj.ID, Kind: "bar", Title: "Large", Data: padding}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.SaveDocument(db.Document{ProjectID: proj.ID, Kind: "brief", Title: "Large", Content: padding}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for name, view := range map[string]func() (int, error){
+		"schedules": func() (int, error) { s, err := app.AdminViewSchedule(); return len(s), err },
+		"documents": func() (int, error) { d, err := app.AdminViewDocuments(); return len(d), err },
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		n, err := view()
+		runtime.ReadMemStats(&after)
+		if err != nil || n != 2 {
+			t.Errorf("%s: %d listed, %v; want 2", name, n, err)
+		}
+		if allocated := after.TotalAlloc - before.TotalAlloc; allocated > large/2 {
+			t.Errorf("%s: allocated %d bytes beside %d bytes it does not show", name, allocated, large)
+		}
 	}
 }

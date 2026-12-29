@@ -174,12 +174,12 @@ func TestScenarioChartAppMethodsPromoteToBaseline(t *testing.T) {
 		t.Fatalf("promoted data = %q, want %q", promoted.Data, copied.Data)
 	}
 
-	list, err := app.ListScheduleBaselines(chart.ID)
+	list, err := app.ListScheduleBaselineSummaries(chart.ID)
 	if err != nil {
-		t.Fatalf("ListScheduleBaselines: %v", err)
+		t.Fatalf("ListScheduleBaselineSummaries: %v", err)
 	}
 	if len(list) != 1 || list[0].ID != promoted.ID {
-		t.Fatalf("ListScheduleBaselines = %+v, want promoted baseline", list)
+		t.Fatalf("ListScheduleBaselineSummaries = %+v, want promoted baseline", list)
 	}
 }
 

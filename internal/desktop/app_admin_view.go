@@ -75,7 +75,7 @@ type AdminViewTaskWire struct {
 func (a *App) AdminViewSchedule() ([]AdminViewScheduleWire, error) {
 	var out []AdminViewScheduleWire
 	err := a.withAdminView(func(view *db.Database, proj db.Project) error {
-		all, err := view.ListCharts(proj.ID, "")
+		all, err := view.ListChartSummaries(proj.ID, "")
 		if err != nil {
 			return err
 		}
@@ -83,6 +83,14 @@ func (a *App) AdminViewSchedule() ([]AdminViewScheduleWire, error) {
 			kind := charts.Kind(c.Kind)
 			if kind != charts.KindGantt && kind != charts.KindCPM {
 				continue
+			}
+			// One at a time: a project can hold many large charts.
+			c, err := view.GetChart(c.ID)
+			if errors.Is(err, db.ErrNoChart) {
+				continue // deleted since it was listed
+			}
+			if err != nil {
+				return err
 			}
 			sched := AdminViewScheduleWire{ChartID: c.ID, Title: c.Title, Kind: c.Kind, Tasks: []AdminViewTaskWire{}}
 			tasks, err := cpmChartDataToKernelTasks(c.Data)
@@ -168,7 +176,7 @@ type AdminViewDocumentWire struct {
 func (a *App) AdminViewDocuments() ([]AdminViewDocumentWire, error) {
 	out := []AdminViewDocumentWire{}
 	err := a.withAdminView(func(view *db.Database, proj db.Project) error {
-		docs, err := view.ListDocuments(proj.ID, "")
+		docs, err := view.ListDocumentSummaries(proj.ID, "")
 		if err != nil {
 			return err
 		}

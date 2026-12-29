@@ -206,13 +206,13 @@ func TestCloneOpenProject_DataSurvivesSnapshot(t *testing.T) {
 	}
 
 	// Open the clone as the active project and verify the chart is present.
-	// If the clone missed WAL data, ListCharts would return empty here.
+	// If the clone missed WAL data, ListChartSummaries would return empty here.
 	if _, err := app.OpenProject(clone.Path); err != nil {
 		t.Fatalf("OpenProject on clone: %v", err)
 	}
-	charts, err := app.ListCharts("")
+	charts, err := app.ListChartSummaries("")
 	if err != nil {
-		t.Fatalf("ListCharts in clone: %v", err)
+		t.Fatalf("ListChartSummaries in clone: %v", err)
 	}
 	found := false
 	for _, c := range charts {

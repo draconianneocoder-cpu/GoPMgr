@@ -185,7 +185,6 @@ it('ignores a count for a chart that has been replaced', async () => {
   const compare = vi.fn(async () => ({}));
   backend.current = {
     CountScheduleBaselines: count,
-    ListScheduleBaselines: async (id: string) => Array.from({ length: await count(id) }, () => ({})),
     CompareScheduleBaseline: compare,
   };
   const baseline = createScheduleBaseline(() => chartId);

@@ -410,7 +410,7 @@ func TestFileImportRefusesWhileMeasuringAndCanRetry(t *testing.T) {
 	if err != nil || proj.StartDate != "" {
 		t.Errorf("refused import: start = %q, err = %v", proj.StartDate, err)
 	}
-	charts, err := d.ListCharts("project-1", "cpm")
+	charts, err := storedCharts(d, "project-1", "cpm")
 	if err != nil || len(charts) != 0 {
 		t.Errorf("refused import: %d charts, err = %v", len(charts), err)
 	}
@@ -581,7 +581,7 @@ func TestMeasurementRefusesDuringFileImportCommit(t *testing.T) {
 	if err != nil || project.StartDate != "2026-07-06" {
 		t.Errorf("adopted start date = %q, err = %v", project.StartDate, err)
 	}
-	charts, err := d.ListCharts("project-1", "cpm")
+	charts, err := storedCharts(d, "project-1", "cpm")
 	if err != nil || len(charts) != 1 || charts[0].Title != "Imported Plan" {
 		t.Errorf("imported charts = %v, err = %v", charts, err)
 	}

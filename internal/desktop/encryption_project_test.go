@@ -189,8 +189,8 @@ func TestCreateProjectFromLaunchpadActivatesProject(t *testing.T) {
 	}
 
 	// Call a method that requires requireDB() without calling OpenProject first.
-	if _, err := app.ListCharts(""); err != nil {
-		t.Fatalf("ListCharts immediately after launchpad creation (without OpenProject): %v", err)
+	if _, err := app.ListChartSummaries(""); err != nil {
+		t.Fatalf("ListChartSummaries immediately after launchpad creation (without OpenProject): %v", err)
 	}
 }
 

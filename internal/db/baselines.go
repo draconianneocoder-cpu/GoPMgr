@@ -54,30 +54,6 @@ func (db *Database) GetBaseline(id string) (Baseline, error) {
 	`, id))
 }
 
-// ListBaselines returns every baseline for a chart, newest first.
-func (db *Database) ListBaselines(chartID string) ([]Baseline, error) {
-	rows, err := db.Conn.Query(`
-		SELECT id, project_id, chart_id, name, data, created_at
-		FROM baselines WHERE chart_id = ? ORDER BY created_at_unixnano DESC
-	`, chartID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []Baseline
-	for rows.Next() {
-		var b Baseline
-		var created string
-		if err := rows.Scan(&b.ID, &b.ProjectID, &b.ChartID, &b.Name, &b.Data, &created); err != nil {
-			return nil, err
-		}
-		b.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-		out = append(out, b)
-	}
-	return out, rows.Err()
-}
-
 // BaselineSummary holds the information displayed in baseline lists.
 type BaselineSummary struct {
 	ID        string    `json:"id"`

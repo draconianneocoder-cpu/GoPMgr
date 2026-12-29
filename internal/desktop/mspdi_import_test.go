@@ -56,7 +56,7 @@ func assertNoMSPDIWrites(t *testing.T, d *db.Database) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	charts, err := d.ListCharts(proj.ID, "cpm")
+	charts, err := storedCharts(d, proj.ID, "cpm")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestMSPDIImportRefusesChangedLevellingInputs(t *testing.T) {
 			if _, err := prepared.save(d); err == nil || !strings.Contains(err.Error(), "try again") {
 				t.Errorf("stale save = %v, want retryable conflict", err)
 			}
-			charts, err := d.ListCharts(project.ID, "cpm")
+			charts, err := storedCharts(d, project.ID, "cpm")
 			if err != nil || len(charts) != 0 {
 				t.Errorf("stale save left %d charts, error %v", len(charts), err)
 			}
@@ -353,7 +353,7 @@ func TestMSPDIImportRollsBackDateAndAuditWhenChartSaveFails(t *testing.T) {
 			if err != nil || project.StartDate != "2026-07-06" {
 				t.Errorf("retry date = %q, error %v", project.StartDate, err)
 			}
-			charts, err := d.ListCharts("import-target", "cpm")
+			charts, err := storedCharts(d, "import-target", "cpm")
 			if err != nil || len(charts) != 1 || charts[0].ID != chart.ID {
 				t.Errorf("retry charts = %d, error %v, want exactly the returned chart", len(charts), err)
 			}
@@ -406,7 +406,7 @@ func TestMSPDIImportDoesNotOverwriteProjectEditsSincePreparation(t *testing.T) {
 			if err != nil || project.Description != "new description" || project.StartDate != wantDate {
 				t.Errorf("saved description %q and date %q, expected new description and %q (error %v)", project.Description, project.StartDate, wantDate, err)
 			}
-			charts, err := d.ListCharts("import-target", "cpm")
+			charts, err := storedCharts(d, "import-target", "cpm")
 			if err != nil || len(charts) != wantCharts {
 				t.Errorf("stored %d charts, want %d (error %v)", len(charts), wantCharts, err)
 			}
@@ -592,9 +592,9 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 		t.Fatalf("levelled Y %+v Z %+v, want Y %+v and nothing on Z", levelled["Y"], levelled["Z"], want)
 	}
 	// The export reads the project's current CPM chart: keep only this one.
-	charts, err := d.ListCharts("project-1", "cpm")
+	charts, err := storedCharts(d, "project-1", "cpm")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	for _, other := range charts {
 		if other.ID != c.ID {
@@ -705,9 +705,9 @@ func TestImportMSPDIRefusesMoreTasksThanTheLimit(t *testing.T) {
 	if !errors.As(err, &tooLarge) || tooLarge.Count != 100_001 {
 		t.Errorf("the refusal does not unwrap to the count: %v", err)
 	}
-	charts, err := d.ListCharts("project-1", "cpm")
+	charts, err := storedCharts(d, "project-1", "cpm")
 	if err != nil {
-		t.Fatalf("ListCharts: %v", err)
+		t.Fatalf("storedCharts: %v", err)
 	}
 	if len(charts) != 0 {
 		t.Errorf("a refused import stored %d charts", len(charts))
@@ -736,7 +736,7 @@ func TestImportMSPDIRefusesARepeatedUID(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
-	stored, err := d.ListCharts("project-1", "")
+	stored, err := storedCharts(d, "project-1", "")
 	if err != nil || len(stored) != 0 {
 		t.Fatalf("stored charts = %v, %v; want none", stored, err)
 	}

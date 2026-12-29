@@ -105,7 +105,6 @@ it('keeps CPM edits and size guidance when Save and Continue fails', async () =>
     GetChart: async () => chart,
     SaveChart: save,
     LayoutChart: async () => ({ body: { nodes: [], edges: [], critical_path: [], width: 1, height: 1 } }),
-    ListScheduleBaselines: async () => [],
   };
   session.editingId = chart.id;
   const register = vi.spyOn(autosave, 'register');

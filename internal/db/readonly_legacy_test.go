@@ -267,7 +267,7 @@ func TestLegacyListsOrderInstantsWithoutBackfilling(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ro.Close() })
-	charts, err := ro.ListCharts(p.ID, "cpm")
+	charts, err := storedCharts(ro, p.ID, "cpm")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestLegacyListsOrderInstantsWithoutBackfilling(t *testing.T) {
 	if !reflect.DeepEqual(chartNames, want) || !reflect.DeepEqual(docNames, want) {
 		t.Fatalf("charts/docs = %v/%v, want %v", chartNames, docNames, want)
 	}
-	if rows, err := ro.ListCharts("other-project", ""); err != nil || len(rows) != 0 {
+	if rows, err := storedCharts(ro, "other-project", ""); err != nil || len(rows) != 0 {
 		t.Fatalf("project filter = %v, %v", rows, err)
 	}
 	if rows, err := ro.ListDocuments(p.ID, "other-kind"); err != nil || len(rows) != 0 {
