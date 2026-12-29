@@ -268,7 +268,9 @@ func (a *App) PreflightCombinedReport(sections []documents.ReportSection, option
 	if d == nil {
 		return documents.ReportPreflight{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavyReportCheck, scope, nil)
+	task, err := a.startHeavy(heavyReportCheck, scope, nil, func(l memoryLimit) error {
+		return l.admitReport(d, heavyReportCheck, sections)
+	})
 	if err != nil {
 		return documents.ReportPreflight{}, err
 	}
@@ -340,7 +342,9 @@ func (a *App) ExportCombinedReportWithOptions(reportTitle, subtitle string, sect
 	if err := ensureExportDestinationsAvailable(outputPath, outputPath+".manifest.json"); err != nil {
 		return "", err
 	}
-	task, err := a.startHeavy(heavyReport, scope, nil)
+	task, err := a.startHeavy(heavyReport, scope, nil, func(l memoryLimit) error {
+		return l.admitReport(d, heavyReport, sections)
+	})
 	if err != nil {
 		return "", err
 	}
@@ -415,7 +419,9 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 		return "", err
 	}
 	// The turn covers the timestamp request, which has its own time limit.
-	task, err := a.startHeavy(heavyReport, scope, nil)
+	task, err := a.startHeavy(heavyReport, scope, nil, func(l memoryLimit) error {
+		return l.admitReport(d, heavyReport, sections)
+	})
 	if err != nil {
 		return "", err
 	}
@@ -507,7 +513,9 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	if err := ensureExportDestinationsAvailable(pdfPath, pdfPath+".manifest.json", sigPath); err != nil {
 		return GnuPGExportResult{}, err
 	}
-	task, err := a.startHeavy(heavyReport, scope, nil)
+	task, err := a.startHeavy(heavyReport, scope, nil, func(l memoryLimit) error {
+		return l.admitReport(d, heavyReport, sections)
+	})
 	if err != nil {
 		return GnuPGExportResult{}, err
 	}
@@ -898,7 +906,9 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
 	}
-	task, err := a.startHeavy(heavyScheduleExport, scope, nil)
+	task, err := a.startHeavy(heavyScheduleExport, scope, nil, func(l memoryLimit) error {
+		return l.admitScheduleExport(d)
+	})
 	if err != nil {
 		return "", err
 	}

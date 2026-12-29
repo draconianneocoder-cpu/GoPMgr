@@ -17,6 +17,7 @@ import (
 	"gopmgr/internal/db"
 	"gopmgr/internal/export"
 	"gopmgr/internal/money"
+	"gopmgr/internal/sysmem"
 )
 
 // seedHeadlessProject creates a plaintext project DB with one project row
@@ -81,6 +82,21 @@ func TestRunHeadlessExportWritesFile(t *testing.T) {
 	}
 	if info.Size() == 0 {
 		t.Fatal("export file is empty")
+	}
+}
+
+// A script that exports on a small computer is held to the same share as the
+// window, and no file is left behind (owner decision 2026-12-29).
+func TestRunHeadlessExportIsRefusedForMemory(t *testing.T) {
+	d := seedHeadlessProject(t)
+	useMemory(t, sysmem.Info{Total: 400}, nil)
+	out := filepath.Join(t.TempDir(), "schedule.csv")
+	err := runHeadlessExport(&cli.Config{ExportPath: out, ExportFormat: "csv"}, d)
+	if err == nil || !strings.Contains(err.Error(), "MB of memory") {
+		t.Errorf("err = %v, want a refusal about memory", err)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("a refused export left a file: %v", err)
 	}
 }
 

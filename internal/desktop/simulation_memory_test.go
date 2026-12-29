@@ -14,7 +14,7 @@ import (
 	"gopmgr/internal/sysmem"
 )
 
-// useMemory makes simulations read mem as the computer's memory. Tests
+// useMemory makes large tasks read mem as the computer's memory. Tests
 // using it do not run in parallel: the seam is a package variable.
 func useMemory(t *testing.T, mem sysmem.Info, err error) {
 	t.Helper()
@@ -23,10 +23,10 @@ func useMemory(t *testing.T, mem sysmem.Info, err error) {
 	t.Cleanup(func() { capacityMemory = old })
 }
 
-// The rules approved on 2026-12-26 and 28: fewer workers first, then a
+// The rules approved on 2026-12-26, 28 and 29: fewer workers first, then a
 // refusal. The figures are worked out by hand from a quarter of installed
-// memory; half of what is free where that is known, and 1 GB less than that;
-// and 1 GiB where memory cannot be read.
+// memory; half of what is free where that is known, and 1 GB less than that,
+// but always 64 MB; and 1 GiB where memory cannot be read.
 func TestSimulationWorkersFitTheMemoryAllowed(t *testing.T) {
 	const mib = 1 << 20
 	unread := errors.New("cannot read memory")
@@ -45,17 +45,19 @@ func TestSimulationWorkersFitTheMemoryAllowed(t *testing.T) {
 		{"the schedule alone is too large", sysmem.Info{Total: 8 * gib}, nil, 3 * gib, 1, 10, 0, "on this computer"},
 		{"little is free", sysmem.Info{Total: 32 * gib, Available: 4 * gib, AvailableKnown: true}, nil, 48 * mib, 500 * mib, 10, 4, ""},
 		{"so little is free that saving needs it", sysmem.Info{Total: 32 * gib, Available: 1_500_000_000, AvailableKnown: true}, nil, 100_000_000, 100_000_000, 10, 4, ""},
-		{"less is free than saving needs", sysmem.Info{Total: 32 * gib, Available: 999_999_999, AvailableKnown: true}, nil, 1, 1, 10, 0, "free now"},
+		{"less is free than saving needs, for a small one", sysmem.Info{Total: 32 * gib, Available: 999_999_999, AvailableKnown: true}, nil, 34_000_000, 15_000_000, 10, 2, ""},
+		{"less is free than saving needs", sysmem.Info{Total: 32 * gib, Available: 999_999_999, AvailableKnown: true}, nil, 50_000_000, 14_000_001, 10, 0, "free now"},
+		{"a small one that is too large for the computer", sysmem.Info{Total: 200_000_000, Available: 1, AvailableKnown: true}, nil, 50_000_000, 1, 10, 0, "on this computer"},
 		{"plenty is free", sysmem.Info{Total: 8 * gib, Available: 7 * gib, AvailableKnown: true}, nil, 48 * mib, 500 * mib, 10, 4, ""},
 		{"too little is free", sysmem.Info{Total: 32 * gib, Available: gib, AvailableKnown: true}, nil, 500 * mib, 100 * mib, 10, 0, "free now"},
-		{"nothing is free", sysmem.Info{Total: 32 * gib, AvailableKnown: true}, nil, 1, 1, 10, 0, "free now"},
+		{"nothing is free", sysmem.Info{Total: 32 * gib, AvailableKnown: true}, nil, 64_000_000, 1, 10, 0, "free now"},
 		{"too large however much is free", sysmem.Info{Total: 8 * gib, Available: gib, AvailableKnown: true}, nil, 3 * gib, 1, 10, 0, "on this computer"},
 		{"memory cannot be read", sysmem.Info{}, unread, 24 * mib, 200 * mib, 10, 5, ""},
 		{"a reading of nothing", sysmem.Info{}, nil, 24 * mib, 200 * mib, 10, 5, ""},
 		{"too large where memory cannot be read", sysmem.Info{}, unread, gib, 1, 10, 0, "cannot read"},
 		{"a sum past what a uint64 holds", sysmem.Info{Total: 8 * gib}, nil, 2, math.MaxUint64, 10, 0, "on this computer"},
 	} {
-		got, err := simulationLimitFor(tc.mem, tc.memErr).workers(tc.fixed, tc.perWorker, tc.requested)
+		got, err := memoryLimitFor(tc.mem, tc.memErr).workers(tc.fixed, tc.perWorker, tc.requested)
 		if got != tc.want {
 			t.Errorf("%s: %d workers, want %d", tc.name, got, tc.want)
 		}

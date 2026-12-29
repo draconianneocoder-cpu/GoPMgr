@@ -86,13 +86,13 @@ var keptMSPDIFields = map[string]bool{
 	"TaskUID": true, "ResourceUID": true, "Units": true,
 }
 
-// countMSPDI counts, by streaming and without keeping them, the elements
+// CountMSPDI counts, by streaming and without keeping them, the elements
 // xml.Unmarshal would decode into mspdiImport's lists, and their text. It
 // matches each by its parent's local name and its own, at any depth, so it
 // counts at least as many as Unmarshal decodes (FuzzFromMSPDI checks this)
 // and never fewer. At a syntax error it stops and returns what it has
 // counted; the parse that follows reports the error.
-func countMSPDI(data []byte) MSPDIExtent {
+func CountMSPDI(data []byte) MSPDIExtent {
 	// One byte per open element, naming only those that matter, so
 	// a deeply nested file does not make this keep a string per level.
 	const (

@@ -19,15 +19,15 @@ function wire(taskLimit: number, source = 'default', setAt = '') {
   };
 }
 
-// A measurement recommending 200,000 tasks, with 300,000 as the upper limit.
+// A measurement recommending up to 200,000 tasks.
 function report(overrides: Record<string, unknown> = {}) {
-  const step = (tasks: number, band: string, secs: number) => ({ tasks, band, estimated_seconds: secs, estimated_bytes: tasks * 5000, slow: secs > 300 });
+  const step = (tasks: number, secs: number) => ({ tasks, estimated_seconds: secs, estimated_bytes: tasks * 5000, slow: secs > 300 });
   return {
     measured_at: '2026-12-02T08:00:00Z', os: 'darwin', arch: 'arm64', cpus: 10,
     total_memory_bytes: 16_000_000_000, available_memory_bytes: 0, available_known: false,
     samples: [], stopped_early: '', bytes_per_task: 5000, seconds_per_task: 0.0001, superlinear: false,
-    extrapolation_cap: 400_000, recommended_tasks: 200_000, upper_tasks: 300_000, below_default: false,
-    steps: [step(150_000, 'recommended', 15), step(200_000, 'recommended', 20), step(250_000, 'upper', 25), step(300_000, 'upper', 400)],
+    extrapolation_cap: 400_000, recommended_tasks: 200_000, below_default: false,
+    steps: [step(150_000, 15), step(200_000, 400)],
     ...overrides,
   };
 }
@@ -149,8 +149,7 @@ describe('ImportLimitsSection measurement', () => {
     const { api, utils } = await measured();
     const select = utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }) as HTMLSelectElement;
     expect(Array.from(select.options, (o) => o.textContent?.trim())).toEqual([
-      '150,000 tasks, about 15 sec', '200,000 tasks, about 20 sec',
-      '250,000 tasks, about 25 sec (above the recommendation)', '300,000 tasks, about 7 min (above the recommendation), slow',
+      '150,000 tasks, about 15 sec', '200,000 tasks, about 7 min, slow',
     ]);
     await fireEvent.change(select, { target: { value: '200000' } });
     const use = utils.getByRole('button', { name: t('importLimits.applyMeasured') }) as HTMLButtonElement;
@@ -162,17 +161,6 @@ describe('ImportLimitsSection measurement', () => {
     expect(use.disabled).toBe(false);
     await fireEvent.click(use);
     await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(200_000, 'measured', true));
-  });
-
-  it('asks for the warning above the recommendation', async () => {
-    const { api, utils } = await measured();
-    await fireEvent.change(utils.getByRole('combobox', { name: t('importLimits.measuredChoice') }), { target: { value: '250000' } });
-    const use = utils.getByRole('button', { name: t('importLimits.applyMeasured') }) as HTMLButtonElement;
-    expect(utils.getByRole('note')).toHaveTextContent(t('importLimits.warningTitle'));
-    expect(use.disabled).toBe(true);
-    await fireEvent.click(utils.getByRole('checkbox', { name: t('importLimits.acknowledge') }));
-    await fireEvent.click(use);
-    await waitFor(() => expect(api.SetImportTaskLimit).toHaveBeenCalledWith(250_000, 'measured', true));
   });
 
   it('clears confirmation when the choice changes or the computer is measured again', async () => {
@@ -198,7 +186,7 @@ describe('ImportLimitsSection measurement', () => {
   });
 
   it('offers no measured limit when the measurement does not support one', async () => {
-    const { utils } = await measured(report({ superlinear: true, stopped_early: 'time', below_default: true, recommended_tasks: 0, upper_tasks: 0, steps: [] }));
+    const { utils } = await measured(report({ superlinear: true, stopped_early: 'time', below_default: true, recommended_tasks: 0, steps: [] }));
     expect(utils.getByText(t('importLimits.reportSuperlinear'))).toBeInTheDocument();
     expect(utils.getByText(t('importLimits.reportStoppedTime'))).toBeInTheDocument();
     expect(utils.getAllByText(/does not support a limit above the default of 100,000 tasks/)).toHaveLength(1);

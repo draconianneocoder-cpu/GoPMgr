@@ -33,6 +33,39 @@ func TestResourceUsageProfile(t *testing.T) {
 	approx(t, "alice[2]", alice[2], 0.5)
 }
 
+// A caller decides from UsageSize whether there is memory for ResourceUsage,
+// so a profile or a day that it leaves out would not be counted.
+func TestUsageSizeIsWhatResourceUsageBuilds(t *testing.T) {
+	as := func(names ...string) (out []Assignment) {
+		for _, n := range names {
+			out = append(out, Assignment{Resource: n, Units: 1})
+		}
+		return out
+	}
+	for name, tasks := range map[string]map[string]*Task{
+		"none": {},
+		"shared, unnamed and unused resources": {
+			"A": {ID: "A", ES: 0, Duration: 3, EF: 3, Assignments: as("x", "y", "x")},
+			"B": {ID: "B", ES: 3, Duration: 2.5, EF: 5.5, Assignments: as("y", "")},
+			"M": {ID: "M", ES: 9, EF: 9, Assignments: as("milestone")},
+		},
+		"split into worked days": {
+			"S": {ID: "S", ES: 0, Duration: 2, EF: 7, WorkDays: []int{1, 6}, Assignments: as("z")},
+		},
+	} {
+		usage := ResourceUsage(tasks)
+		resources, days := UsageSize(tasks)
+		if resources != len(usage) {
+			t.Errorf("%s: %d resources, want the %d profiles built", name, resources, len(usage))
+		}
+		for r, profile := range usage {
+			if days != len(profile) {
+				t.Errorf("%s: %d days, want the %d in the profile of %s", name, days, len(profile), r)
+			}
+		}
+	}
+}
+
 func TestResourceUsageCapsAssignmentAtMaxUnits(t *testing.T) {
 	tasks := map[string]*Task{
 		"A": {ID: "A", Duration: 1,

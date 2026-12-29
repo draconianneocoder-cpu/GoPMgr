@@ -157,7 +157,7 @@ const mspdiHoursPerDay = 8.0
 func FromMSPDIWithOptions(data []byte, options MSPDIImportOptions, limits MSPDILimits) (ImportedProject, error) {
 	// Count before decoding: the decode allocates per element, so a file
 	// over the limits is refused before it can use that memory.
-	if err := limits.check(countMSPDI(data)); err != nil {
+	if err := limits.check(CountMSPDI(data)); err != nil {
 		return ImportedProject{}, err
 	}
 	return parseMSPDI(data, options)

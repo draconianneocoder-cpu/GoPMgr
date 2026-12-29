@@ -275,7 +275,7 @@ func TestFindChartByConfig(t *testing.T) {
 	if err != nil || id != newest.ID || version != newest.Version {
 		t.Errorf("found %q version %d, %v; want %q version %d", id, version, err, newest.ID, newest.Version)
 	}
-	for _, other := range [][3]string{{project.ID, "bar", `{"of":"c"}`}, {"theirs", "bar", `{"of":"a"}`}} {
+	for _, other := range [][3]string{{project.ID, "bar", `{"of":"c"}`}, {project.ID, "gantt", `{"of":"a"}`}, {"theirs", "bar", `{"of":"a"}`}} {
 		if id, _, err := d.FindChartByConfig(other[0], other[1], other[2]); !errors.Is(err, ErrNoChart) {
 			t.Errorf("%v: found %q, %v; want ErrNoChart", other, id, err)
 		}

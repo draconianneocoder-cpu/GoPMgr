@@ -231,8 +231,10 @@ func (a *App) heavyScope() heavyScope {
 // the task was asked for in are still the open ones: a repair can replace
 // the project's handle without ending the tasks that wait. The caller must
 // hold no lock, transaction or loaded chart, and must leave the turn before
-// it asks the user for anything. call is as in enter.
-func (a *App) startHeavy(kind heavyKind, scope heavyScope, call context.Context) (*heavyTask, error) {
+// it asks the user for anything. call is as in enter. admit, if set, refuses
+// a task that needs too much memory: memory is read when the task has its
+// turn, because the one before it may have held most of it.
+func (a *App) startHeavy(kind heavyKind, scope heavyScope, call context.Context, admit func(memoryLimit) error) (*heavyTask, error) {
 	task, err := a.heavy.enter(kind, a.ctx, call)
 	if err != nil {
 		return nil, err
@@ -243,9 +245,12 @@ func (a *App) startHeavy(kind heavyKind, scope heavyScope, call context.Context)
 		err = errSessionChanged
 	case kind.needsProject() && now.db != scope.db:
 		err = errHeavyProjectChanged
-	default:
-		return task, nil
+	case admit != nil:
+		err = admit(memoryLimitFor(capacityMemory()))
 	}
-	task.leave()
-	return nil, err
+	if err != nil {
+		task.leave()
+		return nil, err
+	}
+	return task, nil
 }

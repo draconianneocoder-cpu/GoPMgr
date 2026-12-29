@@ -85,7 +85,7 @@ func TestMSPDILimitsDefault(t *testing.T) {
 	if got := (MSPDILimits{Tasks: MaxMSPDITaskLimit + 1}).TaskLimit(); got != 2_500_000 {
 		t.Errorf("a limit above the ceiling = %d, want 2,500,000", got)
 	}
-	c := countMSPDI(mspdiWith(DefaultMSPDITaskLimit+1, 0, 0, 0))
+	c := CountMSPDI(mspdiWith(DefaultMSPDITaskLimit+1, 0, 0, 0))
 	var tooLarge *ImportTooLargeError
 	if err := (MSPDILimits{}).check(c); !errors.As(err, &tooLarge) || tooLarge.Count != 100_001 {
 		t.Errorf("default limit with 100,001 tasks: %v", err)
@@ -159,7 +159,7 @@ func assertCountCoversParse(t *testing.T, data []byte) {
 		// The chart names the resource in each assignment.
 		text += len(a.TaskUID) + len(a.ResourceUID) + len(names[a.ResourceUID])
 	}
-	c := countMSPDI(data)
+	c := CountMSPDI(data)
 	if c.Tasks < len(raw.Tasks) || c.Links < links || c.Resources < len(raw.Resources) || c.Assignments < len(raw.Assignments) {
 		t.Fatalf("count %+v is below the decoded tasks %d, links %d, resources %d, assignments %d",
 			c, len(raw.Tasks), links, len(raw.Resources), len(raw.Assignments))

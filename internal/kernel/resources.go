@@ -285,6 +285,25 @@ func ResourceUsage(tasks map[string]*Task) map[string][]float64 {
 	return usage
 }
 
+// UsageSize gives how many profiles ResourceUsage builds from the tasks, and
+// the days in each, without building them.
+func UsageSize(tasks map[string]*Task) (resources, days int) {
+	seen := make(map[string]bool)
+	for _, t := range tasks {
+		if len(t.WorkDays) == 0 {
+			if _, _, occupies := taskSpan(t); !occupies {
+				continue
+			}
+		}
+		for _, a := range t.Assignments {
+			if a.Resource != "" {
+				seen[a.Resource] = true
+			}
+		}
+	}
+	return len(seen), resourceHorizon(tasks)
+}
+
 func resourceHorizon(tasks map[string]*Task) int {
 	horizon := 0
 	for _, t := range tasks {

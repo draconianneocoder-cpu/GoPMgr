@@ -171,7 +171,7 @@ func (a *App) SetImportTaskLimit(taskLimit int, source string, acknowledged bool
 		switch {
 		case measurement == nil:
 			return ImportLimitsWire{}, errors.New("measure this computer before choosing a measured limit")
-		case taskLimit > measurement.UpperTasks && taskLimit > export.DefaultMSPDITaskLimit:
+		case taskLimit > measurement.RecommendedTasks && taskLimit > export.DefaultMSPDITaskLimit:
 			return ImportLimitsWire{}, errors.New("the measurement does not support that limit; set it manually instead")
 		}
 	default:

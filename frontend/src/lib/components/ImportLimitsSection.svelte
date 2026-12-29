@@ -225,7 +225,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             >
               {#each report.steps ?? [] as s (s.tasks)}
                 <option value={s.tasks}>
-                  {t(s.band === 'upper' ? 'importLimits.stepUpper' : 'importLimits.stepRecommended', {
+                  {t('importLimits.stepRecommended', {
                     tasks: formatNumber(s.tasks),
                     time: duration(s.estimated_seconds),
                   })}{s.slow ? t('importLimits.stepSlow') : ''}
