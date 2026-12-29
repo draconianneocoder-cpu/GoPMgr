@@ -319,9 +319,10 @@ Scrumban) get four extra views:
   only one sprint is active at a time — starting a new one completes the
   previous active sprint.
 - **DORA dashboard:** Deployment Frequency, Lead Time for Changes, Change
-  Failure Rate, and MTTR, computed from deployments recorded with the
-  inline "+ Record deployment" form (date, lead-time hours, failure flag,
-  restore hours).
+  Failure Rate, and MTTR, computed from the deployments you record. Click
+  **+ Deployment** and enter the version, whether it was successful, the lead
+  time and, for a failed one, the restore time in hours, and notes. The
+  deployment is dated when you save it.
 
 ## Charts
 
