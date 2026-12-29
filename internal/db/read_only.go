@@ -91,8 +91,8 @@ func (db *Database) SnapshotReadOnly(target string, dek []byte) (err error) {
 	return ensurePrivateSQLiteFiles(target)
 }
 
-// copyPages copies in one step, because only then does no other save come
-// between two pages.
+// copyPages copies in one step. In parts, each save by another connection
+// makes the copy start again, so it might never end.
 func copyPages(to, from *sqlite3.SQLiteConn) error {
 	backup, err := to.Backup("main", from, "main")
 	if err != nil {
