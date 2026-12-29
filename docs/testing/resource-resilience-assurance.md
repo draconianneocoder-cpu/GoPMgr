@@ -85,26 +85,37 @@ large chart in an encrypted project and a second, small save started 1.5 s later
 | 41.8 MB | 6.7 s | failed after 5.0 s | stored after 5.1 s |
 | 64.9 MB | 10.4 s | failed after 5.0 s | stored after 8.8 s |
 
-With two updates of 64.9 MB running, the small save was stored too, and all three were
-done after 20.5 s.
+With two updates of 64.9 MB started first, the small save was stored after the first of
+them, 10.2 s after the start, and all three were done after 20.5 s.
 
-**Why 30 s.** One call from the window can carry at most 64 MiB (67 MB). These are the
-longest times for which one write kept the project locked, in seconds, seen from
-another connection on the same computer, one run each. "Quotes" is a chart whose text
-is mostly quotation marks, which take the most room as JSON.
+**Why 30 s.** One call from the window can carry at most 64 MiB (67.1 MB), and a chart
+grows on the way, because its text is sent as a JSON string. These charts are near that
+limit: 60.0 MB of tasks is 66.9 MB when sent, and 33.2 MB of text that is mostly
+quotation marks is 66.2 MB. The first column of the first four rows used a chart of
+64.9 MB, slightly more than the window can send. The figures are the seconds for which
+one write kept the project locked, seen from another connection on the same computer,
+one run each.
 
-| Write | 64.9 MB of tasks | 32.9 MB of quotes |
+| Write | Tasks | Quotation marks |
 | --- | ---: | ---: |
 | Create the chart | 3.9 | 3.9 |
 | Update it | 10.1 | 8.9 |
 | Set a baseline | 3.8 | 3.9 |
 | Delete the chart | 7.2 | 5.8 |
+| Copy it into a scenario | 3.6 | 3.8 |
+| Update the scenario's chart | 9.1 | 8.9 |
+| Make a baseline of the scenario | 5.6 | 5.8 |
+| Delete the scenario | 2.2 | 1.2 |
 
 So 30 s lets a save wait for two of the longest ones. `TestSaveWaitsForALongWrite` holds
 a write for 6 s, and failed before the change.
 
 **What else waits.** Opening a project that is up to date takes no write lock: it took
-2 ms while another connection held one. Closing the window waits for running saves, as
+2 ms while another connection held one. The first opening after an upgrade that changes
+the project's tables does take it, and the window does not answer until it has ended.
+Closing a project and signing out do not wait for a save, which then still ends and is
+stored. A repair replaces the file, so such a save could be lost. It now lets the saves
+end first ([REL-54](../STATUS.md#known-defects)). Closing the window waits for running saves, as
 before, so a save that waits can delay it by up to 30 s. That needs another program that
 keeps the file locked, because each write measured here ended sooner. Connections that only
 read, and the account, catalog and deletion records, still wait 5 s; none of them writes

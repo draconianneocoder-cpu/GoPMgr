@@ -52,10 +52,21 @@ type RepairResult struct {
 // --repair CLI only writes it. Every step writes a line into result.Log,
 // which the app shows under Details and the CLI prints, so the lines are
 // written for users.
+//
+// Something saved while the copy is made may not be in it. An app that lets
+// others use db meanwhile calls the two steps itself and sees to that.
 func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
-	result := RepairResult{Log: []string{"Starting diagnostic check..."}}
+	result, err := db.DiagnoseForRepair()
+	if err != nil || result.Success {
+		return result, err
+	}
+	return db.RebuildCopy(path, result)
+}
 
-	// 1. Integrity check.
+// DiagnoseForRepair is the check of InformativeSelfHeal. Success means that
+// the project is not damaged and there is nothing to repair.
+func (db *Database) DiagnoseForRepair() (RepairResult, error) {
+	result := RepairResult{Log: []string{"Starting diagnostic check..."}}
 	ok, err := db.CheckIntegrity()
 	if err != nil {
 		result.Report = debug.Wrap(err, "CRITICAL_INTEGRITY_CHECK_FAILED")
@@ -67,9 +78,13 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 		result.Log = append(result.Log, "No corruption found.")
 		return result, nil
 	}
-
-	// 2. Snapshot.
 	result.Log = append(result.Log, "Corruption found. Rebuilding a copy from the readable data...")
+	return result, nil
+}
+
+// RebuildCopy writes the copy of InformativeSelfHeal and adds to the result of
+// DiagnoseForRepair.
+func (db *Database) RebuildCopy(path string, result RepairResult) (RepairResult, error) {
 	snapshotPath := path + ".bak"
 
 	// VACUUM INTO refuses to overwrite, so clear any stale .bak first.
@@ -106,7 +121,7 @@ func (db *Database) InformativeSelfHeal(path string) (RepairResult, error) {
 			"Some records may be missing from: %s. An index still listed them. Compare with a backup.", strings.Join(missing, ", ")))
 	}
 
-	// 3. The caller swaps the copy in (SwapInSnapshot), after checking
+	// The caller swaps the copy in (SwapInSnapshot), after checking
 	// it. It cannot happen here because db.Conn is held by the rest of
 	// the application, which has to close its handles before the rename.
 	result.Success = true

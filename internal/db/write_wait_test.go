@@ -4,7 +4,9 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -85,8 +87,8 @@ func TestSaveWaitsForAnotherConnectionsWrite(t *testing.T) {
 	}
 }
 
-// Saving the largest chart keeps the project locked for about 10 s on the
-// minimum computer. Another save used to give up after 5 s, and the user's
+// Updating one of the largest charts keeps the project locked for about 10 s
+// on the minimum computer. Another save used to give up after 5 s, and the user's
 // change was not stored (MI-8).
 func TestSaveWaitsForALongWrite(t *testing.T) {
 	t.Parallel()
@@ -118,5 +120,25 @@ func TestSaveWaitsForALongWrite(t *testing.T) {
 	documents, err := d.ListDocuments(project.ID, "")
 	if err != nil || len(documents) != 1 {
 		t.Errorf("stored documents = %d, %v; want the waiting save stored once", len(documents), err)
+	}
+}
+
+// A repair waits for the saves under way before it copies the project, while
+// every other call waits for the repair. A save that never ends must not hold
+// them all up for good.
+func TestCloseAndWaitGivesUpWhenAWriteDoesNotEnd(t *testing.T) {
+	d, err := InitDB(filepath.Join(t.TempDir(), "close.gopmgr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := d.Conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := d.CloseAndWait(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("CloseAndWait with a write under way = %v, want the deadline", err)
 	}
 }

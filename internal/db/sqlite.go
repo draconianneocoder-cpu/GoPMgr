@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"gopmgr/internal/sqlitedriver"
 )
@@ -111,9 +112,9 @@ func restoreForeignKeys(ctx context.Context, conn *sql.Conn) error {
 // too; plain queries never do.
 //
 // _busy_timeout is how long, in milliseconds, a write waits for its turn. It
-// must outlast the writes ahead of it: updating the largest chart that the
-// window can send (64 MiB) kept a project locked for 10 s on the minimum
-// computer, and two of them can be waiting already (MI-8).
+// must outlast the writes ahead of it: on the minimum computer, updating a
+// chart of about the most that the window can send (64 MiB) kept a project
+// locked for up to 10 s, and two such updates can be ahead (MI-8).
 func withConnPragmas(dsn string) string {
 	sep := "?"
 	if strings.Contains(dsn, "?") {
@@ -1017,6 +1018,24 @@ func (db *Database) Close() error {
 		return nil
 	}
 	return db.Conn.Close()
+}
+
+// CloseAndWait closes db and waits until the work that was under way on it
+// has ended, so that nothing reaches the file through db afterwards. Close
+// alone does not wait: a save that has started, or is waiting for its turn,
+// still goes into the file.
+func (db *Database) CloseAndWait(ctx context.Context) error {
+	if err := db.Close(); err != nil {
+		return err
+	}
+	for db.Conn.Stats().OpenConnections > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return nil
 }
 
 func ensurePrivateSQLiteFiles(path string) error {
