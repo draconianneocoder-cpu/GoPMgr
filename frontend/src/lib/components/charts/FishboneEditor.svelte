@@ -64,7 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
-  let layout = $state<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
+  let layout = $state.raw<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
   let status = $state('');
   let failure = $state('');
   let saving = $state(false);

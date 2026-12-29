@@ -773,8 +773,77 @@ deleted the wrong link when a gap stood before it; a test now does that.
 | MEM-12 | No MEM-T case was run |
 
 NOT RUN: the web views on Ubuntu and Windows, and an 8 GB computer. **Open:** the memory for
-50,000 tasks, an agreed limit for an open chart, and the activity, cause and effect, WBS and
-workflow editors, which build everything.
+50,000 tasks and an agreed limit for an open chart. The activity, cause and effect, WBS and
+workflow editors still build everything, which was
+[measured the same day](#the-diagram-editors-that-build-everything-mi-10).
+
+### The diagram editors that build everything (MI-10)
+
+The activity, workflow, WBS, cause and effect and fishbone editors build every item. They were
+measured on 2026-12-29 to decide whether they should build only the visible part, as the CPM and
+Gantt editors do. **They stay as they are**, for two reasons:
+
+- With 2,000 items they need about what the Gantt editor needs for 2,000 tasks with only its
+  visible part built (161–163 MiB).
+- The higher figure comes from scrolling, and building less does not lower it. The same drawings
+  with all but about 20 of their parts removed reached almost the same peak.
+
+Building only the visible part would also have a price: a screen reader finds only what is built.
+
+**Sizes.** The items of these charts are typed one by one: no import or generator makes them, and
+the templates create them empty or with one item. No real projects were surveyed. The sizes from
+200 to 1,000 stand for large hand-made charts, and 2,000 and 10,000 are there to show the trend.
+
+**Measured** in a page that mounts the real editors with a stubbed backend, on the reference
+computer at `54c0cd1b` (fishbone with the change below). The charts are made up and were laid out
+by the real `charts.Layout`. Highest memory of the web process in MiB, two runs each. "Opened"
+includes selecting and changing an item. "Scrolled" is one pass from end to end, a window at a
+time, in 0.2 to 5 s:
+
+| Items | 200, opened | scrolled | 500, opened | scrolled | 1,000, opened | scrolled | 2,000, opened | scrolled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WBS | 57 | 142 | 82 | 299–304 | 113–114 | 351–354 | 156–158 | 412–414 |
+| Cause and effect | 79–81 | 157–158 | 94–97 | 365–367 | 123–124 | 727–728 | 145–147 | 910–913 |
+| Workflow | 71–72 | 136–137 | 96 | 302–303 | 116–117 | 456–457 | 157–158 | 507 |
+| Activity | 86–87 | 225 | 115–116 | 515–520 | 134 | 785–792 | 186–190 | 849–854 |
+| Fishbone | 90–92 | 164 | 111–114 | 360–361 | 124–125 | 671–677 | 175–176 | 975–979 |
+
+About three seconds after scrolling, every one was at or below what it took to open. Opening took
+up to 0.2 s, and no frame took longer than 63 ms while an edit was laid out again. With 10,000
+items, one run each and not scrolled, opening took 437–765 MiB and 0.4–1.3 s.
+
+**What scrolling costs.** One run each, scrolled there and back:
+
+| Drawing | As built | All but about 20 parts removed |
+| --- | ---: | ---: |
+| Activity, 500 items | 520 | 518 |
+| Activity, 2,000 items | 855 | 830 |
+| WBS, 500 items | 307–312 (two runs) | 285 |
+
+So this memory follows the area that passes by and not the items on it.
+
+**In the app** (unsigned local build with the change below, macOS 27, throwaway project), memory
+of the web process in MB, one run each. The highest value is of the whole session so far:
+
+| Chart | Open, at rest | Highest | After dragging the scroll bar to the end and back |
+| --- | ---: | ---: | ---: |
+| Activity, 500 items | 81 | 192 | 82 |
+| Activity, 2,000 items | 157 | 401 | 166 |
+| WBS, 2,000 items | 202 | not above 401 | 142 |
+
+Reading the window through its accessibility tree did not change these figures. The old Gantt
+editor had needed far more in the app than in the page; these editors do not.
+
+**Changed:** the fishbone editor followed every value of its layout, which it only replaces whole.
+It no longer does (`$state.raw`), as in the other four. Opening 2,000 items went from 209–210 to
+175–176 MiB. No test was added: nothing that a user can see changed, and `FishboneEditor.test.ts`
+still covers the drawing.
+
+MEM-01 to MEM-12 are as for the Gantt editor above, except MEM-11: here everything is built, so
+a screen reader can reach it. No screen reader was run.
+
+NOT RUN: the web views on Ubuntu and Windows, an 8 GB computer, and the cause and effect,
+workflow and fishbone editors in the app.
 
 ### Password settings (MI-6)
 
