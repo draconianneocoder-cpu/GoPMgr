@@ -155,7 +155,7 @@ reads it back. It took up to 319 MB on the Mac and 325 MB on Ubuntu, 1.1 s and 3
 without Wails' copies. An import of 50,000 tasks took up to 261 MB on Ubuntu. [Figures](resource-resilience-assurance.md#a-lighter-chart-save-mr-0).
 
 **Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)
-and single readings of the CPM editor ([MI-9](#findings));
+and the [schedule editors](resource-resilience-assurance.md#finding-a-drawings-items-by-id-mi-9-mi-10);
 Windows; several charts, long histories or several heavy steps at once; 100,000
 tasks, except saving; an 8 GB computer.
 
@@ -215,7 +215,8 @@ keeps MR-0 open. The numbers below were approved on 2026-12-28.
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Fixed 2026-12-28: a hash that asks for more than GoPMgr has ever written is [refused before any work](resource-resilience-assurance.md#password-settings-mi-6) |
 | MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-28: the report reads only the [end of the log](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
 | MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Fixed 2026-12-28: the failure was reproduced with a chart of 41.8 MB, and a save now [waits up to 30 s](resource-resilience-assurance.md#waiting-for-another-save-mi-8) |
-| MI-9 | Opening a schedule in the CPM editor uses much memory in the web view: 343 MB with 1,000 tasks, 825 MB with 2,000, and more than 12 GB with 10,000, where the diagram was still not drawn after about 45 s. One run each on the reference computer (macOS 27), with the app slowed on purpose, so the time is not a normal one | High | Open. Found 2026-12-28. The cause was not investigated, and it was not checked whether earlier versions do the same |
+| MI-9 | Opening a schedule in the CPM editor uses much memory in the web view: 343 MB with 1,000 tasks, 825 MB with 2,000, and more than 12 GB with 10,000, where the diagram was still not drawn after about 45 s. One run each on the reference computer (macOS 27), with the app slowed on purpose, so the time is not a normal one | High | Reduced 2026-12-28, still open. Each link of the diagram searched the whole list of tasks, and the window then remembered every task that each link had passed. Items are now [found by ID](resource-resilience-assurance.md#finding-a-drawings-items-by-id-mi-9-mi-10): in the app, 2,000 tasks take 271 MB and 10,000 take 1,081 MB, drawn within 10 s. The whole diagram is still drawn, also the part that is out of view |
+| MI-10 | The Gantt, activity, cause and effect, WBS and workflow editors searched in the same way. Opening 2,000 tasks in the Gantt editor took 1,742–2,357 MiB in a measuring page | High | Reduced 2026-12-28 with MI-9, still open: 597–621 MiB for 2,000 tasks. 10,000 still take 2,252–2,317 MiB, because the Gantt editor builds every table row, link and bar |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.

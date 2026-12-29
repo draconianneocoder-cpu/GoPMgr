@@ -66,7 +66,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     effect: '',
     root: { id: 'r', label: 'Root cause', children: [] },
   });
-  let layout = $state<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
+  // Only replaced whole, so its items need not be followed one by one. Links
+  // find theirs by ID: searching the list for each one is slow and, on $state,
+  // follows every item it passes (MI-10).
+  let layout = $state.raw<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
+  const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>('r');
   let status = $state('');
   let failure = $state('');
@@ -288,8 +292,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <g transform="translate(20,20)">
           <!-- edges -->
           {#each layout.edges as e (e.from + '-' + e.to)}
-            {@const from = layout.nodes.find((n) => n.id === e.from)}
-            {@const to = layout.nodes.find((n) => n.id === e.to)}
+            {@const from = placeById.get(e.from)}
+            {@const to = placeById.get(e.to)}
             {#if from && to}
               <path
                 d={`M ${from.x} ${from.y + from.height / 2} L ${(from.x + to.x + to.width) / 2} ${from.y + from.height / 2} L ${(from.x + to.x + to.width) / 2} ${to.y + to.height / 2} L ${to.x + to.width} ${to.y + to.height / 2}`}

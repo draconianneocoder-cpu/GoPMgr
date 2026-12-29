@@ -58,9 +58,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     nodeContent?: Snippet<[LayeredNode, LayoutNode]>;
   } = $props();
 
-  function nodeData(id: string): LayeredNode | undefined {
-    return nodes.find((n) => n.id === id);
-  }
+  // Found by ID and not by searching: the lists can be $state, and then each
+  // link and task that searches one follows every entry it passes (MI-9).
+  const nodeById = $derived(new Map(nodes.map((n) => [n.id, n])));
+  const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
 
   // Edge routing: orthogonal path with a midpoint elbow. Simple but
   // legible and avoids overlap with adjacent nodes.
@@ -91,8 +92,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <!-- Edges -->
   <g transform="translate(20,30)">
     {#each layout.edges as e (e.from + '-' + e.to)}
-      {@const from = layout.nodes.find((n) => n.id === e.from)}
-      {@const to = layout.nodes.find((n) => n.id === e.to)}
+      {@const from = placeById.get(e.from)}
+      {@const to = placeById.get(e.to)}
       {#if from && to}
         <path
           d={edgePath(from, to)}
@@ -106,7 +107,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     <!-- Nodes -->
     {#each layout.nodes as n (n.id)}
-      {@const data = nodeData(n.id)}
+      {@const data = nodeById.get(n.id)}
       <g
         transform={`translate(${n.x},${n.y})`}
         onclick={() => (selectedId = n.id)}

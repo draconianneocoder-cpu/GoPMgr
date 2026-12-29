@@ -86,23 +86,29 @@ export function baselineBar(r: GanttRow, v: Variance | undefined, pxPerDay: numb
   return { x: bes * pxPerDay, w: (bef - bes) * pxPerDay };
 }
 
+// rowPlaces gives each row and its position from the top, by task ID. A
+// drawing builds it once, so that no link has to search the rows.
+export function rowPlaces(rows: GanttRow[]): Map<string, { row: GanttRow; index: number }> {
+  return new Map(rows.map((row, index) => [row.id, { row, index }]));
+}
+
 // depPath builds the elbow SVG path for a dependency arrow. It leaves the
 // predecessor at its real finish (rowEnd — the last split segment end for an
 // interrupted task, else EF) and enters the successor at its ES. Returns
 // null when either endpoint isn't in the layout.
 export function depPath(
   dep: { from: string; to: string },
-  rows: GanttRow[],
+  places: ReturnType<typeof rowPlaces>,
   pxPerDay: number,
   rowH: number = GANTT_ROW_H,
 ): string | null {
-  const fi = rows.findIndex((r) => r.id === dep.from);
-  const ti = rows.findIndex((r) => r.id === dep.to);
-  if (fi < 0 || ti < 0) return null;
-  const x1 = rowEnd(rows[fi]) * pxPerDay;
-  const y1 = fi * rowH + rowH / 2;
-  const x2 = rows[ti].es * pxPerDay;
-  const y2 = ti * rowH + rowH / 2;
+  const from = places.get(dep.from);
+  const to = places.get(dep.to);
+  if (!from || !to) return null;
+  const x1 = rowEnd(from.row) * pxPerDay;
+  const y1 = from.index * rowH + rowH / 2;
+  const x2 = to.row.es * pxPerDay;
+  const y2 = to.index * rowH + rowH / 2;
   const elbow = Math.max(x1 + 8, x2 - 8);
   return `M ${x1} ${y1} L ${elbow} ${y1} L ${elbow} ${y2} L ${x2} ${y2}`;
 }

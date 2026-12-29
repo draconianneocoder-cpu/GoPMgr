@@ -380,6 +380,59 @@ passes with the fix. This was tested in jsdom, not in the app.
 NOT RUN in the app: a second task while a save dialog is open, because the dialog blocks
 the page; the Gantt editor; and the windows on Ubuntu and Windows.
 
+### Finding a drawing's items by ID (MI-9, MI-10)
+
+Opening 10,000 tasks in the CPM editor needed more than 12 GB in the web view. For each
+of its two ends, a link searched the list of all tasks. That list was `$state`, so Svelte
+recorded every task that each link had read, and memory grew with links times tasks. The
+Gantt editor did this for bars, table rows and link names, and four other editors for
+their links.
+
+Since 2026-12-28 each drawing builds one index by ID and takes both ends from it. A layout
+is only ever replaced whole, so it is held in `$state.raw`. The drawing itself is the same.
+
+**Measured** in a page that mounts the real editors with a stand-in for the backend, in a
+WKWebView on the reference computer (macOS 27), before at `04b807b2` and now at
+`e1097cfa`. Highest memory of the web process in MiB and the time until the drawing was
+there, three runs each. The 10,000 tasks before were opened once, while other work ran, and
+stopped at the limit of the measurement. The page is not in the repository.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| CPM, 1,000 tasks | 481–503, 0.5 s | 214–233, 0.2–0.3 s |
+| CPM, 2,000 tasks | 1,055–1,071, 1.5–1.6 s | 378–403, 0.3–0.5 s |
+| CPM, 10,000 tasks | stopped at 6,000 | 1,198–1,208, 1.4–2.1 s |
+| Gantt, 1,000 tasks | 818–827, 1.0 s | 352–356, 0.4–0.6 s |
+| Gantt, 2,000 tasks | 1,742–2,357, 3.4–3.7 s | 597–621, 0.8–1.0 s |
+| Gantt, 10,000 tasks | not run | 2,252–2,317, 4.8–8.5 s |
+
+One run at 2,000 tasks with the index alone gave 423 MiB for CPM and 612 for Gantt, so the
+index makes most of the difference and `$state.raw` little.
+
+**In the app** (unsigned local build at normal speed, throwaway projects, one run each), the
+CPM editor's web process, after opening and at its highest:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| 2,000 tasks | 837 MB, 1,094 MB | 271 MB, 365 MB |
+| 10,000 tasks | over 12 GB, not drawn after 45 s (earlier run, slowed) | 1,081 MB, 1,144 MB, drawn |
+
+`drawing-lookups.test.ts` opens a chart in each of the six editors and counts how often an
+item's ID is read: four times the items may not take six times the reads. All six failed
+before. It cannot see a search through the editor's own document, which is how the Gantt
+table and link names searched; for those the measurement is the evidence.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it removes work and adds no queue or limit. Opening a chart is not admitted or counted |
+| MEM-06 to MEM-10 | N/A: no worker, retry or stored state |
+| MEM-11 | A large schedule opens sooner. Nothing else is visible |
+| MEM-12 | No MEM-T case was run |
+
+NOT RUN: the app with a Gantt chart, the web views on Ubuntu and Windows, and an 8 GB
+computer. **Open:** the drawings still contain what is out of view, and the Gantt editor
+builds every row, link and bar. A separate model, not an independent human, reviewed the plan.
+
 ### Password settings (MI-6)
 
 Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for

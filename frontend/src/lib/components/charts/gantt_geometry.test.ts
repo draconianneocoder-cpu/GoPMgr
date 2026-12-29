@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect } from 'vitest';
-import { rowEnd, barPieces, baselineBar, depPath, type GanttRow } from './gantt_geometry';
+import { rowEnd, barPieces, baselineBar, depPath, rowPlaces, type GanttRow } from './gantt_geometry';
 
 function row(over: Partial<GanttRow>): GanttRow {
   return { id: 'x', label: 'x', es: 0, ef: 1, percent_complete: 0, ...over };
@@ -55,7 +55,7 @@ describe('depPath', () => {
     row({ id: 'B', es: 2, ef: 4 }),
   ];
   it('leaves the predecessor at EF for a contiguous task', () => {
-    const p = depPath({ from: 'A', to: 'B' }, rows, 10, 30)!;
+    const p = depPath({ from: 'A', to: 'B' }, rowPlaces(rows), 10, 30)!;
     expect(p.startsWith('M 20 ')).toBe(true); // A.ef=2 * 10 = 20
   });
   it('leaves a split predecessor at its last-segment finish, not EF', () => {
@@ -63,10 +63,10 @@ describe('depPath', () => {
       row({ id: 'A', es: 0, ef: 3, work_segments: [{ start: 0, end: 1 }, { start: 2, end: 3 }, { start: 4, end: 5 }] }),
       row({ id: 'B', es: 6, ef: 8 }),
     ];
-    const p = depPath({ from: 'A', to: 'B' }, split, 10, 30)!;
+    const p = depPath({ from: 'A', to: 'B' }, rowPlaces(split), 10, 30)!;
     expect(p.startsWith('M 50 ')).toBe(true); // rowEnd(A)=5 * 10 = 50, not EF(3)*10=30
   });
   it('returns null when an endpoint is missing', () => {
-    expect(depPath({ from: 'A', to: 'ZZ' }, rows, 10)).toBeNull();
+    expect(depPath({ from: 'A', to: 'ZZ' }, rowPlaces(rows), 10)).toBeNull();
   });
 });

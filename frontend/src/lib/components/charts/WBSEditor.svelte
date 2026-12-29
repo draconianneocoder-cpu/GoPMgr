@@ -56,7 +56,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WBSDoc>({ root: { id: 'r', title: 'Project', children: [] } });
-  let layout = $state<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
+  // Only replaced whole, so its items need not be followed one by one. Links
+  // find theirs by ID: searching the list for each one is slow and, on $state,
+  // follows every item it passes (MI-10).
+  let layout = $state.raw<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
+  const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>(null);
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -330,8 +334,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       >
         <!-- edges -->
         {#each layout.edges as e (e.from + '-' + e.to)}
-          {@const from = layout.nodes.find((n) => n.id === e.from)}
-          {@const to = layout.nodes.find((n) => n.id === e.to)}
+          {@const from = placeById.get(e.from)}
+          {@const to = placeById.get(e.to)}
           {#if from && to}
             <path
               d={`M ${from.x + from.width / 2} ${from.y + from.height} L ${from.x + from.width / 2} ${from.y + from.height + 12} L ${to.x + to.width / 2} ${from.y + from.height + 12} L ${to.x + to.width / 2} ${to.y}`}

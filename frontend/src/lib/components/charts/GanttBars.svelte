@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     baselineBar,
     barPieces,
     depPath,
+    rowPlaces,
     type GanttLayout,
     type GanttRow,
   } from './gantt_geometry';
@@ -49,6 +50,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const canvasW = $derived(
     layout.rows.reduce((w, r) => Math.max(w, noteX(r) + note(r).length * 6), Math.max(300, layout.horizon * pxPerDay + 60)),
   );
+  const places = $derived(rowPlaces(layout.rows));
   const canvasH = $derived(Math.max(60, layout.rows.length * rowH + 24));
 </script>
 
@@ -66,7 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     <!-- dependency arrows under the bars -->
     {#each layout.deps as dep (dep.from + '>' + dep.to)}
-      {@const p = depPath(dep, layout.rows, pxPerDay)}
+      {@const p = depPath(dep, places, pxPerDay)}
       {#if p}
         <path d={p} data-testid="dep-{dep.from}-{dep.to}" fill="none" class="stroke-slate-500" stroke-width="1.2" />
       {/if}
