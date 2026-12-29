@@ -375,6 +375,7 @@ list from `ls internal/` and `code-map/package-dependencies.json` if it drifts.
 | `internal/charts` | Taxonomy and dispatch for 22 chart/diagram types, layout engines, vector PDF renderers |
 | `internal/export` | Converts internal data models to PDF/A, DOCX, ODT, XLSX, CSV, iCal, MSPDI, risk-report output |
 | `internal/exportfs` | Publishes user-requested exports without silently replacing an existing artifact; shared file-safety policy for primary PDFs and generated sidecars |
+| `internal/filelock` | A lock on a file that one process at a time can hold and that the system gives back when the process ends. Open copies of GoPMgr take turns with large tasks through it (`internal/desktop/heavy_queue.go`) |
 | `internal/privatefs` | Creates files and folders that only the user can open. Use it for anything outside the data folder: Windows ignores the modes `0600` and `0700` |
 | `internal/reporting` | Combined-report preflight, assembly, provenance output |
 | `internal/exportsafe` | Spreadsheet-formula-injection neutralization (CWE-1236) for CSV/TSV |
@@ -580,6 +581,7 @@ Conceptually:
 ``` text
 <data-root>/
   system.db
+  large-task.lock    (empty; do not delete it while GoPMgr is open)
   <username>/
     projects/
     certs/

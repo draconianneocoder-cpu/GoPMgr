@@ -8,6 +8,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"slices"
 	"sync"
@@ -164,6 +165,7 @@ func TestAFinishedTaskGivesItsMemoryBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	debug.FreeOSMemory() // what earlier tests freed must not hide the task's memory
 	before := kept()
 	work := make([]byte, 256<<20)
 	runtime.KeepAlive(work)

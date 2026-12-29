@@ -561,16 +561,19 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
 
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu
-26.04 amd64: two runs.
+26.04 amd64: two runs. "One copy" is the same task in a single copy.
 
-| | Without the turn | Lock only | Now |
-| --- | ---: | ---: | ---: |
-| Levelling, Mac | 677–680 | 684–685 | 490–603 |
-| Schedule audit report, Mac | 891–929 | 940 (one run) | 510–576 |
-| Levelling, Ubuntu | 565–586 | not run | 275–312 |
-| Schedule audit report, Ubuntu | 833–840 | not run | 404–442 |
-| Time until both are done, Mac | 2.3–2.6 s | 4.3–4.7 s | 4.3–4.7 s |
-| Time until both are done, Ubuntu | 6.9–9.6 s | not run | 12.8–14.8 s |
+| | One copy | Two, without the turn | Two, lock only | Two, now |
+| --- | ---: | ---: | ---: | ---: |
+| Levelling, Mac | 335–361 | 677–680 | 684–685 | 490–603 |
+| Schedule audit report, Mac | 445–478 | 891–929 | 940 (one run) | 510–576 |
+| Levelling, Ubuntu | 299–302 | 565–586 | not run | 275–312 |
+| Schedule audit report, Ubuntu | 426–428 | 833–840 | not run | 404–442 |
+| Time until all are done, Mac | 2.1–2.2 s | 2.3–2.6 s | 4.3–4.7 s | 4.3–4.7 s |
+| Time until all are done, Ubuntu | 6.4–7.2 s | 6.9–9.6 s | not run | 12.8–14.8 s |
+
+On Ubuntu two copies now need what one does. On the Mac they need up to 250 MB more, and two tasks that are
+started together take about twice as long as before.
 
 The first copy still held 78–286 MB on the Mac and about 100 MB on Ubuntu when the second one started. The answer
 of a task is made into text for the window after its turn, and that is not counted.
@@ -585,12 +588,13 @@ of a task is made into text for the window after its turn, and that is not count
 | MEM-11 | Partial: the notice was tested as a component. NOT RUN in the built application with two windows |
 | MEM-06, MEM-08 to MEM-10, MEM-12 | Unchanged. No independent human review |
 
-MEM-T01 asks that two copies cannot both count on the same memory. The table shows that for two tasks on two computers;
-the case as a whole is NOT RUN. A data folder on a network drive can make two computers wait for each other.
+MEM-T01 asks that two copies cannot both count on the same memory. The tests show that two copies do not run large
+tasks at one time, and the table how much memory still overlaps when the turn passes. The case as a whole is NOT RUN. A data folder on a network drive can make two computers wait for each other.
 
 **Tests and planted faults.** `heavy_shared_test.go` starts two copies with `NewApp` on one data folder, and
 ends a wait in each way. `filelock_test.go` kills a process that holds the lock. 15 faults were planted, such as a
-lock that is not given back, a path of its own for each copy, and memory that is kept. All were caught.
+lock that is not given back, a path of its own for each copy, and memory that is kept. All were caught, three of
+them because a test then waits until its time limit. No fault was planted in the Windows half of the lock.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 
