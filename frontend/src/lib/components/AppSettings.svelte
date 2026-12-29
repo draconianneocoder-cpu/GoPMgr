@@ -423,7 +423,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
             >
               <option value="">IBM Plex Sans (default)</option>
-              {#each info.fonts as f (f.name)}
+              {#each info.fonts as f (`${f.origin}:${f.name}`)}
                 <option value={f.name}>{f.name}</option>
               {/each}
             </select>

@@ -412,7 +412,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {t('raci.validation')}
           </h2>
           <ul class="space-y-1 text-xs text-red-200">
-            {#each layout.validation.issues as issue (issue)}
+            <!-- Tasks with one title give the same sentence, so the text is no key. -->
+            {#each layout.validation.issues as issue, i (i)}
               <li>· {issue}</li>
             {/each}
           </ul>

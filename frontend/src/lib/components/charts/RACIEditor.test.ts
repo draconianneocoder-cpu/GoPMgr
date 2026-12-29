@@ -148,3 +148,18 @@ describe('RACIEditor undo keeps a later edit (REL-09)', () => {
     });
   });
 });
+
+describe('RACIEditor check of the assignments', () => {
+  // The backend names a task by its title, so two tasks of one title give the
+  // same sentence twice. That once stopped the page from drawing anything new.
+  it('lists the problems of two tasks with one title', async () => {
+    const tasks = [{ id: 't1', title: 'New task' }, { id: 't2', title: 'New task' }];
+    const issue = 'Task "New task" has no Responsible role.';
+    installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'raci', title: 'R', data: JSON.stringify({ roles: ['PM'], tasks, assignments: {} }) })),
+      LayoutChart: vi.fn(async () => ({ body: { roles: ['PM'], tasks, cells: [], validation: { error_count: 2, issues: [issue, issue] } } })),
+    });
+    const { findAllByText } = render(RACIEditor);
+    expect(await findAllByText(`· ${issue}`)).toHaveLength(2);
+  });
+});
