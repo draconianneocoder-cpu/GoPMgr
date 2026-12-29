@@ -206,7 +206,7 @@ No memory failure has been tried in any of these states.
 
 | ID | State |
 | --- | --- |
-| MEM-01 Capacity and profile | Scoped, not met. The computer's memory is read on macOS and Linux (`internal/sysmem`), and what is free on Linux only. A container's limit, Windows and other copies of GoPMgr are not read. DEC-HARDWARE names an 8 GB laptop as the minimum and a 30 GB computer to measure it on, so no figure here comes from 8 GB |
+| MEM-01 Capacity and profile | Scoped, not met. The computer's memory is read on macOS and Linux (`internal/sysmem`), and what is free on Linux only. Since 2026-12-29 so is [a limit set for GoPMgr on Linux](resource-resilience-assurance.md#a-memory-limit-set-for-gopmgr-counts-mem-01), as in a container. Windows and other copies of GoPMgr are not read. DEC-HARDWARE names an 8 GB laptop as the minimum and a 30 GB computer to measure it on, so no figure here comes from 8 GB |
 | MEM-02 Budgets under one limit | Scoped, not met. The paths and their costs are above. One share for all large tasks is decided. Since 2026-12-28 they take turns, and since 2026-12-29 each is held to the share. Paths outside the turn have no budget |
 | MEM-09 States and drafts | Scoped: the table above. There is no draft on disk and no durable queue. Both need MR-3 decisions |
 | MEM-12 Independent qualification | Not started. The author made these measurements. No MEM-T case was run |

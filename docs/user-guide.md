@@ -422,12 +422,14 @@ wait, and what waited is then not done. Leaving an editor also ends the wait of
 its levelling. Saving never waits for a large task.
 
 Each large task may use up to a quarter of the computer's memory, or about 1 GB
-where GoPMgr cannot read how much there is, as on Windows. Where the system says
-how much is free, as on Linux, GoPMgr also keeps 1 GB of it for saving. It
-estimates what a task needs before the task starts, and does not start one that
-needs more. The message says how much it needs, how much it may use and what you
-can do, such as closing other programs or choosing fewer report sections. Your
-project is not changed. A small task runs even when little memory is free.
+where GoPMgr cannot read how much there is, as on Windows. If Linux limits the
+memory of GoPMgr, as in a container, it is a quarter of that limit. Where the
+system says how much is free, as on Linux, GoPMgr also keeps 1 GB of it for
+saving. It estimates what a task needs before the task starts, and does not
+start one that needs more. The message says how much it needs, how much it may
+use and what you can do, such as closing other programs, raising such a limit or
+choosing fewer report sections. Your project is not changed. A small task runs
+even when little memory is free.
 
 An import, a resource histogram and levelling also do not make a chart that would
 be too large to save after you edit it, about 66 MB. The message says so, and
