@@ -11,6 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, tick } from 'svelte';
   import { desktopApi } from '../../desktop-api';
   import { normaliseSimulation } from '../../desktop-dtos';
+  import { heavyWork } from '../../heavy-work.svelte';
   import { formatNumber, t } from '../../i18n/i18n.svelte';
   import Button from '../Button.svelte';
 
@@ -31,6 +32,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let result = $state<SimResult | null>(null);
   let error = $state('');
   let notice = $state('');
+  let waits = $derived(
+    (activity === 'run' && heavyWork.waits('simulation')) || (activity === 'export' && heavyWork.waits('risk_report')),
+  );
   let stopRequested = false;
 
   function message(err: any): string {
@@ -205,7 +209,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       />
     </label>
     <Button id="monte-carlo-run" variant="secondary" size="compact" onclick={run} disabled={activity !== null}>
-      {activity === 'run' ? t('cpm.risk.running') : t('cpm.risk.run')}
+      {#if activity === 'run'}{waits ? t('heavy.waits.short') : t('cpm.risk.running')}{:else}{t('cpm.risk.run')}{/if}
     </Button>
     {#if activity === 'run'}{@render stopButton()}{/if}
   </div>
@@ -324,7 +328,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="mt-2 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <Button id="monte-carlo-export" variant="secondary" size="compact" onclick={exportReport} disabled={activity !== null}>
-          {activity === 'export' ? t('cpm.risk.exporting') : t('cpm.risk.export')}
+          {#if activity === 'export'}{waits ? t('heavy.waits.short') : t('cpm.risk.exporting')}{:else}{t('cpm.risk.export')}{/if}
         </Button>
         {#if activity === 'export'}{@render stopButton()}{/if}
       </div>

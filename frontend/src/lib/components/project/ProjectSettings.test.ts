@@ -209,6 +209,17 @@ describe('certificate file picker', () => {
   });
 });
 
+describe('schedule export', () => {
+  it('announces why the schedule was not exported', async () => {
+    app.ExportScheduleReportODT = vi.fn(async () => { throw new Error('the schedule was not exported: too large'); });
+    const { container, findByRole, findByText, getByRole } = render(ProjectSettings);
+    await findByRole('tablist');
+    await switchTab(container, /exports/i);
+    await fireEvent.click(getByRole('button', { name: 'Export ODT' }));
+    expect(await findByText(/the schedule was not exported: too large/)).toHaveAttribute('role', 'alert');
+  });
+});
+
 describe('tab wiring', () => {
   it('defaults to the General tab and hides the other tabs’ content', async () => {
     const { findByRole, queryByText } = render(ProjectSettings);

@@ -290,6 +290,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0268 | [`levelling-delay-owner-decisions-2026-12-08.md`](review/levelling-delay-owner-decisions-2026-12-08.md) | decision | accepted | Owner decisions, 2026-12-08: levelling-delay evidence in place of a Microsoft Project file |
 | DOC-0269 | [`macos-27-minimum-owner-decision-2026-12-08.md`](review/macos-27-minimum-owner-decision-2026-12-08.md) | decision | accepted | Owner decision, 2026-12-08: macOS 27 minimum and an updater minimum-OS check |
 | DOC-0277 | [`macos-check-after-merge-owner-decision-2026-12-22.md`](review/macos-check-after-merge-owner-decision-2026-12-22.md) | decision | accepted | Owner decision, 2026-12-22: macOS coverage check after each merge, license check on Ubuntu for every pull request |
+| DOC-0297 | [`memory-readings-owner-confirmation-2026-12-29.md`](review/memory-readings-owner-confirmation-2026-12-29.md) | decision | accepted | Owner confirmations, 2026-12-29: free memory on Windows, a Linux memory limit, and an unusable lock file |
 | DOC-0291 | [`older-audit-hash-owner-decision-2026-12-28.md`](review/older-audit-hash-owner-decision-2026-12-28.md) | decision | accepted | Owner decision, 2026-12-28: an audit event with text that is not UTF-8 may also match its older hash |
 | DOC-0151 | [`owner-decisions-2026-11-14.md`](review/owner-decisions-2026-11-14.md) | decision | historical | Owner decisions, 2026-11-14 |
 | DOC-0259 | [`owner-decisions-2026-11-30.md`](review/owner-decisions-2026-11-30.md) | decision | accepted | Owner decisions, 2026-11-30 |
@@ -355,6 +356,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0252 | [`editor-timestamp-boundary.md`](testing/editor-timestamp-boundary.md) | evidence | historical | Editor timestamp boundary: One timestamp-boundary contract, proven for two editors. |
 | DOC-0201 | [`go-1.27.3-security.md`](testing/go-1.27.3-security.md) | evidence | historical | Go 1.27.3 security baseline |
 | DOC-0202 | [`id-generation-128-bit.md`](testing/id-generation-128-bit.md) | evidence | historical | Identifier generation: bounded Slice C repair |
+| DOC-0298 | [`large-task-acceptance-run-2026-12-29.md`](testing/large-task-acceptance-run-2026-12-29.md) | evidence | current | Memory limits, refusals and waiting notices in the built application, run on 2026-12-29 |
 | DOC-0282 | [`macos-27-window-check-2026-12-24.md`](testing/macos-27-window-check-2026-12-24.md) | evidence | historical | macOS 27 window check, 2026-12-24 |
 | DOC-0203 | [`macos-installer-policy.md`](testing/macos-installer-policy.md) | strategy | current | Local macOS PKG policy |
 | DOC-0204 | [`macos-package-lifecycle-2026-10-17.md`](testing/macos-package-lifecycle-2026-10-17.md) | evidence | historical | macOS package lifecycle evidence, 2026-10-17 |

@@ -561,7 +561,7 @@ describe('Dashboard MSPDI import', () => {
   });
 
   it('surfaces a non-cancellation import failure as a visible message', async () => {
-    const { getByRole, getByText } = await renderLoaded({
+    const { getByRole } = await renderLoaded({
       ImportMSPDIChartWithOptions: vi.fn(async () => {
         throw new Error('open /plans/cancelled phases.xml: permission denied'); // the file's name is not a cancel
       }),
@@ -570,7 +570,7 @@ describe('Dashboard MSPDI import', () => {
 
     await fireEvent.click(getByRole('button', { name: /import schedule/i }));
 
-    await waitFor(() => expect(getByText(/permission denied/i)).toBeInTheDocument());
+    await waitFor(() => expect(getByRole('alert')).toHaveTextContent(/permission denied/i));
   });
 });
 

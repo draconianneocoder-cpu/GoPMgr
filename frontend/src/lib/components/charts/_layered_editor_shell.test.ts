@@ -265,6 +265,20 @@ describe('_layered_editor_shell selection (via NetworkEditor)', () => {
   });
 });
 
+describe('_layered_editor_shell incoming links', () => {
+  it('lists both links when a task has two from one other task', async () => {
+    const place = (id: string, x: number) => ({ id, title: id, depth: 0, x, y: 0, width: 160, height: 80 });
+    installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'network', title: 'N', data: JSON.stringify({ nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b', label: 'SS' }, { from: 'a', to: 'b', label: 'FF' }] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [place('a', 0), place('b', 216)], edges: [], width: 376, height: 80 } } })),
+    });
+    const { findByRole, findAllByPlaceholderText } = render(NetworkEditor);
+    await fireEvent.click(await findByRole('button', { name: 'b' }));
+    const lags = (await findAllByPlaceholderText('FS')) as HTMLInputElement[];
+    expect(lags.map((input) => input.value)).toEqual(['SS', 'FF']);
+  });
+});
+
 describe('_layered_editor_shell undo keeps a later edit (REL-09)', () => {
   function seeded() {
     const chart = {

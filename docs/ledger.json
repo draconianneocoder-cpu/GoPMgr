@@ -1,5 +1,5 @@
 {
-  "next_id": 297,
+  "next_id": 299,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2793,6 +2793,22 @@
       "status": "accepted",
       "status_evidence": "docs/review/shared-memory-owner-decisions-2026-12-29.md",
       "summary": "Owner decisions, 2026-12-29: open copies of GoPMgr take turns with large tasks, and memory is read on Windows"
+    },
+    {
+      "id": "DOC-0297",
+      "path": "docs/review/memory-readings-owner-confirmation-2026-12-29.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/memory-readings-owner-confirmation-2026-12-29.md",
+      "summary": "Owner confirmations, 2026-12-29: free memory on Windows, a Linux memory limit, and an unusable lock file"
+    },
+    {
+      "id": "DOC-0298",
+      "path": "docs/testing/large-task-acceptance-run-2026-12-29.md",
+      "kind": "evidence",
+      "status": "current",
+      "status_evidence": "docs/testing/large-task-acceptance-run-2026-12-29.md",
+      "summary": "Memory limits, refusals and waiting notices in the built application, run on 2026-12-29"
     }
   ],
   "planned": [

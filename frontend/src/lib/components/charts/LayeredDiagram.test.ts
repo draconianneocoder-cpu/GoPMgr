@@ -35,6 +35,14 @@ describe('LayeredDiagram', () => {
     expect(links()).toEqual(['M 160 40 L 188 40 L 188 148 L 216 148']);
   });
 
+  // An imported schedule can link two tasks twice, as start-to-start and
+  // finish-to-finish. As list keys the pair stopped the whole drawing.
+  it('draws the tasks when two of them have two links', () => {
+    const { drawn, links } = mount([box('A', 0, 0), box('B', 216, 0)], [{ from: 'A', to: 'B' }, { from: 'A', to: 'B' }]);
+    expect(drawn()).toEqual(['A', 'B']);
+    expect(links()).toHaveLength(2);
+  });
+
   // Drawing every task took more than 1 GB for 10,000 (MI-9).
   it('draws the tasks near the window, and others when they are scrolled to', async () => {
     const { drawn, rerender } = mount([box('first', 0, 0), box('near', 500, 300), box('right', 20_000, 0), box('below', 20_000, 20_000), box('last', 30_000, 30_000)], []);

@@ -466,6 +466,12 @@ summary:focus-visible,
   }
 }
 
+/* What gets the focus while the notice about a waiting task shows is scrolled to
+   above the notice, not behind it. */
+html:has(.heavy-notice > *) {
+  scroll-padding-bottom: 14rem;
+}
+
 /* Screen-reader-only helper — used by GanttChart for a11y labels. */
 .sr-only {
   position: absolute;

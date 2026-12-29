@@ -93,7 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const chartId = baselineChartId();
     if (!chartId || baselineBusy) return;
     baselineBusy = true;
-    baselineMsg = '';
+    baselineMsg = failure = '';
     try {
       await desktopApi.SetScheduleBaseline(chartId, '');
       await baseline.load();
@@ -101,7 +101,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (baselineMsgTimer) clearTimeout(baselineMsgTimer);
       baselineMsgTimer = setTimeout(() => (baselineMsg = ''), 2500);
     } catch (err: any) {
-      baselineMsg = String(err?.message ?? err);
+      failure = String(err?.message ?? err);
     } finally {
       baselineBusy = false;
     }
@@ -154,6 +154,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let stakeholders = $state<Stakeholder[]>([]);
   let resourceBusy = $state(false);
   let resourceMsg = $state('');
+  // Why the last baseline, levelling, preview or histogram was not made.
+  let failure = $state('');
   // Persistent (not auto-cleared) warning for tasks the leveller could not
   // fit within capacity. resourceWarnTitle holds the full task list for the
   // tooltip when the inline text is truncated.
@@ -214,6 +216,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function levelResources() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
+    failure = resourceMsg = '';
     resourceWarn = '';
     resourceWarnTitle = '';
     try {
@@ -228,7 +231,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         )
       );
       if (!out || out === 'unsaved') {
-        flashResourceMsg(t('cpm.level.saveFirst'));
+        failure = t('cpm.level.saveFirst');
         return;
       }
       // Success flash plus a persistent warning for tasks whose demand
@@ -240,9 +243,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       resourceWarn = [discarded, m.warn].filter(Boolean).join(' ');
       resourceWarnTitle = m.warnTitle;
     } catch (err: any) {
-      flashResourceMsg(String(err?.message ?? err));
-      // The editor stays frozen; say why until the chart is reopened.
-      if (err instanceof LevelledChartUnreadable) resourceWarn = err.message;
+      if (err instanceof LevelledChartUnreadable) {
+        // The editor stays frozen; say why until the chart is reopened.
+        flashResourceMsg(err.message);
+        resourceWarn = err.message;
+      } else failure = String(err?.message ?? err);
     } finally {
       resourceBusy = false;
     }
@@ -270,6 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function previewSplitting() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
+    failure = resourceMsg = '';
     splitPreviewMsg = '';
     splitPreviewTitle = '';
     try {
@@ -278,7 +284,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       splitPreviewMsg = m.msg;
       splitPreviewTitle = m.title;
     } catch (err: any) {
-      splitPreviewMsg = String(err?.message ?? err);
+      failure = String(err?.message ?? err);
     } finally {
       resourceBusy = false;
     }
@@ -287,11 +293,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function generateHistogram() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
+    failure = resourceMsg = '';
     try {
       const chart = await desktopApi.GenerateResourceHistogram(session.editingId);
       flashResourceMsg(t('cpm.histogramSaved', { title: chart.title }));
     } catch (err: any) {
-      flashResourceMsg(String(err?.message ?? err));
+      failure = String(err?.message ?? err);
     } finally {
       resourceBusy = false;
     }
@@ -307,6 +314,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // from one schedule never bleeds into another.
   $effect(() => {
     session.editingId;
+    failure = resourceMsg = '';
     resourceWarn = '';
     resourceWarnTitle = '';
     splitPreviewMsg = '';
@@ -316,6 +324,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <LayeredEditorShell bind:this={shellRef} chartKind="cpm" headingLabel={t('cpm.title')} onLaidOut={baseline.refresh}>
   {#snippet toolbarExtra(chartId)}
+    {#if failure}<span class="text-xs text-red-400" role="alert">{failure}</span>{/if}
     {#if baselineMsg}
       <span class="text-[10px] text-cyan-300">{baselineMsg}</span>
     {/if}
@@ -369,7 +378,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {t('chart.previewSplitting')}
     </Button>
     {#if splitPreviewMsg}
-      <span class="text-[10px] text-sky-300" title={splitPreviewTitle}>{splitPreviewMsg}</span>
+      <span class="text-[10px] text-sky-300" role="status" title={splitPreviewTitle}>{splitPreviewMsg}</span>
     {/if}
     <Button
       variant="secondary"

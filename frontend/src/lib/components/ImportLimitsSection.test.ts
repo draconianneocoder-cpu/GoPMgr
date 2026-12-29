@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 
 import ImportLimitsSection from './ImportLimitsSection.svelte';
+import { heavyWork } from '../heavy-work.svelte';
 import { t } from '../i18n/i18n.svelte';
 
 const desktopApiMock = vi.hoisted(() => ({ current: {} as Record<string, ReturnType<typeof vi.fn>> }));
@@ -121,6 +122,24 @@ describe('ImportLimitsSection', () => {
 });
 
 describe('ImportLimitsSection measurement', () => {
+  // The measurement can wait for another large task, also for one in another
+  // open copy of GoPMgr. It must not claim to be at work before its turn.
+  it('says that it waits, and says that it measures only once it does', async () => {
+    const api = install();
+    api.MeasureImportCapacity.mockImplementationOnce(() => new Promise(() => {}));
+    const utils = render(ImportLimitsSection);
+    await fireEvent.click(await utils.findByRole('button', { name: t('importLimits.measure') }));
+    try {
+      heavyWork.receive({ revision: 1, running: '', waiting: ['import_measurement'] });
+      await waitFor(() => expect(utils.getByRole('status')).toHaveTextContent('Waiting for another task to finish…'));
+      expect(utils.queryByText(/Measuring this computer/)).toBeNull();
+      heavyWork.receive({ revision: 2, running: 'import_measurement', waiting: ['report'] });
+      await waitFor(() => expect(utils.getByRole('status')).toHaveTextContent(/^Measuring this computer/));
+    } finally {
+      heavyWork.reset();
+    }
+  });
+
   async function measured(r = report()) {
     const api = install();
     let finish!: (v: unknown) => void;

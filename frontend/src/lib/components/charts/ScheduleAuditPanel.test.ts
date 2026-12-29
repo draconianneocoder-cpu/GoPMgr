@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 
 import ScheduleAuditPanel from './ScheduleAuditPanel.svelte';
+import { heavyWork } from '../../heavy-work.svelte';
 import { en } from '../../i18n/messages/en';
 
 const desktopApiMock = vi.hoisted(() => ({ current: {} as Record<string, ReturnType<typeof vi.fn>> }));
@@ -41,6 +42,22 @@ function mount(saveIfDirty: () => Promise<boolean>) {
 }
 
 describe('ScheduleAuditPanel', () => {
+  it('says that it waits for another task until the audit starts', async () => {
+    const { getByRole, AuditSchedule } = mount(async () => true);
+    AuditSchedule.mockImplementation(() => new Promise(() => {}));
+    await fireEvent.click(getByRole('button', { name: 'Run audit' }));
+    try {
+      heavyWork.receive({ revision: 1, running: 'simulation', waiting: ['schedule_audit'] });
+      await waitFor(() => expect(getByRole('button', { name: 'Waiting…' })).toBeDisabled());
+      expect(getByRole('status')).toHaveTextContent('Waiting for another task to finish…');
+      heavyWork.receive({ revision: 2, running: 'schedule_audit', waiting: [] });
+      await waitFor(() => expect(getByRole('button', { name: 'Auditing…' })).toBeDisabled());
+      expect(getByRole('status')).toHaveTextContent('Auditing…');
+    } finally {
+      heavyWork.reset();
+    }
+  });
+
   it('does not audit when unrecorded edits could not be saved', async () => {
     const { getByRole, AuditSchedule } = mount(async () => false);
     await fireEvent.click(getByRole('button', { name: 'Run audit' }));

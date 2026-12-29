@@ -5,7 +5,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 # Resource resilience acceptance contract
 
-**Status:** Test specifications, 2026-11-14. Every case below is **NOT RUN**.
+**Status:** Test specifications, 2026-11-14. No case below has passed
+as a whole. A [run in the built application](large-task-acceptance-run-2026-12-29.md) on
+2026-12-29 passed parts of MEM-T01, T03–T05, T07, T11 and T12 on Ubuntu; the rest is **NOT RUN**.
 The [development contract](../design/resource-resilience.md) defines MEM-01–12,
 MR-0–5, authority, owners and per-slice completion obligations. Existing input-limit
 unit tests are useful but do not qualify this application-wide contract.
@@ -473,7 +475,7 @@ appears where the task's other errors do.
 | MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
 | MEM-07 | Partial: a refusal holds nothing and gives up its turn |
 | MEM-10 | Unchanged: project and session are checked after the wait |
-| MEM-11 | Partial: a refusal is shown. NOT RUN in the built application |
+| MEM-11 | Partial: a refusal is shown, seen in the built application on Ubuntu ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)) |
 | MEM-12 | Results are unchanged. MEM-T cases were not run |
 
 **Tests and planted faults.** `heavy_memory_test.go` starts all 15 calls with too little memory
@@ -503,8 +505,8 @@ leaves. The contents of files, which the kernel drops when memory is needed, cou
 kernel's own figure for the computer. Every large task and the import measurement use this reading.
 
 The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
-is the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
-MEM-01. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
+was the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
+MEM-01, which the owner [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) on 2026-12-29. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
 1 GiB, or less if the computer's own memory allows less.
 
 **What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
@@ -533,11 +535,11 @@ the program went on. Signing in and opening a project take no turn and have no l
 | --- | --- |
 | MEM-01 | Partial: installed memory, a control group's limit, and what is free on Linux. Windows is [read since the same day](#the-memory-of-a-windows-computer-is-read-mem-01), and [open copies take turns](#open-copies-of-gopmgr-take-turns-mem-01). Not version 1 of control groups, limits set with `ulimit`, or a limit outside a container that the container cannot see |
 | MEM-02, MEM-03, MEM-05 | Partial, as before, now against the lower limit. The web view's processes count as used when they are in the same group |
-| MEM-04, MEM-11 | Partial: the refusal names the limit. NOT RUN in the built application |
+| MEM-04, MEM-11 | Partial: the refusal names the limit, seen in the built application on Ubuntu, also when the limit changed while it was open ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)) |
 | MEM-06 to MEM-10 | Unchanged |
 | MEM-12 | Results are unchanged. No independent human review |
 
-MEM-T01 is NOT RUN as an acceptance case. **Tests and planted faults:** `group_test.go` reads 17 layouts of groups with
+The run covers part of MEM-T01. **Tests and planted faults:** `group_test.go` reads 17 layouts of groups with
 figures worked out by hand, on every system. 22 faults were planted in the reading, the limit and the messages,
 and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
@@ -557,7 +559,8 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
 - **What the user sees.** The notice says "In progress: A task in another open copy of GoPMgr". **Stop
   waiting**, closing the project, signing out and closing the window end the wait.
 - **If the file cannot be locked,** as on some network drives, large tasks go on as before, one at a time in
-  each copy, and the log says so. This is the author's choice: a turn that never comes would stop the work.
+  each copy, and the log says so. A turn that never comes would stop the work. The owner
+  [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this choice on 2026-12-29.
 
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu
@@ -585,11 +588,11 @@ of a task is made into text for the window after its turn, and that is not count
 | MEM-04 | Partial: the order is kept within a copy, not between copies. A copy that is suspended while it works keeps the turn; the others can stop waiting |
 | MEM-05 | Partial, as before: saving takes no turn, in any copy |
 | MEM-07 | Partial: the turn is given up when the task has returned or its copy has ended |
-| MEM-11 | Partial: the notice was tested as a component and seen in the built application on macOS, as below. NOT RUN with a second GoPMgr at work, or on Ubuntu and Windows |
+| MEM-11 | Partial: the notice was tested as a component and seen in the built application on macOS, as below, and on Ubuntu with a second GoPMgr at work ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)). NOT RUN on Windows |
 | MEM-06, MEM-08 to MEM-10, MEM-12 | Unchanged. No independent human review |
 
 MEM-T01 asks that two copies cannot both count on the same memory. The tests show that two copies do not run large
-tasks at one time, and the table how much memory still overlaps when the turn passes. The case as a whole is NOT RUN. A data folder on a network drive can make two computers wait for each other.
+tasks at one time, and the table how much memory still overlaps when the turn passes. The run on Ubuntu saw the same with two open copies. The case as a whole has not passed. A data folder on a network drive can make two computers wait for each other.
 
 **Tests and planted faults.** `heavy_shared_test.go` starts two copies with `NewApp` on one data folder, and
 ends a wait in each way. `filelock_test.go` kills a process that holds the lock. 15 faults were planted, such as a
@@ -600,7 +603,7 @@ them because a test then waits until its time limit. No fault was planted in the
 while a small script held the lock in place of a second copy. **Measure this computer** waited, and the notice named
 "A task in another open copy of GoPMgr". When the script gave the lock back, the measurement ran, and the script then had
 to wait 5.0 s for it. **Stop waiting** ended a second wait, with the reason in the same panel. While the task waited, the
-panel already said "Measuring this computer", and the notice covered part of the page below it. A second copy's process
+panel already said "Measuring this computer", and the notice covered part of the page below it; both were [corrected the same day](../STATUS.md) (REL-63). A second copy's process
 also started on the same data folder; its window was not looked at.
 
 ### The memory of a Windows computer is read (MEM-01)
@@ -612,7 +615,8 @@ on 2026-12-29 that a small C function reads it.
 - **What is read.** `GlobalMemoryStatusEx` gives the physical memory, how much of it is free without writing anything
   to disk first, and how much Windows still promises to programs (the commit limit).
 - **What counts as free** is the lower of the last two. Windows refuses memory beyond its promise even while
-  physical memory is free, and Go then ends the program. This is the author's reading of "free" in the
+  physical memory is free, and Go then ends the program. The owner
+  [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this reading of "free" in the
   [decision of 2026-12-28](../review/heavy-work-memory-owner-decision-2026-12-28.md), whose rules now apply as on Linux.
 - **What the user sees.** A large task may use 25% of the memory, at most half of what is free, and leaves 1 GB for
   saving. **Measure this computer** is available.
@@ -1832,7 +1836,7 @@ MR-1 stays partial.
 | Admission | In `simulateChart`, after the simulation has its turn, from one reading of the computer's memory. Before the chart is loaded, SQLite counts its tasks and links, unless its size alone is over the limit; that took 0.3 s for 37 MB. After it is decoded, the workers are set from the tasks and links that were loaded, because SQLite and Go do not read every chart alike. |
 | Cleanup and retry | A refusal holds nothing and gives up its turn. Repeating it gives the same answer unless more memory is free. |
 | Identity and durability | Not changed: nothing is stored, and a refused report writes no file. |
-| Built application | NOT RUN. The panel shows a refusal as it shows any other error; that was not looked at in the window. |
+| Built application | Ubuntu 26.04 at 1 GiB, 2026-12-29: a simulation of 81 MB was refused with the reason in the panel, and smaller ones ran ([2026-12-29 run](large-task-acceptance-run-2026-12-29.md)). |
 | MEM-T results | MEM-T01, T03, T04, T11 and T12 NOT RUN as qualification cases. |
 | Residual | An estimate, not a hard boundary: memory can be taken by other programs after the reading. A chart whose lists SQLite does not see, or one that grew between the count and the load, is refused only after it was decoded. On macOS and where memory cannot be read, what is free is not known. |
 | Prohibited effects | No fewer iterations, no approximate result, no limit that is not reported when it refuses, and no unlimited fallback. |

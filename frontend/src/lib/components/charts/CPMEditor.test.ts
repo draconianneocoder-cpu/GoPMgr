@@ -35,6 +35,7 @@ vi.mock('../../autosave.svelte', () => ({ autosave: autosaveMock }));
 
 import CPMEditor from './CPMEditor.svelte';
 import { expectExactText } from '../__test_harness__/exact-text';
+import { heavyWork } from '../../heavy-work.svelte';
 import { session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -126,6 +127,39 @@ describe('CPMEditor toolbarExtra migrated buttons', () => {
     for (const label of ['Compute', 'Run']) {
       expect(getByText(label).className.split(/\s+/).filter(Boolean).sort()).toEqual(expected);
     }
+  });
+});
+
+// A refusal is several lines long, says what to do, and once went after four
+// seconds. The preview's was not announced and looked like a result.
+describe('CPMEditor refused large tasks', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['Level', 'LevelChartResources', 'the schedule was not levelled'],
+    ['Preview splitting', 'PreviewSplitLeveling', 'splitting was not previewed'],
+    ['Histogram', 'GenerateResourceHistogram', 'the resource histogram was not made'],
+  ])('announces why %s was refused and keeps saying so until the next task', async (button, method, outcome) => {
+    const app = installApp({ [method]: vi.fn(async () => { throw new Error(outcome); }) });
+    const { getByRole, findByRole, findByText, queryByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await fireEvent.click(getByRole('button', { name: button }));
+    expect(await findByRole('alert')).toHaveTextContent(outcome);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getByRole('alert')).toHaveTextContent(outcome);
+
+    const refused = app[method];
+    app.GenerateResourceHistogram = vi.fn(async () => ({ id: 'h', title: 'Usage' }));
+    await fireEvent.click(getByRole('button', { name: 'Histogram' }));
+    await waitFor(() => expect(queryByText(outcome)).toBeNull());
+
+    // A refusal right after a success does not stand beside "saved".
+    expect(await findByText('Histogram saved: Usage')).toBeInTheDocument();
+    app[method] = refused;
+    await fireEvent.click(getByRole('button', { name: button }));
+    await waitFor(() => expect(getByRole('alert')).toBeInTheDocument());
+    expect(queryByText('Histogram saved: Usage')).toBeNull();
   });
 });
 
@@ -231,6 +265,34 @@ describe('CPMEditor stopping a simulation', () => {
     expect(queryByRole('button', { name: 'Stop' })).toBeNull();
     // Keyboard focus was on Stop, which has gone.
     expect(getByRole('button', { name: 'Run' })).toHaveFocus();
+  });
+
+  it('says that a run or an export waits for another task until it starts', async () => {
+    const { getByRole, findByRole } = await open({
+      RunChartMonteCarlo: vi.fn(async () => simResult),
+      ExportChartMonteCarloRiskReport: pending().method,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await fireEvent.click(await findByRole('button', { name: 'Export PDF/A' }));
+    try {
+      heavyWork.receive({ revision: 1, running: 'report', waiting: ['risk_report'] });
+      expect(await findByRole('button', { name: 'Waiting…' })).toHaveAttribute('id', 'monte-carlo-export');
+      heavyWork.receive({ revision: 2, running: 'risk_report', waiting: [] });
+      expect(await findByRole('button', { name: 'Exporting…' })).toBeDisabled();
+    } finally {
+      heavyWork.reset();
+    }
+  });
+
+  it('says that a run waits for another task', async () => {
+    const { getByRole, findByRole } = await open({ RunChartMonteCarlo: pending().method });
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    try {
+      heavyWork.receive({ revision: 1, running: '', waiting: ['simulation'] });
+      expect(await findByRole('button', { name: 'Waiting…' })).toHaveAttribute('id', 'monte-carlo-run');
+    } finally {
+      heavyWork.reset();
+    }
   });
 
   it('shows the result when the run finished before the stop reached it', async () => {

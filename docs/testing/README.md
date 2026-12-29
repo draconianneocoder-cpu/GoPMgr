@@ -57,6 +57,7 @@ protects.
 | DOC-0252 | [`editor-timestamp-boundary.md`](editor-timestamp-boundary.md) | evidence | historical | Editor timestamp boundary: One timestamp-boundary contract, proven for two editors. |
 | DOC-0201 | [`go-1.27.3-security.md`](go-1.27.3-security.md) | evidence | historical | Go 1.27.3 security baseline |
 | DOC-0202 | [`id-generation-128-bit.md`](id-generation-128-bit.md) | evidence | historical | Identifier generation: bounded Slice C repair |
+| DOC-0298 | [`large-task-acceptance-run-2026-12-29.md`](large-task-acceptance-run-2026-12-29.md) | evidence | current | Memory limits, refusals and waiting notices in the built application, run on 2026-12-29 |
 | DOC-0282 | [`macos-27-window-check-2026-12-24.md`](macos-27-window-check-2026-12-24.md) | evidence | historical | macOS 27 window check, 2026-12-24 |
 | DOC-0204 | [`macos-package-lifecycle-2026-10-17.md`](macos-package-lifecycle-2026-10-17.md) | evidence | historical | macOS package lifecycle evidence, 2026-10-17 |
 | DOC-0289 | [`memory-inventory.md`](memory-inventory.md) | evidence | current (current.) | Memory inventory (MR-0): every path that can use much memory, its bounds, measurements, findings and open decisions |

@@ -10,42 +10,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { desktopApi } from '../desktop-api';
   import { desktopRuntime } from '../desktop-runtime';
+  import { heavyWork, type HeavyWork } from '../heavy-work.svelte';
   import { t } from '../i18n/i18n.svelte';
   import type { MessageKey } from '../i18n/messages/en';
   import Button from './Button.svelte';
 
-  interface HeavyWork {
-    revision: number;
-    running: string; // empty while another open copy has the turn
-    waiting: string[];
-  }
-
-  // A wait shorter than this is over before it could be read.
-  const SHOW_AFTER_MS = 500;
-
-  let work = $state.raw<HeavyWork>({ revision: 0, running: '', waiting: [] });
-  let shown = $state(false);
   let error = $state('');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  function receive(next: HeavyWork) {
-    if (next.revision <= work.revision) return; // overtaken on its way here
-    work = next;
-    if (next.waiting.length === 0) {
-      clearTimeout(timer);
-      timer = undefined;
-      shown = false;
-      error = '';
-    } else {
-      timer ??= setTimeout(() => (shown = true), SHOW_AFTER_MS);
-    }
-  }
 
   onMount(() => {
-    const stop = desktopRuntime.EventsOn('heavy:changed', (data) => receive(data as HeavyWork));
+    const stop = desktopRuntime.EventsOn('heavy:changed', (data) => {
+      heavyWork.receive(data as HeavyWork);
+      if (!heavyWork.shown) error = '';
+    });
     return () => {
       stop();
-      clearTimeout(timer);
+      heavyWork.reset();
     };
   });
 
@@ -63,20 +42,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<!-- Present while empty, so that a screen reader announces each change. -->
-<div role="status" class="fixed bottom-4 left-4 z-[9998] max-w-sm">
-  {#if shown}
-    <div class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl">
-      <p class="font-bold">{t('heavy.title')}</p>
-      <p class="mt-1 text-xs text-slate-400">{t('heavy.why')}</p>
-      <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt class="text-slate-400">{t('heavy.running')}</dt>
-        <dd>{work.running ? name(work.running) : t('heavy.elsewhere')}</dd>
-        <dt class="text-slate-400">{t('heavy.waiting')}</dt>
-        <dd>{work.waiting.map(name).join(', ')}</dd>
-      </dl>
-      {#if error}<p class="mt-2 break-words text-xs text-amber-300">{error}</p>{/if}
-      <Button variant="secondary" size="compact" class="mt-3" onclick={stopWaiting}>{t('heavy.stopWaiting')}</Button>
+<!-- Present while empty, so that a screen reader announces each change. It stays
+     at the bottom of the window but has its own place at the end of the page, so
+     that whatever it covers can be scrolled clear of it. -->
+<div role="status" class="heavy-notice pointer-events-none sticky bottom-0 z-[9998] w-fit max-w-sm">
+  {#if heavyWork.shown}
+    <div class="p-4">
+      <div class="pointer-events-auto rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl">
+        <p class="font-bold">{t('heavy.title')}</p>
+        <p class="mt-1 text-xs text-slate-400">{t('heavy.why')}</p>
+        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt class="text-slate-400">{t('heavy.running')}</dt>
+          <dd>{heavyWork.work.running ? name(heavyWork.work.running) : t('heavy.elsewhere')}</dd>
+          <dt class="text-slate-400">{t('heavy.waiting')}</dt>
+          <dd>{heavyWork.work.waiting.map(name).join(', ')}</dd>
+        </dl>
+        {#if error}<p class="mt-2 break-words text-xs text-amber-300">{error}</p>{/if}
+        <Button variant="secondary" size="compact" class="mt-3" onclick={stopWaiting}>{t('heavy.stopWaiting')}</Button>
+      </div>
     </div>
   {/if}
 </div>

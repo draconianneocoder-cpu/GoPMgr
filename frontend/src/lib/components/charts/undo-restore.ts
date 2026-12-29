@@ -23,12 +23,13 @@ export function insertAt<T>(list: readonly T[], item: T, index: number): T[] {
 type Edge = { from: string; to: string };
 
 // restoreEdges adds back each removed link whose two ends still exist and
-// that the chart does not have again already.
+// that the chart does not have again already. Two tasks can have two links
+// (SS and FF): both come back.
 export function restoreEdges<E extends Edge>(nodeIDs: ReadonlySet<string>, edges: readonly E[], removed: readonly E[]): E[] {
   const out = [...edges];
   for (const e of removed) {
     if (!nodeIDs.has(e.from) || !nodeIDs.has(e.to)) continue;
-    if (out.some((x) => x.from === e.from && x.to === e.to)) continue;
+    if (edges.some((x) => x.from === e.from && x.to === e.to)) continue;
     out.push(e);
   }
   return out;
