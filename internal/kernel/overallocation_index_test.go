@@ -144,3 +144,39 @@ func TestResourceDayDemandPreservesAdditionOrder(t *testing.T) {
 		t.Fatalf("demand = %g, want %g", got, want)
 	}
 }
+
+// A schedule of decades can overbook a resource on every day. Keeping a record
+// for each day took gigabytes to open such a chart (MI-12).
+func TestOverbookedDaysAreNotKept(t *testing.T) {
+	const days = 18_000
+	tasks := map[string]*Task{}
+	for i := range 20 {
+		id := fmt.Sprintf("T%d", i)
+		tasks[id] = &Task{ID: id, Duration: days, EF: days - float64(i%2)/2, Assignments: []Assignment{{Resource: "crew", Units: 1}}}
+	}
+	for name, found := range map[string]func(*int) func(Overallocation){
+		"flags only": func(n *int) func(Overallocation) { *n = days; return nil },
+		"each day": func(n *int) func(Overallocation) {
+			return func(o Overallocation) {
+				if len(o.TaskIDs) == 20 {
+					*n++
+				}
+			}
+		},
+	} {
+		n := 0
+		visit := found(&n)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		DetectOverallocations(tasks, ResourceCapacityPlan{}, visit)
+		runtime.ReadMemStats(&after)
+		if n != days || !tasks["T7"].Overallocated {
+			t.Errorf("%s: %d days and flag %v, want %d and true", name, n, tasks["T7"].Overallocated, days)
+		}
+		// A number for each day is 144 kB. A list of the tasks of each day
+		// would be 5.8 MB.
+		if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+			t.Errorf("%s: allocated %d bytes, want at most 1 MiB", name, got)
+		}
+	}
+}

@@ -111,14 +111,14 @@ const workBase = 10_000_000
 
 var (
 	levelCost     = workCost{20, 2500, 550, 25}
-	splitCost     = workCost{4, 2200, 250, 265}
-	auditCost     = workCost{3, 5200, 270, 245}
+	splitCost     = workCost{7, 2200, 450, 25}
+	auditCost     = workCost{5, 5200, 270, 25}
 	histogramCost = workCost{6, 2500, 300, 0} // and histogramMemory
-	exportCost    = workCost{9, 6700, 400, 8} // an ODT file; other formats take less
-	calendarCost  = workCost{12, 2500, 260, 255}
+	exportCost    = workCost{9, 6800, 400, 1} // an ODT file; other formats take less
+	calendarCost  = workCost{17, 2500, 260, 1}
 
-	reportAuditCost = workCost{13, 10_000, 0, 225}
-	reportChartCost = workCost{15, 3400, 100, 27}
+	reportAuditCost = workCost{16, 10_000, 0, 100}
+	reportChartCost = workCost{16, 3400, 100, 8}
 	checkChartCost  = workCost{3, 0, 0, 0} // read, and not kept
 )
 
