@@ -95,18 +95,12 @@ func LayoutCausalTree(doc CausalTreeDocument) (Layout, error) {
 	canvasWidth := float64(maxDepth+1)*colStride + 60
 	canvasHeight := heights[doc.Root.ID]
 
-	var (
-		nodes []NodeLayout
-		edges []EdgeLayout
-	)
-	assignCausal(doc.Root, 0, 0, opt, heights, "", canvasWidth, &nodes, &edges)
+	out := newLayout()
+	assignCausal(doc.Root, 0, 0, opt, heights, "", canvasWidth, &out.Nodes, &out.Edges)
 
-	return Layout{
-		Nodes:  nodes,
-		Edges:  edges,
-		Width:  canvasWidth,
-		Height: canvasHeight,
-	}, nil
+	out.Width = canvasWidth
+	out.Height = canvasHeight
+	return out, nil
 }
 
 func causalHeight(n *CauseNode, opt LayoutOptions, out map[string]float64) float64 {

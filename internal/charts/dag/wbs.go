@@ -136,33 +136,29 @@ type Layout struct {
 	Height float64      `json:"height"`
 }
 
+// newLayout has empty lists, which the window needs: a nil one is null there.
+func newLayout() Layout { return Layout{Nodes: []NodeLayout{}, Edges: []EdgeLayout{}} }
+
 // LayoutWBS produces a top-down hierarchical layout (root at top,
 // leaves at the bottom). Sibling nodes are spaced evenly under their
 // parent; the overall horizontal extent of a subtree is computed
 // recursively so siblings never overlap.
 func LayoutWBS(doc WBSDocument, opt LayoutOptions) Layout {
+	out := newLayout()
 	if doc.Root == nil {
-		return Layout{}
+		return out
 	}
 	// Pass 1: compute subtree widths.
 	widths := map[string]float64{}
 	subtreeWidth(doc.Root, opt, widths)
 
 	// Pass 2: assign coordinates depth-first.
-	var (
-		nodes []NodeLayout
-		edges []EdgeLayout
-		maxX  float64
-		maxY  float64
-	)
-	assign(doc.Root, 0, 0, opt, widths, "", &nodes, &edges, &maxX, &maxY)
+	var maxX, maxY float64
+	assign(doc.Root, 0, 0, opt, widths, "", &out.Nodes, &out.Edges, &maxX, &maxY)
 
-	return Layout{
-		Nodes:  nodes,
-		Edges:  edges,
-		Width:  maxX + opt.NodeWidth,
-		Height: maxY + opt.NodeHeight,
-	}
+	out.Width = maxX + opt.NodeWidth
+	out.Height = maxY + opt.NodeHeight
+	return out
 }
 
 func subtreeWidth(n *WBSNode, opt LayoutOptions, out map[string]float64) float64 {

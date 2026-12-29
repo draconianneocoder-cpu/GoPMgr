@@ -493,3 +493,32 @@ func TestLayout_TreeIgnoresANullChild(t *testing.T) {
 		}
 	}
 }
+
+// The window reads these lists without asking whether they are there. A chart
+// with no links has none, and null in their place kept its drawing from
+// showing (REL-60).
+func TestLayoutListsAreNeverNull(t *testing.T) {
+	const (
+		layered = `{"nodes":[],"edges":[]}|{"nodes":[{"id":"a","label":"A","duration":1}],"edges":[]}|{"nodes":[{"id":"a","label":"A","duration":1}],"edges":null}|{}`
+		tree    = `{"root":{"id":"r","label":"R"}}`
+		flowing = `{"nodes":[],"edges":[]}|{"nodes":[{"id":"a","label":"A","kind":"process"}],"edges":[]}`
+	)
+	for kind, docs := range map[Kind]string{
+		KindNetworkDiagram: layered, KindPERT: layered, KindCPM: layered, KindGantt: layered,
+		KindWBS: tree, KindCauseAndEffect: tree,
+		KindFishbone: `{"effect":"","categories":[]}|{"effect":"E","categories":[{"name":"C","causes":[]}]}`,
+		KindWorkflow: flowing, KindActivity: flowing,
+	} {
+		for _, doc := range strings.Split(docs, "|") {
+			res, err := Layout(kind, doc)
+			if err != nil {
+				t.Errorf("%s %s: %v", kind, doc, err)
+			}
+			for _, list := range []string{"nodes", "edges", "rows", "deps"} {
+				if strings.Contains(string(res.Body), `"`+list+`":null`) {
+					t.Errorf("%s %s: %s is null in %s", kind, doc, list, res.Body)
+				}
+			}
+		}
+	}
+}
