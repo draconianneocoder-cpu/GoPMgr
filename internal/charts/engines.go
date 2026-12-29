@@ -333,6 +333,13 @@ func wrap(def Definition, kind Kind, layout interface{}) (LayoutResult, error) {
 //
 //	{ "layout": {...nodes & edges...}, "doc": {...LayeredDocument...} }
 func wrapWithAnnotated(def Definition, kind Kind, layout interface{}, doc dag.LayeredDocument) (LayoutResult, error) {
+	// A stored chart can have null for a list, and the window needs the list.
+	if doc.Nodes == nil {
+		doc.Nodes = []dag.LayeredNode{}
+	}
+	if doc.Edges == nil {
+		doc.Edges = []dag.LayeredEdge{}
+	}
 	body, err := json.Marshal(map[string]interface{}{
 		"layout": layout,
 		"doc":    doc,

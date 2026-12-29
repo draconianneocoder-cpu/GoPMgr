@@ -607,7 +607,9 @@ not routed directly.
       <div class="text-xs text-amber-300" role="status">
         {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
       </div>
-      {#if doc.nodes.length === 0}
+      {#if !chart}
+        <p class="text-sm text-slate-500 text-center mt-12">{t('common.loading')}</p>
+      {:else if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Click <strong>+ Node</strong> to start.
         </p>

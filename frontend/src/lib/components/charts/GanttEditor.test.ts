@@ -616,3 +616,135 @@ describe('GanttEditor task without a duration', () => {
     ]);
   });
 });
+
+// Building every row, link and bar took over 2 GB for 10,000 tasks (MI-10).
+it('says that a chart is loading, and that it is empty only when it is', async () => {
+  let load: (value: unknown) => void;
+  let lay: (value: unknown) => void;
+  const app = installApp({
+    GetChart: vi.fn(() => new Promise((r) => (load = r))),
+    LayoutChart: vi.fn(() => new Promise((r) => (lay = r))),
+  });
+  const ui = render(GanttEditor);
+  await waitFor(() => expect(app.GetChart).toHaveBeenCalled());
+  expect(ui.getByText('Loading…')).toBeInTheDocument();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+
+  load({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', data: '{"nodes":[{"id":"A","label":"A","duration":2}],"edges":[]}' });
+  await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+  expect(ui.getByText('Loading…')).toBeInTheDocument();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+
+  lay({ body: { layout: { rows: [{ id: 'A', label: 'A', es: 0, ef: 2 }], deps: [], horizon: 2 } } });
+  await waitFor(() => expect(ui.queryByText('Loading…')).toBeNull());
+  await fireEvent.click(ui.getByLabelText(t('chart.deleteTask')));
+  await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(2));
+  lay({ body: { layout: { rows: [], deps: [], horizon: 0 } } });
+  await waitFor(() => expect(ui.getByText(/No tasks yet/)).toBeInTheDocument());
+});
+
+it('does not say that a chart is loading, or empty, after its layout failed', async () => {
+  const app = installApp({ LayoutChart: vi.fn(async () => { throw new Error('the links form a loop'); }) });
+  const ui = render(GanttEditor);
+  await waitFor(() => expect(ui.getByText(/the links form a loop/)).toBeInTheDocument());
+  // Another action clears the message.
+  await fireEvent.click(ui.getByText('Preview splitting'));
+  await waitFor(() => expect(app.PreviewSplitLeveling).toHaveBeenCalled());
+  await waitFor(() => expect(ui.queryByText(/the links form a loop/)).toBeNull());
+  expect(ui.queryByText('Loading…')).toBeNull();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+});
+
+describe('GanttEditor with a large schedule', () => {
+  const count = 1000;
+  function largeApp(count = 1000) {
+    const nodes = Array.from({ length: count }, (_, i) => ({ id: `T${i}`, label: `Task ${i}`, duration: 1 }));
+    const edges = nodes.slice(1).map((n, i) => ({ from: `T${i}`, to: n.id, label: 'FS' }));
+    const rows = nodes.map((n, i) => ({ id: n.id, label: n.label, es: i, ef: i + 1, percent_complete: 0 }));
+    return installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', data: JSON.stringify({ nodes, edges }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { rows, deps: [], horizon: count, anchored: false } } })),
+    });
+  }
+  // jsdom does no layout: this stands for a user who scrolled that far.
+  async function scrollTo(top: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -top, 420, 30 * count));
+    await fireEvent(document.body, new Event('scroll', { bubbles: false }));
+  }
+  afterEach(() => vi.restoreAllMocks());
+  const names = (container: HTMLElement) => [...container.querySelectorAll<HTMLInputElement>('tbody input[aria-label="Task"]')].map((box) => box.value);
+  const links = (container: HTMLElement) => [...container.querySelectorAll('[data-link] span')].map((s) => s.textContent);
+
+  it('builds the table rows and links near the window, and others when they are scrolled to', async () => {
+    const { container, findByDisplayValue } = await mountLoaded(largeApp());
+    await findByDisplayValue('Task 0');
+    expect(names(container)).toContain('Task 25');
+    expect(names(container).at(-1)).toBe('Task 999');
+    expect(names(container).length).toBeLessThan(80);
+    expect(links(container)).toContain('Task 0 → Task 1');
+    expect(links(container).length).toBeLessThan(80);
+
+    await scrollTo(15_000);
+    expect(names(container)).toEqual(expect.arrayContaining(['Task 0', 'Task 500', 'Task 525', 'Task 999']));
+    expect(names(container)).not.toContain('Task 25');
+    expect(names(container).length).toBeLessThan(110);
+    expect(links(container)).toContain('Task 500 → Task 501');
+    // The rows that are not built still take their place, so that nothing
+    // jumps, and a screen reader is told how many there are.
+    const rows = [...container.querySelectorAll<HTMLElement>('tbody tr')];
+    expect(rows.reduce((sum, r) => sum + parseInt(r.style.height), 0)).toBe(30 * count);
+    expect(container.querySelector('table')).toHaveAttribute('aria-rowcount', String(count + 1));
+    expect(container.querySelector('tbody tr:has(input)')).toHaveAttribute('aria-rowindex', '2');
+    expect(rows.at(-1)).toHaveAttribute('aria-rowindex', String(count + 1));
+  });
+
+  it('edits and deletes the row that is shown, also after scrolling', async () => {
+    const app = largeApp();
+    const { container, findByDisplayValue, getByDisplayValue } = await mountLoaded(app);
+    await findByDisplayValue('Task 0');
+    await scrollTo(15_000);
+    const box = getByDisplayValue('Task 510');
+    await fireEvent.input(box, { target: { value: 'Renamed' } });
+    await fireEvent.change(box);
+    const saved = () => JSON.parse((app.SaveChart.mock.calls.at(-1)![0] as { data: string }).data);
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    expect(saved().nodes.filter((n: { label: string }) => !n.label.startsWith('Task '))).toMatchObject([{ id: 'T510', label: 'Renamed' }]);
+
+    const link = [...container.querySelectorAll('[data-link]')].find((l) => l.textContent!.includes('Task 520 → Task 521'))!;
+    await fireEvent.click(link.querySelector('button')!);
+    await waitFor(() => expect(saved().edges).toHaveLength(count - 2));
+    expect(saved().edges.some((e: { from: string }) => e.from === 'T520')).toBe(false);
+
+    // The last link stands after a gap.
+    await fireEvent.click([...container.querySelectorAll('[data-link] button')].at(-1)!);
+    await waitFor(() => expect(saved().edges).toHaveLength(count - 3));
+    expect(saved().edges.at(-1)).toMatchObject({ from: 'T997', to: 'T998' });
+  });
+
+  it('keeps every row and link in the Tab order, both ways', async () => {
+    const count = 120; // about 50 are near the window
+    const { container, findByDisplayValue } = await mountLoaded(largeApp(count));
+    await findByDisplayValue('Task 0');
+    // No scrolling, so that only what is kept for the keyboard is there.
+    for (const list of ['tbody tr:has(input)', '[data-link]']) {
+      const items = () => [...container.querySelectorAll<HTMLElement>(list)];
+      for (const [from, step] of [[0, 1], [-1, -1]] as const) {
+        let at: HTMLElement | undefined = items().at(from), walked = 0;
+        for (; at && walked <= count; walked++) {
+          await fireEvent.focusIn(at.querySelector('input')!);
+          at = items()[items().indexOf(at) + step];
+        }
+        expect(walked).toBe(list === '[data-link]' ? count - 1 : count);
+      }
+    }
+  });
+
+  it('keeps the focused box while its row is scrolled out of view', async () => {
+    const { findByDisplayValue, getByDisplayValue } = await mountLoaded(largeApp());
+    const box = await findByDisplayValue('Task 20');
+    box.focus();
+    await scrollTo(24_000);
+    expect(getByDisplayValue('Task 800')).toBeInTheDocument();
+    expect(document.activeElement).toBe(box);
+  });
+});

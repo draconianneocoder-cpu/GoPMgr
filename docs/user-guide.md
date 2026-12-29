@@ -1033,9 +1033,9 @@ Gantt bars have descriptive tooltips; dialogs take focus when they open,
 keep Tab inside, close with Esc and return focus when they close; and
 animations follow the operating system's reduced-motion setting. A full
 keyboard-only pass and screen-reader passes (VoiceOver, NVDA, Narrator)
-have not been completed yet. The CPM, PERT and network diagrams draw only the
-tasks in and near the window. A screen reader that browses the diagram finds
-only those, but Tab reaches every task.
+have not been completed yet. The CPM, PERT and network diagrams and the Gantt
+editor show only the tasks and links in and near the window. A screen reader
+that browses them finds only those, but Tab reaches every task.
 
 ## Editor Save Behavior
 

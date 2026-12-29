@@ -371,6 +371,7 @@ export const en = {
   'gantt.links': 'Links (FS/SS/FF/SF ± lag)',
   'gantt.link.from': 'from…',
   'gantt.link.to': 'to…',
+  'gantt.link.tasks': 'Tasks',
   // Accessible names for the add-link row, whose controls show only
   // placeholder text.
   'gantt.link.fromLabel': 'Link from task',

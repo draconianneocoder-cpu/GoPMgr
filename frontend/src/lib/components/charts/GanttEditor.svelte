@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
+  import { DrawnArea } from './drawn-area.svelte';
   import { createScheduleBaseline } from './schedule-baseline.svelte';
   import { GANTT_ROW_H as rowH, type GanttLayout, type GanttRow } from './gantt_geometry';
   import { splitLevelStatus, splitPreviewMessage } from './leveling_messages';
@@ -64,6 +65,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
+  // Until the chart's first layout is there, or has failed.
+  let opening = $state(true);
   let pxPerDay = $state(28);
   // DEVELOPER_HANDBOOK.md §10.5: every timer must be cleared on destroy.
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,6 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     await refreshLayout();
+    opening = false;
     void baseline.load();
   }
 
@@ -305,6 +309,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return nodeById.get(id)?.label ?? id;
   }
 
+  // The table and the list of links build only the rows in and near the
+  // window, and those that Tab needs (MI-10).
+  const tableArea = new DrawnArea();
+  let focusedTask = $state('');
+  const drawnTasks = $derived(
+    tableArea.tabRows(layout.rows.length, rowH, focusedTask ? layout.rows.findIndex((r) => r.id === focusedTask) : -1),
+  );
+  const LINK_H = 30;
+  const linkArea = new DrawnArea();
+  let focusedLink = $state(-1);
+  const drawnLinks = $derived(linkArea.tabRows(doc.edges.length, LINK_H, focusedLink));
 
   const withoutDuration = $derived(layout.rows.filter((r) => r.no_duration).length);
 
@@ -424,25 +439,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </header>
 
+  <!-- In a group, because WebKit goes through the whole <select> again for each
+       option that is added to it directly: 10,000 took 4 seconds (MI-10). -->
+  {#snippet taskOptions()}
+    <optgroup label={t('gantt.link.tasks')}>
+      {#each doc.nodes as n (n.id)}<option value={n.id}>{n.label}</option>{/each}
+    </optgroup>
+  {/snippet}
+
   <span id="gantt-no-duration" hidden>{t('chart.noDuration')}</span>
   <div class="flex-1 flex overflow-hidden">
     <!-- Task grid -->
     <aside class="w-[420px] border-r border-slate-800 overflow-y-auto" inert={levelling} aria-busy={levelling}>
-      <table class="w-full text-xs">
+      <table class="w-full text-xs" aria-rowcount={layout.rows.length + 1}>
         <thead class="text-slate-500 uppercase text-[10px] sticky top-0 bg-slate-950">
-          <tr>
-            <th class="text-left p-2">{t('chart.task')}</th>
+          <tr style="height: {rowH}px">
+            <th class="text-left px-2">{t('chart.task')}</th>
             <th class="w-14 p-1">{t('gantt.days')}</th>
             <th class="w-12 p-1">%</th>
             <th class="w-8 p-1" title={t('chart.milestone')}>◆</th>
             <th class="w-8"></th>
           </tr>
         </thead>
-        <tbody>
-          {#each layout.rows as r (r.id)}
+        <tbody {@attach tableArea.follow}>
+          {#each drawnTasks as { index, gap } (layout.rows[index].id)}
+            {@const r = layout.rows[index]}
             {@const n = nodeById.get(r.id)}
+            {#if gap}<tr aria-hidden="true" style="height: {gap * rowH}px"></tr>{/if}
             {#if n}
-              <tr class="border-t border-slate-900" style="height: {rowH}px">
+              <tr
+                class="border-t border-slate-900"
+                style="height: {rowH}px"
+                aria-rowindex={index + 2}
+                onfocusin={() => (focusedTask = r.id)}
+              >
                 <td class="px-2">
                   <input
                     bind:value={n.label}
@@ -488,8 +518,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
       <div class="p-3 border-t border-slate-800">
         <span class="text-[10px] uppercase text-slate-500">{t('gantt.links')}</span>
-        {#each doc.edges as e, i (e.from + '>' + e.to)}
-          <div class="flex items-center gap-1 mt-1 text-xs">
+        <div {@attach linkArea.follow}>
+        {#each drawnLinks as { index: i, gap } (doc.edges[i].from + '>' + doc.edges[i].to)}
+          {@const e = doc.edges[i]}
+          {#if gap}<div aria-hidden="true" style="height: {gap * LINK_H}px"></div>{/if}
+          <div class="flex items-center gap-1 text-xs" style="height: {LINK_H}px" data-link onfocusin={() => (focusedLink = i)}>
             <span class="flex-1 truncate text-slate-400">{labelFor(e.from)} → {labelFor(e.to)}</span>
             <input
               bind:value={e.label}
@@ -501,14 +534,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <button onclick={() => deleteLink(i)} class="text-slate-500 hover:text-red-400" title={t('chart.deleteLink')} aria-label={t('chart.deleteLink')}>✕</button>
           </div>
         {/each}
+        </div>
         <div class="flex items-center gap-1 mt-2">
           <select bind:value={linkFrom} aria-label={t('gantt.link.fromLabel')} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
             <option value="">{t('gantt.link.from')}</option>
-            {#each doc.nodes as n (n.id)}<option value={n.id}>{n.label}</option>{/each}
+            {@render taskOptions()}
           </select>
           <select bind:value={linkTo} aria-label={t('gantt.link.toLabel')} class="flex-1 bg-slate-900 border border-slate-800 rounded p-1 text-xs outline-none">
             <option value="">{t('gantt.link.to')}</option>
-            {#each doc.nodes as n (n.id)}<option value={n.id}>{n.label}</option>{/each}
+            {@render taskOptions()}
           </select>
           <input bind:value={linkLabel} placeholder={LINK_LAG_EXAMPLE} aria-label={t('gantt.link.lagLabel')} class="w-16 bg-slate-900 border border-slate-800 rounded p-1 text-xs font-mono outline-none" />
           <button onclick={addLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded">+</button>
@@ -517,8 +551,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </aside>
 
     <!-- Bar canvas -->
-    <main class="flex-1 overflow-auto p-4" inert={levelling} aria-busy={levelling}>
-      <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
+    <!-- The space above the bars is the table's header row, so that each bar is
+         beside its task. -->
+    <main class="flex-1 overflow-auto px-4 pb-4" style="padding-top: {rowH}px" inert={levelling} aria-busy={levelling}>
+      {#if opening}
+        <p class="text-slate-500 text-sm">{t('common.loading')}</p>
+      {:else if layout.rows.length > 0 || doc.nodes.length === 0}
+        <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
+      {/if}
       {#if layout.rows.length > 0}
         <p class="text-[10px] text-slate-500 mt-2 max-w-xl">
           {t('gantt.legend')}
