@@ -37,6 +37,15 @@ export const en = {
   'chartConflict.failed': 'Could not save this chart.',
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
   'chartConflict.leave': 'Back to dashboard',
+  // Shown when an error stopped the open page from updating.
+  'pageFailure.title': 'Something went wrong on this page',
+  'pageFailure.advice':
+    'What you see may be incomplete or out of date. Open the page again to continue. If an editor has unsaved changes, GoPMgr asks about them first.',
+  'pageFailure.detail': 'Details for a problem report: {view}, {error}',
+  'pageFailure.reopen': 'Open the page again',
+  'pageFailure.exit.dashboard': 'Go to the project dashboard',
+  'pageFailure.exit.portfolio': 'Go to the portfolio',
+  'pageFailure.close': 'Close',
   // Shown while a task waits because another one that can need much memory
   // is in progress. heavy.kind.* name the tasks.
   'heavy.title': 'Waiting for another task to finish',

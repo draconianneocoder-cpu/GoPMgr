@@ -42,10 +42,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<!-- Present while empty, so that a screen reader announces each change. It stays
-     at the bottom of the window but has its own place at the end of the page, so
-     that whatever it covers can be scrolled clear of it. -->
-<div role="status" class="heavy-notice pointer-events-none sticky bottom-0 z-[9998] w-fit max-w-sm">
+<!-- Present while empty, so that a screen reader announces each change. -->
+<div role="status" class="heavy-notice">
   {#if heavyWork.shown}
     <div class="p-4">
       <div class="pointer-events-auto rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl">

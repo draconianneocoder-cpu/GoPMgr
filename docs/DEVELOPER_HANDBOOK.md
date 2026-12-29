@@ -433,7 +433,8 @@ frontend/src/
       admin/ agile/ auth/ charts/ documents/ help/ project/ sigma/
     *.svelte.ts                  Svelte 5 rune-based state modules
                                   (session.svelte.ts, autosave.svelte.ts,
-                                  toast.svelte.ts, heavy-work.svelte.ts)
+                                  toast.svelte.ts, heavy-work.svelte.ts,
+                                  page-failure.svelte.ts)
     desktop-api.ts               Generated App namespace; Go errors as BackendError
     desktop-runtime.ts           Events.On envelope/unsubscribe adapter
     desktop-dtos.ts              Explicit DTO-to-editor normalization
