@@ -25,7 +25,8 @@ class PageFailure {
 export const pageFailure = new PageFailure();
 
 // isDrawingError reports whether Svelte itself raised the error. Drawing can
-// also run inside an awaited tick(), whose promise it then rejects.
+// also run inside an awaited tick(), whose promise it then rejects. Svelte
+// writes the address of the explanation on a line of its own.
 export function isDrawingError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('https://svelte.dev/e/');
+  return error instanceof Error && error.message.split('\n').some((line) => line.startsWith('https://svelte.dev/e/'));
 }
