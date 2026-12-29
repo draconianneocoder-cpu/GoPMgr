@@ -15,11 +15,10 @@ import (
 // TestExportScheduleReportAllFormats drives every ExportScheduleReport*
 // Wails method — each a one-line delegation to the shared
 // exportScheduleReportAs — through a real, successful export. No CPM
-// chart is needed: loadCurrentProjectSchedule's failure on a project with
-// no schedule data is documented as non-fatal (falls back to an empty
-// kernelTasks map), so this exercises the full guard-to-file-write path
-// on the cheapest fixture that still proves each format actually renders
-// and reaches disk, not just that no error was returned.
+// chart is needed: a project without a schedule has no tasks, which is not
+// an error, so this exercises the full guard-to-file-write path on the
+// cheapest fixture that still proves each format actually renders and
+// reaches disk, not just that no error was returned.
 func TestExportScheduleReportAllFormats(t *testing.T) {
 	t.Parallel()
 	app := newEncryptionProjectTestApp(t)
@@ -58,6 +57,23 @@ func TestExportScheduleReportAllFormats(t *testing.T) {
 				t.Fatalf("%s: exported file is empty", tc.name)
 			}
 		})
+	}
+}
+
+// A schedule that cannot be read must not be exported as one without tasks
+// (REL-57): the file looks complete, and an import of it would lose them.
+func TestExportScheduleReportRefusesADamagedSchedule(t *testing.T) {
+	t.Parallel()
+	app, d, chart := newMonteCarloTestApp(t)
+	if _, err := d.Conn.Exec("UPDATE charts SET data = '{' WHERE id = ?", chart.ID); err != nil {
+		t.Fatal(err)
+	}
+	path, err := app.ExportScheduleReportMSPDI()
+	if err == nil || !strings.Contains(err.Error(), `"Risk Schedule"`) {
+		t.Errorf("export = %q, %v; want an error that names the chart", path, err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(app.user.DataDir, "exports")); err == nil && len(entries) > 0 {
+		t.Errorf("the refused export wrote %d files", len(entries))
 	}
 }
 

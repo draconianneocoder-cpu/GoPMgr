@@ -909,13 +909,11 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 		return "", err
 	}
 
-	// Best-effort load of current schedule data.
-	// V2 priority: active CPM chart (the one the user is actually maintaining).
-	// Fallback: legacy V1 tasks table (for old projects).
+	// A project without a schedule has no tasks, and its report is empty. A
+	// schedule that cannot be read must not look like that.
 	kernelTasks, err := loadCurrentProjectSchedule(d, proj.ID)
 	if err != nil {
-		// Non-fatal for export — we can still produce an empty report.
-		kernelTasks = make(map[string]*kernel.Task)
+		return "", fmt.Errorf("load schedule for export: %w", err)
 	}
 
 	if len(kernelTasks) > 0 {

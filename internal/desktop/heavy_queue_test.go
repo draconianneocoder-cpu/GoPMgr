@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -374,4 +375,45 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 			t.Errorf("the window was last told %+v, want nothing running or waiting", last)
 		}
 	})
+}
+
+// GnuPG can ask for a passphrase, which takes as long as the user does. No
+// other task may wait for that: the report is laid out and saved by then.
+func TestGnuPGSigningHoldsNoTurn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stand-in signer is a POSIX shell script")
+	}
+	app, _, chart, _ := heavyTestApp(t)
+	fixture := t.TempDir()
+	asked, answer := filepath.Join(fixture, "asked"), filepath.Join(fixture, "answer")
+	script := fmt.Sprintf("#!/bin/sh\n: >'%s'\nwhile [ ! -e '%s' ]; do sleep 0.01; done\nexit 1\n", asked, answer)
+	if err := os.WriteFile(filepath.Join(fixture, "gpg"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fixture+string(os.PathListSeparator)+os.Getenv("PATH"))
+	done := make(chan error, 1)
+	go func() {
+		_, err := app.ExportCombinedReportGnuPG("Sidecar", "", []documents.ReportSection{{ScheduleAudit: &documents.ScheduleAuditSection{ChartID: chart.ID}}}, "key")
+		done <- err
+	}()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(asked); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the signer was not asked")
+		}
+	}
+	app.heavy.mu.Lock()
+	held := len(app.heavy.tasks)
+	app.heavy.mu.Unlock()
+	if err := os.WriteFile(answer, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Error("the stand-in signer refuses, but the export reports no error")
+	}
+	if held != 0 {
+		t.Error("the turn was held while the signer waited for the user")
+	}
 }
