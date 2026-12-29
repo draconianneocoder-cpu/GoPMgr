@@ -438,6 +438,20 @@ summary:focus-visible,
   overflow-wrap: break-word;
 }
 
+/* A diagram editor is as high as the window, and its diagram and its panel each
+   scroll on their own, so the fields of a clicked item and the Save button stay
+   on the screen (REL-61). In a very low window, as with a large zoom, the page
+   scrolls as a whole, or the toolbar would leave no room for them. Both are
+   positioned (`relative`), or hidden texts in them would make the page longer. */
+.editor-page {
+  min-height: 100vh;
+}
+@media (min-height: 30rem) {
+  .editor-page {
+    height: 100vh;
+  }
+}
+
 /* Screen-reader-only helper — used by GanttChart for a11y labels. */
 .sr-only {
   position: absolute;

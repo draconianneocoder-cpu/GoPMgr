@@ -558,7 +558,7 @@ not routed directly.
     </div>
   </div>
 {:else}
-<div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
+<div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <!-- flex-wrap: at narrow widths (WCAG 1.4.10 reflow) the toolbar drops
        below the title instead of pushing the page wider than the window. -->
   <header class="border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -594,10 +594,10 @@ not routed directly.
       </button>
     </div>
   </header>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
 
-  <div class="flex-1 flex">
-    <main class="flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>
-      <ChartMessages {status} {failure} />
+  <div class="flex-1 min-h-0 flex">
+    <main class="relative flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>
       {#if doc.levelling_stale && !staleDismissed}
         <div class="mb-2 flex items-center gap-2 text-xs text-amber-300" role="status">
           <span>{t('leveling.stale')}</span>
@@ -624,7 +624,7 @@ not routed directly.
       {/if}
     </main>
 
-    <aside class="w-96 border-l border-slate-800 p-4 bg-slate-900" inert={levelling} aria-busy={levelling}>
+    <aside class="relative w-96 border-l border-slate-800 p-4 bg-slate-900 overflow-y-auto" inert={levelling} aria-busy={levelling}>
       <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-4">
         Selected node
       </h2>
