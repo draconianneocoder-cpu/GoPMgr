@@ -521,9 +521,11 @@ describe('CostControlPanel', () => {
   it('shows an immutable baseline rationale and approval timestamp in history', async () => {
     const approvedAt = '2026-08-20T22:15:00.000000000Z';
     installApp({ baselines: [{ version: 1, currency_code: 'USD', planned: '100.00', contingency: '10.00', cost_baseline: '110.00', management_reserve: '5.00', authorised_funding: '115.00', approved_by: 'alice', approval_note: 'Approved after risk review', approved_at: approvedAt }] });
-    const { findByText } = render(CostControlPanel);
+    const { findByText, getByTitle } = render(CostControlPanel);
     expect(await findByText('Approved after risk review')).toBeInTheDocument();
-    expect(await findByText(approvedAt)).toHaveAttribute('datetime', approvedAt);
+    // The reader's own time is shown, and the exact stored one on pointing at it.
+    expect(getByTitle(approvedAt)).toHaveTextContent(/2026/);
+    expect(getByTitle(approvedAt)).toHaveAttribute('datetime', approvedAt);
   });
 });
 
