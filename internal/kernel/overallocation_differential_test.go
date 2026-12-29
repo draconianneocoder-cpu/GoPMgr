@@ -70,7 +70,7 @@ func TestLegacyReferenceIsSeparateFromProduction(t *testing.T) {
 		}
 	}
 	// Names a faster detector keeps; tasksOnDay may legitimately go.
-	for _, name := range []string{"ResourceUsage", "DetectOverallocationsWithPlan", "effectiveUnits", "capacityFor"} {
+	for _, name := range []string{"ResourceUsage", "DetectOverallocations", "effectiveUnits", "capacityFor"} {
 		if !production[name] {
 			t.Fatalf("production function %s not found; the guard is not reading internal/kernel", name)
 		}
@@ -173,7 +173,7 @@ func TestDetectorMatchesFrozenLegacyReference(t *testing.T) {
 			prodTasks, legacyTasks := cloneTaskMap(input), cloneTaskMap(input)
 			before := detectorInputSnapshot(input, plan)
 
-			got := DetectOverallocationsWithPlan(prodTasks, plan)
+			got := collectOverallocations(prodTasks, plan)
 			want := legacyDetectOverallocationsWithPlan(legacyTasks, plan)
 
 			fail := func(what, detail string) {
@@ -623,7 +623,7 @@ func TestDetectionMatchesAnEighthDayGrid(t *testing.T) {
 		}
 		breaches += len(want)
 
-		got := DetectOverallocationsWithPlan(tasks, plan)
+		got := collectOverallocations(tasks, plan)
 		if diff := overallocationDiff(got, want); diff != "" {
 			var b strings.Builder
 			for _, id := range sortedTaskKeys(tasks) {

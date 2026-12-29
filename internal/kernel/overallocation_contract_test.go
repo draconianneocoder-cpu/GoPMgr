@@ -24,10 +24,9 @@ import (
 
 // The public detector surface must keep these exact signatures (RES-C01).
 var (
-	_ func(map[string]*Task) map[string][]float64                    = ResourceUsage
-	_ func(ResourceCapacityPlan, []string, int) map[string][]float64 = ResourceCapacityProfiles
-	_ func(map[string]*Task, map[string]float64) []Overallocation    = DetectOverallocations
-	_ func(map[string]*Task, ResourceCapacityPlan) []Overallocation  = DetectOverallocationsWithPlan
+	_ func(map[string]*Task) map[string][]float64                        = ResourceUsage
+	_ func(ResourceCapacityPlan, []string, int) map[string][]float64     = ResourceCapacityProfiles
+	_ func(map[string]*Task, ResourceCapacityPlan, func(Overallocation)) = DetectOverallocations
 )
 
 type overallocationDetector struct {
@@ -38,7 +37,7 @@ type overallocationDetector struct {
 
 func overallocationDetectors() []overallocationDetector {
 	return []overallocationDetector{
-		{"production", DetectOverallocationsWithPlan, ResourceUsage},
+		{"production", collectOverallocations, ResourceUsage},
 		{"legacy", legacyDetectOverallocationsWithPlan, legacyResourceUsage},
 	}
 }
@@ -988,8 +987,8 @@ func TestOverallocationUnassignedTaskSetsTheHorizon(t *testing.T) {
 	}
 }
 
-// TestOverallocationRepeatCallClearsFlags calls the capacity-map API three
-// times on F-01's map: the second call, with enough capacity, must clear the
+// TestOverallocationRepeatCallClearsFlags detects three times
+// on F-01's map: the second call, with enough capacity, must clear the
 // flags the first call set (RES-C03), and the third, after an edit, must
 // reflect the edited schedule rather than an earlier result.
 func TestOverallocationRepeatCallClearsFlags(t *testing.T) {
@@ -998,7 +997,7 @@ func TestOverallocationRepeatCallClearsFlags(t *testing.T) {
 		"B": resTask("B", 1, 0, 1, resAssign("alice", 1)),
 		"C": resTask("C", 1, 0, 1, resAssign("bob", 1)),
 	}
-	first := DetectOverallocations(tasks, nil)
+	first := detectOverallocations(tasks, nil)
 	want := []Overallocation{{Resource: "alice", Day: 0, Demand: 2, Capacity: 1, TaskIDs: []string{"A", "B"}}}
 	if diff := overallocationDiff(first, want); diff != "" {
 		t.Fatalf("first call:%s", diff)
@@ -1007,7 +1006,7 @@ func TestOverallocationRepeatCallClearsFlags(t *testing.T) {
 		t.Fatal("first call must flag A and B only")
 	}
 
-	if second := DetectOverallocations(tasks, map[string]float64{"alice": 2}); second != nil {
+	if second := detectOverallocations(tasks, map[string]float64{"alice": 2}); second != nil {
 		t.Errorf("second call = %s, want nil", formatOverallocations(second))
 	}
 	for key, task := range tasks {
@@ -1021,7 +1020,7 @@ func TestOverallocationRepeatCallClearsFlags(t *testing.T) {
 	// participants from an earlier call would report the old list.
 	tasks["B"].ES, tasks["B"].EF = 1, 2
 	tasks["C"].Assignments = []Assignment{resAssign("alice", 1)}
-	third := DetectOverallocations(tasks, nil)
+	third := detectOverallocations(tasks, nil)
 	want = []Overallocation{
 		{Resource: "alice", Day: 0, Demand: 2, Capacity: 1, TaskIDs: []string{"A", "C"}},
 		{Resource: "alice", Day: 1, Demand: 2, Capacity: 1, TaskIDs: []string{"A", "B"}},
@@ -1031,22 +1030,11 @@ func TestOverallocationRepeatCallClearsFlags(t *testing.T) {
 	}
 }
 
-// TestOverallocationJSONShape pins the wire form (RES-A01): no conflicts is a
-// nil slice that marshals to null, field names are snake_case, and a NaN
-// demand (F-18) is a record encoding/json refuses to marshal.
+// TestOverallocationJSONShape pins a record's wire form (RES-A01): field names
+// are snake_case, and a NaN demand (F-18) is a record encoding/json refuses to
+// marshal.
 func TestOverallocationJSONShape(t *testing.T) {
-	empty := DetectOverallocationsWithPlan(map[string]*Task{}, ResourceCapacityPlan{})
-	clean := DetectOverallocations(map[string]*Task{"A": resTask("A", 1, 0, 1, resAssign("r", 1))}, nil)
-	for name, result := range map[string][]Overallocation{"empty map": empty, "no conflicts": clean} {
-		if result != nil {
-			t.Errorf("%s: result = %#v, want nil", name, result)
-		}
-		if b, err := json.Marshal(result); err != nil || string(b) != "null" {
-			t.Errorf("%s: json = %s, %v; want null", name, b, err)
-		}
-	}
-
-	records := DetectOverallocations(map[string]*Task{
+	records := detectOverallocations(map[string]*Task{
 		"A": resTask("A", 2, 0, 2, resAssign("alice", 1)),
 		"B": resTask("B", 1, 0, 1, resAssign("alice", 1)),
 	}, nil)
@@ -1056,7 +1044,7 @@ func TestOverallocationJSONShape(t *testing.T) {
 		t.Errorf("json = %s, %v; want %s", b, err, want)
 	}
 
-	nan := DetectOverallocations(map[string]*Task{"A": resTask("A", 1, 0, 1, resAssign("r", math.NaN()))}, nil)
+	nan := detectOverallocations(map[string]*Task{"A": resTask("A", 1, 0, 1, resAssign("r", math.NaN()))}, nil)
 	if len(nan) != 1 || !math.IsNaN(nan[0].Demand) {
 		t.Fatalf("F-18 records = %s, want one NaN-demand record", formatOverallocations(nan))
 	}
@@ -1081,12 +1069,12 @@ func TestDetectorAndLevelerReadTheSameCalendar(t *testing.T) {
 	if tasks["A"].ES != 1 {
 		t.Errorf("leveling put A at ES %v, want 1: the winter calendar has no capacity on day 0", tasks["A"].ES)
 	}
-	if got := DetectOverallocationsWithPlan(tasks, plan); got != nil {
+	if got := collectOverallocations(tasks, plan); got != nil {
 		t.Errorf("detection after levelling = %s, want nil", formatOverallocations(got))
 	}
 	tasks["A"].ES, tasks["A"].EF = 0, 1
 	want := []Overallocation{{Resource: "crew", Day: 0, Demand: 1, Capacity: 0, TaskIDs: []string{"A"}}}
-	if diff := overallocationDiff(DetectOverallocationsWithPlan(tasks, plan), want); diff != "" {
+	if diff := overallocationDiff(collectOverallocations(tasks, plan), want); diff != "" {
 		t.Errorf("detection on day 0 reads the winter calendar:%s", diff)
 	}
 }

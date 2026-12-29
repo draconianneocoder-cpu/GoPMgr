@@ -49,9 +49,9 @@ type auditor struct {
 	report   time.Time
 	reportOK bool
 
-	cpm      map[string]*kernel.Task // scheduled copy
-	cpmErr   error                   // the scheduler's refusal, if any
-	breaches []kernel.Overallocation
+	cpm        map[string]*kernel.Task // scheduled copy
+	cpmErr     error                   // the scheduler's refusal, if any
+	overbooked map[string][]string     // the overbooked resources of each task, in order
 
 	findings []Finding
 	metrics  []Metric
@@ -172,7 +172,15 @@ func (a *auditor) schedule() error {
 	a.cpmErr = kernel.ScheduleCPM(a.cpm)
 	if a.cpmErr == nil {
 		kernel.RebuildSplitDays(a.cpm)
-		a.breaches = kernel.DetectOverallocationsWithPlan(a.cpm, a.in.Capacity)
+		a.overbooked = map[string][]string{}
+		kernel.DetectOverallocations(a.cpm, a.in.Capacity, func(o kernel.Overallocation) {
+			for _, id := range o.TaskIDs {
+				// One resource's days come together, and the resources in order.
+				if has := a.overbooked[id]; len(has) == 0 || has[len(has)-1] != o.Resource {
+					a.overbooked[id] = append(has, o.Resource)
+				}
+			}
+		})
 	}
 	return a.ctx.Err()
 }

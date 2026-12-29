@@ -942,14 +942,12 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 	// Any resource still over capacity in the split-levelled schedule
 	// (DetectOverallocations honours the split WorkDays, so idle days are
 	// not counted).
-	breaches := kernel.DetectOverallocationsWithPlan(tasks, plan)
-	seen := map[string]bool{}
-	for _, b := range breaches {
-		if !seen[b.Resource] {
-			seen[b.Resource] = true
-			preview.RemainingOverallocatedResources = append(preview.RemainingOverallocatedResources, b.Resource)
+	kernel.DetectOverallocations(tasks, plan, func(b kernel.Overallocation) {
+		// One resource's days come together.
+		if over := preview.RemainingOverallocatedResources; len(over) == 0 || over[len(over)-1] != b.Resource {
+			preview.RemainingOverallocatedResources = append(over, b.Resource)
 		}
-	}
+	})
 	preview.ResolvesOverallocation = len(preview.RemainingOverallocatedResources) == 0
 	return preview, nil
 }

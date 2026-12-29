@@ -90,14 +90,14 @@ func BenchmarkDetectOverallocationsWithPlanLarge(b *testing.B) {
 	}{{"T2_50000", 50_000}, {"T3_100000", 100_000}} {
 		b.Run(tier.name, func(b *testing.B) {
 			tasks, plan := benchmarkOverallocationSchedule(tier.tasks)
-			records := DetectOverallocationsWithPlan(tasks, plan)
+			records := collectOverallocations(tasks, plan)
 			refs := 0
 			for _, rec := range records {
 				refs += len(rec.TaskIDs)
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				DetectOverallocationsWithPlan(tasks, plan)
+				DetectOverallocations(tasks, plan, nil)
 			}
 			b.ReportMetric(float64(len(records)), "breaches/op")
 			b.ReportMetric(float64(refs), "task-refs/op")
@@ -115,7 +115,7 @@ func TestOverallocationAllocationDoesNotScaleWithUnassignedHorizon(t *testing.T)
 		tasks["unassigned"] = &Task{ID: "unassigned", Duration: 1, ES: float64(horizon - 1), EF: float64(horizon)}
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		if got := DetectOverallocations(tasks, nil); len(got) != 0 {
+		if got := detectOverallocations(tasks, nil); len(got) != 0 {
 			t.Fatalf("unexpected breaches: %v", got)
 		}
 		runtime.ReadMemStats(&after)
