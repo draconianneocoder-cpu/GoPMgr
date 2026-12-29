@@ -227,6 +227,31 @@ describe('_layered_editor_shell stale layout responses (via NetworkEditor)', () 
 
 // REL-09: Undo after "Delete node" or "Clear edges" puts back only what was
 // removed, merged into the chart as it is now.
+// The diagram never learned which task was selected, so a click did not mark
+// it. A second click on the task was remembered instead, and the next change of
+// selection, such as by + Node, was taken back (REL-58).
+describe('_layered_editor_shell selection (via NetworkEditor)', () => {
+  it('marks the clicked task, and + Node then selects the new one', async () => {
+    const place = (id: string, x: number) => ({ id, title: id, depth: 0, x, y: 0, width: 160, height: 80 });
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'network', title: 'N', data: JSON.stringify({ nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { nodes: [place('a', 0), place('b', 216)], edges: [], width: 376, height: 80 } } })),
+    });
+    const { findByRole, getByText, getByLabelText } = render(NetworkEditor);
+    const task = await findByRole('button', { name: 'a' });
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+
+    await fireEvent.click(task);
+    expect(task).toHaveAttribute('aria-pressed', 'true');
+    await fireEvent.click(task);
+    expect(getByLabelText('Label')).toHaveValue('A');
+
+    await fireEvent.click(getByText('+ Node'));
+    expect(task).toHaveAttribute('aria-pressed', 'false');
+    expect(getByLabelText('Label')).not.toHaveValue('A');
+  });
+});
+
 describe('_layered_editor_shell undo keeps a later edit (REL-09)', () => {
   function seeded() {
     const chart = {
