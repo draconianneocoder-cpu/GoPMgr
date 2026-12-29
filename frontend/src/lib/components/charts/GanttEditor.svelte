@@ -455,8 +455,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <thead class="text-slate-500 uppercase text-[10px] sticky top-0 bg-slate-950">
           <tr style="height: {rowH}px">
             <th class="text-left px-2">{t('chart.task')}</th>
-            <th class="w-14 p-1">{t('gantt.days')}</th>
-            <th class="w-12 p-1">%</th>
+            <th class="w-16 p-1">{t('gantt.days')}</th>
+            <th class="w-16 p-1">%</th>
             <th class="w-8 p-1" title={t('chart.milestone')}>◆</th>
             <th class="w-8"></th>
           </tr>
