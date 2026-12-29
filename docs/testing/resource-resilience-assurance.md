@@ -347,7 +347,7 @@ Together they take longer now, as decided. One of them alone takes as long as be
 | MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
 | MEM-07 | Partial: a turn is given up when the task has returned. Except for simulations and audits, a running task cannot be stopped |
 | MEM-10 | Partial: project and session are checked after the wait. A change to the chart during the wait is used, because the chart is read afterwards |
-| MEM-11 | Partial: waiting is shown and can be ended. The editor stays frozen while its levelling waits. The notice was tested in jsdom, not in the installed app |
+| MEM-11 | Partial: waiting is shown and can be ended. The editor stays frozen while its levelling waits. The notice was seen in the app on macOS; see below for what was not |
 | MEM-12 | Results are unchanged: a task computes as before once it has its turn. MEM-T cases were not run |
 
 **Planted faults.** 36 faults were planted in the queue, the scope check, the reserve and
@@ -359,6 +359,20 @@ two hold the turn while a save dialog is open, which no test can open; see below
 A separate model, not an independent human, reviewed the plan and the finished work. The
 second review led to one more correction: the Gantt editor could still ask for levelling
 when the user left it during the refresh that comes first.
+
+**In the app (macOS 27, unsigned local build, slowed on purpose, throwaway projects).**
+With 1,000 tasks a levelling asked for during a simulation ran after it. With 2,000
+tasks the notice named both tasks, and **Stop waiting** ended the wait while the
+simulation went on to its result. Quitting during a simulation took about a second.
+
+This check found a defect. A user who left the CPM editor while its levelling waited
+could find the chart levelled afterwards. The simulation was stopped and the wait was
+ended by two calls at once, and the backend may handle them in either order. The wait
+now ends first (`CPMEditor.test.ts`, which failed before). At `840c546f` the same steps
+left the project file and the dates unchanged. Levelling then ran on purpose changed both.
+
+NOT RUN in the app: a second task while a save dialog is open, because the dialog blocks
+the page; the Gantt editor; and the windows on Ubuntu and Windows.
 
 ### Password settings (MI-6)
 
