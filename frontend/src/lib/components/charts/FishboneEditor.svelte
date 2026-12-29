@@ -64,7 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
-  let layout = $state<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
+  let layout = $state.raw<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
   let status = $state('');
   let failure = $state('');
   let saving = $state(false);
@@ -306,7 +306,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         >
           <g transform="translate(20,20)">
             <!-- edges first so nodes overlay them -->
-            {#each layout.edges as e}
+            {#each layout.edges as e, i (i)}
               <line
                 x1={e.x1}
                 y1={e.y1}
@@ -400,7 +400,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </Button>
           </div>
 
-          {#each cat.causes as _, ci}
+          {#each cat.causes as _, ci (ci)}
             <div class="flex gap-2">
               <input
                 bind:value={cat.causes[ci]}
