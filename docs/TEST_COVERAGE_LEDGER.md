@@ -343,7 +343,7 @@ Matrix-family chart engines: RACI, Risk Matrix, Stakeholder, SWOT, generic matri
 | `stakeholder_test.go` | 10 | Stakeholder power/interest quadrant placement | table-driven, property | Every stakeholder must land in exactly one of four labeled quadrants and stay within the unit canvas regardless of input scale; sort order must be deterministic (alphabetical) so re-renders don't jitter. |
 | `swot_test.go` | 6 | SWOT four-quadrant layout | table-driven | The four SWOT categories must always render in the same canonical grid position regardless of how many items are in each. |
 
-## `internal/charts/pdfrender` — 92.8%
+## `internal/charts/pdfrender` — 93.1%
 
 Renders chart layouts directly into PDF via `gofpdf`. **Known low-coverage
 package — Phase 3 (Go construction tier) candidate.** Coverage was closed

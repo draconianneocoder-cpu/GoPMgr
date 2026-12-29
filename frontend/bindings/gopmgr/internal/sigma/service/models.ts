@@ -17,7 +17,8 @@ export interface ToolStatus {
     "icon": string;
 
     /**
-     * "completed", "active", "not_started"
+     * "completed", "active", "not_started", or "calculator" for a tool that
+     * stores nothing and so has no progress to report.
      */
     "status": string;
 }
