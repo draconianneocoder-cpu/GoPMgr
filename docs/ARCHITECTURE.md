@@ -39,6 +39,7 @@ supported:
 ```text
 <data-root>/
   system.db
+  large-task.lock    (empty; do not delete it while GoPMgr is open)
   <username>/
     projects/
     certs/
