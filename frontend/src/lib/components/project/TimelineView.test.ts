@@ -62,6 +62,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('dates on the strip', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it('are the days of the project west of Greenwich too', async () => {
+    process.env.TZ = 'America/New_York';
+    app.BuildTimeline = vi.fn(async () => [editableEntry]);
+    const { findAllByText, queryByText } = render(TimelineView);
+    // The list and the backend both say 15 January.
+    expect(await findAllByText('Jan 15')).not.toHaveLength(0);
+    expect(queryByText('Jan 14')).toBeNull();
+  });
+});
+
 describe('calendar export', () => {
   it('announces why the calendar was not exported', async () => {
     app.ExportProjectICS = vi.fn(async () => { throw new Error('the calendar was not exported: too large'); });
@@ -375,14 +392,15 @@ describe('a timeline that cannot be loaded', () => {
   it('keeps the events it has when a reload fails, and drops the error once a move works', async () => {
     app.BuildTimeline = vi.fn(async () => { throw new Error('busy'); }).mockResolvedValueOnce([editableEntry]);
     app.MoveTimelineEntry = vi.fn(async () => [editableEntry]).mockRejectedValueOnce(new Error('busy'));
-    const { findByLabelText, findByRole, findByText, getByText, queryByRole } = render(TimelineView);
+    const { findByLabelText, findByText, getByText, queryByRole } = render(TimelineView);
     const date = await findByLabelText(/Project start/, { selector: 'input[type="date"]' });
     await fireEvent.change(date, { target: { value: '2026-01-16' } });
-    expect(await findByRole('alert')).toHaveTextContent('Could not load timeline');
-    expect(getByText('1 events')).toBeInTheDocument();
+    expect(await findByText(/Could not load timeline/)).toHaveAttribute('role', 'alert');
+    expect(getByText(/Move failed/)).toHaveAttribute('role', 'alert');
+    expect(getByText('1 event')).toBeInTheDocument();
     await fireEvent.change(date, { target: { value: '2026-01-17' } });
     await findByText('Saved 2026-01-17.');
     expect(queryByRole('alert')).toBeNull();
-    expect(getByText('1 events')).toBeInTheDocument();
+    expect(getByText('1 event')).toBeInTheDocument();
   });
 });
