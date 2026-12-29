@@ -4,6 +4,7 @@
 package db
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -637,5 +638,40 @@ func TestALostRecordIsNotHiddenByRebuildingThePartialIndex(t *testing.T) {
 				t.Fatalf("InformativeSelfHeal = %+v, %v; want the lost record still noticed", result, err)
 			}
 		})
+	}
+}
+
+// A clone, and the copy an administrator views, are checked after the
+// snapshot. The project's own file is not, so a snapshot that leaves out the
+// sign of a lost record would show the project as whole without it.
+func TestASnapshotKeepsTheSignOfALostRecord(t *testing.T) {
+	kind := projectKinds(t)[1] // the encrypted one
+	dek := testDEK(t, 0x66)
+	var project Project
+	path := loseWrite(t, kind, "scenarios", func(d *Database) {
+		var err error
+		if project, err = d.UpsertProject(Project{Name: "P", Status: "active", Phase: "execution"}); err != nil {
+			t.Fatalf("project: %v", err)
+		}
+	}, func(d *Database) {
+		if _, err := d.SaveScenario(Scenario{ProjectID: project.ID, Name: "Plan B", IsActive: true}); err != nil {
+			t.Fatalf("scenario: %v", err)
+		}
+	})
+	source, err := OpenEncryptedReadOnly(path, dek)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+	target := filepath.Join(t.TempDir(), "copy.gopmgr")
+	if err := source.SnapshotReadOnly(target, dek); err != nil {
+		t.Fatalf("SnapshotReadOnly: %v", err)
+	}
+	d, err := OpenEncryptedCopyReadOnly(target, dek)
+	if err == nil {
+		_ = d.Close()
+	}
+	if !errors.Is(err, ErrCopyDamaged) {
+		t.Fatalf("OpenEncryptedCopyReadOnly = %v, want ErrCopyDamaged", err)
 	}
 }

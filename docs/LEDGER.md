@@ -274,6 +274,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0144 | [`PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md`](review/PS-professional-scheduling-ACCEPTED-OWNER-DECISION.md) | decision | historical | Professional scheduling and project controls: maintainer decision |
 | DOC-0248 | [`README.md`](review/README.md) | index | current | Review folder: owner decisions, then reviews and triage. |
 | DOC-0145 | [`TPC-benchmark-exclusion-decision.md`](review/TPC-benchmark-exclusion-decision.md) | decision | historical | TPC-H and TPC-DS exclusion: decision, evidence, and options |
+| DOC-0293 | [`administrator-view-copy-owner-decision-2026-12-28.md`](review/administrator-view-copy-owner-decision-2026-12-28.md) | decision | accepted | Owner decision, 2026-12-28: the administrator's view takes one snapshot of the project |
 | DOC-0146 | [`adr-012-repository-verification.md`](review/adr-012-repository-verification.md) | review | historical | ADR-012 v0.2: repository and acceptance-contract verification |
 | DOC-0147 | [`adr-012-v0.2-improvements-and-traceability.md`](review/adr-012-v0.2-improvements-and-traceability.md) | review | accepted | ADR-012 v0.2 — Critical Review, Amendment Traceability and Approval Gates |
 | DOC-0266 | [`alpha3-change-review.md`](review/alpha3-change-review.md) | review | current | Pre-candidate review of the changes since v1.1.0-alpha.2, at d9209395 (partial) |

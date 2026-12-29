@@ -204,41 +204,17 @@ func (a *App) openAccess() (dataDir string, dek []byte, err error) {
 	return a.access.dataDir, append([]byte(nil), a.access.dek...), nil
 }
 
-// copyProjectFiles copies the project at src to dst with any -wal and -shm
-// files. The -wal file can hold saved data that src does not have yet, so a
-// file that cannot be copied is an error. The caller removes a partial copy.
-func copyProjectFiles(src, dst string) error {
-	if err := copyFile(src, dst); err != nil {
-		return fmt.Errorf("copy the project: %w", err)
-	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		info, err := os.Lstat(src + suffix)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("the project's files could not be copied")
-		}
-		if err := copyFile(src+suffix, dst+suffix); err != nil {
-			return fmt.Errorf("copy the project: %w", err)
-		}
-	}
-	return nil
-}
-
-// openProjectCopy copies the project at src (with any -wal and -shm files)
-// to dst and opens the copy read-only with dek. The owner's file is only
-// read.
+// openProjectCopy takes a snapshot of the project at src (snapshotProject) and
+// opens it for viewing.
 func openProjectCopy(src, dst string, dek []byte) (*db.Database, db.Project, error) {
-	if err := copyProjectFiles(src, dst); err != nil {
-		return nil, db.Project{}, err
-	}
-	view, err := db.OpenEncryptedCopyReadOnly(dst, dek)
-	if errors.Is(err, db.ErrCopyDamaged) {
-		return nil, db.Project{}, errors.New("the copy of this project could not be read cleanly, perhaps because its owner was changing it; try again")
-	}
+	source, err := db.OpenEncryptedReadOnly(src, dek)
 	if err != nil {
-		return nil, db.Project{}, fmt.Errorf("open the project copy: %w", err)
+		return nil, db.Project{}, viewSourceError(err)
+	}
+	defer func() { _ = source.Close() }()
+	view, err := snapshotProject(source, dst, dek)
+	if err != nil {
+		return nil, db.Project{}, viewSourceError(err)
 	}
 	proj, err := view.GetProject()
 	if err != nil {
@@ -246,6 +222,13 @@ func openProjectCopy(src, dst string, dek []byte) (*db.Database, db.Project, err
 		return nil, db.Project{}, err
 	}
 	return view, proj, nil
+}
+
+func viewSourceError(err error) error {
+	if isDamagedProject(err) {
+		return fmt.Errorf("this project is damaged, so it can't be shown; its owner can open it and use Check and repair in Project Settings: %w", err)
+	}
+	return fmt.Errorf("open a copy of the project: %w", err)
 }
 
 // stopAdminAccessLocked ends any administrator access. Must hold a.mu.
