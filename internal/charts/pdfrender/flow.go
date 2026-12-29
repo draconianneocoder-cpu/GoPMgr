@@ -75,10 +75,11 @@ func renderFlow(pdf *pdfdoc.PDF, kind string, body json.RawMessage, frame Frame)
 		pdf.Rect(x, y, w, h, "FD")
 		// Header strip
 		pdf.SetFillColor(30, 41, 59)
-		pdf.Rect(x, y, w, 6*scale, "FD")
+		header := laneHeaderH * scale
+		pdf.Rect(x, y, w, header, "FD")
 		pdf.SetFont("Helvetica", "B", 6)
 		pdf.SetTextColor(103, 232, 249)
-		pdf.SetXY(x, y+1)
+		pdf.SetXY(x, y+max(0, (header-4)/2))
 		pdf.CellFormat(w, 4, s.Name, "", 0, "C", false, 0, "")
 		pdf.SetTextColor(0, 0, 0)
 	}
@@ -105,10 +106,14 @@ func renderFlow(pdf *pdfdoc.PDF, kind string, body json.RawMessage, frame Frame)
 		pdf.Line(x1, midY, x2, midY)
 		pdf.Line(x2, midY, x2, y2)
 		if e.Label != "" {
-			pdf.SetFont("Helvetica", "", 5)
-			setText(pdf, inkMuted) // edge labels sit on the paper
-			pdf.SetXY((x1+x2)/2+0.5, midY-1.5)
-			pdf.CellFormat(15, 2, e.Label, "", 0, "L", false, 0, "")
+			pdf.SetFont("Helvetica", "", 6)
+			if len(layout.Swimlanes) > 0 {
+				pdf.SetTextColor(203, 213, 225) // on a dark lane
+			} else {
+				setText(pdf, inkMuted) // on the paper
+			}
+			pdf.SetXY((x1+x2)/2+0.5, midY-3)
+			pdf.CellFormat(15, 2.5, e.Label, "", 0, "L", false, 0, "")
 			pdf.SetTextColor(0, 0, 0)
 		}
 	}
@@ -120,6 +125,9 @@ func renderFlow(pdf *pdfdoc.PDF, kind string, body json.RawMessage, frame Frame)
 	pdf.SetFillColor(255, 255, 255)
 	return nil
 }
+
+// laneHeaderH is the height that the layout leaves for a lane's name.
+const laneHeaderH = 30
 
 // drawFlowNode renders one node using the appropriate shape for
 // its `shape` field. This is the PDF equivalent of the SVG
