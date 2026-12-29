@@ -4,8 +4,10 @@
 package flow
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"gopmgr/internal/charts/itemid"
 )
@@ -108,21 +110,29 @@ func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 		return defaultLaneIdx
 	}
 
-	// cells holds the nodes of each rank by lane. A lane is as wide as its
-	// fullest row, and a rank as high as its fullest cell.
-	cells := make([][][]*Node, len(layers))
+	// ranks holds the nodes of each rank, those of one lane together. A lane
+	// is as wide as its fullest row, and a rank as high as its fullest lane.
+	ranks := make([][]*Node, len(layers))
 	laneColumns := make([]int, totalLanes)
 	for li, layer := range layers {
-		cells[li] = make([][]*Node, totalLanes)
 		for _, id := range layer {
-			lane := laneOf(byID[id])
-			cells[li][lane] = append(cells[li][lane], byID[id])
-			laneColumns[lane] = max(laneColumns[lane], min(len(cells[li][lane]), activityColumns))
+			ranks[li] = append(ranks[li], byID[id])
+		}
+		slices.SortStableFunc(ranks[li], func(a, b *Node) int { return cmp.Compare(laneOf(a), laneOf(b)) })
+		inLane := 0
+		for i, n := range ranks[li] {
+			lane := laneOf(n)
+			if i == 0 || laneOf(ranks[li][i-1]) != lane {
+				inLane = 0
+			}
+			inLane++
+			laneColumns[lane] = max(laneColumns[lane], min(inLane, activityColumns))
 		}
 	}
-	laneX := make([]float64, totalLanes+1)
+	// laneX holds the left edge of each lane, then the right edge of the last.
+	laneX := []float64{0}
 	for i, columns := range laneColumns {
-		laneX[i+1] = laneX[i] + float64(max(columns, 1))*opt.SwimlaneWidth
+		laneX = append(laneX, laneX[i]+float64(max(columns, 1))*opt.SwimlaneWidth)
 	}
 
 	rowStride := opt.NodeHeight + opt.RowGap
@@ -143,9 +153,16 @@ func LayoutActivity(doc ActivityDocument, opt LayoutOptions) (Layout, error) {
 
 	var maxY float64
 	top := opt.SwimlaneHeaderH + opt.RowGap/2
-	for li, lanes := range cells {
+	for li, rest := range ranks {
 		rows := 1
-		for lane, nodes := range lanes {
+		for len(rest) > 0 {
+			lane := laneOf(rest[0])
+			end := slices.IndexFunc(rest, func(n *Node) bool { return laneOf(n) != lane })
+			if end < 0 {
+				end = len(rest)
+			}
+			nodes := rest[:end]
+			rest = rest[end:]
 			laneWidth := laneX[lane+1] - laneX[lane]
 			for i, n := range nodes {
 				row := i / activityColumns
