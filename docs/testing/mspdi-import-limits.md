@@ -42,7 +42,7 @@ chart's stale-levelling warning.
 
 **Measure this computer** (`MeasureImportCapacity`) imports synthetic schedules of 10,000, 20,000 and 40,000 tasks through the real import (`importMSPDIInto`: count, parse, chart, levelling delays, CPM layout, save) into a new encrypted database in a temporary folder, which is removed afterwards. Each schedule is reproducible: an acyclic network with two links to earlier tasks, two assignments per task, one resource per ten tasks and a levelling delay on every tenth task, so the import takes its most expensive path. Each size is imported twice, because the heap peak of the same import differed by up to 1.8 times between runs (time agreed within 2%); the higher reading of each decides. For each run it records the time taken and the peak of the Go heap's objects (`/memory/classes/heap/objects:bytes`), sampled every millisecond above its level after a collection. That figure includes garbage not yet collected, so no further headroom factor is applied. It does not include memory the SQLCipher engine allocates in C.
 
-The recommendation (`recommendImportLimits`) uses the worst memory and time per task of any measured run, and recommends nothing if any run read no memory or no time. The recommended limit fits in 25% of installed memory, and the upper limit in 40%, each capped at half (three quarters) of the memory the system says is available where it says (Linux; macOS reports installed memory only). On Windows the memory cannot be read without an unsafe pointer conversion, which the memory-safety gate forbids (owner decision 2026-12-02), so the measurement says it cannot measure there and the limit can be set by hand. Nothing beyond ten times the largest measured size is offered as measured, and nothing beyond that size at all when memory or time per task rose more than 20% from the smallest size to the largest. Each offered step shows its estimated import time; one over five minutes is marked slow. A computer whose recommendation is below the default is told so; the default is not lowered. The measurement stops before a size projected to use more than 10% of the memory, and after a size that took more than 10 s. One measurement runs at a time, and its result belongs to the session. Go checks the report's upper limit for choices above the default. Every choice above the default requires warning confirmation, including choices in the recommended range.
+The recommendation (`recommendImportLimits`) uses the worst memory and time per task of any measured run, and recommends nothing if any run read no memory or no time. The recommended limit fits in the [share for every large task](../review/heavy-work-memory-owner-decision-2026-12-28.md): 25% of installed memory and, where the system says what is available (Linux; macOS reports installed memory only), at most half of that and 1 GB less than it. It assumes at least the memory per task by which an import is [admitted](#the-share-of-memory), so that it offers no limit whose files are then refused. Until 2026-12-29 there was also an upper range, up to 40%. On Windows the memory cannot be read without an unsafe pointer conversion, which the memory-safety gate forbids (owner decision 2026-12-02), so the measurement says it cannot measure there and the limit can be set by hand. Nothing beyond ten times the largest measured size is offered as measured, and nothing beyond that size at all when memory or time per task rose more than 20% from the smallest size to the largest. Each offered step shows its estimated import time; one over five minutes is marked slow. A computer whose recommendation is below the default is told so; the default is not lowered. The measurement stops before a size projected to use more than 10% of the memory, and after a size that took more than 10 s. One measurement runs at a time, and its result belongs to the session. Go checks the report's recommended limit for choices above the default. Every choice above the default requires warning confirmation.
 
 Within the same desktop app instance, a measurement and a real MSPDI file
 import cannot overlap. The first operation admitted proceeds, and the other
@@ -56,9 +56,20 @@ measurement.
 Since 2026-12-28 an import and a measurement also take a turn among all [large
 tasks](resource-resilience-assurance.md#one-large-task-at-a-time-mi-5), so two imports, or a
 measurement and a report, no longer run together. The refusal above still applies
-while the other one runs or waits. The owner's share for all large tasks is 25% of
-installed memory; the upper limit of 40% recommended here is [still to be
-settled](../review/heavy-work-memory-owner-decision-2026-12-28.md).
+while the other one runs or waits.
+
+### The share of memory
+
+Since 2026-12-29 an import is also held to the 25% that any large task may use ([owner
+decision](../review/heavy-work-share-owner-decision-2026-12-29.md)). The count that
+enforces the limits above also counts the text that is kept. From both, and before the file is
+decoded, `importMemory` estimates what the import takes: 10 MB, 2 bytes for each byte of the
+file, 2,600 for each task, 520 for each link, 215 for each resource and assignment, and 9
+for each byte of text. With the measurement's own schedules that is about 5,700 bytes a
+task, or some 370,000 tasks on an 8 GB computer and 180,000 where memory cannot be read.
+A file of such tasks reaches the 64 MiB file cap first, at about 140,000. How the
+estimate was made is in the
+[record](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1).
 
 The admission tests use a real project database. A held connection pauses
 preparation, and a SQLite commit hook pauses the transaction after preparation.

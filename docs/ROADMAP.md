@@ -260,8 +260,8 @@ the 2026-11-10 independent evaluation.
 
 Owner direction integrated 2026-11-14. Application-wide RAM/pressure-based admission
 and supervised heavy-work recovery are **not implemented**. Since 2026-12-28 large tasks run
-one at a time, and the owner has [set the limits](review/heavy-work-memory-owner-decision-2026-12-28.md)
-that the remaining work builds to. Existing
+one at a time, and since 2026-12-29 each is [held to a share of memory](testing/resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1),
+within the [limits that the owner set](review/heavy-work-memory-owner-decision-2026-12-28.md). Existing
 input caps, the first two parts of the Monte Carlo pilot (2026-12-25 and 26) and the accepted
 ADR-010 worker architecture are partial foundations.
 
@@ -322,7 +322,7 @@ as checked in its [response plan](review/pre-plugin-audit-response-plan-2026-12-
 | Layer | Contents | Status |
 | --- | --- | --- |
 | 1. Stable host | Editor data-loss guard beyond darwin/arm64; install, upgrade and removal evidence; the alpha.3 gates | In progress |
-| 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | In progress. Since 2026-12-25 a simulation keeps a bounded block of samples, runs alone and can be stopped. Since 2026-12-26 it is held to a share of the computer's memory. Since 2026-12-28 large tasks take turns, and the owner's five limits are set. Open: the memory share for tasks other than simulations, the largest chart, and MR-0's owners and reviewers |
+| 1a. Host protection, in parallel | MR-0 inventory and DEC-HARDWARE measurements; MR-1 Monte Carlo pilot. Not a G1 gate | In progress. Since 2026-12-25 a simulation keeps a bounded block of samples, runs alone and can be stopped. Since 2026-12-26 it is held to a share of the computer's memory. Since 2026-12-28 large tasks take turns, and the owner's five limits are set. Since 2026-12-29 every large task is held to the memory share. Open: the largest chart, and MR-0's owners and reviewers |
 | 2. G1 foundation | Hosted macOS and Windows test jobs first (DEC-CI-PLATFORMS, 2026-12-05: Windows 10 is no longer a G1 target), then G1-2 to G1-9 in order, with the Java build dependencies reviewed under OWN-11 | In progress. Both hosted test jobs passed on `main`, which opened G1-2: macOS in the Assurance job (on macOS 27 since 2026-12-22, after each merge) and the Windows preview job. G1-1 is done, and code for G1-2 to G1-8 is on `main`, not all of it complete. [STATUS](STATUS.md) lists what is still open. No worker is bundled yet |
 | 2a. Worker isolation | MR-2 on the G1 supervisor | Not started |
 | 3. Storage gates | DEC-FORMAT ratified. DEC-AUDIT, ARC-02 to ARC-04 and MR-3 still have separate gates | DEC-AUDIT disposable encrypted proof verified. [Later format gates](design/professional-scheduling-modernization-plan.md#11-first-format-implementation-slice) require separate approval |

@@ -380,6 +380,108 @@ passes with the fix. This was tested in jsdom, not in the app.
 NOT RUN in the app: a second task while a save dialog is open, because the dialog blocks
 the page; the Gantt editor; and the windows on Ubuntu and Windows.
 
+### The memory share for every large task (MR-1)
+
+Until 2026-12-29 only simulations were held to the owner's share of memory. Now each large
+task is estimated before it loads a chart or decodes a file, and is refused if it needs
+more than it may use. The limits are [the owner's](../review/heavy-work-memory-owner-decision-2026-12-28.md),
+with [imports and small tasks](../review/heavy-work-share-owner-decision-2026-12-29.md) decided
+on 2026-12-29: 25% of installed memory; where the system says how much is free (Linux), at
+most half of that and 1 GB less than it, but always 64 MB; 1 GiB where memory cannot be read.
+
+**How a task is estimated.** `startHeavy` reads the computer's memory when the task has its
+turn and asks the task's own check (`internal/desktop/heavy_memory.go`). SQLite counts a
+chart's bytes, tasks, links and the days that its tasks book resources for, without loading
+it. A chart whose bytes alone are too many is not counted.
+
+| Task | Base | per stored byte | per task | per link | per booked day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Levelling | 10 MB | 20 | 2,500 | 550 | 25 |
+| Preview of splitting | 10 MB | 4 | 2,200 | 250 | 265 |
+| Schedule audit, alone or while a report is checked | 10 MB | 3 | 5,200 | 270 | 245 |
+| Resource histogram | 10 MB | 6 | 2,500 | 300 | 0 |
+| Schedule export, any format | 10 MB | 9 | 6,700 | 400 | 8 |
+| Calendar export, for the largest schedule | 10 MB | 12 | 2,500 | 260 | 255 |
+| Combined report, for each audit | 10 MB once | 13 | 10,000 | 0 | 225 |
+| Combined report, for each linked chart | with the above | 15 | 3,400 | 100 | 27 |
+
+A histogram is checked twice more, because its size is known only after scheduling: with 8
+bytes for each value and 14 for each byte of its text, first with the shortest text that the
+values can have, then with the real length. An [import](mspdi-import-limits.md#the-share-of-memory)
+is counted from its file. A data file is taken at 16 bytes for each of its bytes, up to 200
+MB, which the limits on rows, cells and text keep it under; a Parquet file is compressed and
+always counts as 200 MB. The simulation keeps its [own estimate](#monte-carlo-memory-limit-mr-1-pilot-second-part-2026-12-26).
+
+**Measured.** The growth of the process, one new process for each reading, on macOS 27 (Apple
+M4, 32 GB) and Ubuntu 26.04 amd64. Twelve schedules: 10,000 and 50,000 ordinary tasks, the same
+numbers imported, 10,000 with much text (14 MB), 10,000 of 90 days each, 50,000 with nothing but a
+duration, 50,000 with four links each, and four with 4,000 or 5,000 tasks of 1,000 to 3,000
+days. Seven import files with 10,000 to 300,000 tasks. The numbers above cover the
+highest readings with a tenth to spare, rounded up.
+
+- For schedules with ordinary durations the estimate is 1.1 to 3.0 times what was measured.
+  An XML export needs less than the other formats and came to up to 5.2.
+- A histogram of 10,000 tasks came to 0.95 before its values are added. With them, the two
+  histograms with the most values came to 1.2 and 1.5.
+- Long tasks are estimated too high when nothing is overbooked, because that is known only
+  after scheduling: up to 7 times for tasks of 90 days, and up to 275 times for tasks of
+  years. Such a schedule can be refused although it would fit: where 1 GiB is allowed, from about
+  4 million booked days, which is 1,000 tasks of 4,000 days.
+
+**The largest schedule that is allowed,** by estimate, for ordinary tasks as above (about three links for every two tasks):
+
+| Task | 8 GB computer | Memory not known |
+| --- | ---: | ---: |
+| Levelling | 265,000 | 132,000 |
+| Preview of splitting | 269,000 | 134,000 |
+| Schedule audit | 205,000 | 102,000 |
+| Schedule export | 228,000 | 113,000 |
+| Calendar export | 218,000 | 108,000 |
+| Combined report on one chart | 295,000 | 146,000 |
+| Combined report with one audit | 128,000 | 64,000 |
+
+No 8 GB computer was measured; the figures apply its share to the estimates.
+
+**Less memory in the first place.** Four findings were fixed on the way:
+
+- Levelling kept a number for every resource on every day up to the last booking. It now
+  keeps 32-day pages for the days that are booked. 50,000 tasks on 5,000 resources took
+  2.4 GB and now take 341 MB; the preview of splitting went from 2.2 GB to 0.24 GB. The levelled dates of 3,000
+  random schedules are the same before and after, and so is the speed.
+- An export of the schedule loaded every CPM chart to use the newest. A histogram loaded
+  every bar chart to find its old one. A calendar export held every chart at once.
+  Each now loads only what it uses.
+
+**What the user sees.** The message names what was not done, what it needs, what it may use,
+and what helps: "the schedule was not levelled: it needs about 2600 MB of memory, more than the 2147 MB
+allowed on this computer. Split it into smaller charts, or use a computer with more memory". It
+appears where the task's other errors do.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 | Partial: installed memory, and on Linux what is free. Not a container's limit, Windows or other copies of GoPMgr |
+| MEM-02, MEM-03 | Partial: every large task is estimated before it loads and held to one share. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document and whole-file work are not |
+| MEM-04 | Partial: a task that is too large is refused with the reason and is not left waiting |
+| MEM-05 | Partial: every large task leaves 1 GB for saving where the system says what is free, except tasks of up to 64 MB |
+| MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
+| MEM-07 | Partial: a refusal holds nothing and gives up its turn |
+| MEM-10 | Unchanged: project and session are checked after the wait |
+| MEM-11 | Partial: a refusal is shown. NOT RUN in the built application |
+| MEM-12 | Results are unchanged. MEM-T cases were not run |
+
+**Tests and planted faults.** `heavy_memory_test.go` starts all 15 calls with too little memory
+on a chart and a file that cannot be decoded, so an answer about their contents would show
+that they were read. It also compares each estimate with the Go heap of a run of 3,000 tasks,
+which finds a large change and not a small one. 26 faults were planted in the limit, the
+estimates, the checks of each task and the queries. Two were missed at first: a calendar
+that asks about its newest chart only, and a histogram found among charts of another kind.
+Both tests were extended and now catch them.
+
+**Not covered.** The estimate is not a hard limit: memory can be taken by other programs after
+the reading. A chart that names its list "Nodes" is counted by its bytes only. Charter
+documents that a calendar export reads are not counted. The list of what one task keeps was
+measured, not proved.
+
 ### Finding a drawing's items by ID (MI-9, MI-10)
 
 Opening 10,000 tasks in the CPM editor needed more than 12 GB in the web view. For each
