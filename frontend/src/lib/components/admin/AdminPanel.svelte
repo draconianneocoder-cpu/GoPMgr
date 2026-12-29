@@ -910,34 +910,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <td class="px-4 py-3 font-mono text-xs">
                   {user.username}
                   {#if isSelf(user)}
-                    <span class="ml-1 text-[10px] text-cyan-500 font-sans">(you)</span>
+                    <span class="ml-1 text-[10px] text-cyan-400 font-sans">(you)</span>
                   {/if}
                 </td>
-                <td class="px-4 py-3 text-slate-300">{user.display_name}</td>
+                <td class="px-4 py-3 min-w-32 text-slate-300">{user.display_name}</td>
                 <td class="px-4 py-3">
                   {#if user.username === superAdmin}
-                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 bg-amber-900/50 border border-amber-500/60 rounded px-2 py-0.5">
+                    <span class="inline-flex whitespace-nowrap items-center gap-1 text-[11px] font-semibold text-amber-300 bg-amber-900/50 border border-amber-500/60 rounded px-2 py-0.5">
                       Super administrator
                     </span>
                   {:else if user.is_admin}
-                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-900/30 border border-amber-700/40 rounded px-2 py-0.5">
+                    <span class="inline-flex whitespace-nowrap items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-900/30 border border-amber-700/40 rounded px-2 py-0.5">
                       Admin
                     </span>
                   {:else}
                     <span class="text-[11px] text-slate-500">Standard</span>
                   {/if}
                   {#if user.username === standby}
-                    <span class="ml-1 inline-flex items-center text-[11px] font-semibold text-cyan-300 bg-cyan-950/40 border border-cyan-800/60 rounded px-2 py-0.5">
+                    <span class="ml-1 inline-flex whitespace-nowrap items-center text-[11px] font-semibold text-cyan-300 bg-cyan-950/40 border border-cyan-800/60 rounded px-2 py-0.5">
                       Standby
                     </span>
                   {/if}
                   {#if user.disabled}
-                    <span class="ml-1 inline-flex items-center text-[11px] font-semibold text-slate-300 bg-slate-800 border border-slate-700 rounded px-2 py-0.5">
+                    <span class="ml-1 inline-flex whitespace-nowrap items-center text-[11px] font-semibold text-slate-300 bg-slate-800 border border-slate-700 rounded px-2 py-0.5">
                       Disabled
                     </span>
                   {/if}
                   {#if protectionOf(user)}
-                    <span class="ml-1 inline-flex items-center text-[11px] font-semibold text-emerald-300 bg-emerald-950/40 border border-emerald-800/60 rounded px-2 py-0.5">
+                    <span class="ml-1 inline-flex whitespace-nowrap items-center text-[11px] font-semibold text-emerald-300 bg-emerald-950/40 border border-emerald-800/60 rounded px-2 py-0.5">
                       Protected
                     </span>
                   {/if}

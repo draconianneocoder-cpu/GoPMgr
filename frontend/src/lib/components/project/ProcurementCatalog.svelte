@@ -100,7 +100,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <main class="min-h-screen bg-slate-950 text-slate-200 p-6">
   <header class="mx-auto max-w-6xl flex items-center justify-between gap-4 border-b border-slate-800 pb-4">
     <div><h1 class="text-lg font-bold text-slate-50">Reusable suppliers &amp; items</h1><p class="mt-1 text-sm text-slate-400">Private to this signed-in user. Changes apply to future project selections; posted ledger history remains unchanged.</p></div>
-    <Button variant="nav" onclick={() => goto('dashboard')}>← Dashboard</Button>
+    <div class="shrink-0"><Button variant="nav" onclick={() => goto('dashboard')}>← Dashboard</Button></div>
   </header>
   <section class="mx-auto max-w-6xl py-6 space-y-4">
     <div class="flex flex-wrap gap-3 items-end">

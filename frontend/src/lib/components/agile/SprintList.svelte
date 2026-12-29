@@ -339,7 +339,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   {cp.toFixed(1)}{s.capacity > 0 ? ` / ${s.capacity.toFixed(1)}` : ''} pts
                 </p>
               </button>
-              <div class="flex flex-col gap-1">
+              <div class="flex flex-col items-end gap-1">
                 {#if s.status === 'planning'}
                   <button
                     onclick={() => activate(s)}

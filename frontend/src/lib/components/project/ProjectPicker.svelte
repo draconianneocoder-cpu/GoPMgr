@@ -151,17 +151,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else}
       <ul class="space-y-2">
         {#each filteredProjects as p (p.path)}
-          <li class="flex items-stretch gap-2" class:opacity-50={busyPath === p.path}>
+          <li class={['flex items-stretch gap-2', { 'opacity-50': busyPath === p.path }]}>
             <button
               onclick={() => open(p)}
               disabled={busyPath === p.path}
               class="flex-1 min-w-0 text-left p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex items-center justify-between gap-4"
             >
               <div class="min-w-0">
-                <div class="font-bold text-slate-50 truncate">{p.name}</div>
-                <div class="text-xs text-slate-500 truncate">{p.path}</div>
+                <div class="font-bold text-slate-50 truncate" title={p.name}>{p.name}</div>
+                <div class="text-xs text-slate-500 truncate" title={p.path}>{p.path}</div>
               </div>
-              <div class="text-xs text-slate-500 shrink-0">{p.modified}</div>
+              <div class="text-xs text-slate-500 shrink-0">{formatWhen(p.modified)}</div>
             </button>
 
             <div class="flex flex-col justify-center gap-1 shrink-0">
@@ -218,7 +218,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <ul class="mt-3 space-y-2" aria-label="Deleted projects">
             {#each deletions as d (d.id)}
               <li class="p-3 bg-slate-900/60 border border-slate-800 rounded-lg text-xs text-slate-400">
-                <div class="font-bold text-sm text-slate-200 truncate">{d.project_name}</div>
+                <div class="font-bold text-sm text-slate-200 truncate" title={d.project_name}>{d.project_name}</div>
                 {#if d.outcome === 'deleted'}
                   <div>Deleted {formatWhen(d.outcome_at)} by {d.deleted_by}</div>
                 {:else if d.outcome === 'failed'}

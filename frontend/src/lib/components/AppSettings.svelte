@@ -485,7 +485,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {#if !hasAdmin && !session.user?.is_admin}
           <section class="p-4 bg-amber-950/30 border border-amber-700/50 rounded-lg space-y-3 text-xs">
             <h2 class="text-xs font-bold uppercase tracking-widest text-amber-400">No administrator configured</h2>
-            <p class="text-amber-300/80">
+            <p class="text-amber-300">
               This machine has no GoPMgr administrator. An administrator can create and delete accounts
               and manage roles. Claim this role to take responsibility for managing users on this machine.
             </p>
@@ -512,7 +512,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <span class="text-slate-500">Data location</span>
             <span class="font-mono break-all text-right">{info.data_location}</span>
           </div>
-          <p class="pt-2 text-[11px] leading-relaxed text-amber-300/80">
+          <p class="pt-2 text-[11px] leading-relaxed text-amber-300">
             Beta packages may be unsigned. Windows and Fedora lifecycle validation and publicly trusted PAdES evidence remain release limitations until their native evidence is recorded.
           </p>
           <label class="mt-2 flex items-center gap-2">
