@@ -14,15 +14,15 @@ Contents
 
   @kurkle/color 0.6.6
   @wailsio/runtime 3.2.0
-  chart.js 4.6.3
+  chart.js 4.6.4
   clsx 2.1.1
   fflate 0.8.4
-  read-excel-file 9.3.29
-  rolldown 1.5.1
+  read-excel-file 9.3.32
+  rolldown 1.6.0
   saxen 12.1.0
   svelte 5.61.1
   tailwindcss 4.3.5
-  vite 8.4.4
+  vite 8.4.6
   worker-f 0.1.16
 
 ================================================================================
@@ -73,7 +73,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: chart.js 4.6.3
+Package: chart.js 4.6.4
 License (package.json): MIT
 Included as: JavaScript modules in the bundle
 
@@ -136,7 +136,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: read-excel-file 9.3.29
+Package: read-excel-file 9.3.32
 License (package.json): MIT
 Included as: JavaScript modules in the bundle
 
@@ -165,7 +165,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: rolldown 1.5.1
+Package: rolldown 1.6.0
 License (package.json): MIT
 Included as: module interoperability helpers injected into the bundle
 
@@ -887,7 +887,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Package: vite 8.4.4
+Package: vite 8.4.6
 License (package.json): MIT
 Included as: build helpers that Vite injects into the bundle
 Note: Only the Vite core license applies: the rest of Vite's LICENSE.md covers dependencies bundled into Vite's own Node.js build, not into this bundle.
