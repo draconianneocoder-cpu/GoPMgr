@@ -69,3 +69,30 @@ describe('ReportComposer schedule audits', () => {
     }]);
   });
 });
+
+describe('ReportComposer refusals', () => {
+  // The check and the export can wait a long time for another large task and
+  // can then be refused, for example for lack of memory.
+  it('checks one report at a time and announces why a check or an export was refused', async () => {
+    let refuse!: (reason: Error) => void;
+    app.ListDocumentSummaries = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word', version: 1, status: 'draft' }]);
+    app.PreflightCombinedReport = vi.fn(() => new Promise((_, reject) => (refuse = reject)));
+    app.ExportCombinedReportWithOptions = vi.fn(async () => { throw new Error('the report was not made: too large'); });
+    const { getByRole, findByRole, queryByRole } = render(ReportComposer);
+    await fireEvent.click(await findByRole('button', { name: 'Add →' }));
+
+    await fireEvent.click(getByRole('button', { name: 'Run preflight' }));
+    expect(getByRole('button', { name: 'Run preflight' })).toBeDisabled();
+    expect(getByRole('button', { name: 'Export PDF' })).toBeDisabled();
+    refuse(new Error('the report was not checked: too large'));
+    expect(await findByRole('alert')).toHaveTextContent('the report was not checked: too large');
+
+    await fireEvent.click(getByRole('button', { name: 'Export PDF' }));
+    await waitFor(() => expect(getByRole('alert')).toHaveTextContent('the report was not made: too large'));
+
+    app.ExportCombinedReportWithOptions = vi.fn(async () => '/tmp/report.pdf');
+    await fireEvent.click(getByRole('button', { name: 'Export PDF' }));
+    expect(await findByRole('status')).toHaveTextContent('Report exported to /tmp/report.pdf');
+    expect(queryByRole('alert')).toBeNull();
+  });
+});

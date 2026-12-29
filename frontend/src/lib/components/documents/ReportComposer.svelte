@@ -39,6 +39,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let cpmCharts = $state<ChartSummary[]>([]);
   let descriptions = $state<Record<string, string>>({});
   let status = $state('');
+  let failure = $state('');
+  let checking = $state(false);
   let exporting = $state(false);
   let dragIndex = $state<number | null>(null);
   let showSignModal = $state(false);
@@ -140,13 +142,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = 'Add at least one section before preflight.';
       return;
     }
+    checking = true;
+    status = failure = '';
     try {
       preflight = normaliseReportPreflight(await desktopApi.PreflightCombinedReport(buildSections(), reportOptions()));
       status = preflight.ready
         ? 'Preflight complete. No blocking findings for this report mode.'
         : 'Preflight found blocking findings. Review them before a certified export.';
     } catch (err: any) {
-      status = `Preflight failed: ${err}`;
+      failure = `Preflight failed: ${err}`;
+    } finally {
+      checking = false;
     }
   }
 
@@ -156,7 +162,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     exporting = true;
-    status = '';
+    status = failure = '';
     try {
       const path = await desktopApi.ExportCombinedReportWithOptions(
         reportTitle,
@@ -167,7 +173,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = `Report exported to ${path}`;
     } catch (err: any) {
       if (String(err).includes('export cancelled')) return;
-      status = `Export failed: ${err}`;
+      failure = `Export failed: ${err}`;
     } finally {
       exporting = false;
     }
@@ -197,7 +203,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     showSignModal = false;
 
     exporting = true;
-    status = '';
+    status = failure = '';
     try {
       if (options.method === 'pades') {
         const path = await desktopApi.ExportCombinedReportSigned(
@@ -229,7 +235,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       }
     } catch (err: any) {
       if (String(err).includes('export cancelled')) return;
-      status = `Export failed: ${err}`;
+      failure = `Export failed: ${err}`;
       showToast(`Export failed: ${err}`, 'error');
     } finally {
       exporting = false;
@@ -257,14 +263,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
     <button
       onclick={exportReport}
-      disabled={exporting || showSignModal || included.length === 0}
+      disabled={exporting || checking || showSignModal || included.length === 0}
       class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
     >
       {exporting ? 'Exporting...' : 'Export PDF'}
     </button>
     <button
       onclick={exportSignedReport}
-      disabled={exporting || showSignModal || included.length === 0}
+      disabled={exporting || checking || showSignModal || included.length === 0}
       class="text-xs bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
       title="Choose PAdES, GnuPG, or no digital signature"
     >
@@ -274,7 +280,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   <main class="p-6 space-y-6">
     {#if status}
-      <p class="text-xs text-cyan-400">{status}</p>
+      <p class="text-xs text-cyan-400" role="status">{status}</p>
+    {/if}
+    {#if failure}
+      <p class="text-xs text-red-400 break-words" role="alert">{failure}</p>
     {/if}
 
     <section class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
@@ -313,7 +322,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </section>
 
 	<div class="max-w-3xl flex items-center gap-3">
-	  <button onclick={runPreflight} disabled={exporting || included.length === 0} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-2 rounded">Run preflight</button>
+	  <button onclick={runPreflight} disabled={exporting || checking || included.length === 0} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-2 rounded">Run preflight</button>
 	  <p class="text-xs text-slate-500">Profiles are editable through the Custom selection option: include the documents and charts appropriate to your organization.</p>
 	</div>
 	{#if preflight}

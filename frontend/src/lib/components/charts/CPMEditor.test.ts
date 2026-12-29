@@ -130,6 +130,31 @@ describe('CPMEditor toolbarExtra migrated buttons', () => {
   });
 });
 
+// A refusal is several lines long, says what to do, and once went after four
+// seconds. The preview's was not announced and looked like a result.
+describe('CPMEditor refused large tasks', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['Level', 'LevelChartResources', 'the schedule was not levelled'],
+    ['Preview splitting', 'PreviewSplitLeveling', 'splitting was not previewed'],
+    ['Histogram', 'GenerateResourceHistogram', 'the resource histogram was not made'],
+  ])('announces why %s was refused and keeps saying so until the next task', async (button, method, outcome) => {
+    const app = installApp({ [method]: vi.fn(async () => { throw new Error(outcome); }) });
+    const { getByRole, findByRole, queryByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await fireEvent.click(getByRole('button', { name: button }));
+    expect(await findByRole('alert')).toHaveTextContent(outcome);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getByRole('alert')).toHaveTextContent(outcome);
+
+    (app as Record<string, unknown>).GenerateResourceHistogram = vi.fn(async () => ({ id: 'h', title: 'Usage' }));
+    await fireEvent.click(getByRole('button', { name: 'Histogram' }));
+    await waitFor(() => expect(queryByText(outcome)).toBeNull());
+  });
+});
+
 const simResult: SimResult = {
   valid: true,
   iterations: 1000,

@@ -639,7 +639,7 @@ import Button from '../Button.svelte';
           </div>
           <div class="flex items-center gap-2">
             {#if importMsg}
-              <span class="text-xs text-amber-300 break-words min-w-0">{importMsg}</span>
+              <span class="text-xs text-red-400 break-words min-w-0" role="alert">{importMsg}</span>
             {/if}
             <button
               onclick={importMSPDI}

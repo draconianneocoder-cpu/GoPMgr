@@ -27,6 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let holidayError = $state('');
   let exporting = $state(false);
   let exportStatus = $state('');
+  let exportError = $state('');
   let moveStatus = $state('');
   let movingKey = $state('');
   let timelineSvg = $state<SVGSVGElement | null>(null);
@@ -280,11 +281,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function exportICS(includeHolidays: boolean) {
     exporting = true;
     exportStatus = '';
+    exportError = '';
     try {
       const path = await desktopApi.ExportProjectICS(includeHolidays);
       exportStatus = `Exported to ${path}`;
     } catch (err: any) {
-      if (!String(err).includes('export cancelled')) exportStatus = `Export failed: ${err}`;
+      if (!String(err).includes('export cancelled')) exportError = `Export failed: ${err}`;
     } finally {
       exporting = false;
     }
@@ -329,7 +331,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="text-xs text-red-400 mb-3" role="alert">{holidayError}</p>
     {/if}
     {#if exportStatus}
-      <p class="text-xs text-cyan-400 mb-3">{exportStatus}</p>
+      <p class="text-xs text-cyan-400 mb-3" role="status">{exportStatus}</p>
+    {/if}
+    {#if exportError}
+      <p class="text-xs text-red-400 mb-3" role="alert">{exportError}</p>
     {/if}
     {#if moveStatus}
       <p class="text-xs text-cyan-400 mb-3">{moveStatus}</p>

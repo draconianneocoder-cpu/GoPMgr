@@ -62,6 +62,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('calendar export', () => {
+  it('announces why the calendar was not exported', async () => {
+    app.ExportProjectICS = vi.fn(async () => { throw new Error('the calendar was not exported: too large'); });
+    const { findByRole } = render(TimelineView);
+    await fireEvent.click(await findByRole('button', { name: 'Export iCal' }));
+    expect(await findByRole('alert')).toHaveTextContent('the calendar was not exported: too large');
+  });
+});
+
 describe('milestone entries', () => {
   it('render read-only: listed, colored distinctly, not draggable', async () => {
     app.BuildTimeline = vi.fn(async () => [milestoneEntry]);

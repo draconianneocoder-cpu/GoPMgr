@@ -2017,7 +2017,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
          </div>
 
          {#if exportStatus}
-           <p class="text-xs mt-2 break-words {exportError ? 'text-red-400' : 'text-cyan-400'}">
+           <p class="text-xs mt-2 break-words {exportError ? 'text-red-400' : 'text-cyan-400'}" role={exportError ? 'alert' : 'status'}>
              {exportStatus}
            </p>
          {/if}
