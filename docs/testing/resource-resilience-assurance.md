@@ -350,7 +350,7 @@ Together they take longer now, as decided. One of them alone takes as long as be
 | MEM-11 | Partial: waiting is shown and can be ended. The editor stays frozen while its levelling waits. The notice was tested in jsdom, not in the installed app |
 | MEM-12 | Results are unchanged: a task computes as before once it has its turn. MEM-T cases were not run |
 
-**Planted faults.** 38 faults were planted in the queue, the scope check, the reserve and
+**Planted faults.** 36 faults were planted in the queue, the scope check, the reserve and
 each of the 15 calls. The first run missed seven. Tests were added for five: a stop
 that ignores the kind, a task of an earlier session, a turn kept after a refusal, a turn
 held while GnuPG asks, and an audit that keeps waiting after its panel closed. The other
