@@ -375,7 +375,7 @@ import Button from '../Button.svelte';
     draft:    'bg-slate-700/40 text-slate-400 border-slate-600/40',
     review:   'bg-amber-900/60 text-amber-300 border-amber-700/40',
     approved: 'bg-emerald-900 text-emerald-300 border-emerald-700/40',
-    archived: 'bg-slate-800/60 text-slate-500 border-slate-700/40',
+    archived: 'bg-slate-800/60 text-slate-400 border-slate-700/40',
   };
 </script>
 

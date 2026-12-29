@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // DORADashboard renders the four DORA KPI cards (Deployment
   // Frequency, Lead Time, Change Failure Rate, MTTR), classification
   // badges, a daily-deploy trend line (powered by StatsChart), and a
-  // deployment log with an inline "+ Record deployment" form.
+  // deployment log with an inline "+ Deployment" form.
 
   import { onMount, onDestroy } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
@@ -25,7 +25,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let loadError = $state('');
 
-  // Inline form for "+ Record deployment".
+  // Inline form for "+ Deployment".
   let showForm = $state(false);
   let formVersion = $state('');
   let formSuccessful = $state(true);
