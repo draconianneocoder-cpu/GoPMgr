@@ -30,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { insertAt, matchByLabel, once } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   interface MatrixDoc {
     title?: string;
@@ -226,7 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Matrix Diagram</h1>
+      <ChartHeading kind={t('chart.kind.matrix')} name={chart?.title} />
     </div>
     <div class="flex items-center gap-3">
       <SavedAt at={lastSavedAt} />

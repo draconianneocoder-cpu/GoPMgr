@@ -83,6 +83,18 @@ describe('ScenarioChartEditor scenario context', () => {
     expect(app.GetScenario).toHaveBeenCalledWith('scn-1');
   });
 
+  it('names the kind, the source chart and the source baseline', async () => {
+    const stored = await app.GetScenarioChart();
+    app.GetScenarioChart = vi.fn(async () => ({ ...stored, kind: 'cpm', source_baseline_id: 'base-1' }));
+    app.ListChartKinds = vi.fn(async () => [{ kind: 'cpm', name: 'Critical Path Method' }]);
+    app.ListChartSummaries = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);
+    app.ListScheduleBaselineSummaries = vi.fn(async () => [{ id: 'base-1', name: 'Approved plan' }]);
+    const utils = render(ScenarioChartEditor);
+    expect(await utils.findByText('Critical Path Method')).toBeInTheDocument();
+    expect(await utils.findByText('Master schedule')).toBeInTheDocument();
+    expect(await utils.findByText('Approved plan')).toBeInTheDocument();
+  });
+
   it('still opens the chart when the scenario cannot be read', async () => {
     app.GetScenario = vi.fn(async () => {
       throw 'db: scenario not found';

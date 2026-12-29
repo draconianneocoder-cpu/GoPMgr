@@ -17,7 +17,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Logo from '../Logo.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
-  // A sample code, shown as the field's placeholder; it is not text.
   const SAMPLE_CODE = 'JBSWY3DP-EHPK3PXP';
 
   let username = $state('');
@@ -125,7 +124,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           autocorrect="off"
           spellcheck="false"
           bind:value={code}
-          placeholder={SAMPLE_CODE}
+          placeholder={t('recoveryReset.code.example', { code: SAMPLE_CODE })}
           class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none font-mono"
         />
       </div>
@@ -204,7 +203,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {/if}
           </button>
         </div>
-        <p id="rr-confirm-hint" class="text-[10px] mt-1 {passwordsMatch ? 'text-emerald-400' : 'text-amber-400'}" class:hidden={confirm.length === 0}>
+        <p id="rr-confirm-hint" class={['text-[10px] mt-1', passwordsMatch ? 'text-emerald-400' : 'text-amber-400', { hidden: confirm.length === 0 }]}>
           {passwordsMatch ? t('common.password.match') : t('common.password.mismatch')}
         </p>
       </div>

@@ -223,9 +223,10 @@ The Dashboard exposes:
   range. The progress bar is visual context only; it does not feed a saved
   amount. Currency calculations are kept at cent precision, so fractional
   labour estimates round once at the money boundary.
-- **Cost Control:** an independent, project-local ledger for planned,
-  commitment, and actual entries. It does not import the Budget panel's
-  stakeholder contracts or agile estimates, preventing double counting. New
+- **Cost Control**, on a tab of its own: an independent, project-local
+  ledger for planned, commitment, and actual entries. It does not import the
+  Budget panel's stakeholder contracts or agile estimates, preventing double
+  counting. New
   entries use exact decimal-string amounts in the project's locked reporting
   currency (USD by default for new and legacy projects). The Cost Control
   amount boundary uses a fixed two-decimal convention. Project Settings can
@@ -318,9 +319,10 @@ Scrumban) get four extra views:
   only one sprint is active at a time — starting a new one completes the
   previous active sprint.
 - **DORA dashboard:** Deployment Frequency, Lead Time for Changes, Change
-  Failure Rate, and MTTR, computed from deployments recorded with the
-  inline "+ Record deployment" form (date, lead-time hours, failure flag,
-  restore hours).
+  Failure Rate, and MTTR, computed from the deployments you record. Click
+  **+ Deployment** and enter the version, whether it was successful, the lead
+  time and, for a failed one, the restore time in hours, and notes. The
+  deployment is dated when you save it.
 
 ## Charts
 
@@ -1088,9 +1090,9 @@ editor, Application Settings, the Kanban column manager, a deployment being
 recorded on the DORA dashboard, the Cost Control entry, reserve and
 approval-rationale fields, and the supplier and item dialogs of the procurement
 catalog. Closing the Kanban column manager with its Close button or the Columns
-button asks too. If a Cost Control entry cannot be saved, the error appears
-above the form and your entry stays in it. An empty form, or one closed with
-Cancel, holds nothing to save. Save in the prompt never approves a cost
+button asks too. If a Cost Control entry cannot be saved, its tab comes
+forward, the error appears above the form and your entry stays in it. An empty
+form, or one closed with Cancel, holds nothing to save. Save in the prompt never approves a cost
 baseline: a typed approval rationale can only be discarded there, so approve it
 from Cost Control. In the scenario chart editor, Compare to baseline and
 Promote to baseline are unavailable until your edits are saved, because both

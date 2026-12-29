@@ -183,6 +183,17 @@ describe('DORADashboard unsaved deployment', () => {
     navigation.error = '';
   });
 
+  // The page is taller than the window, so a form that opens out of sight looks
+  // like a button that does nothing. Focus also scrolls it into view.
+  it('opens the form ahead of the metrics, ready to type', async () => {
+    const ui = await mountLoaded(installApp([]));
+    await fireEvent.click(ui.getByRole('button', { name: '+ Deployment' }));
+    const version = ui.getByPlaceholderText('e.g. v1.4.2');
+    expect(version).toHaveFocus();
+    const metrics = ui.getByRole('heading', { name: 'Deployment frequency' });
+    expect(version.compareDocumentPosition(metrics) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('leaves an empty form without asking, and asks for a typed one, then saves it', async () => {
     const app = installApp([]);
     const ui = await mountLoaded(app);

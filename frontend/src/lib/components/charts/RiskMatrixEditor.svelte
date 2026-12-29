@@ -18,6 +18,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import { insertAt, once, refuseUndo } from './undo-restore';
   import Button from '../Button.svelte';
+  import { t } from '../../i18n/i18n.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   interface RiskItem {
     id: string;
@@ -190,7 +192,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
       <div class="flex items-center gap-4">
         <Button variant="nav" onclick={() => goto('dashboard')}>&larr; Dashboard</Button>
-        <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Risk Matrix</h1>
+        <ChartHeading kind={t('chart.kind.riskMatrix')} name={chart?.title} />
       </div>
       <div class="flex items-center gap-2">
         <SavedAt at={lastSavedAt} />
@@ -206,7 +208,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <p class="text-xs text-slate-500">No items yet. Add a risk, active issue, or opportunity.</p>
         {:else}
           <ul class="space-y-2">
-            {#each doc.items as item, index}
+            {#each doc.items as item, index (index)}
               <li>
                 <button onclick={() => (selectedIndex = index)} class="w-full text-left p-2 rounded border {selectedIndex === index ? 'border-cyan-500 bg-slate-900' : 'border-slate-800 hover:bg-slate-900'}">
                   <div class="flex justify-between gap-2"><span class="font-bold text-sm">{item.id}</span><span class="text-[10px] uppercase text-slate-500">{item.kind}</span></div>
@@ -226,8 +228,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
             <label class="block"><span class="text-xs text-slate-500 uppercase">Title</span><input bind:value={selected.title} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none" /></label>
             <div class="grid grid-cols-2 gap-2">
-              <label><span class="text-xs text-slate-500 uppercase">Probability</span><select bind:value={selected.probability} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded">{#each [1,2,3,4,5] as value}<option value={value}>{value}</option>{/each}</select></label>
-              <label><span class="text-xs text-slate-500 uppercase">Impact</span><select bind:value={selected.impact} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded">{#each [1,2,3,4,5] as value}<option value={value}>{value}</option>{/each}</select></label>
+              <label><span class="text-xs text-slate-500 uppercase">Probability</span><select bind:value={selected.probability} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded">{#each [1,2,3,4,5] as value (value)}<option value={value}>{value}</option>{/each}</select></label>
+              <label><span class="text-xs text-slate-500 uppercase">Impact</span><select bind:value={selected.impact} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded">{#each [1,2,3,4,5] as value (value)}<option value={value}>{value}</option>{/each}</select></label>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <label><span class="text-xs text-slate-500 uppercase">Owner</span><input bind:value={selected.owner} class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded" /></label>
@@ -245,7 +247,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {#if layout.validation.error_count > 0}
           <div class="mb-4 rounded border border-amber-700 bg-amber-950/40 p-3" role="alert">
             <p class="text-xs font-bold text-amber-300">Correct {layout.validation.error_count} register issue(s)</p>
-            <ul class="mt-1 list-disc pl-4 text-xs text-amber-200">{#each layout.validation.issues ?? [] as issue}<li>{issue}</li>{/each}</ul>
+            <ul class="mt-1 list-disc pl-4 text-xs text-amber-200">{#each layout.validation.issues ?? [] as issue, i (i)}<li>{issue}</li>{/each}</ul>
           </div>
         {/if}
         <div class="max-w-4xl">
@@ -265,7 +267,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {/each}
             </div>
           </div>
-          <div class="ml-8 mt-2 grid grid-cols-5 text-center text-xs text-slate-500">{#each [1,2,3,4,5] as value}<span>{value}</span>{/each}</div>
+          <div class="ml-8 mt-2 grid grid-cols-5 text-center text-xs text-slate-500">{#each [1,2,3,4,5] as value (value)}<span>{value}</span>{/each}</div>
         </div>
       </main>
     </div>

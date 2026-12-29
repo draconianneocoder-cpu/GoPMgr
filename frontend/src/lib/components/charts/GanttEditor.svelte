@@ -21,6 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreNode } from './undo-restore';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
   import { DrawnArea } from './drawn-area.svelte';
@@ -403,7 +404,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         {t('chart.dashboard')}
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('gantt.title')}</h1>
+      <ChartHeading kind={t('gantt.title')} name={chart?.title} />
       {#if failure}<span class="text-xs text-red-400" role="alert">{failure}</span>{/if}
       {#if status}<span class="text-xs text-cyan-300" role="status" aria-live="polite">{status}</span>{/if}
       {#if levelNote}
@@ -523,7 +524,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {@const e = doc.edges[i]}
           {#if gap}<div aria-hidden="true" style="height: {gap * LINK_H}px"></div>{/if}
           <div class="flex items-center gap-1 text-xs" style="height: {LINK_H}px" data-link onfocusin={() => (focusedLink = i)}>
-            <span class="flex-1 truncate text-slate-400">{labelFor(e.from)} → {labelFor(e.to)}</span>
+            <span class="flex-1 truncate text-slate-400" title={`${labelFor(e.from)} → ${labelFor(e.to)}`}>{labelFor(e.from)} → {labelFor(e.to)}</span>
             <input
               bind:value={e.label}
               onchange={onEdit}

@@ -37,6 +37,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let available = $state<DocumentSummary[]>([]);
   let included = $state<ComposerItem[]>([]);
   let cpmCharts = $state<ChartSummary[]>([]);
+  // The names of document kinds. Without them the stored kind is shown.
+  let kindNames = $state.raw(new Map<string, string>());
   let descriptions = $state<Record<string, string>>({});
   let status = $state('');
   let failure = $state('');
@@ -65,6 +67,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       // Schedule audits are optional sections; documents stay usable.
       cpmCharts = [];
+    }
+    try {
+      kindNames = new Map(((await desktopApi.ListDocumentKinds()) ?? []).map((d) => [d.kind, d.name]));
+    } catch {
+      // The stored kind is shown instead.
     }
   });
 
@@ -262,21 +269,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
       <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Combined Report</h1>
     </div>
-    <button
-      onclick={exportReport}
-      disabled={exporting || checking || showSignModal || included.length === 0}
-      class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
-    >
-      {exporting ? 'Exporting...' : 'Export PDF'}
-    </button>
-    <button
-      onclick={exportSignedReport}
-      disabled={exporting || checking || showSignModal || included.length === 0}
-      class="text-xs bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
-      title="Choose PAdES, GnuPG, or no digital signature"
-    >
-      {exporting ? 'Exporting...' : 'Signature Options'}
-    </button>
+    <div class="flex items-center gap-2">
+      <button
+        onclick={exportReport}
+        disabled={exporting || checking || showSignModal || included.length === 0}
+        class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+      >
+        {exporting ? 'Exporting...' : 'Export PDF'}
+      </button>
+      <button
+        onclick={exportSignedReport}
+        disabled={exporting || checking || showSignModal || included.length === 0}
+        class="text-xs bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        title="Choose PAdES, GnuPG, or no digital signature"
+      >
+        {exporting ? 'Exporting...' : 'Signature Options'}
+      </button>
+    </div>
   </header>
 
   <main class="p-6 space-y-6">
@@ -358,7 +367,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <li class="flex items-center justify-between p-3 bg-slate-900 border border-slate-800 rounded">
                 <div>
                   <div class="font-bold text-slate-50 text-sm">{d.title}</div>
-                  <div class="text-xs text-slate-500">{d.kind} · v{d.version} · {d.status}</div>
+                  <div class="text-xs text-slate-500">{kindNames.get(d.kind) ?? d.kind} · v{d.version} · {d.status}</div>
                 </div>
                 <button
                   onclick={() => include(d)}
@@ -422,7 +431,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <span class="text-cyan-400 mr-2">{i + 1}.</span>
                       {d.title}
                     </div>
-                    <div class="text-xs text-slate-500 mb-2">{d.kind}</div>
+                    <div class="text-xs text-slate-500 mb-2">{kindNames.get(d.kind) ?? d.kind}</div>
                     {#if d.audit}
                       <div class="grid grid-cols-2 gap-2 mb-2">
                         <label class="text-xs text-slate-500">

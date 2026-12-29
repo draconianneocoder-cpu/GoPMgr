@@ -15,6 +15,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ScenarioChart | null>(null);
   let scenario = $state<Scenario | null>(null);
+  // Names for the raw kind and record IDs that the copy stores. A name that
+  // cannot be read leaves the stored value on the page.
+  let kindName = $state('');
+  let sourceTitle = $state('');
+  let baselineTitle = $state('');
   let title = $state('');
   let data = $state('');
   let config = $state('');
@@ -88,6 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const loaded = await desktopApi.GetScenarioChart(session.editingId);
       show(loaded);
       void loadScenario(loaded.scenario_id);
+      void loadNames(loaded);
       if (destroyed) return; // closed while loading: nothing to protect
       stopDirtyGuard = autosave.register(
         snapshot,
@@ -112,6 +118,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch {
       scenario = null;
     }
+  }
+
+  // Context only, like the scenario's name: each lookup may fail alone.
+  async function loadNames(copy: ScenarioChart) {
+    const lookup = async (find: () => Promise<string | undefined>, show: (name: string) => void) => {
+      try {
+        const name = await find();
+        if (name) show(name);
+      } catch {
+        // The stored value stays on the page.
+      }
+    };
+    await Promise.all([
+      lookup(
+        async () => (await desktopApi.ListChartKinds())?.find((d) => d.kind === copy.kind)?.name,
+        (name) => (kindName = name),
+      ),
+      lookup(
+        async () => (await desktopApi.ListChartSummaries(copy.kind))?.find((c) => c.id === copy.source_chart_id)?.title,
+        (name) => (sourceTitle = name),
+      ),
+      lookup(
+        async () => copy.source_baseline_id
+          ? (await desktopApi.ListScheduleBaselineSummaries(copy.source_chart_id))?.find((b) => b.id === copy.source_baseline_id)?.name
+          : undefined,
+        (name) => (baselineTitle = name),
+      ),
+    ]);
   }
 
   // Manual save runs through the guard, so it records what was saved.
@@ -230,15 +264,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </div>
           <div>
             <p class="uppercase tracking-widest text-slate-500">Kind</p>
-            <p class="text-slate-200">{chart.kind}</p>
+            <p class="text-slate-200">{kindName || chart.kind}</p>
           </div>
           <div>
             <p class="uppercase tracking-widest text-slate-500">Source chart</p>
-            <p class="text-slate-200 break-all">{chart.source_chart_id}</p>
+            <p class="text-slate-200 break-words" title={chart.source_chart_id}>{sourceTitle || chart.source_chart_id}</p>
           </div>
           <div>
             <p class="uppercase tracking-widest text-slate-500">Source baseline</p>
-            <p class="text-slate-200 break-all">{chart.source_baseline_id || 'Current chart data'}</p>
+            <p class="text-slate-200 break-words" title={chart.source_baseline_id || undefined}>{baselineTitle || chart.source_baseline_id || 'Current chart data'}</p>
           </div>
         </div>
 

@@ -171,8 +171,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <li><span class="font-medium text-slate-100">Time to Restore (MTTR)</span> — hours to recover when one does.</li>
             </ul>
             <p class="text-sm text-slate-400 mt-2">
-              Record each release with <span class="font-medium text-slate-100">+ Record deployment</span> —
-              date, lead-time hours, whether it failed, and restore hours. The KPIs and badges
+              Record each release with <span class="font-medium text-slate-100">+ Deployment</span> —
+              its version, whether it failed, lead-time hours, restore hours and notes; it is dated when you save it. The KPIs and badges
               recompute from what you log; there is no external integration to configure.
             </p>
           </section>
@@ -416,7 +416,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     ['MS Project XML (.xml)', 'Round-trip interchange with MS Project and compatible tools'],
                     ['CSV', 'Spreadsheet task lists'],
                     ['HTML', 'Browser viewing or publishing'],
-                  ] as [fmt, use]}
+                  ] as [fmt, use] (fmt)}
                     <tr class="border-b border-slate-800">
                       <td class="py-1.5 pr-4 whitespace-nowrap font-medium text-slate-100">{fmt}</td>
                       <td class="py-1.5">{use}</td>

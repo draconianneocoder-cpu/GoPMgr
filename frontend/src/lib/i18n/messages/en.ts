@@ -153,6 +153,7 @@ export const en = {
   'recoveryReset.intro': 'Enter one of the recovery codes you saved when the account was created.',
   'recoveryReset.passwordOnly': 'This changes only your password. Your encrypted projects stay readable.',
   'recoveryReset.code': 'Recovery code',
+  'recoveryReset.code.example': 'e.g. {code}',
   'recoveryReset.done': 'Password reset. Your projects are unchanged. Sign in with your new password.',
   'recoveryReset.done.back': 'BACK TO SIGN IN',
   'recoveryReset.submit': 'RESET PASSWORD',
@@ -403,6 +404,15 @@ export const en = {
   // Ends a sentence built from a list, e.g. a bar's tooltip.
   'common.sentence': '{text}.',
 
+  'chart.kind.activity': 'Activity Diagram',
+  'chart.kind.swot': 'SWOT Matrix',
+  'chart.kind.riskMatrix': 'Risk Matrix',
+  'chart.kind.wbs': 'Work Breakdown Structure',
+  'chart.kind.matrix': 'Matrix Diagram',
+  'chart.kind.workflow': 'Workflow Diagram',
+  'chart.kind.stakeholder': 'Stakeholder Analysis',
+  'chart.kind.fishbone': 'Fishbone Diagram',
+  'chart.kind.causeEffect': 'Cause-and-Effect Diagram',
   'gantt.title': 'Gantt Chart',
   'gantt.zoomOut': 'Zoom out',
   'gantt.zoomIn': 'Zoom in',
@@ -848,6 +858,7 @@ export const en = {
   'projectSettings.backup.includeCert': 'Include my signing certificate file in this backup',
   'projectSettings.backup.includeCertHelp':
     'The file holds your private signing key, so anyone who gets the backup gets the key. Restoring a backup never needs it. Leave this off unless you want this backup to carry a spare copy.',
+  'projectSettings.scenario.fromBaseline': 'from a baseline',
   'projectSettings.encryption.plaintextCopyKept':
     'An unencrypted copy of this project is at {path}. Anyone who can read that file can read the project. Delete the copy once you no longer need a way back to the unencrypted project.',
   'projectSettings.encryption.deleteCopy': 'Delete the unencrypted copy…',

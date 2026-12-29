@@ -11,6 +11,7 @@ import ProjectHealthNotice from './ProjectHealthNotice.svelte';
 import { session, goto, leaveProject } from '../../session.svelte';
 import { showToast } from '../../toast.svelte';
 import { t } from '../../i18n/i18n.svelte';
+import { projectStatusLabel, projectStatusStyle } from '../../project-status';
 import SignCertificateModal from '../SignCertificateModal.svelte';
 import BudgetPanel from './BudgetPanel.svelte';
 import CostControlPanel from './CostControlPanel.svelte';
@@ -31,11 +32,14 @@ import Button from '../Button.svelte';
   // lists (e.g. "Work Breakdown Structure" would exist twice at once).
   // {#if} avoids that at the cost of resetting a catalog's search/filter
   // when the user leaves its tab and comes back -- accepted as minor.
-  let activeTab = $state<'overview' | 'charts' | 'documents' | 'devtools'>('overview');
+  // Cost Control is the exception: it stays mounted, because its typed
+  // entries would be lost with it.
+  let activeTab = $state<'overview' | 'charts' | 'documents' | 'cost' | 'devtools'>('overview');
   const dashboardTabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'charts', label: 'Charts' },
     { id: 'documents', label: 'Documents' },
+    { id: 'cost', label: 'Cost Control' },
     { id: 'devtools', label: 'Dev Tools' },
   ];
 
@@ -365,21 +369,13 @@ import Button from '../Button.svelte';
   const chartKindLabel = $derived(new Map(chartKinds.map(c => [c.kind, c.name])));
   const docKindLabel   = $derived(new Map(docKinds.map(d => [d.kind, d.name])));
 
-  const statusStyles: Record<string, string> = {
-    active:    'bg-emerald-900 text-emerald-300 border-emerald-700/40',
-    planning:  'bg-cyan-900/60 text-cyan-300 border-cyan-700/40',
-    on_hold:   'bg-amber-900/60 text-amber-300 border-amber-700/40',
-    complete:  'bg-slate-700/40 text-slate-300 border-slate-600/40',
-    cancelled: 'bg-red-900/60 text-red-300 border-red-700/40',
-  };
-  const statusLabel = (s: string) => (s ? s.replace('_', ' ') : 'unknown');
   const capitalized = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
   const docStatusStyles: Record<string, string> = {
     draft:    'bg-slate-700/40 text-slate-400 border-slate-600/40',
     review:   'bg-amber-900/60 text-amber-300 border-amber-700/40',
     approved: 'bg-emerald-900 text-emerald-300 border-emerald-700/40',
-    archived: 'bg-slate-800/60 text-slate-500 border-slate-700/40',
+    archived: 'bg-slate-800/60 text-slate-400 border-slate-700/40',
   };
 </script>
 
@@ -391,8 +387,8 @@ import Button from '../Button.svelte';
           {session.project?.name ?? 'Project'}
         </h1>
         {#if session.project?.status}
-          <span class={`shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${statusStyles[session.project.status] ?? 'bg-slate-700/40 text-slate-300 border-slate-600/40'}`}>
-            {statusLabel(session.project.status)}
+          <span class={`shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${projectStatusStyle(session.project.status)}`}>
+            {projectStatusLabel(session.project.status)}
           </span>
         {/if}
       </div>
@@ -433,10 +429,10 @@ import Button from '../Button.svelte';
          available (not gated on a pack toggle). Budget panel shows
          a live summary. -->
     <section>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           onclick={() => goto('stakeholders')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">People</div>
           <div class="text-base font-bold text-slate-50 mt-1">Stakeholders</div>
@@ -446,7 +442,7 @@ import Button from '../Button.svelte';
         </button>
         <button
           onclick={() => goto('catalog')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Procurement</div>
           <div class="text-base font-bold text-slate-50 mt-1">Suppliers &amp; items</div>
@@ -456,7 +452,7 @@ import Button from '../Button.svelte';
         </button>
         <button
           onclick={() => goto('timeline')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Calendar</div>
           <div class="text-base font-bold text-slate-50 mt-1">Timeline</div>
@@ -464,13 +460,11 @@ import Button from '../Button.svelte';
             Sprint + deployment + milestone strip, with country holidays, exportable to iCal.
           </p>
         </button>
-        <div class="md:col-span-2 lg:col-span-1">
+        <div class="md:col-span-3">
           <BudgetPanel />
         </div>
       </div>
     </section>
-
-    <CostControlPanel />
 
     <!-- Process Excellence (Six Sigma) — shown only for six_sigma methodology projects -->
     {#if session.project?.methodology === 'six_sigma'}
@@ -481,7 +475,7 @@ import Button from '../Button.svelte';
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <button
             onclick={() => goto('sigma_dashboard')}
-            class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+            class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
           >
             <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Six Sigma</div>
             <div class="text-base font-bold text-slate-50 mt-1">DMAIC Workspace</div>
@@ -494,7 +488,7 @@ import Button from '../Button.svelte';
     {/if}
 
     <!-- Loading / error state for the project's existing charts & documents.
-         Deliberately kept outside all four tab panels below (design doc
+         Deliberately kept outside all tab panels below (design doc
          §3.3 correction) rather than nested inside the Overview panel as
          originally drafted: the chart/document catalogs on the Charts/
          Documents tabs also depend on this same load, so scoping the
@@ -519,6 +513,10 @@ import Button from '../Button.svelte';
 
     <Tabs tabs={dashboardTabs} bind:activeTab idPrefix="dashboard" label="Dashboard sections" />
 
+    <div id="dashboard-panel-cost" role="tabpanel" aria-labelledby="dashboard-tab-cost" tabindex="0" hidden={activeTab !== 'cost'}>
+      <CostControlPanel onnotsaved={() => (activeTab = 'cost')} />
+    </div>
+
     {#if activeTab === 'overview'}
     <div id="dashboard-panel-overview" role="tabpanel" aria-labelledby="dashboard-tab-overview" tabindex="0" class="space-y-8">
       <!-- Existing charts (shown first so returning users reach their work quickly) -->
@@ -530,13 +528,13 @@ import Button from '../Button.svelte';
             <li class="flex items-center gap-2">
               <button
                 onclick={() => goto(chartRoutes[c.kind] ?? 'charts', c.id)}
-                class="flex-1 text-left p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex items-center justify-between"
+                class="flex-1 min-w-0 text-left p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex items-center justify-between gap-3"
               >
-                <div>
-                  <div class="font-bold text-slate-50">{c.title}</div>
+                <div class="min-w-0">
+                  <div class="font-bold text-slate-50 truncate" title={c.title}>{c.title}</div>
                   <div class="text-xs text-slate-500">{chartKindLabel.get(c.kind) ?? c.kind}</div>
                 </div>
-                <span class="text-xs text-slate-500">{c.updated_at?.slice(0, 10) ?? ''}</span>
+                <span class="text-xs text-slate-500 shrink-0">{c.updated_at?.slice(0, 10) ?? ''}</span>
               </button>
               {#if deletingChartId === c.id}
                 <span class="text-xs text-slate-400 shrink-0">Delete?</span>
@@ -552,7 +550,7 @@ import Button from '../Button.svelte';
               {:else}
                 <button
                   onclick={() => (deletingChartId = c.id)}
-                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-500 hover:text-red-300"
+                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-400 hover:text-red-300"
                   aria-label={`Delete ${c.title}`}
                 >Delete</button>
               {/if}
@@ -571,10 +569,10 @@ import Button from '../Button.svelte';
             <li class="flex items-center gap-2">
               <button
                 onclick={() => goto(d.kind.startsWith('charter') ? 'charter' : 'documents', d.id)}
-                class="flex-1 text-left p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex items-center justify-between gap-3"
+                class="flex-1 min-w-0 text-left p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex items-center justify-between gap-3"
               >
                 <div class="min-w-0">
-                  <div class="font-bold text-slate-50 truncate">{d.title}</div>
+                  <div class="font-bold text-slate-50 truncate" title={d.title}>{d.title}</div>
                   <div class="text-xs text-slate-500 mt-0.5">{docKindLabel.get(d.kind) ?? d.kind}</div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -606,7 +604,7 @@ import Button from '../Button.svelte';
               {:else}
                 <button
                   onclick={() => (deletingDocId = d.id)}
-                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-500 hover:text-red-300"
+                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-400 hover:text-red-300"
                   aria-label={`Delete ${d.title}`}
                 >Delete</button>
               {/if}
@@ -731,7 +729,7 @@ import Button from '../Button.svelte';
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
               onclick={() => goto('kanban')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Board</div>
               <div class="text-base font-bold text-slate-50 mt-1">Kanban</div>
@@ -741,7 +739,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('backlog')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">List</div>
               <div class="text-base font-bold text-slate-50 mt-1">Backlog</div>
@@ -751,7 +749,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('sprints')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Iteration</div>
               <div class="text-base font-bold text-slate-50 mt-1">Sprints</div>
@@ -761,7 +759,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('dora')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Metrics</div>
               <div class="text-base font-bold text-slate-50 mt-1">DORA Dashboard</div>

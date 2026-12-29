@@ -58,7 +58,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <!-- Close button -->
       <button
         onclick={() => dismissToast(toast.id)}
-        class="mt-0.5 -mr-1 opacity-40 hover:opacity-100 transition text-lg leading-none"
+        class="mt-0.5 -mr-1 opacity-80 hover:opacity-100 transition text-lg leading-none"
         aria-label="Dismiss"
       >
         ×

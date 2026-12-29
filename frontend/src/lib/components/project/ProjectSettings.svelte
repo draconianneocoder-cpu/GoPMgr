@@ -253,6 +253,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let scenarioDraft = $state<ScenarioDraft>(emptyScenarioDraft());
   let scenarioSourceCharts = $state<ChartSummary[]>([]);
   let scenarioBaselines = $state<BaselineSummary[]>([]);
+  // The names of chart kinds. Without them the stored kind is shown.
+  let chartKindNames = $state.raw(new Map<string, string>());
   let scenarioChartCopies = $state<Record<string, ScenarioChartSummary[]>>({});
   let scenarioCopyDraft = $state<ScenarioCopyDraft>(emptyScenarioCopyDraft());
   let scenarioChartDraft = $state<ScenarioChart>(emptyScenarioChartDraft());
@@ -305,6 +307,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // non-fatal
     }
     await loadResourceCalendars();
+    void loadChartKindNames();
     await loadScenarioSources();
     await loadScenarios();
     await loadEncryptionState();
@@ -872,6 +875,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  async function loadChartKindNames() {
+    try {
+      chartKindNames = new Map(((await desktopApi.ListChartKinds()) ?? []).map((d) => [d.kind, d.name]));
+    } catch {
+      // The stored kind is shown instead.
+    }
+  }
+
   async function loadScenarioSources() {
     scenarioCopyError = '';
     try {
@@ -1390,7 +1401,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       </p>
                     {/if}
                   </div>
-                  <div class="flex gap-2 md:justify-end">
+                  <div class="flex items-start gap-2 md:justify-end">
                     <button
                       onclick={() => editScenario(scenario)}
                       disabled={scenarioBusy}
@@ -1501,7 +1512,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     <option value="">No charts</option>
                   {/if}
                   {#each scenarioSourceCharts as chart (chart.id)}
-                    <option value={chart.id}>{chart.title || chart.kind} ({chart.kind})</option>
+                    <option value={chart.id}>{chart.title || chart.kind} ({chartKindNames.get(chart.kind) ?? chart.kind})</option>
                   {/each}
                 </select>
               </label>
@@ -1574,8 +1585,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
                         <div>
                           <span class="text-xs text-slate-200">{chart.title || chart.kind}</span>
-                          <span class="block text-[10px] uppercase tracking-widest text-slate-500">
-                            {chart.kind}{chart.source_baseline_id ? ` · baseline ${chart.source_baseline_id}` : ''}
+                          <span class="block text-[10px] uppercase tracking-widest text-slate-500" title={chart.source_baseline_id || undefined}>
+                            {chartKindNames.get(chart.kind) ?? chart.kind}{chart.source_baseline_id ? ` · ${t('projectSettings.scenario.fromBaseline')}` : ''}
                           </span>
                         </div>
                         <div class="flex flex-wrap gap-2 md:justify-end">
@@ -1909,7 +1920,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
              <!-- SEC-04: the kept copy is the whole project unencrypted, so say
                   so, and offer to delete it once the encrypted project is open. -->
              <p class="text-xs text-amber-300" data-testid="encryption-backup-notice">
-               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
+               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part, i (i)}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
              </p>
              {#if plaintextCopyPath}
                <Button variant="danger" size="compact" onclick={() => (copyDeleteConfirming = true)} disabled={copyDeleteBusy}>

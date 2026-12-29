@@ -26,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { insertAt, once } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   interface SWOTDoc {
     title?: string;
@@ -208,7 +209,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">SWOT Matrix</h1>
+      <ChartHeading kind={t('chart.kind.swot')} name={chart?.title} />
     </div>
     <div class="flex items-center gap-3">
       <SavedAt at={lastSavedAt} />
@@ -254,7 +255,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {q.key} · {q.title}
           </h2>
           <ul class="space-y-1.5">
-            {#each listFor(q.key) as _, i}
+            {#each listFor(q.key) as _, i (i)}
               <li class="flex gap-2 items-start">
                 <span class="text-slate-500 mt-2">·</span>
                 <textarea
@@ -296,7 +297,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {q.key} · {q.title}
           </h2>
           <ul class="space-y-1.5">
-            {#each listFor(q.key) as _, i}
+            {#each listFor(q.key) as _, i (i)}
               <li class="flex gap-2 items-start">
                 <span class="text-slate-500 mt-2">·</span>
                 <textarea

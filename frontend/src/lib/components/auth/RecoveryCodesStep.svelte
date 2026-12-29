@@ -30,7 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if codesError}
     <div class="bg-amber-950/40 border border-amber-700/50 rounded-lg p-3 text-xs text-amber-300 space-y-1" role="alert">
       <p class="font-semibold">{t('recoveryCodes.failed.title')}</p>
-      <p class="text-amber-400/80">{t('recoveryCodes.failed.body', { error: codesError })}</p>
+      <p class="text-amber-300">{t('recoveryCodes.failed.body', { error: codesError })}</p>
     </div>
     <button
       type="button"
@@ -42,7 +42,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {:else}
     <div class="bg-cyan-950/20 border border-cyan-900/60 rounded-lg p-3 text-xs space-y-1">
       <p class="font-semibold text-cyan-100">{t('recoveryCodes.onlyWay.title')}</p>
-      <p class="text-cyan-300/80">{t('recoveryCodes.onlyWay.body')}</p>
+      <p class="text-cyan-300">{t('recoveryCodes.onlyWay.body')}</p>
     </div>
 
     <RecoveryCodeList {username} {codes} />

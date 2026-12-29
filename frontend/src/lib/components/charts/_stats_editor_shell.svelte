@@ -31,6 +31,7 @@ JSON.stringified back to db.charts.data.
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import StatsChart from './StatsChart.svelte';
   import ResourceChoice from './ResourceChoice.svelte';
   import { DRAWN_WHOLE, histogramResources, onlyChosen, startingChoice, type ResourceChoice as Choice } from './histogram-resources';
@@ -213,7 +214,7 @@ JSON.stringified back to db.charts.data.
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{headingLabel}</h1>
+      <ChartHeading kind={headingLabel} name={chart?.title} />
     </div>
     <div class="flex items-center gap-3">
       <SavedAt at={lastSavedAt} />

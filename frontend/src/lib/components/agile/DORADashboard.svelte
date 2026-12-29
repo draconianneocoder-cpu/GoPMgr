@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // DORADashboard renders the four DORA KPI cards (Deployment
   // Frequency, Lead Time, Change Failure Rate, MTTR), classification
   // badges, a daily-deploy trend line (powered by StatsChart), and a
-  // deployment log with an inline "+ Record deployment" form.
+  // deployment log with an inline "+ Deployment" form.
 
   import { onMount, onDestroy } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
@@ -25,7 +25,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let loadError = $state('');
 
-  // Inline form for "+ Record deployment".
+  // Inline form for "+ Deployment".
   let showForm = $state(false);
   let formVersion = $state('');
   let formSuccessful = $state(true);
@@ -220,6 +220,68 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="text-xs text-red-400" role="alert">{loadError}</p>
     {/if}
 
+    <!-- Above the metrics, which fill the window: below them it would open out
+         of sight. -->
+    {#if showForm}
+      <section inert={recording} class="bg-slate-900 border border-cyan-700 rounded-lg p-4 space-y-3">
+        <h2 class="text-xs font-bold tracking-widest uppercase text-cyan-400">
+          Record a deployment
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-xs text-slate-500 uppercase">Version / tag</span>
+            <input
+              {@attach (field: HTMLInputElement) => field.focus()}
+              bind:value={formVersion}
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="e.g. v1.4.2"
+              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
+            />
+          </label>
+          <label class="flex items-center gap-2 mt-5">
+            <input type="checkbox" bind:checked={formSuccessful} class="accent-cyan-500" />
+            <span class="text-sm">Successful deployment</span>
+          </label>
+          <label class="block">
+            <span class="text-xs text-slate-500 uppercase">Lead time (hours, commit → prod)</span>
+            <input
+              type="number"
+              step="0.1"
+              bind:value={formLead}
+              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
+            />
+          </label>
+          <label class="block">
+            <span class="text-xs text-slate-500 uppercase">Restore time (hours, failure → recovery)</span>
+            <input
+              type="number"
+              step="0.1"
+              bind:value={formRestore}
+              disabled={formSuccessful}
+              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none disabled:opacity-40"
+            />
+          </label>
+          <label class="block md:col-span-2">
+            <span class="text-xs text-slate-500 uppercase">Notes</span>
+            <textarea
+              bind:value={formNotes}
+              rows="2"
+              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
+            ></textarea>
+          </label>
+        </div>
+        <button
+          onclick={recordDeployment}
+          disabled={recording || !formVersion.trim()}
+          class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
+        >
+          Save deployment
+        </button>
+      </section>
+    {/if}
+
     {#if loading}
       <p class="text-sm text-slate-500">Loading metrics...</p>
     {:else if dora}
@@ -300,63 +362,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <StatsChart layout={trendLayout} height={280} />
         </section>
       {/if}
-    {/if}
-
-    <!-- Inline record-deployment form -->
-    {#if showForm}
-      <section inert={recording} class="bg-slate-900 border border-cyan-700 rounded-lg p-4 space-y-3">
-        <h2 class="text-xs font-bold tracking-widest uppercase text-cyan-400">
-          Record a deployment
-        </h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label class="block">
-            <span class="text-xs text-slate-500 uppercase">Version / tag</span>
-            <input
-              bind:value={formVersion}
-              placeholder="e.g. v1.4.2"
-              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
-            />
-          </label>
-          <label class="flex items-center gap-2 mt-5">
-            <input type="checkbox" bind:checked={formSuccessful} class="accent-cyan-500" />
-            <span class="text-sm">Successful deployment</span>
-          </label>
-          <label class="block">
-            <span class="text-xs text-slate-500 uppercase">Lead time (hours, commit → prod)</span>
-            <input
-              type="number"
-              step="0.1"
-              bind:value={formLead}
-              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
-            />
-          </label>
-          <label class="block">
-            <span class="text-xs text-slate-500 uppercase">Restore time (hours, failure → recovery)</span>
-            <input
-              type="number"
-              step="0.1"
-              bind:value={formRestore}
-              disabled={formSuccessful}
-              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none disabled:opacity-40"
-            />
-          </label>
-          <label class="block md:col-span-2">
-            <span class="text-xs text-slate-500 uppercase">Notes</span>
-            <textarea
-              bind:value={formNotes}
-              rows="2"
-              class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
-            ></textarea>
-          </label>
-        </div>
-        <button
-          onclick={recordDeployment}
-          disabled={recording || !formVersion.trim()}
-          class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1 rounded"
-        >
-          Save deployment
-        </button>
-      </section>
     {/if}
 
     <!-- Deployment log -->

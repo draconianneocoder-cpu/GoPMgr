@@ -116,7 +116,7 @@ func ComputeDORA(deployments []Deployment, windowDays int, now time.Time) DORARe
 		Value:   freqPerDay,
 		Class:   classifyDeployFrequency(freqPerDay, out.TotalDeploys),
 		Label:   formatPerDay(freqPerDay),
-		Caption: "Deployments per day across the last " + itoaWindow(windowDays),
+		Caption: "How often a deployment went out in the last " + itoaWindow(windowDays),
 	}
 
 	// 2) Lead Time for Changes — median commit-to-prod hours.

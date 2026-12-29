@@ -31,6 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { insertAt, once, refuseUndo, restoreNode } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import {
     shapePath,
     shapeFill,
@@ -250,6 +251,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       selectedId = id;
     }
   }
+  function labelFor(id: string): string {
+    return doc.nodes.find((n) => n.id === id)?.label || id;
+  }
+
   function deleteEdge(idx: number) {
     doc.edges = doc.edges.filter((_, i) => i !== idx);
     void refreshLayout();
@@ -330,7 +335,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Activity Diagram</h1>
+      <ChartHeading kind={t('chart.kind.activity')} name={chart?.title} />
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <SavedAt at={lastSavedAt} />
@@ -564,8 +569,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {#each selectedEdges as e (e.idx)}
                   <li class="bg-slate-950 border border-slate-800 rounded p-2 text-xs">
                     <div class="flex justify-between items-center">
-                      <span class="font-mono text-slate-400">
-                        {e.from} → {e.to}
+                      <span class="min-w-0 break-words text-slate-400">
+                        {labelFor(e.from)} → {labelFor(e.to)}
                       </span>
                       <Button
                         variant="remove"

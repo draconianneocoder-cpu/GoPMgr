@@ -90,6 +90,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {#each group.items as item (item.id)}
             <button
               onclick={() => nav(item.id)}
+              aria-current={active === item.id ? 'page' : undefined}
               class={`w-full text-left px-3 py-1.5 rounded text-xs font-medium transition-colors ${
                 active === item.id
                   ? 'bg-slate-800 text-cyan-400'

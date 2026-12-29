@@ -257,6 +257,7 @@
   --slate-900: 15 23 42;
   --slate-950: 2 6 23;
 
+  --cyan-100: 207 250 254;
   --cyan-200: 165 243 252;
   --cyan-300: 103 232 249;
   --cyan-400: 34 211 238;
@@ -288,6 +289,7 @@
   --emerald-900: 6 78 59;
   --emerald-950: 2 44 34;
 
+  --amber-100: 254 243 199;
   --amber-200: 253 230 138;
   --amber-300: 252 211 77;
   --amber-400: 251 191 36;
@@ -330,6 +332,7 @@
      12 107 133 gives 5.8:1 on slate-950, 5.5:1 on slate-900 and 4.9:1 on
      slate-800 (WCAG AA is 4.5:1). The earlier 8 145 178 for 400 measured
      3.0–3.5:1, and 14 116 144 for 200/300 fell to 4.35:1 on slate-800. */
+  --cyan-100: 12 107 133;
   --cyan-200: 12 107 133;
   --cyan-300: 12 107 133;
   --cyan-400: 12 107 133;
@@ -364,6 +367,7 @@
 
   /* amber-700 (#b45309) is only ~3.5:1 against white (fails WCAG AA),
      so 300/400 map to 800 instead. */
+  --amber-100: 120 53 15;     /* → amber-900  */
   --amber-200: 120 53 15;     /* → amber-900  */
   --amber-300: 146 64 14;     /* → amber-800  */
   --amber-400: 146 64 14;     /* → amber-800  */
@@ -397,6 +401,21 @@ html {
   textarea::placeholder {
     color: rgb(var(--slate-500));
     opacity: 1;
+  }
+}
+
+/* No button or list box is smaller than 24 by 24 px, so that a pointer or a
+   finger hits it (WCAG 2.5.8). A link within a sentence keeps the height of
+   its line. */
+@layer base {
+  button,
+  select {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+  :is(p, li) button.underline {
+    min-width: 0;
+    min-height: 0;
   }
 }
 

@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from '../../autosave.svelte';
   import { currentEpoch, saveVersionedChart, unlessChartChanged } from '../../chart-conflict.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   // ---------- types & state ----------
   interface WBSNode {
@@ -299,9 +300,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">
-        {chart?.title ?? 'Work Breakdown Structure'}
-      </h1>
+      <ChartHeading kind={t('chart.kind.wbs')} name={chart?.title} />
     </div>
     <div class="flex items-center gap-2">
       <SavedAt at={lastSavedAt} />

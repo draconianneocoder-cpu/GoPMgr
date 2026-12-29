@@ -21,7 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <h3 class="font-semibold text-cyan-300 mb-2">{group.group}</h3>
         <ul class="space-y-2">
           {#each group.items.filter((item) => item.id !== 'contents') as item (item.id)}
-            <li><button type="button" class="text-left text-cyan-400 underline hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onclick={() => nav(item.id)}>{item.label}</button></li>
+            <li><button type="button" class="min-h-6 text-left text-cyan-400 underline hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onclick={() => nav(item.id)}>{item.label}</button></li>
           {/each}
         </ul>
       </section>
@@ -35,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <li>
         <button
           type="button"
-          class="w-full text-left text-cyan-400 underline hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+          class="min-h-6 w-full text-left text-cyan-400 underline hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
           aria-label={entry.kind === 'definition' ? t('help.lookup.openDefinition', { term: entry.label }) : t('help.lookup.openTopic', { topic: entry.label })}
           onclick={() => nav(entry.section, entry.termId)}
         >

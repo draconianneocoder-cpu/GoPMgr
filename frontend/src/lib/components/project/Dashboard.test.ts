@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import type { ChartSummary, DocumentSummary } from '../../desktop-api';
 import Dashboard from './Dashboard.svelte';
 import { getToasts } from '../../toast.svelte';
-import { cancelNavigation, discardAndContinueNavigation, navigation, session } from '../../session.svelte';
+import { cancelNavigation, discardAndContinueNavigation, navigation, saveAndContinueNavigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -616,6 +616,31 @@ describe('Dashboard project close', () => {
     expect(app.CloseProject).toHaveBeenCalledOnce();
     expect(session.project).toBeNull();
     expect(session.view).toBe('portfolio');
+  });
+});
+
+// The panel is on a tab of its own, so a draft can be out of sight when the
+// project is closed.
+describe('the Cost Control tab', () => {
+  const costType = { id: 'labor', project_id: 'p1', code: 'labor', name: 'Labor', attribution: 'direct', behavior: 'variable', treatment: 'opex', active: true };
+
+  it('keeps a draft while another tab is open, and comes forward when the draft cannot be saved', async () => {
+    const { getByRole, getByLabelText, findByText } = await renderLoaded({
+      ListCostTypes: vi.fn(async () => [costType]),
+      SaveCostEntry: vi.fn(async () => { throw new Error('amount is not a number'); }),
+    });
+    await switchTab(getByRole, /^cost control$/i);
+    await fireEvent.input(getByLabelText('Cost item or reference'), { target: { value: 'Concrete pour' } });
+    await switchTab(getByRole, /^charts$/i);
+
+    await fireEvent.click(getByRole('button', { name: /close project/i }));
+    await waitFor(() => expect(navigation.pending?.view).toBe('portfolio'));
+    await saveAndContinueNavigation();
+
+    expect(app.CloseProject).not.toHaveBeenCalled();
+    expect(getByRole('tab', { selected: true })).toHaveTextContent('Cost Control');
+    expect(await findByText(/amount is not a number/, { selector: '#dashboard-panel-cost *' })).toBeVisible();
+    expect(getByLabelText('Cost item or reference')).toHaveValue('Concrete pour');
   });
 });
 
