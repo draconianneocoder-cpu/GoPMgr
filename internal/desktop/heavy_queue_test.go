@@ -239,6 +239,9 @@ func TestHeavyTasksWaitForTheirTurn(t *testing.T) {
 	}
 	defer running.leave()
 	for name, tc := range heavyCalls(app, chart.ID, path) {
+		if tc.kind == heavyMeasurement && !capacitySupported {
+			continue // refused before it would wait, as on Windows
+		}
 		done := make(chan error, 1)
 		go func() { done <- tc.call() }()
 		waitUntilQueued(t, app, tc.kind, done)
