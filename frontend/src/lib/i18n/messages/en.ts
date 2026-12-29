@@ -153,6 +153,7 @@ export const en = {
   'recoveryReset.intro': 'Enter one of the recovery codes you saved when the account was created.',
   'recoveryReset.passwordOnly': 'This changes only your password. Your encrypted projects stay readable.',
   'recoveryReset.code': 'Recovery code',
+  'recoveryReset.code.example': 'e.g. {code}',
   'recoveryReset.done': 'Password reset. Your projects are unchanged. Sign in with your new password.',
   'recoveryReset.done.back': 'BACK TO SIGN IN',
   'recoveryReset.submit': 'RESET PASSWORD',
