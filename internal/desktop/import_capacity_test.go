@@ -649,7 +649,7 @@ func TestRecommendImportLimitsRefusesAReadingOfNothing(t *testing.T) {
 	}
 }
 
-// Where the memory cannot be read (Windows), the settings say measuring is
+// Where the memory cannot be read, the settings say measuring is
 // unavailable and the measurement refuses plainly, after the sign-in check.
 func TestMeasurementUnavailableWhereMemoryCannotBeRead(t *testing.T) {
 	ran := false

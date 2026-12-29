@@ -34,8 +34,8 @@ const (
 	saveReserve = 1_000_000_000
 	smallWork   = 64_000_000
 	// heavyUnreadLimit is the most it may use where the computer's memory
-	// cannot be read, as on Windows (sysmem.Supported), or a limit set for
-	// this program cannot.
+	// cannot be read (sysmem.Supported), or a limit set for this program
+	// cannot.
 	heavyUnreadLimit = 1 << 30
 )
 

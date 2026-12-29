@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//go:build !darwin && !linux
+//go:build !darwin && !linux && (!windows || !cgo)
 
 package sysmem
 
 import "errors"
 
-// Supported reports whether Read can read memory on this system.
-//
-// Windows is here too: its memory query (GlobalMemoryStatusEx) needs an
-// unsafe pointer conversion, which this codebase's memory-safety gate
-// forbids (owner decision 2026-12-02). Settings therefore disables Measure
-// this computer and MeasureImportCapacity refuses; the limit can still be
-// set by hand.
+// Supported reports whether Read can read memory on this system. Where it
+// cannot, Settings disables Measure this computer and MeasureImportCapacity
+// refuses; the limit can still be set by hand. Windows is here only in a
+// build without C, which checks the source but does not ship.
 const Supported = false
 
 func read() (Info, error) {
