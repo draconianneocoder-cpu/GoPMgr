@@ -11,11 +11,10 @@ import (
 )
 
 // saveBehindWrite runs save while another connection to the same file has an
-// uncommitted write, commits that write, and returns save's error. A save
-// that ends before the commit did not wait for its turn. The 200 ms only
-// gives such a save time to fail; a save that waits passes however slow the
-// machine is.
-func saveBehindWrite(t *testing.T, other *Database, write func(tx *sql.Tx) error, save func() error) error {
+// uncommitted write, commits that write after hold, and returns save's error.
+// A save that ends before the commit did not wait for its turn. hold gives
+// such a save time to fail.
+func saveBehindWrite(t *testing.T, other *Database, hold time.Duration, write func(tx *sql.Tx) error, save func() error) error {
 	t.Helper()
 	tx, err := other.Conn.Begin()
 	if err != nil {
@@ -30,7 +29,7 @@ func saveBehindWrite(t *testing.T, other *Database, write func(tx *sql.Tx) error
 	select {
 	case err := <-done:
 		t.Fatalf("the save did not wait for the write in progress; it returned %v", err)
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(hold):
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit the other write: %v", err)
@@ -64,7 +63,7 @@ func TestSaveWaitsForAnotherConnectionsWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = saveBehindWrite(t, other, func(tx *sql.Tx) error {
+			err = saveBehindWrite(t, other, 200*time.Millisecond, func(tx *sql.Tx) error {
 				_, err := tx.Exec(`UPDATE project SET name = 'Renamed meanwhile' WHERE id = ?`, project.ID)
 				return err
 			}, func() error {
@@ -83,5 +82,41 @@ func TestSaveWaitsForAnotherConnectionsWrite(t *testing.T) {
 				t.Errorf("stored documents = %d, %v; want the waiting save stored once", len(documents), err)
 			}
 		})
+	}
+}
+
+// Saving the largest chart keeps the project locked for about 10 s on the
+// minimum computer. Another save used to give up after 5 s, and the user's
+// change was not stored (MI-8).
+func TestSaveWaitsForALongWrite(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "long.gopmgr")
+	var handles [2]*Database
+	for i := range handles {
+		d, err := InitDB(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.Close() })
+		handles[i] = d
+	}
+	d, other := handles[0], handles[1]
+	project, err := d.UpsertProject(Project{Name: "Long write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = saveBehindWrite(t, other, 6*time.Second, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE project SET name = 'Renamed meanwhile' WHERE id = ?`, project.ID)
+		return err
+	}, func() error {
+		_, err := d.SaveDocument(Document{ProjectID: project.ID, Kind: "charter_word", Title: "Charter"})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("save after a long write: %v", err)
+	}
+	documents, err := d.ListDocuments(project.ID, "")
+	if err != nil || len(documents) != 1 {
+		t.Errorf("stored documents = %d, %v; want the waiting save stored once", len(documents), err)
 	}
 }

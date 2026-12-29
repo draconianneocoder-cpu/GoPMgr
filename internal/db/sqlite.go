@@ -109,12 +109,17 @@ func restoreForeignKeys(ctx context.Context, conn *sql.Conn) error {
 // "database is locked". Taking the lock first, it waits its turn, and what it
 // read still holds when it writes. The few transactions that only read wait
 // too; plain queries never do.
+//
+// _busy_timeout is how long, in milliseconds, a write waits for its turn. It
+// must outlast the writes ahead of it: updating the largest chart that the
+// window can send (64 MiB) kept a project locked for 10 s on the minimum
+// computer, and two of them can be waiting already (MI-8).
 func withConnPragmas(dsn string) string {
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	return dsn + sep + "_foreign_keys=on&_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000&_txlock=immediate"
+	return dsn + sep + "_foreign_keys=on&_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=30000&_txlock=immediate"
 }
 
 // applyStandardPragmas applies the pragmas that have no DSN form.
