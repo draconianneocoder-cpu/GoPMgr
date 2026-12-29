@@ -12,6 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // the copy never outlive the view.
   import { onDestroy, onMount } from 'svelte';
   import Spinner from '../Spinner.svelte';
+  import { projectStatusLabel } from '../../project-status';
 
   type Tab = 'summary' | 'schedule' | 'costs' | 'documents';
 
@@ -196,8 +197,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <Spinner label="Loading…" class="py-4" />
         {:else if tab === 'summary'}
           <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
-            <dt class="text-slate-500">Status</dt><dd>{view.project.status || '—'}</dd>
-            <dt class="text-slate-500">Phase</dt><dd>{view.project.phase || '—'}</dd>
+            <dt class="text-slate-500">Status</dt><dd class="first-letter:uppercase">{view.project.status ? projectStatusLabel(view.project.status) : '—'}</dd>
+            <dt class="text-slate-500">Phase</dt><dd class="first-letter:uppercase">{view.project.phase || '—'}</dd>
             <dt class="text-slate-500">Start</dt><dd>{formatDate(view.project.start_date)}</dd>
             <dt class="text-slate-500">End</dt><dd>{formatDate(view.project.end_date)}</dd>
             <dt class="text-slate-500">Budget</dt>

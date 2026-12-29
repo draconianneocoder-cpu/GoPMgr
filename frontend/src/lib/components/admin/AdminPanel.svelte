@@ -714,7 +714,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <button
               onclick={printRecoveryCode}
               disabled={printingCode || !chosenPrinter}
-              class="text-[11px] bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white px-2 py-1.5 rounded"
+              class="text-[11px] bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-100 px-2 py-1.5 rounded"
             >{printingCode ? 'Printing…' : 'Print'}</button>
           </div>
           <p class="text-[11px] text-slate-500">

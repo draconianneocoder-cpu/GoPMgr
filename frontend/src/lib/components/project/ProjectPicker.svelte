@@ -192,7 +192,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <button
                   onclick={() => (confirmingDelete = p.path)}
                   disabled={busyPath === p.path}
-                  class="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded bg-slate-800 hover:bg-red-600/80 hover:text-white disabled:opacity-50 text-slate-400"
+                  class="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded bg-slate-800 hover:bg-red-700 hover:text-white disabled:opacity-50 text-slate-400"
                   aria-label={`Delete ${p.name}`}
                 >
                   Delete

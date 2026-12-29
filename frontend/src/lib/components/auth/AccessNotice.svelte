@@ -78,7 +78,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <p class="text-xs text-slate-300" role="alert">
       {t('adminAccess.notice.checkFailed', { error: loadError })}
     </p>
-    <button type="button" onclick={load} class="text-xs text-slate-300 hover:text-white underline">{t('common.tryAgain')}</button>
+    <button type="button" onclick={load} class="text-xs text-slate-300 hover:text-slate-50 underline">{t('common.tryAgain')}</button>
   </section>
 {:else if notices.length > 0}
   <section
@@ -93,7 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <ul class="text-xs text-slate-200 space-y-2">
         {#each accesses as n (n.id)}
           <li>
-            {#each tParts('adminAccess.notice.opened', { actor: n.actor, time: formatTime(n.occurred_at) }) as part}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
+            {#each tParts('adminAccess.notice.opened', { actor: n.actor, time: formatTime(n.occurred_at) }) as part, i (i)}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
             <span class="block text-slate-400">{t('adminAccess.reason', { reason: n.detail })}</span>
           </li>
         {/each}
@@ -104,7 +104,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <ul class="text-xs text-slate-200 space-y-2">
         {#each newKeys as n (n.id)}
           <li>
-            {#each tParts('adminAccess.notice.newKey', { actor: n.actor, time: formatTime(n.occurred_at) }) as part}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
+            {#each tParts('adminAccess.notice.newKey', { actor: n.actor, time: formatTime(n.occurred_at) }) as part, i (i)}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
             <span class="block text-slate-400">{t('adminAccess.reason', { reason: n.detail })}</span>
           </li>
         {/each}
@@ -115,7 +115,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <ul class="text-xs text-slate-200 space-y-2">
         {#each codes as n (n.id)}
           <li>
-            {#each tParts('adminAccess.notice.codes', { actor: n.actor }) as part}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
+            {#each tParts('adminAccess.notice.codes', { actor: n.actor }) as part, i (i)}{#if part.param === 'actor'}<span class="font-semibold">{part.text}</span>{:else}{part.text}{/if}{/each}
           </li>
         {/each}
       </ul>
