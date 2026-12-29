@@ -4,8 +4,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   // HeavyWorkNotice says which task waits and for what, because GoPMgr runs
-  // the tasks that can need much memory one at a time (heavy_queue.go). It
-  // is outside the views: an editor that waits for levelling is inert.
+  // the tasks that can need much memory one at a time (heavy_queue.go), also
+  // when several copies of it are open. It is outside the views: an editor
+  // that waits for levelling is inert.
   import { onMount } from 'svelte';
   import { desktopApi } from '../desktop-api';
   import { desktopRuntime } from '../desktop-runtime';
@@ -15,7 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface HeavyWork {
     revision: number;
-    running: string;
+    running: string; // empty while another open copy has the turn
     waiting: string[];
   }
 
@@ -70,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="mt-1 text-xs text-slate-400">{t('heavy.why')}</p>
       <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt class="text-slate-400">{t('heavy.running')}</dt>
-        <dd>{name(work.running)}</dd>
+        <dd>{work.running ? name(work.running) : t('heavy.elsewhere')}</dd>
         <dt class="text-slate-400">{t('heavy.waiting')}</dt>
         <dd>{work.waiting.map(name).join(', ')}</dd>
       </dl>
