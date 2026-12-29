@@ -785,8 +785,9 @@ Gantt editors do. **They stay as they are**, for two reasons:
 
 - With 2,000 items they need about what the Gantt editor needs for 2,000 tasks with only its
   visible part built (161–163 MiB).
-- The higher figure comes from scrolling, and building less does not lower it. The same drawings
-  with all but about 20 of their parts removed reached almost the same peak.
+- The higher figures come from scrolling, and building less would lower them little. The same
+  drawings with all but about 20 of their parts removed reached between 88% and nearly 100% of
+  the same peak.
 
 Building only the visible part would also have a price: a screen reader finds only what is built.
 
@@ -810,29 +811,36 @@ time, in 0.2 to 5 s:
 
 About three seconds after scrolling, every one was at or below what it took to open. Opening took
 up to 0.2 s, and no frame took longer than 63 ms while an edit was laid out again. With 10,000
-items, one run each and not scrolled, opening took 437–765 MiB and 0.4–1.3 s.
+items, one run each, opening took 437–663 MiB and 0.4–0.8 s.
 
-**What scrolling costs.** One run each, scrolled there and back:
+**What scrolling costs.** The parts were removed from the page after opening, so the editor still
+held its data. One run each with the parts removed, highest memory in MiB:
 
 | Drawing | As built | All but about 20 parts removed |
 | --- | ---: | ---: |
-| Activity, 500 items | 520 | 518 |
-| Activity, 2,000 items | 855 | 830 |
-| WBS, 500 items | 307–312 (two runs) | 285 |
+| WBS, 500 items | 299–312 | 285 |
+| WBS, 2,000 items | 412–415 | 367 |
+| Cause and effect, 500 items | 365–367 | 358 |
+| Workflow, 500 items | 302–303 | 299 |
+| Activity, 500 items | 515–521 | 518 |
+| Activity, 2,000 items | 849–855 | 830 |
+| Fishbone, 500 items | 356–361 | 349 |
 
-So this memory follows the area that passes by and not the items on it.
+So this memory mostly follows the area that passes by and not the items on it.
 
 **In the app** (unsigned local build with the change below, macOS 27, throwaway project), memory
-of the web process in MB, one run each. The highest value is of the whole session so far:
+of the web process in MB, one run each:
 
-| Chart | Open, at rest | Highest | After dragging the scroll bar to the end and back |
+| Chart | Open, at rest | Highest while the scroll bar was dragged | At rest after it |
 | --- | ---: | ---: | ---: |
 | Activity, 500 items | 81 | 192 | 82 |
 | Activity, 2,000 items | 157 | 401 | 166 |
-| WBS, 2,000 items | 202 | not above 401 | 142 |
+| WBS, 2,000 items | 202 | not known, at most 401 | 142, in a narrower window |
 
-Reading the window through its accessibility tree did not change these figures. The old Gantt
-editor had needed far more in the app than in the page; these editors do not.
+Opening needed about what it needs in the page, which the old Gantt editor did not, and reading
+the window through its accessibility tree did not change that. The scrolling figures cannot be
+compared with those of the page: the bar was dragged to the end and back to the middle in about
+twelve steps, so most of the drawing was never on the screen.
 
 **Changed:** the fishbone editor followed every value of its layout, which it only replaces whole.
 It no longer does (`$state.raw`), as in the other four. Opening 2,000 items went from 209–210 to

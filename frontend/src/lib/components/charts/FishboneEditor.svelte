@@ -306,7 +306,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         >
           <g transform="translate(20,20)">
             <!-- edges first so nodes overlay them -->
-            {#each layout.edges as e}
+            {#each layout.edges as e, i (i)}
               <line
                 x1={e.x1}
                 y1={e.y1}
@@ -400,7 +400,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </Button>
           </div>
 
-          {#each cat.causes as _, ci}
+          {#each cat.causes as _, ci (ci)}
             <div class="flex gap-2">
               <input
                 bind:value={cat.causes[ci]}
