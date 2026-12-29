@@ -58,9 +58,8 @@ type GanttLayout struct {
 // rows sorted by (ES, ID). Un-anchored: day offsets only, and date
 // constraints are marked unapplied (no_start).
 func LayoutGantt(doc LayeredDocument) (GanttLayout, error) {
-	tasks := cpmTasksFromDoc(doc)
-	kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
-	if err := scheduleCPM(tasks); err != nil {
+	tasks, err := scheduleWithoutDates(doc)
+	if err != nil {
 		return GanttLayout{}, err
 	}
 	kernel.DetectOverallocations(tasks, nil)

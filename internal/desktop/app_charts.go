@@ -140,7 +140,7 @@ func (a *App) SaveChart(c db.Chart) (db.Chart, error) {
 		return db.Chart{}, errors.New("chart data and configuration must be valid JSON")
 	}
 	if c.Data != "{}" {
-		if _, err := charts.Layout(charts.Kind(c.Kind), c.Data); err != nil {
+		if err := charts.Validate(charts.Kind(c.Kind), c.Data); err != nil {
 			if errors.Is(err, kernel.ErrScheduleTooLong) {
 				return db.Chart{}, scheduleTooLongErr(err)
 			}
@@ -1380,7 +1380,7 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 	// layout errors (a dependency cycle) are left for the editor, where
 	// they can be corrected. Levelled starts count: they are checked on
 	// the anchored schedule.
-	if _, err := charts.Layout(charts.KindCPM, string(blob)); errors.Is(err, kernel.ErrScheduleTooLong) {
+	if err := charts.Validate(charts.KindCPM, string(blob)); errors.Is(err, kernel.ErrScheduleTooLong) {
 		return preparedMSPDIImport{}, fmt.Errorf("this file was not imported: %w", scheduleTooLongErr(err))
 	}
 	if levelled {

@@ -297,6 +297,20 @@ func Layout(kind Kind, rawData string) (LayoutResult, error) {
 	}, ErrEngineNotImplemented
 }
 
+// Validate returns the error that Layout gives for the data. For a schedule
+// it makes no layout, which can take many times the memory of the data.
+func Validate(kind Kind, rawData string) error {
+	if kind != KindCPM && kind != KindGantt {
+		_, err := Layout(kind, rawData)
+		return err
+	}
+	doc, err := dag.ParseLayered(rawData)
+	if err != nil {
+		return err
+	}
+	return dag.CheckSchedule(doc)
+}
+
 // wrap encodes `layout` as JSON and returns a populated LayoutResult.
 func wrap(def Definition, kind Kind, layout interface{}) (LayoutResult, error) {
 	body, err := json.Marshal(layout)
