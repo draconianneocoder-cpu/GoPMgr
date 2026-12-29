@@ -394,7 +394,8 @@ is only ever replaced whole, so it is held in `$state.raw`. The drawing itself i
 **Measured** in a page that mounts the real editors with a stand-in for the backend, in a
 WKWebView on the reference computer (macOS 27), before at `04b807b2` and now at
 `e1097cfa`. Highest memory of the web process in MiB and the time until the drawing was
-there, three runs each. The page is not in the repository.
+there, three runs each. The 10,000 tasks before were opened once, while other work ran, and
+stopped at the limit of the measurement. The page is not in the repository.
 
 | | Before | Now |
 | --- | ---: | ---: |
