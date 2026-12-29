@@ -438,6 +438,34 @@ summary:focus-visible,
   overflow-wrap: break-word;
 }
 
+/* A diagram editor is as high as the window, and its diagram and its panel each
+   scroll on their own, so the fields of a clicked item and the Save button stay
+   on the screen (REL-61). In a very low window, as with a large zoom, the page
+   scrolls as a whole, or the toolbar would leave no room for them. Both are
+   positioned (`relative`), or hidden texts in them would make the page longer. */
+.editor-page {
+  min-height: 100vh;
+}
+/* The Gantt editor has no panel: its page scrolls under the toolbar. It builds
+   only the rows in view, and in an element that scrolls on its own WebKit can
+   leave the page's scroll position behind what it shows after a quick drag of
+   the scroll bar, so rows were missing. */
+@media (min-height: 30rem) {
+  .editor-page {
+    height: 100vh;
+  }
+  .editor-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  /* What gets the focus is scrolled to below the toolbar, not behind it. In a
+     narrow window the toolbar takes several lines. */
+  html:has(.editor-bar) {
+    scroll-padding-top: 10rem;
+  }
+}
+
 /* Screen-reader-only helper — used by GanttChart for a11y labels. */
 .sr-only {
   position: absolute;
