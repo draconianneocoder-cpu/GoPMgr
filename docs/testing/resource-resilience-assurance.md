@@ -582,6 +582,12 @@ NOT RUN: PERT and network charts in the app, the web views on Ubuntu and Windows
 8 GB computer. **Open:** the memory for 50,000 tasks, and an agreed limit for an open chart.
 A separate model, not an independent human, reviewed the plan and the code.
 
+**Correction, 2026-12-29 (REL-60).** This change broke the diagram of every chart without links, because
+the backend sent `null` for an empty list of links. The tests, the measurements and the check in
+the app had used charts with links, or lists written by hand. The nine drawing editors were then
+opened on layouts that the backend wrote for charts with no tasks, with one task and with a stored
+`null`: 9 of 27 failed with the layouts from before the fix, and none after it.
+
 ### Drawing the visible part of the Gantt editor (MI-10)
 
 The Gantt editor built a table row, a bar and a list entry for every task and link: 239,215
