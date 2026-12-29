@@ -1,5 +1,5 @@
 {
-  "next_id": 294,
+  "next_id": 295,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2769,6 +2769,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/administrator-view-copy-owner-decision-2026-12-28.md",
       "summary": "Owner decision, 2026-12-28: the administrator's view takes one snapshot of the project"
+    },
+    {
+      "id": "DOC-0294",
+      "path": "docs/review/heavy-work-memory-owner-decision-2026-12-28.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/heavy-work-memory-owner-decision-2026-12-28.md",
+      "summary": "Owner decision, 2026-12-28: five memory limits for large tasks, one at a time, with 1 GB kept free for saving"
     }
   ],
   "planned": [

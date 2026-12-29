@@ -248,7 +248,7 @@ func TestHeavyTasksWaitForTheirTurn(t *testing.T) {
 			t.Fatalf("%s: saving while it waits: %v", name, err)
 		}
 
-		app.StopWaitingWork(string(tc.kind))
+		app.StopWaitingWork("")
 		want := errHeavyWaitStopped
 		if tc.kind == heavySimulation || tc.kind == heavyRiskReport {
 			want = errSimulationStopped // MonteCarloPanel.svelte matches its text
@@ -335,7 +335,7 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 		for _, tc := range []struct {
 			kind heavyKind
 			call context.Context
-		}{{heavyRiskReport, nil}, {heavyScheduleExport, nil}, {heavyScheduleAudit, page}, {heavyLevelling, nil}} {
+		}{{heavyRiskReport, nil}, {heavyScheduleExport, nil}, {heavyScheduleAudit, page}, {heavyLevelling, nil}, {heavyReportCheck, nil}} {
 			done := make(chan error, 1)
 			results[tc.kind] = done
 			go func() {
@@ -348,16 +348,20 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 			}()
 			synctest.Wait()
 		}
-		want := []heavyKind{heavyRiskReport, heavyScheduleExport, heavyScheduleAudit, heavyLevelling}
+		want := []heavyKind{heavyRiskReport, heavyScheduleExport, heavyScheduleAudit, heavyLevelling, heavyReportCheck}
 		if last.Running != heavySimulation || !slices.Equal(last.Waiting, want) {
 			t.Errorf("the window was told %+v, want the simulation running and %v waiting", last, want)
 		}
 
 		app.StopSimulations()
+		app.StopWaitingWork(string(heavyReportCheck))
 		leavePage()
 		synctest.Wait()
 		if err := <-results[heavyRiskReport]; !errors.Is(err, errSimulationStopped) {
 			t.Errorf("waiting risk report: %v, want %v", err, errSimulationStopped)
+		}
+		if err := <-results[heavyReportCheck]; !errors.Is(err, errHeavyWaitStopped) {
+			t.Errorf("waiting report check: %v, want %v", err, errHeavyWaitStopped)
 		}
 		if err := <-results[heavyScheduleAudit]; !errors.Is(err, context.Canceled) {
 			t.Errorf("cancelled audit: %v, want %v", err, context.Canceled)
@@ -415,5 +419,23 @@ func TestGnuPGSigningHoldsNoTurn(t *testing.T) {
 	}
 	if held != 0 {
 		t.Error("the turn was held while the signer waited for the user")
+	}
+}
+
+// Signing out ends the tasks that wait. One that is just about to wait then
+// is not among them yet, so the scope it was asked for in must refuse it,
+// without keeping the turn.
+func TestAHeavyTaskOfAnEarlierSessionDoesNotStart(t *testing.T) {
+	t.Parallel()
+	app, _, _ := newMonteCarloTestApp(t)
+	scope := app.heavyScope()
+	app.mu.Lock()
+	app.epoch++
+	app.mu.Unlock()
+	if _, err := app.startHeavy(heavyTableImport, scope, nil); !errors.Is(err, errSessionChanged) {
+		t.Errorf("err = %v, want %v", err, errSessionChanged)
+	}
+	if held := len(app.heavy.tasks); held != 0 {
+		t.Error("the refused task kept the turn")
 	}
 }

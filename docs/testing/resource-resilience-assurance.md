@@ -305,6 +305,55 @@ stays open. A separate model, not an independent human, reviewed the plan for th
 first two changes and the finished work. The change to the validation was added after
 that plan, when the measurement showed that the layout set the peak.
 
+### One large task at a time (MI-5)
+
+Until 2026-12-28 only simulations waited for each other. A levelling, an import and
+a report could hold their memory together, and the simulation's limit did not count
+them. The owner [decided](../review/heavy-work-memory-owner-decision-2026-12-28.md) that
+large tasks share one limit and take turns, and that 1 GB stays free for saving.
+
+- **Turn.** `heavyQueue` runs the tasks that the decision lists one at a time, in the
+  order they were asked for. Each waits before it reads a chart, a document or an imported
+  file, and holds no lock or transaction. It gives its turn up before a save dialog opens
+  and before GnuPG can ask for a passphrase.
+- **Same project.** A task that waited checks that the project and the session are the
+  ones it was asked for in. Closing the project, signing out and closing the window
+  end the wait. Nothing is written then.
+- **What the user sees.** After half a second of waiting, a notice names what is in progress and
+  what waits, with **Stop waiting**. Leaving the editor also ends the wait of a
+  levelling, which would otherwise change the chart later.
+- **Reserve.** Where the system says how much memory is free (Linux), a simulation
+  leaves 1 GB of it alone. On an 8 GB computer the 25% share is the lower limit until
+  less than about 4 GB is free; the reserve decides below 2 GB.
+
+**Measured** with 50,000 tasks (10.8 MB): levelling, a report with a schedule audit, and
+the schedule as ODT, asked for at the same moment, at `e0640845` ("before") and
+`d72ae394` ("now"). Memory is the growth of the process in MB, two runs each.
+
+| | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Highest memory | 838–934 | 482–491 | 1074–1122 | 365–366 |
+| Highest Go heap | 745–799 | 298 | 879–924 | 282–297 |
+| Time until all three are done | 2.2 s | 3.7 s | 7.6 s | 11.5–11.6 s |
+
+Together they take longer now, as decided. One of them alone takes as long as before.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 | Partial: installed memory is read for the simulation only |
+| MEM-02, MEM-03 | Partial: the tasks take turns under one share, but only the simulation is estimated and held to it. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document, whole-file work and other copies of GoPMgr are not counted |
+| MEM-04 | Partial: first come, first served, and each wait can be ended. The number of waiting tasks and their age are not limited |
+| MEM-05 | Partial: saving takes no turn, and a test saves while each task waits. Only the simulation leaves the reserve alone |
+| MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
+| MEM-07 | Partial: a turn is given up when the task has returned. Except for simulations and audits, a running task cannot be stopped |
+| MEM-10 | Partial: project and session are checked after the wait. A change to the chart during the wait is used, because the chart is read afterwards |
+| MEM-11 | Partial: waiting is shown and can be ended. The editor stays frozen while its levelling waits. The notice was tested in jsdom, not in the installed app |
+| MEM-12 | Results are unchanged: a task computes as before once it has its turn. MEM-T cases were not run |
+
+Not tested: that the turn is given up before a save dialog, which only the native window
+opens. Windows and an 8 GB computer were not measured. A separate model, not an
+independent human, reviewed the plan.
+
 ### Password settings (MI-6)
 
 Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for
