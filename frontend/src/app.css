@@ -459,9 +459,10 @@ summary:focus-visible,
     top: 0;
     z-index: 10;
   }
-  /* What gets the focus is scrolled to below the toolbar, not behind it. */
+  /* What gets the focus is scrolled to below the toolbar, not behind it. In a
+     narrow window the toolbar takes several lines. */
   html:has(.editor-bar) {
-    scroll-padding-top: 6rem;
+    scroll-padding-top: 10rem;
   }
 }
 

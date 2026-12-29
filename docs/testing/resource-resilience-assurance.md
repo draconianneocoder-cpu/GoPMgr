@@ -848,9 +848,15 @@ which now scrolls on its own and was not scrolled in this run.
 The Gantt editor still scrolls with the page. In an area of its own it lost rows in the app: when
 its scroll bar was dragged quickly and let go while moving, WebKit showed the new place but told the
 page the one before it (2 of 5 drags), so the rows for the place shown were not built. With the
-page scrolling, 15 such drags left no row out. In the CPM editor, which also builds only the
-visible part, and in the activity editor the reported and the shown place agreed after all of 22
-and 6 such drags.
+page scrolling, 15 such drags left no row out.
+
+The editors with an area of their own were dragged in the same way in the app, and showed no such
+fault:
+
+- CPM, 6,000 tasks, which also builds only the visible part: no item was missing after 22 drags
+  downward and 6 sideways, and in the 22 the reported and the shown place agreed.
+- Activity, 500 items: after 13 drags that ended far down, a click on an item selected the item
+  shown there. The other 8 ended near the top or were followed by a click on an empty place.
 
 **In the app** (unsigned local build with the change below, macOS 27, throwaway project), memory
 of the web process in MB, one run each:
