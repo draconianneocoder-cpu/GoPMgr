@@ -124,7 +124,8 @@ not routed directly.
   // State
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<LayeredDoc>({ nodes: [], edges: [] });
-  let layout = $state<{ nodes: any[]; edges: any[]; width: number; height: number }>({
+  // Only replaced whole, so its entries need not be followed one by one.
+  let layout = $state.raw<{ nodes: any[]; edges: any[]; width: number; height: number }>({
     nodes: [],
     edges: [],
     width: 0,

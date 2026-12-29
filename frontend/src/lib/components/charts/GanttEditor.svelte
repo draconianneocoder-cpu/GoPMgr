@@ -48,7 +48,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<GDoc>({ nodes: [], edges: [] });
-  let layout = $state<GanttLayout>({ rows: [], deps: [], horizon: 0, anchored: false });
+  // Only replaced whole, so its rows need not be followed one by one.
+  let layout = $state.raw<GanttLayout>({ rows: [], deps: [], horizon: 0, anchored: false });
   // The layout's annotated document says when the schedule changed since
   // levelling; the editor keeps its own stored document.
   let levellingStale = $state(false);
@@ -296,12 +297,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     onEdit();
   }
 
-  function nodeFor(id: string): GNode | undefined {
-    return doc.nodes.find((n) => n.id === id);
-  }
+  // Found by ID and not by searching: each table row and link that searches
+  // the tasks follows every one it passes (MI-10).
+  const nodeById = $derived(new Map(doc.nodes.map((n) => [n.id, n])));
 
   function labelFor(id: string): string {
-    return nodeFor(id)?.label ?? id;
+    return nodeById.get(id)?.label ?? id;
   }
 
 
@@ -439,7 +440,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </thead>
         <tbody>
           {#each layout.rows as r (r.id)}
-            {@const n = nodeFor(r.id)}
+            {@const n = nodeById.get(r.id)}
             {#if n}
               <tr class="border-t border-slate-900" style="height: {rowH}px">
                 <td class="px-2">

@@ -87,7 +87,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<AcDoc>({ swimlanes: [], nodes: [], edges: [] });
-  let layout = $state<Layout>({ nodes: [], edges: [], swimlanes: [], width: 0, height: 0 });
+  // Only replaced whole, so its items need not be followed one by one. Links
+  // find theirs by ID: searching the list for each one is slow and, on $state,
+  // follows every item it passes (MI-10).
+  let layout = $state.raw<Layout>({ nodes: [], edges: [], swimlanes: [], width: 0, height: 0 });
+  const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>(null);
   let pendingEdge = $state<string | null>(null);
   let status = $state('');
@@ -418,8 +422,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
             <!-- Edges -->
             {#each layout.edges as e, i (i)}
-              {@const from = layout.nodes.find((n) => n.id === e.from)}
-              {@const to = layout.nodes.find((n) => n.id === e.to)}
+              {@const from = placeById.get(e.from)}
+              {@const to = placeById.get(e.to)}
               {#if from && to}
                 <path
                   d={edgePath(from, to)}
