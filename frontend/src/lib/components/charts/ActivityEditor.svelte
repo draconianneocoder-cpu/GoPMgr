@@ -31,6 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { insertAt, once, refuseUndo, restoreNode } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import {
     shapePath,
     shapeFill,
@@ -330,7 +331,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Activity Diagram</h1>
+      <ChartHeading kind={t('chart.kind.activity')} name={chart?.title} />
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <SavedAt at={lastSavedAt} />

@@ -27,6 +27,7 @@ not routed directly.
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import type { Snippet } from 'svelte';
 
   interface LayeredNode {
@@ -566,7 +567,7 @@ not routed directly.
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{headingLabel}</h1>
+      <ChartHeading kind={headingLabel} name={chart?.title} />
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <SavedAt at={lastSavedAt} />

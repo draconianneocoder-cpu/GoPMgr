@@ -26,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from '../../autosave.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   interface FishboneCategory {
     name: string;
@@ -264,7 +265,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         &larr; Dashboard
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Fishbone Diagram</h1>
+      <ChartHeading kind={t('chart.kind.fishbone')} name={chart?.title} />
     </div>
     <div class="flex items-center gap-2">
       <SavedAt at={lastSavedAt} />

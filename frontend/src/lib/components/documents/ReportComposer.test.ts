@@ -45,6 +45,15 @@ describe('ReportComposer migrated header "&larr; Dashboard" button', () => {
   });
 });
 
+describe('ReportComposer document kinds', () => {
+  it('names the kind of a document as the Dashboard does', async () => {
+    app.ListDocumentSummaries = vi.fn(async () => [{ id: 'doc-1', title: 'Kickoff', kind: 'charter_word', version: 1, status: 'draft' }]);
+    app.ListDocumentKinds = vi.fn(async () => [{ kind: 'charter_word', name: 'Project Charter' }]);
+    const { findByText } = render(ReportComposer);
+    expect(await findByText(/^Project Charter · v1 · draft$/)).toBeInTheDocument();
+  });
+});
+
 describe('ReportComposer schedule audits', () => {
   it('exports an audit section with no document ID, and allows signing it', async () => {
     app.ListChartSummaries = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);

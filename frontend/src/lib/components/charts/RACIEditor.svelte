@@ -31,6 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { insertAt, once, refuseUndo } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
+  import ChartHeading from './ChartHeading.svelte';
   import { formatTime, t } from '../../i18n/i18n.svelte';
   import SavedAt from './SavedAt.svelte';
 
@@ -267,7 +268,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="nav" onclick={() => goto('dashboard')}>
         {t('chart.dashboard')}
       </Button>
-      <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">{t('raci.title')}</h1>
+      <ChartHeading kind={t('raci.title')} name={chart?.title} />
       {#if layout.validation.error_count > 0}
         <span class="text-xs px-2 py-1 bg-red-900 text-red-200 rounded-full">
           {t('raci.issues', { count: layout.validation.error_count })}

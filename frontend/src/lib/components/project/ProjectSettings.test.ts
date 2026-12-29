@@ -1121,6 +1121,7 @@ describe('what-if scenarios', () => {
     const chart = { id: 'chart-1', kind: 'cpm', title: 'Plan', updated_at: '' };
     const copy = { ...chart, project_id: 'project-1', data: '{}', id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
     Object.assign(app, {
+      ListChartKinds: vi.fn(async () => [{ kind: 'cpm', name: 'Critical Path Method' }]),
       ListChartSummaries: vi.fn(async () => [chart]),
       ListScheduleBaselineSummaries: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
       SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
@@ -1141,6 +1142,7 @@ describe('what-if scenarios', () => {
     await fireEvent.click(getByRole('button', { name: 'Copy chart into scenario' }));
     await findByText('Copied chart into scenario.');
     expect(app.BranchScenarioChart).toHaveBeenCalledWith('scenario-1', 'chart-1', 'base-1');
+    expect(getByRole('button', { name: 'Compare to baseline' }).closest('div')!.parentElement).toHaveTextContent('Critical Path Method · from a baseline');
 
     await fireEvent.click(getByRole('button', { name: 'Compare to baseline' }));
     expect(await findByText('Pour slab')).toBeInTheDocument();

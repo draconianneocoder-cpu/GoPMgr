@@ -18,6 +18,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import { insertAt, once, refuseUndo } from './undo-restore';
   import Button from '../Button.svelte';
+  import { t } from '../../i18n/i18n.svelte';
+  import ChartHeading from './ChartHeading.svelte';
 
   interface RiskItem {
     id: string;
@@ -190,7 +192,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
       <div class="flex items-center gap-4">
         <Button variant="nav" onclick={() => goto('dashboard')}>&larr; Dashboard</Button>
-        <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">Risk Matrix</h1>
+        <ChartHeading kind={t('chart.kind.riskMatrix')} name={chart?.title} />
       </div>
       <div class="flex items-center gap-2">
         <SavedAt at={lastSavedAt} />
