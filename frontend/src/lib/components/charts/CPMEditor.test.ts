@@ -141,7 +141,7 @@ describe('CPMEditor refused large tasks', () => {
     ['Histogram', 'GenerateResourceHistogram', 'the resource histogram was not made'],
   ])('announces why %s was refused and keeps saying so until the next task', async (button, method, outcome) => {
     const app = installApp({ [method]: vi.fn(async () => { throw new Error(outcome); }) });
-    const { getByRole, findByRole, queryByText } = render(CPMEditor);
+    const { getByRole, findByRole, findByText, queryByText } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await fireEvent.click(getByRole('button', { name: button }));
@@ -149,9 +149,17 @@ describe('CPMEditor refused large tasks', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getByRole('alert')).toHaveTextContent(outcome);
 
-    (app as Record<string, unknown>).GenerateResourceHistogram = vi.fn(async () => ({ id: 'h', title: 'Usage' }));
+    const refused = app[method];
+    app.GenerateResourceHistogram = vi.fn(async () => ({ id: 'h', title: 'Usage' }));
     await fireEvent.click(getByRole('button', { name: 'Histogram' }));
     await waitFor(() => expect(queryByText(outcome)).toBeNull());
+
+    // A refusal right after a success does not stand beside "saved".
+    expect(await findByText('Histogram saved: Usage')).toBeInTheDocument();
+    app[method] = refused;
+    await fireEvent.click(getByRole('button', { name: button }));
+    await waitFor(() => expect(getByRole('alert')).toBeInTheDocument());
+    expect(queryByText('Histogram saved: Usage')).toBeNull();
   });
 });
 

@@ -216,7 +216,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function levelResources() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
-    failure = '';
+    failure = resourceMsg = '';
     resourceWarn = '';
     resourceWarnTitle = '';
     try {
@@ -275,7 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function previewSplitting() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
-    failure = '';
+    failure = resourceMsg = '';
     splitPreviewMsg = '';
     splitPreviewTitle = '';
     try {
@@ -293,7 +293,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function generateHistogram() {
     if (!session.editingId || resourceBusy) return;
     resourceBusy = true;
-    failure = '';
+    failure = resourceMsg = '';
     try {
       const chart = await desktopApi.GenerateResourceHistogram(session.editingId);
       flashResourceMsg(t('cpm.histogramSaved', { title: chart.title }));
@@ -314,7 +314,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // from one schedule never bleeds into another.
   $effect(() => {
     session.editingId;
-    failure = '';
+    failure = resourceMsg = '';
     resourceWarn = '';
     resourceWarnTitle = '';
     splitPreviewMsg = '';
