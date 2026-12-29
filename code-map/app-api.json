@@ -335,7 +335,7 @@
     {
       "method": "CheckLatestVersion",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1139,
+      "line": 1159,
       "params": "",
       "returns": "update.Status, error",
       "uses_internal_packages": [
@@ -345,7 +345,7 @@
     {
       "method": "CheckOpenProject",
       "file": "internal/desktop/app_documents.go",
-      "line": 581,
+      "line": 589,
       "params": "",
       "returns": "OpenProjectCheck, error",
       "uses_internal_packages": []
@@ -353,7 +353,7 @@
     {
       "method": "ChooseCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1177,
+      "line": 1197,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -361,7 +361,7 @@
     {
       "method": "ChooseTSARootCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1200,
+      "line": 1220,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -429,7 +429,7 @@
     {
       "method": "ComputeBudget",
       "file": "internal/desktop/app_foundation.go",
-      "line": 864,
+      "line": 878,
       "params": "",
       "returns": "BudgetSummaryWire, error",
       "uses_internal_packages": [
@@ -571,7 +571,7 @@
     {
       "method": "DeleteDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 282,
+      "line": 284,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -665,7 +665,7 @@
     {
       "method": "DismissOpenProjectCheck",
       "file": "internal/desktop/app_documents.go",
-      "line": 613,
+      "line": 621,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -673,7 +673,7 @@
     {
       "method": "DownloadAndInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1154,
+      "line": 1174,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -737,7 +737,7 @@
     {
       "method": "ExportCombinedReport",
       "file": "internal/desktop/app_documents.go",
-      "line": 319,
+      "line": 321,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -747,7 +747,7 @@
     {
       "method": "ExportCombinedReportGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 489,
+      "line": 495,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -758,7 +758,7 @@
     {
       "method": "ExportCombinedReportSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 371,
+      "line": 375,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -766,7 +766,7 @@
     {
       "method": "ExportCombinedReportWithOptions",
       "file": "internal/desktop/app_documents.go",
-      "line": 327,
+      "line": 329,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, options CombinedReportOptions",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -786,7 +786,7 @@
     {
       "method": "ExportDocumentDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 798,
+      "line": 806,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -797,7 +797,7 @@
     {
       "method": "ExportDocumentODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 807,
+      "line": 815,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -808,7 +808,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1326,
+      "line": 1341,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -818,7 +818,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1399,
+      "line": 1414,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -830,7 +830,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1448,
+      "line": 1463,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -861,7 +861,7 @@
     {
       "method": "ExportScheduleReportCSV",
       "file": "internal/desktop/app_documents.go",
-      "line": 834,
+      "line": 842,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -871,7 +871,7 @@
     {
       "method": "ExportScheduleReportDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 816,
+      "line": 824,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -881,7 +881,7 @@
     {
       "method": "ExportScheduleReportHTML",
       "file": "internal/desktop/app_documents.go",
-      "line": 840,
+      "line": 848,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -891,7 +891,7 @@
     {
       "method": "ExportScheduleReportMSPDI",
       "file": "internal/desktop/app_documents.go",
-      "line": 847,
+      "line": 855,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -901,7 +901,7 @@
     {
       "method": "ExportScheduleReportODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 822,
+      "line": 830,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -911,7 +911,7 @@
     {
       "method": "ExportScheduleReportPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 828,
+      "line": 836,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -932,7 +932,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 954,
+      "line": 958,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1050,7 +1050,7 @@
     {
       "method": "ImportDatasetForAnalysis",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1096,
+      "line": 1110,
       "params": "",
       "returns": "analytics.Dataset, error",
       "uses_internal_packages": [
@@ -1070,7 +1070,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 1085,
+      "line": 1102,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": []
@@ -1258,7 +1258,7 @@
     {
       "method": "ListHolidays",
       "file": "internal/desktop/app_foundation.go",
-      "line": 841,
+      "line": 855,
       "params": "fromISO string, toISO string",
       "returns": "[]calendar.HolidayEvent, error",
       "uses_internal_packages": [
@@ -1379,7 +1379,7 @@
     {
       "method": "MeasureImportCapacity",
       "file": "internal/desktop/import_capacity.go",
-      "line": 393,
+      "line": 377,
       "params": "",
       "returns": "CapacityReportWire, error",
       "uses_internal_packages": []
@@ -1491,7 +1491,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 872,
+      "line": 874,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1522,7 +1522,7 @@
     {
       "method": "QuitToInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1170,
+      "line": 1190,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1540,7 +1540,7 @@
     {
       "method": "RepairAndSwap",
       "file": "internal/desktop/app_documents.go",
-      "line": 637,
+      "line": 645,
       "params": "",
       "returns": "db.RepairResult, error",
       "uses_internal_packages": [
@@ -1611,7 +1611,7 @@
     {
       "method": "RunPortfolioAnalytics",
       "file": "internal/desktop/app_foundation.go",
-      "line": 899,
+      "line": 913,
       "params": "",
       "returns": "PortfolioSummaryWire, error",
       "uses_internal_packages": [

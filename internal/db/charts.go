@@ -262,29 +262,57 @@ func (db *Database) GetChart(id string) (Chart, error) {
 	return scanChart(row)
 }
 
-// ChartExtent is how large a chart is.
+// ChartExtent is how large a chart is. All but Bytes are 0 if they were not
+// counted.
 type ChartExtent struct {
 	Bytes        int64 // of Data
-	Nodes, Edges int   // 0 if they were not counted
+	Nodes, Edges int
+	// TaskDays is an upper bound on the days that tasks book resources for:
+	// each task's days, at most 100,001, once for each of its assignments. A
+	// few long tasks can hold more of them than a large chart.
+	TaskDays int64
 }
 
 // ChartExtent measures a chart without loading it, so that a caller can
-// refuse one too large to load. SQLite reads the whole of Data to count the
-// nodes and edges, so a chart of more than countUpTo bytes is not counted,
-// nor is one whose Data is not JSON. The counts can differ from what decoding
+// refuse one too large to load. SQLite reads the whole of Data to count what
+// it holds, so a chart of more than countUpTo bytes is not counted, nor is
+// one whose Data is not JSON. The counts can differ from what decoding
 // the chart gives: Go also takes a list named "Nodes" for the nodes.
 func (db *Database) ChartExtent(id string, countUpTo int64) (ChartExtent, error) {
 	var e ChartExtent
 	err := db.Conn.QueryRow(`
-		SELECT octet_length(data),
-			CASE WHEN octet_length(data) <= ?1 AND json_valid(data) THEN COALESCE(json_array_length(data, '$.nodes'), 0) ELSE 0 END,
-			CASE WHEN octet_length(data) <= ?1 AND json_valid(data) THEN COALESCE(json_array_length(data, '$.edges'), 0) ELSE 0 END
-		FROM charts WHERE id = ?2
-	`, countUpTo, id).Scan(&e.Bytes, &e.Nodes, &e.Edges)
+		SELECT octet_length(c.data),
+			COALESCE(json_array_length(k.counted, '$.nodes'), 0),
+			COALESCE(json_array_length(k.counted, '$.edges'), 0),
+			COALESCE((
+				SELECT SUM((MIN(CAST(json_extract(n.value, '$.duration') AS INTEGER), 100000) + 1) * json_array_length(n.value, '$.assignments'))
+				FROM json_each(k.counted, '$.nodes') AS n
+				WHERE n.type = 'object' AND CAST(json_extract(n.value, '$.duration') AS REAL) > 0
+			), 0)
+		FROM charts AS c, (
+			SELECT CASE WHEN octet_length(data) <= ?1 AND json_valid(data) THEN data END AS counted
+			FROM charts WHERE id = ?2
+		) AS k
+		WHERE c.id = ?2
+	`, countUpTo, id).Scan(&e.Bytes, &e.Nodes, &e.Edges, &e.TaskDays)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ChartExtent{}, ErrNoChart
 	}
 	return e, err
+}
+
+// FindChartByConfig returns the ID and version of the newest chart of a kind
+// whose Config is exactly config, without loading any chart.
+func (db *Database) FindChartByConfig(projectID, kind, config string) (id string, version int64, err error) {
+	err = db.Conn.QueryRow(`
+		SELECT id, version FROM charts
+		WHERE project_id = ? AND kind = ? AND config = ?
+		ORDER BY updated_at_unixnano DESC LIMIT 1
+	`, projectID, kind, config).Scan(&id, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, ErrNoChart
+	}
+	return id, version, err
 }
 
 // chartVersionColumn is the SELECT expression for a chart's version: the
@@ -377,6 +405,27 @@ func (db *Database) ListChartSummaries(projectID, kind string) ([]ChartSummary, 
 		})
 	}
 	return out, nil
+}
+
+// NewestChartID returns the ID of the chart that ListCharts puts first,
+// without loading any, or ErrNoChart.
+func (db *Database) NewestChartID(projectID, kind string) (string, error) {
+	summaries, err := db.ListChartSummaries(projectID, kind)
+	if err != nil {
+		return "", err
+	}
+	if len(summaries) > 0 {
+		return summaries[0].ID, nil
+	}
+	// A table that cannot hold a chart is damaged, not empty.
+	present, err := db.columnSet("charts")
+	if err != nil {
+		return "", err
+	}
+	if _, ok := present["data"]; !ok && len(present) > 0 {
+		return "", errors.New("the charts table has no data column")
+	}
+	return "", ErrNoChart
 }
 
 // columns comes only from the caller's fixed projection.

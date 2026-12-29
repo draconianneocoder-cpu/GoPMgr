@@ -435,7 +435,7 @@ func TestAHeavyTaskOfAnEarlierSessionDoesNotStart(t *testing.T) {
 	app.mu.Lock()
 	app.epoch++
 	app.mu.Unlock()
-	if _, err := app.startHeavy(heavyTableImport, scope, nil); !errors.Is(err, errSessionChanged) {
+	if _, err := app.startHeavy(heavyTableImport, scope, nil, nil); !errors.Is(err, errSessionChanged) {
 		t.Errorf("err = %v, want %v", err, errSessionChanged)
 	}
 	if held := len(app.heavy.tasks); held != 0 {

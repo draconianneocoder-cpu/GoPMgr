@@ -1,5 +1,5 @@
 {
-  "next_id": 295,
+  "next_id": 296,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2777,6 +2777,14 @@
       "status": "accepted",
       "status_evidence": "docs/review/heavy-work-memory-owner-decision-2026-12-28.md",
       "summary": "Owner decision, 2026-12-28: five memory limits for large tasks, one at a time, with 1 GB kept free for saving"
+    },
+    {
+      "id": "DOC-0295",
+      "path": "docs/review/heavy-work-share-owner-decision-2026-12-29.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/heavy-work-share-owner-decision-2026-12-29.md",
+      "summary": "Owner decision, 2026-12-29: 25% of memory for imports too, and tasks of up to 64 MB run when little is free"
     }
   ],
   "planned": [

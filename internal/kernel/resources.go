@@ -285,6 +285,25 @@ func ResourceUsage(tasks map[string]*Task) map[string][]float64 {
 	return usage
 }
 
+// UsageSize gives how many profiles ResourceUsage builds from the tasks, and
+// the days in each, without building them.
+func UsageSize(tasks map[string]*Task) (resources, days int) {
+	seen := make(map[string]bool)
+	for _, t := range tasks {
+		if len(t.WorkDays) == 0 {
+			if _, _, occupies := taskSpan(t); !occupies {
+				continue
+			}
+		}
+		for _, a := range t.Assignments {
+			if a.Resource != "" {
+				seen[a.Resource] = true
+			}
+		}
+	}
+	return len(seen), resourceHorizon(tasks)
+}
+
 func resourceHorizon(tasks map[string]*Task) int {
 	horizon := 0
 	for _, t := range tasks {
@@ -569,12 +588,28 @@ func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]i
 // per day, the units of bookings that cover the day whole (summed, with the
 // smallest of their capacities that day) and the part-day pieces. A
 // multi-day booking adds its interior days to the whole-day totals; only
-// its part-day ends are listed, so whole-day
-// schedules keep the memory and time of the earlier per-day totals.
+// its part-day ends are listed. The whole-day totals are kept in pages, and
+// only pages with a booking exist: a row of every day for each resource took
+// gigabytes when many resources each work for a few days of a long schedule.
 type resourceBookings struct {
-	whole    []float64 // summed units of whole-day bookings
-	wholeCap []float64 // smallest capacity among them; +Inf when none
-	part     map[int][]occupancy
+	whole []*bookingPage // day d is in page d/bookingPageDays
+	part  map[int][]occupancy
+}
+
+const bookingPageDays = 32
+
+type bookingPage [bookingPageDays]struct {
+	units    float64 // summed units of whole-day bookings
+	capacity float64 // smallest capacity among them; +Inf when none
+}
+
+// wholeOn returns the whole-day bookings of day d.
+func (b *resourceBookings) wholeOn(d int) (units, capacity float64) {
+	if page := d / bookingPageDays; page < len(b.whole) && b.whole[page] != nil {
+		day := &b.whole[page][d%bookingPageDays]
+		return day.units, day.capacity
+	}
+	return 0, math.Inf(1)
 }
 
 // add books units over [lo, hi) within day d at the given capacity.
@@ -593,12 +628,19 @@ func (b *resourceBookings) addWhole(d int, units, capacity float64) {
 	if d < 0 {
 		return
 	}
-	for len(b.whole) <= d {
-		b.whole = append(b.whole, 0)
-		b.wholeCap = append(b.wholeCap, math.Inf(1))
+	page := d / bookingPageDays
+	if missing := page + 1 - len(b.whole); missing > 0 {
+		b.whole = append(b.whole, make([]*bookingPage, missing)...)
 	}
-	b.whole[d] += units
-	b.wholeCap[d] = min(b.wholeCap[d], capacity)
+	if b.whole[page] == nil {
+		b.whole[page] = new(bookingPage)
+		for i := range b.whole[page] {
+			b.whole[page][i].capacity = math.Inf(1)
+		}
+	}
+	day := &b.whole[page][d%bookingPageDays]
+	day.units += units
+	day.capacity = min(day.capacity, capacity)
 }
 
 // bookingCheck holds buffers reused across levelling's capacity checks.
@@ -626,9 +668,7 @@ func (c *bookingCheck) fits(b *resourceBookings, plan ResourceCapacityPlan, assi
 	base, baseCap := 0.0, math.Inf(1)
 	var parts []occupancy
 	if b != nil {
-		if d < len(b.whole) {
-			base, baseCap = b.whole[d], b.wholeCap[d]
-		}
+		base, baseCap = b.wholeOn(d)
 		parts = b.part[d]
 	}
 	if len(parts) == 0 {

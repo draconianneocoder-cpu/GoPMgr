@@ -343,7 +343,6 @@ export const en = {
   'importLimits.reportRecommended': 'Recommended: up to {tasks} tasks.',
   'importLimits.measuredChoice': 'Choose a measured limit',
   'importLimits.stepRecommended': '{tasks} tasks, about {time}',
-  'importLimits.stepUpper': '{tasks} tasks, about {time} (above the recommendation)',
   'importLimits.stepSlow': ', slow',
   'importLimits.applyMeasured': 'Use this limit',
   'importLimits.sourceMeasured': 'You chose this limit from a measurement on {date}.',

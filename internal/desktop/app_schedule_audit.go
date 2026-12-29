@@ -51,7 +51,9 @@ func (a *App) AuditSchedule(ctx context.Context, chartID, reportingDate, profile
 	if d == nil {
 		return schedaudit.Result{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavyScheduleAudit, scope, ctx)
+	task, err := a.startHeavy(heavyScheduleAudit, scope, ctx, func(l memoryLimit) error {
+		return l.admitChart(d, heavyScheduleAudit, auditCost, chartID)
+	})
 	if err != nil {
 		return schedaudit.Result{}, err
 	}

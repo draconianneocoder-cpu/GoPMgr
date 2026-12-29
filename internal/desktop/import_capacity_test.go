@@ -25,67 +25,84 @@ import (
 
 const gib = 1 << 30
 
-// linear is three samples costing 5,000 bytes and 0.1 ms a task.
+// linear is three samples costing 8,000 bytes and 0.1 ms a task, which is
+// more than an import is estimated to take.
 var linear = []CapacitySampleWire{
-	{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
-	{Tasks: 20_000, PeakBytes: 100_000_000, Seconds: 2},
-	{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 4},
+	{Tasks: 10_000, PeakBytes: 80_000_000, Seconds: 1},
+	{Tasks: 20_000, PeakBytes: 160_000_000, Seconds: 2},
+	{Tasks: 40_000, PeakBytes: 320_000_000, Seconds: 4},
 }
 
-func stepTasks(r CapacityReportWire) (rec, upper []int) {
+func stepTasks(r CapacityReportWire) []int {
+	var tasks []int
 	for _, s := range r.Steps {
-		if s.Band == "recommended" {
-			rec = append(rec, s.Tasks)
-		} else {
-			upper = append(upper, s.Tasks)
-		}
+		tasks = append(tasks, s.Tasks)
 	}
-	return rec, upper
+	return tasks
 }
 
-// 16 GiB, available unknown: 25% is 4,294,967,296 bytes, room for 858,993
-// tasks at 5,000 bytes, but nothing beyond ten times the 40,000 measured.
+// 16 GiB, available unknown: 25% is 4,294,967,296 bytes, room for 535,620
+// tasks at 8,000 bytes beside the 10 MB any task takes, but nothing beyond
+// ten times the 40,000 measured.
 func TestRecommendImportLimitsCapsExtrapolation(t *testing.T) {
 	r := recommendImportLimits(linear, sysmem.Info{Total: 16 * gib})
-	if r.BytesPerTask != 5000 || r.Superlinear || r.ExtrapolationCap != 400_000 {
-		t.Fatalf("per task %d, superlinear %v, cap %d; want 5000, false, 400,000", r.BytesPerTask, r.Superlinear, r.ExtrapolationCap)
+	if r.BytesPerTask != 8000 || r.Superlinear || r.ExtrapolationCap != 400_000 {
+		t.Fatalf("per task %d, superlinear %v, cap %d; want 8000, false, 400,000", r.BytesPerTask, r.Superlinear, r.ExtrapolationCap)
 	}
-	if r.RecommendedTasks != 400_000 || r.UpperTasks != 400_000 || r.BelowDefault {
-		t.Fatalf("recommended %d, upper %d, below default %v", r.RecommendedTasks, r.UpperTasks, r.BelowDefault)
+	if r.RecommendedTasks != 400_000 || r.BelowDefault {
+		t.Fatalf("recommended %d, below default %v", r.RecommendedTasks, r.BelowDefault)
 	}
-	rec, upper := stepTasks(r)
-	if len(rec) != 6 || rec[0] != 150_000 || rec[5] != 400_000 || len(upper) != 0 {
-		t.Errorf("steps recommended %v, upper %v", rec, upper)
+	if got, want := stepTasks(r), []int{150_000, 200_000, 250_000, 300_000, 350_000, 400_000}; !equalInts(got, want) {
+		t.Errorf("steps %v, want %v", got, want)
 	}
-	if last := r.Steps[len(r.Steps)-1]; last.EstimatedSeconds != 40 || last.EstimatedBytes != 2_000_000_000 || last.Slow {
-		t.Errorf("400,000-task estimate = %+v; want 40 s, 2,000,000,000 bytes, not slow", last)
+	if last := r.Steps[len(r.Steps)-1]; last.EstimatedSeconds != 40 || last.EstimatedBytes != 3_200_000_000 || last.Slow {
+		t.Errorf("400,000-task estimate = %+v; want 40 s, 3,200,000,000 bytes, not slow", last)
 	}
 }
 
-// With 2 GiB available the budgets are half of it (1 GiB: 214,748 tasks,
-// so 200,000) and three quarters (1.5 GiB: 322,122, so 300,000).
+// With 4 GiB available the budget is half of it: 2 GiB, room for 267,185
+// tasks, so 250,000. Nothing between that and a larger share is offered
+// (owner decision 2026-12-29).
 func TestRecommendImportLimitsUsesAvailableMemory(t *testing.T) {
-	r := recommendImportLimits(linear, sysmem.Info{Total: 16 * gib, Available: 2 * gib, AvailableKnown: true})
-	if r.RecommendedTasks != 200_000 || r.UpperTasks != 300_000 {
-		t.Fatalf("recommended %d, upper %d; want 200,000 and 300,000", r.RecommendedTasks, r.UpperTasks)
+	r := recommendImportLimits(linear, sysmem.Info{Total: 16 * gib, Available: 4 * gib, AvailableKnown: true})
+	if r.RecommendedTasks != 250_000 {
+		t.Fatalf("recommended %d; want 250,000", r.RecommendedTasks)
 	}
-	rec, upper := stepTasks(r)
-	if len(rec) != 2 || len(upper) != 2 || upper[1] != 300_000 {
-		t.Errorf("steps recommended %v, upper %v", rec, upper)
+	if got, want := stepTasks(r), []int{150_000, 200_000, 250_000}; !equalInts(got, want) {
+		t.Errorf("steps %v, want %v", got, want)
 	}
 }
 
-// The worst size decides, not the average: the 20,000-task sample's 8,000
-// bytes a task gives 4 GiB / 4 / 8,000 = 134,217 tasks, so 100,000.
+// An import is refused by its estimate, whatever this computer measured, so
+// a cheap measurement must not offer a limit whose files are then refused.
+// The schedule measured is estimated at about 5,700 bytes a task: 8 GiB / 4
+// has room for some 376,000.
+func TestRecommendImportLimitsOffersOnlyWhatTheEstimateAdmits(t *testing.T) {
+	samples := []CapacitySampleWire{{Tasks: 40_000, PeakBytes: 40_000_000, Seconds: 4}}
+	mem := sysmem.Info{Total: 8 * gib}
+	r := recommendImportLimits(samples, mem)
+	if r.BytesPerTask != 1000 || r.RecommendedTasks != 350_000 {
+		t.Fatalf("per task %d, recommended %d; want the measured 1000 and 350,000", r.BytesPerTask, r.RecommendedTasks)
+	}
+	e, file := export.CountMSPDI(synthMSPDI(10_000)), len(synthMSPDI(10_000))
+	const times = 35 // the 10,000 tasks of e
+	need := importMemory(export.MSPDIExtent{Tasks: times * e.Tasks, Links: times * e.Links, Resources: times * e.Resources, Assignments: times * e.Assignments, Text: times * e.Text}, times*file)
+	if err := memoryLimitFor(mem, nil).admit(heavyScheduleImport, need); err != nil {
+		t.Errorf("a schedule at the recommended limit: %v", err)
+	}
+}
+
+// The worst size decides, not the average: the 20,000-task sample's 10,000
+// bytes a task gives 8 GiB / 4 / 10,000 = 213,748 tasks, so 200,000.
 func TestRecommendImportLimitsUsesTheWorstSize(t *testing.T) {
 	samples := []CapacitySampleWire{
-		{Tasks: 10_000, PeakBytes: 50_000_000, Seconds: 1},
-		{Tasks: 20_000, PeakBytes: 160_000_000, Seconds: 2},
-		{Tasks: 40_000, PeakBytes: 200_000_000, Seconds: 4},
+		{Tasks: 10_000, PeakBytes: 80_000_000, Seconds: 1},
+		{Tasks: 20_000, PeakBytes: 200_000_000, Seconds: 2},
+		{Tasks: 40_000, PeakBytes: 320_000_000, Seconds: 4},
 	}
-	r := recommendImportLimits(samples, sysmem.Info{Total: 4 * gib})
-	if r.BytesPerTask != 8000 || r.RecommendedTasks != 100_000 {
-		t.Errorf("per task %d, recommended %d; want 8000 and 100,000", r.BytesPerTask, r.RecommendedTasks)
+	r := recommendImportLimits(samples, sysmem.Info{Total: 8 * gib})
+	if r.BytesPerTask != 10_000 || r.RecommendedTasks != 200_000 {
+		t.Errorf("per task %d, recommended %d; want 10,000 and 200,000", r.BytesPerTask, r.RecommendedTasks)
 	}
 }
 
@@ -104,7 +121,7 @@ func TestRecommendImportLimitsStopsAtTheMeasuredSizeWhenCostsGrow(t *testing.T) 
 
 // A small computer is told so; the default is not lowered.
 func TestRecommendImportLimitsOnASmallComputer(t *testing.T) {
-	r := recommendImportLimits(linear, sysmem.Info{Total: 1 * gib})
+	r := recommendImportLimits(linear, sysmem.Info{Total: 2 * gib})
 	if r.RecommendedTasks != 50_000 || !r.BelowDefault || len(r.Steps) != 0 {
 		t.Errorf("recommended %d, below default %v, steps %d; want 50,000, true, none", r.RecommendedTasks, r.BelowDefault, len(r.Steps))
 	}
@@ -238,10 +255,10 @@ func useCapacitySeams(t *testing.T, mem sysmem.Info, run func(int) (CapacitySamp
 	t.Cleanup(func() { capacityRun, capacityMemory, capacitySupported = oldRun, oldMem, oldSupported })
 }
 
-// A measured increase needs both a current report and confirmation of the
-// safety warning, even within the recommended band.
+// A measured increase needs both a current report that supports it and
+// confirmation of the safety warning.
 func TestMeasuredImportLimit(t *testing.T) {
-	useCapacitySeams(t, sysmem.Info{Total: 16 * gib, Available: 2 * gib, AvailableKnown: true}, fakeRun(5000, 1))
+	useCapacitySeams(t, sysmem.Info{Total: 16 * gib, Available: 4 * gib, AvailableKnown: true}, fakeRun(8000, 1))
 	app, _ := adminAccessApp(t)
 	if _, err := app.SetImportTaskLimit(150_000, "measured", true); err == nil {
 		t.Fatal("a measured limit before any measurement was accepted")
@@ -250,13 +267,13 @@ func TestMeasuredImportLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.RecommendedTasks != 200_000 || r.UpperTasks != 300_000 || r.OS == "" || r.CPUs == 0 || r.MeasuredAt == "" {
+	if r.RecommendedTasks != 250_000 || r.OS == "" || r.CPUs == 0 || r.MeasuredAt == "" {
 		t.Fatalf("report = %+v", r)
 	}
-	if got, _ := app.GetImportLimits(); got.Measurement == nil || got.Measurement.RecommendedTasks != 200_000 {
+	if got, _ := app.GetImportLimits(); got.Measurement == nil || got.Measurement.RecommendedTasks != 250_000 {
 		t.Errorf("GetImportLimits measurement = %+v", got.Measurement)
 	}
-	saved, err := app.SetImportTaskLimit(250_000, "manual", true)
+	saved, err := app.SetImportTaskLimit(300_000, "manual", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,23 +286,17 @@ func TestMeasuredImportLimit(t *testing.T) {
 	if got, err := app.SetImportTaskLimit(200_000, "measured", true); err != nil || got.TaskLimit != 200_000 || got.Source != "measured" {
 		t.Errorf("recommended limit = %+v, %v", got, err)
 	}
-	if _, err := app.SetImportTaskLimit(300_000, "measured", false); err == nil {
-		t.Error("an upper-band limit without the warning confirmed was accepted")
+	if _, err := app.SetImportTaskLimit(300_000, "measured", true); err == nil {
+		t.Error("a limit above the recommended one was accepted as measured")
 	}
-	if got, err := app.SetImportTaskLimit(300_000, "measured", true); err != nil || got.TaskLimit != 300_000 {
-		t.Errorf("upper-band limit with the warning = %+v, %v", got, err)
-	}
-	if _, err := app.SetImportTaskLimit(350_000, "measured", true); err == nil {
-		t.Error("a limit above the measurement's upper limit was accepted")
-	}
-	if got, _ := app.GetImportLimits(); got.TaskLimit != 300_000 || got.Source != "measured" {
+	if got, _ := app.GetImportLimits(); got.TaskLimit != 200_000 || got.Source != "measured" {
 		t.Errorf("stored limit = %+v", got)
 	}
 
 	// The measurement belongs to this session; the stored limit stays.
 	switchUser(t, app, "bob")
 	switchUser(t, app, "alice")
-	if got, _ := app.GetImportLimits(); got.Measurement != nil || got.TaskLimit != 300_000 {
+	if got, _ := app.GetImportLimits(); got.Measurement != nil || got.TaskLimit != 200_000 {
 		t.Errorf("after signing in again: measurement %+v, limit %d", got.Measurement, got.TaskLimit)
 	}
 	if _, err := app.SetImportTaskLimit(200_000, "measured", true); err == nil {
@@ -297,7 +308,7 @@ func TestMeasuredImportLimitAtOrBelowDefaultNeedsNoWarning(t *testing.T) {
 	useCapacitySeams(t, sysmem.Info{Total: 16 * gib}, fakeRun(100_000, 1))
 	app, _ := adminAccessApp(t)
 	report, err := app.MeasureImportCapacity()
-	if err != nil || report.UpperTasks >= export.DefaultMSPDITaskLimit {
+	if err != nil || report.RecommendedTasks >= export.DefaultMSPDITaskLimit {
 		t.Fatalf("expected a measurement below the default: %+v, %v", report, err)
 	}
 	for _, limit := range []int{50_000, export.DefaultMSPDITaskLimit} {
@@ -493,8 +504,8 @@ func TestMeasurementRefusesWhileFileImportRunsAndCanRetry(t *testing.T) {
 	if importErr != nil {
 		t.Errorf("admitted import: %v", importErr)
 	}
-	if _, err := app.MeasureImportCapacity(); err != nil || reads != 1 || app.sessionCapacity() == previous {
-		t.Errorf("retried measurement: err = %v, memory reads = %d, new report = %v", err, reads, app.sessionCapacity() != previous)
+	if _, err := app.MeasureImportCapacity(); err != nil || app.sessionCapacity() == previous {
+		t.Errorf("retried measurement: err = %v, new report = %v", err, app.sessionCapacity() != previous)
 	}
 }
 

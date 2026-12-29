@@ -511,8 +511,8 @@ func (a *App) simulateChart(ctx context.Context, chartID string, iterations int,
 	if err != nil {
 		return chartSimulation{}, err
 	}
-	memory := simulationLimitFor(capacityMemory())
-	if err := memory.admit(d, chartID, iterations); err != nil {
+	memory := memoryLimitFor(capacityMemory())
+	if err := memory.admitSimulation(d, chartID, iterations); err != nil {
 		return chartSimulation{}, err
 	}
 	c, err := chartForProject(d, proj.ID, chartID)
@@ -689,7 +689,9 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 	if d == nil {
 		return LevelResult{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavyLevelling, scope, nil)
+	task, err := a.startHeavy(heavyLevelling, scope, nil, func(l memoryLimit) error {
+		return l.admitChart(d, heavyLevelling, levelCost, chartID)
+	})
 	if err != nil {
 		return LevelResult{}, err
 	}
@@ -875,7 +877,9 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 	if d == nil {
 		return SplitLevelingPreview{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavySplitPreview, scope, nil)
+	task, err := a.startHeavy(heavySplitPreview, scope, nil, func(l memoryLimit) error {
+		return l.admitChart(d, heavySplitPreview, splitCost, chartID)
+	})
 	if err != nil {
 		return SplitLevelingPreview{}, err
 	}
@@ -957,7 +961,16 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	if d == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavyHistogram, scope, nil)
+	var memory memoryLimit
+	var scheduleMemory uint64
+	task, err := a.startHeavy(heavyHistogram, scope, nil, func(l memoryLimit) error {
+		need, err := l.chartMemory(d, histogramCost, chartID)
+		if err != nil {
+			return err
+		}
+		memory, scheduleMemory = l, need
+		return l.admitHistogram(need, 0, 0)
+	})
 	if err != nil {
 		return db.Chart{}, err
 	}
@@ -981,6 +994,10 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		return db.Chart{}, err
 	}
 
+	values := histogramValues(tasks)
+	if err := memory.admitHistogram(scheduleMemory, values, 0); err != nil {
+		return db.Chart{}, err
+	}
 	usage := kernel.ResourceUsage(tasks)
 	if len(usage) == 0 {
 		return db.Chart{}, errors.New("no resource assignments on this chart")
@@ -1010,6 +1027,10 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	sort.Strings(resources)
 
 	capacityProfiles := kernel.ResourceCapacityProfiles(resourceCapacityPlan(d, proj.ID), resources, horizon)
+	text := profileTextBytes(usage) + profileTextBytes(capacityProfiles)
+	if err := memory.admitHistogram(scheduleMemory, values, text); err != nil {
+		return db.Chart{}, err
+	}
 	barDoc := struct {
 		Title      string                 `json:"title"`
 		XLabel     string                 `json:"x_label"`
@@ -1050,15 +1071,11 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		Title:     "Resource Histogram — " + c.Title,
 		Config:    configMarker,
 	}
-	if existing, lerr := d.ListCharts(proj.ID, string(charts.KindBar)); lerr == nil {
-		for _, e := range existing {
-			if e.Config == configMarker {
-				// A derived chart is rebuilt from its source, so it
-				// replaces whatever version is stored.
-				target.ID, target.Version = e.ID, e.Version
-				break
-			}
-		}
+	// A derived chart is rebuilt from its source, so it replaces whatever
+	// version is stored.
+	target.ID, target.Version, err = d.FindChartByConfig(proj.ID, target.Kind, configMarker)
+	if err != nil && !errors.Is(err, db.ErrNoChart) {
+		return db.Chart{}, err
 	}
 	target.Data = string(blob)
 	return chartSaveResult(d.SaveChart(target))
@@ -1274,7 +1291,8 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 		if info.Size() > maxMSPDIImportSize {
 			return db.Chart{}, mspdiImportTooLargeErr()
 		}
-		task, err := a.startHeavy(heavyScheduleImport, heavyScope{db: target.db, epoch: target.epoch}, nil)
+		// What it needs is known once the file has been counted (limits.Admit).
+		task, err := a.startHeavy(heavyScheduleImport, heavyScope{db: target.db, epoch: target.epoch}, nil, nil)
 		if err != nil {
 			return db.Chart{}, err
 		}
@@ -1302,7 +1320,11 @@ func (a *App) importMSPDIFromBytesWithOptions(data []byte, options export.MSPDII
 	if target.db == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
-	prepared, err := prepareMSPDIImport(target.db, data, options, mspdiLimits(target.dataDir))
+	limits := mspdiLimits(target.dataDir)
+	limits.Admit = func(e export.MSPDIExtent) error {
+		return memoryLimitFor(capacityMemory()).admit(heavyScheduleImport, importMemory(e, len(data)))
+	}
+	prepared, err := prepareMSPDIImport(target.db, data, options, limits)
 
 	// Project and session transitions take the write lock. Keep them out
 	// from the final identity check through the persistence transaction.
