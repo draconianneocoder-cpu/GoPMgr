@@ -408,7 +408,7 @@ Opening another chart, closing the project, signing out or closing GoPMgr also
 stops it.
 
 A simulation uses at most a set share of the computer's memory, or a fixed
-amount where GoPMgr cannot read how much there is, as on Windows. When a schedule
+amount where GoPMgr cannot read how much there is. When a schedule
 is too large for every processor to work on it at once within that limit, fewer
 do: the simulation takes longer and gives the same results. If it does not fit
 even then, it does not run, and the message says how much memory it needs and
@@ -423,14 +423,14 @@ its levelling. If several copies of GoPMgr are open, they take turns too, and th
 notice says that another copy is at work. Saving never waits for a large task.
 
 Each large task may use up to a quarter of the computer's memory, or about 1 GB
-where GoPMgr cannot read how much there is, as on Windows. If Linux limits the
-memory of GoPMgr, as in a container, it is a quarter of that limit. Where the
-system says how much is free, as on Linux, GoPMgr also keeps 1 GB of it for
-saving. It estimates what a task needs before the task starts, and does not
-start one that needs more. The message says how much it needs, how much it may
-use and what you can do, such as closing other programs, raising such a limit or
-choosing fewer report sections. Your project is not changed. A small task runs
-even when little memory is free.
+where GoPMgr cannot read how much there is. If Linux limits the memory of GoPMgr,
+as in a container, it is a quarter of that limit. Where the system says how much
+is free, as on Linux and Windows, GoPMgr also keeps 1 GB of it for saving. It
+estimates what a task needs before the task starts, and does not start one that
+needs more. The message says how much it needs, how much it may use and what you
+can do, such as closing other programs, raising such a limit or choosing fewer
+report sections. Your project is not changed. A small task runs even when little
+memory is free.
 
 An import, a resource histogram and levelling also do not make a chart that would
 be too large to save after you edit it, about 66 MB. The message says so, and
@@ -773,8 +773,7 @@ larger test schedules take substantially more memory or time per task, GoPMgr
 limits its recommendation to sizes it measured.
 Any higher estimate depends on this computer's results and does not guarantee
 that every file of that size will import successfully. You can still change
-the limit by hand. On Windows, set the limit by hand because the measurement
-cannot read the computer's memory.
+the limit by hand.
 
 In Project Settings, schedule and time-series context can use the United
 States, Canada, a supported Western European country, Japan, or Australia

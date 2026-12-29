@@ -36,7 +36,7 @@ func TestLargeTasksAreRefusedBeforeTheyLoad(t *testing.T) {
 	useMemory(t, sysmem.Info{Total: 400}, nil)
 	for name, tc := range heavyCalls(app, unreadable.ID, path) {
 		if tc.kind == heavyMeasurement && !capacitySupported {
-			continue // refused because there is nothing to measure, as on Windows
+			continue // refused because there is nothing to measure
 		}
 		err := tc.call()
 		if err == nil || !strings.HasPrefix(err.Error(), heavyRefusal[tc.kind].outcome+": it needs about ") ||
