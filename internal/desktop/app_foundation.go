@@ -761,16 +761,23 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 	if _, ok := parseProjectDate(p.StartDate); !ok {
 		return nil, nil
 	}
-	stored, err := d.ListCharts(p.ID, "")
+	stored, err := d.ListChartSummaries(p.ID, "")
 	if err != nil {
 		return nil, err
 	}
 
 	var out []timeline.Milestone
-	for _, c := range stored {
-		kind := charts.Kind(c.Kind)
-		if kind != charts.KindCPM && kind != charts.KindGantt {
+	for _, summary := range stored {
+		if !datesMilestones(summary) {
 			continue
+		}
+		// One at a time, so that only the largest chart needs memory.
+		c, err := d.GetChart(summary.ID)
+		if errors.Is(err, db.ErrNoChart) {
+			continue // deleted meanwhile
+		}
+		if err != nil {
+			return nil, err
 		}
 		res, err := layoutChartForProject(d, c, p)
 		if err != nil {
@@ -808,6 +815,13 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 		}
 	}
 	return out, nil
+}
+
+// datesMilestones reports whether a chart is a schedule, whose milestones
+// belong on the timeline.
+func datesMilestones(c db.ChartSummary) bool {
+	kind := charts.Kind(c.Kind)
+	return kind == charts.KindCPM || kind == charts.KindGantt
 }
 
 func normaliseTimelineMoveDate(dateISO string) (string, error) {

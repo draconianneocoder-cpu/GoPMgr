@@ -215,25 +215,70 @@ func TestChartExtentMeasuresWithoutLoading(t *testing.T) {
 		name, data   string
 		countUpTo    int64
 		nodes, edges int
+		taskDays     int64
 	}{
-		{"counted", `{"nodes":[{"id":"Ä"},{"id":"b"},{"id":"c"}],"edges":[{"from":"b","to":"c"}]}`, all, 3, 1},
-		{"at the size to count", `{"nodes":[{}]}`, 14, 1, 0},
-		{"past the size to count", `{"nodes":[{}]}`, 13, 0, 0},
-		{"no lists", `{"nodes":7}`, all, 0, 0},
-		{"not JSON", `{"nodes":[`, all, 0, 0},
+		{"counted", `{"nodes":[{"id":"Ä"},{"id":"b"},{"id":"c"}],"edges":[{"from":"b","to":"c"}]}`, all, 3, 1, 0},
+		{"at the size to count", `{"nodes":[{}]}`, 14, 1, 0, 0},
+		{"past the size to count", `{"nodes":[{}]}`, 13, 0, 0, 0},
+		{"no lists", `{"nodes":7}`, all, 0, 0, 0},
+		{"not JSON", `{"nodes":[`, all, 0, 0, 0},
+		// Work of 10 days can touch 11 calendar days, for each resource.
+		{"task days", `{"nodes":[{"duration":10,"assignments":[{"resource":"a"},{"resource":"b"}]},{"duration":0.5,"assignments":[{"resource":"a"}]}]}`, all, 2, 0, 23},
+		{"a duration no schedule accepts", `{"nodes":[{"duration":1e300,"assignments":[{}]}]}`, all, 1, 0, 100_001},
+		{"tasks that book nothing", `{"nodes":[{"duration":10},{"duration":0,"assignments":[{}]},{"duration":-4,"assignments":[{}]}]}`, all, 3, 0, 0},
+		{"tasks that cannot be read", `{"nodes":[7,null,{"duration":"x","assignments":[{}]},{"duration":null,"assignments":4}]}`, all, 4, 0, 0},
 	} {
 		c, err := d.SaveChart(Chart{ProjectID: project.ID, Kind: "cpm", Title: tc.name, Data: tc.data})
 		if err != nil {
 			t.Fatalf("%s: SaveChart: %v", tc.name, err)
 		}
 		got, err := d.ChartExtent(c.ID, tc.countUpTo)
-		want := ChartExtent{Bytes: int64(len(tc.data)), Nodes: tc.nodes, Edges: tc.edges}
+		want := ChartExtent{Bytes: int64(len(tc.data)), Nodes: tc.nodes, Edges: tc.edges, TaskDays: tc.taskDays}
 		if err != nil || got != want {
 			t.Errorf("%s: %+v, %v; want %+v", tc.name, got, err, want)
 		}
 	}
 	if _, err := d.ChartExtent("missing", all); !errors.Is(err, ErrNoChart) {
 		t.Errorf("missing chart: %v, want ErrNoChart", err)
+	}
+}
+
+// A histogram is refreshed in place, so its record must be found by what its
+// configuration says, the newest first, and never in another project.
+func TestFindChartByConfig(t *testing.T) {
+	d := newBackupTestDB(t)
+	project, err := d.UpsertProject(Project{Name: "Mine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newest Chart
+	for _, c := range []Chart{
+		{ProjectID: project.ID, Kind: "bar", Config: `{"of":"a"}`},
+		{ProjectID: project.ID, Kind: "bar", Config: `{"of":"a"}`},
+		{ProjectID: project.ID, Kind: "bar", Config: `{"of":"b"}`},
+		{ProjectID: project.ID, Kind: "line", Config: `{"of":"a"}`},
+	} {
+		c.Title, c.Data = "Chart", "{}"
+		saved, err := d.SaveChart(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Kind == "bar" && c.Config == `{"of":"a"}` {
+			newest = saved
+		}
+	}
+	newest.Title = "Renamed"
+	if newest, err = d.SaveChart(newest); err != nil {
+		t.Fatal(err)
+	}
+	id, version, err := d.FindChartByConfig(project.ID, "bar", `{"of":"a"}`)
+	if err != nil || id != newest.ID || version != newest.Version {
+		t.Errorf("found %q version %d, %v; want %q version %d", id, version, err, newest.ID, newest.Version)
+	}
+	for _, other := range [][3]string{{project.ID, "bar", `{"of":"c"}`}, {"theirs", "bar", `{"of":"a"}`}} {
+		if id, _, err := d.FindChartByConfig(other[0], other[1], other[2]); !errors.Is(err, ErrNoChart) {
+			t.Errorf("%v: found %q, %v; want ErrNoChart", other, id, err)
+		}
 	}
 }
 

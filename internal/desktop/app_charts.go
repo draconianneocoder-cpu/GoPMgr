@@ -1050,15 +1050,11 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 		Title:     "Resource Histogram — " + c.Title,
 		Config:    configMarker,
 	}
-	if existing, lerr := d.ListCharts(proj.ID, string(charts.KindBar)); lerr == nil {
-		for _, e := range existing {
-			if e.Config == configMarker {
-				// A derived chart is rebuilt from its source, so it
-				// replaces whatever version is stored.
-				target.ID, target.Version = e.ID, e.Version
-				break
-			}
-		}
+	// A derived chart is rebuilt from its source, so it replaces whatever
+	// version is stored.
+	target.ID, target.Version, err = d.FindChartByConfig(proj.ID, target.Kind, configMarker)
+	if err != nil && !errors.Is(err, db.ErrNoChart) {
+		return db.Chart{}, err
 	}
 	target.Data = string(blob)
 	return chartSaveResult(d.SaveChart(target))

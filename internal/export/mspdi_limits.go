@@ -39,6 +39,9 @@ const MSPDILinksPerTask = 4
 // MSPDILinksPerTask per task. The zero value means the default.
 type MSPDILimits struct {
 	Tasks int
+	// Admit, if set, is asked about a file that is within the limits before
+	// it is decoded, and refuses it by returning an error.
+	Admit func(MSPDIExtent) error
 }
 
 // TaskLimit returns the task limit in force, never above MaxMSPDITaskLimit.
@@ -64,64 +67,97 @@ func (e *ImportTooLargeError) Error() string {
 	return fmt.Sprintf("this file has %d %s; GoPMgr imports up to %d", e.Count, e.Element, e.Limit)
 }
 
-// mspdiCounts is the number of each list element mspdiImport decodes.
-type mspdiCounts struct {
-	tasks, links, resources, assignments int
+// MSPDIExtent is how much an MSPDI file asks an import to decode: the number
+// of each list element, and the bytes of text in the fields that are kept.
+type MSPDIExtent struct {
+	Tasks, Links, Resources, Assignments int
+	// Text counts the longest resource name once more for each assignment,
+	// because the imported chart names the resource in every one.
+	Text int64
+}
+
+// keptMSPDIFields are the fields of a task, link, resource or assignment
+// that mspdiImport decodes. Files carry many more, which cost no memory.
+var keptMSPDIFields = map[string]bool{
+	"UID": true, "Name": true, "Duration": true, "Milestone": true, "Summary": true, "IsNull": true,
+	"PercentComplete": true, "ConstraintType": true, "ConstraintDate": true,
+	"LevelingDelay": true, "LevelingDelayFormat": true,
+	"PredecessorUID": true, "Type": true, "LinkLag": true,
+	"TaskUID": true, "ResourceUID": true, "Units": true,
 }
 
 // countMSPDI counts, by streaming and without keeping them, the elements
-// xml.Unmarshal would decode into mspdiImport's lists. It matches each by
-// its parent's local name and its own, at any depth, so it counts at least
-// as many as Unmarshal decodes (FuzzFromMSPDI checks this) and never fewer.
-// At a syntax error it stops and returns what it has counted; the parse
-// that follows reports the error.
-func countMSPDI(data []byte) mspdiCounts {
-	// One byte per open element, naming only the parents that matter, so
+// xml.Unmarshal would decode into mspdiImport's lists, and their text. It
+// matches each by its parent's local name and its own, at any depth, so it
+// counts at least as many as Unmarshal decodes (FuzzFromMSPDI checks this)
+// and never fewer. At a syntax error it stops and returns what it has
+// counted; the parse that follows reports the error.
+func countMSPDI(data []byte) MSPDIExtent {
+	// One byte per open element, naming only those that matter, so
 	// a deeply nested file does not make this keep a string per level.
 	const (
 		other byte = iota
 		tasksEl
 		taskEl
+		linkEl
 		resourcesEl
+		resourceEl
 		assignmentsEl
+		assignmentEl
+		keptEl
+		resourceNameEl
 	)
-	var c mspdiCounts
+	codes := map[string]byte{
+		"Tasks": tasksEl, "Task": taskEl, "PredecessorLink": linkEl,
+		"Resources": resourcesEl, "Resource": resourceEl,
+		"Assignments": assignmentsEl, "Assignment": assignmentEl,
+	}
+	var c MSPDIExtent
+	var name, longestName int64 // of resources
 	d := xml.NewDecoder(bytes.NewReader(data))
 	var stack []byte
+	top := func() byte {
+		if len(stack) == 0 {
+			return other
+		}
+		return stack[len(stack)-1]
+	}
 	for {
 		tok, err := d.Token()
 		if err != nil {
+			c.Text += int64(c.Assignments) * longestName
 			return c
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			parent := other
-			if len(stack) > 0 {
-				parent = stack[len(stack)-1]
-			}
-			name := t.Name.Local
+			parent, field := top(), t.Name.Local
 			switch {
-			case parent == tasksEl && name == "Task":
-				c.tasks++
-			case parent == taskEl && name == "PredecessorLink":
-				c.links++
-			case parent == resourcesEl && name == "Resource":
-				c.resources++
-			case parent == assignmentsEl && name == "Assignment":
-				c.assignments++
+			case parent == tasksEl && field == "Task":
+				c.Tasks++
+			case parent == taskEl && field == "PredecessorLink":
+				c.Links++
+			case parent == resourcesEl && field == "Resource":
+				c.Resources++
+			case parent == assignmentsEl && field == "Assignment":
+				c.Assignments++
 			}
-			code := other
-			switch name {
-			case "Tasks":
-				code = tasksEl
-			case "Task":
-				code = taskEl
-			case "Resources":
-				code = resourcesEl
-			case "Assignments":
-				code = assignmentsEl
+			code := codes[field]
+			switch {
+			case parent == resourceEl && field == "Name":
+				code, name = resourceNameEl, 0
+			case (parent == taskEl || parent == linkEl || parent == resourceEl || parent == assignmentEl) && keptMSPDIFields[field]:
+				code = keptEl
 			}
 			stack = append(stack, code)
+		case xml.CharData:
+			switch top() {
+			case resourceNameEl:
+				name += int64(len(t))
+				longestName = max(longestName, name)
+				c.Text += int64(len(t))
+			case keptEl:
+				c.Text += int64(len(t))
+			}
 		case xml.EndElement:
 			if len(stack) > 0 {
 				stack = stack[:len(stack)-1]
@@ -130,21 +166,25 @@ func countMSPDI(data []byte) mspdiCounts {
 	}
 }
 
-// check refuses counts over the limits, naming the first list over.
-func (l MSPDILimits) check(c mspdiCounts) error {
+// check refuses counts over the limits, naming the first list over, and
+// then what the caller does not admit.
+func (l MSPDILimits) check(c MSPDIExtent) error {
 	n := l.TaskLimit()
 	for _, x := range []struct {
 		element      string
 		count, limit int
 	}{
-		{"tasks", c.tasks, n},
-		{"assignments", c.assignments, n * MSPDIAssignmentsPerTask},
-		{"resources", c.resources, n},
-		{"predecessor links", c.links, n * MSPDILinksPerTask},
+		{"tasks", c.Tasks, n},
+		{"assignments", c.Assignments, n * MSPDIAssignmentsPerTask},
+		{"resources", c.Resources, n},
+		{"predecessor links", c.Links, n * MSPDILinksPerTask},
 	} {
 		if x.count > x.limit {
 			return &ImportTooLargeError{Element: x.element, Count: x.count, Limit: x.limit}
 		}
+	}
+	if l.Admit != nil {
+		return l.Admit(c)
 	}
 	return nil
 }

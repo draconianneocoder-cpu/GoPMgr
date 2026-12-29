@@ -1149,18 +1149,23 @@ func parseProjectDate(s string) (time.Time, bool) {
 // V2 path: newest CPM chart for the project.
 // V1 fallback: legacy tasks table.
 func loadCurrentProjectSchedule(d *db.Database, projectID string) (map[string]*kernel.Task, error) {
-	// 1. Try current V2 CPM chart (preferred)
-	chs, err := d.ListCharts(projectID, string(charts.KindCPM))
-	if err != nil {
-		return nil, fmt.Errorf("list current CPM charts: %w", err)
+	// 1. Try current V2 CPM chart (preferred). Only the newest is read: the
+	// others can be many times larger.
+	id, err := d.NewestChartID(projectID, string(charts.KindCPM))
+	if err != nil && !errors.Is(err, db.ErrNoChart) {
+		return nil, fmt.Errorf("find current CPM chart: %w", err)
 	}
-	if len(chs) > 0 {
-		tasks, err := cpmChartDataToKernelTasks(chs[0].Data)
+	if id != "" {
+		newest, err := d.GetChart(id)
+		if err != nil {
+			return nil, fmt.Errorf("read current CPM chart: %w", err)
+		}
+		tasks, err := cpmChartDataToKernelTasks(newest.Data)
 		if err != nil {
 			// A malformed current chart must not silently fall back to a
 			// potentially stale V1 schedule: reports should fail explicitly
 			// rather than present internally consistent but incorrect metrics.
-			return nil, fmt.Errorf("parse current CPM chart %q: %w%s", chs[0].Title, err, repairHint(err))
+			return nil, fmt.Errorf("parse current CPM chart %q: %w%s", newest.Title, err, repairHint(err))
 		}
 		if len(tasks) > 0 {
 			return tasks, nil
