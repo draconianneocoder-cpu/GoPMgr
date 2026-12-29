@@ -8,7 +8,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { desktopApi } from '../../desktop-api';
   import { onMount } from 'svelte';
   import { showToast } from '../../toast.svelte';
+  import Button from '../Button.svelte';
   import { createSectionDraft } from './section-draft';
+  import { fishboneFontSize, layoutFishbone } from './fishbone-layout';
 
   let {
     projectId = '',
@@ -118,20 +120,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  // SVG Layout constants
-  const width = 900;
-  const height = 500;
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const spineLength = 350;
+  let layout = $derived(layoutFishbone(data.branches));
 </script>
 
-<div class="w-full bg-slate-900 border border-slate-800 rounded-lg p-4 overflow-x-auto">
+<div class="w-full bg-slate-900 border border-slate-800 rounded-lg p-6">
   <div class="flex justify-between items-center mb-4">
-    <h3 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Fishbone Diagram</h3>
-    <button onclick={saveAll} disabled={saving} class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-3 py-1.5 rounded">
-      {saving ? 'Saving...' : 'Save Diagram'}
-    </button>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Fishbone Diagram</h2>
+    <Button variant="primary" size="lg" onclick={saveAll} disabled={saving}>{saving ? 'Saving...' : 'Save Diagram'}</Button>
   </div>
 
   <input
@@ -141,59 +136,64 @@ SPDX-License-Identifier: GPL-3.0-or-later
     placeholder="Effect / Problem Statement"
   />
 
-  <svg viewBox="0 0 {width} {height}" class="w-full h-auto select-none">
-    <!-- Main Spine -->
-    <line x1="50" y1={centerY} x2={centerX + spineLength} y2={centerY} class="stroke-slate-400" stroke-width="3" />
-    <!-- Arrow Head -->
-    <polygon points="{centerX + spineLength},{centerY} {centerX + spineLength - 15},{centerY - 10} {centerX + spineLength - 15},{centerY + 10}" class="fill-slate-400" />
+  <div class="overflow-x-auto">
+    <svg
+      viewBox="0 0 {layout.width} {layout.height}"
+      style:min-width="{layout.width}px"
+      class="w-full h-auto select-none"
+      font-size={fishboneFontSize}
+    >
+      <line x1="4" y1={layout.spineY} x2={layout.width - 14} y2={layout.spineY} class="stroke-slate-400" stroke-width="3" />
+      <polygon
+        points="{layout.width - 4},{layout.spineY} {layout.width - 19},{layout.spineY - 9} {layout.width - 19},{layout.spineY + 9}"
+        class="fill-slate-400"
+      />
 
-    {#each data.branches as branch, bIdx (branch.category)}
-      {@const isTop = bIdx < 3}
-      {@const yOffset = isTop ? -120 : 120}
-      {@const xStart = 150 + bIdx * 120}
+      {#each layout.bones as bone, bIdx (bIdx)}
+        {@const branch = data.branches[bIdx]}
+        <g role="group" aria-label={branch.category}>
+          <line x1={bone.x1} y1={bone.y1} x2={bone.x2} y2={bone.y2} class="stroke-slate-400" stroke-width="2" />
+          <text x={bone.label.x} y={bone.label.y} text-anchor="middle" font-weight="bold" class="fill-slate-100">
+            {bone.label.text}<title>{branch.category}</title>
+          </text>
 
-      <!-- Branch Line -->
-      <line x1={xStart} y1={centerY} x2={xStart + 60} y2={centerY + yOffset} stroke="#64748b" stroke-width="2" />
+          {#each bone.causes as placed, cIdx (branch.causes[cIdx].id)}
+            {@const cause = branch.causes[cIdx]}
+            <line x1={placed.strokeX} y1={placed.lineY} x2={placed.boneX} y2={placed.lineY} class="stroke-slate-500" />
+            {#if cause.is_root_cause}
+              <circle cx={placed.strokeX} cy={placed.lineY} r="3" class="fill-red-400" />
+            {/if}
+            <text
+              x={placed.x}
+              y={placed.y}
+              text-anchor="end"
+              class={['cursor-pointer hover:underline', cause.is_root_cause ? 'fill-red-400' : 'fill-slate-200']}
+              role="button"
+              tabindex="0"
+              aria-label={cause.description}
+              onclick={() => openFiveWhys(bIdx, cIdx)}
+              onkeydown={(event) => activateSvgAction(event, () => openFiveWhys(bIdx, cIdx))}
+            >
+              {placed.text}<title>{cause.description}</title>
+            </text>
+          {/each}
 
-      <!-- Category Label -->
-      <text x={xStart + 70} y={centerY + yOffset - 10} class="fill-slate-300" font-size="12" font-weight="bold">{branch.category}</text>
-
-      <!-- Causes -->
-      {#each branch.causes as cause, cIdx (cause.id)}
-        {@const causeY = centerY + yOffset + (cIdx * 25) - (branch.causes.length * 12)}
-        <line x1={xStart + 20} y1={centerY + yOffset} x2={xStart + 60} y2={causeY} stroke="#475569" stroke-width="1" />
-        <text
-          x={xStart + 65}
-          y={causeY + 4}
-          font-size="11"
-          class="cursor-pointer hover:fill-slate-50 {cause.is_root_cause ? 'fill-red-400' : 'fill-slate-200'}"
-          role="button"
-          tabindex="0"
-          onclick={() => openFiveWhys(bIdx, cIdx)}
-          onkeydown={(event) => activateSvgAction(event, () => openFiveWhys(bIdx, cIdx))}
-        >
-          {cause.description}
-        </text>
-        {#if cause.is_root_cause}
-          <circle cx={xStart + 60} cy={causeY} r="3" class="fill-red-400" />
-        {/if}
+          <text
+            x={bone.add.x}
+            y={bone.add.y}
+            text-anchor="end"
+            class="cursor-pointer fill-cyan-400 hover:underline"
+            role="button"
+            tabindex="0"
+            onclick={() => addCause(bIdx)}
+            onkeydown={(event) => activateSvgAction(event, () => addCause(bIdx))}
+          >
+            + Add Cause
+          </text>
+        </g>
       {/each}
-
-      <!-- Add Cause Button -->
-      <text
-        x={xStart + 20}
-        y={centerY + yOffset + 40}
-        font-size="10"
-        class="cursor-pointer fill-cyan-400 hover:fill-cyan-300"
-        role="button"
-        tabindex="0"
-        onclick={() => addCause(bIdx)}
-        onkeydown={(event) => activateSvgAction(event, () => addCause(bIdx))}
-      >
-        + Add Cause
-      </text>
-    {/each}
-  </svg>
+    </svg>
+  </div>
 
   {#if addingTo !== null}
     <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
@@ -206,7 +206,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         use:modalFocus={{ onEscape: () => (addingTo = null) }}
       >
         <form onsubmit={(event) => { event.preventDefault(); confirmAddCause(); }}>
-          <h4 id="add-cause-title" class="text-sm font-bold uppercase tracking-widest text-amber-400 mb-1">{t('fishbone.addCause.title')}</h4>
+          <h3 id="add-cause-title" class="text-sm font-bold uppercase tracking-widest text-amber-400 mb-1">{t('fishbone.addCause.title')}</h3>
           <p class="text-xs text-slate-400 mb-4">{data.branches[addingTo].category}</p>
           <label class="block text-xs text-slate-400">
             {t('fishbone.addCause.label')}
@@ -234,7 +234,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         tabindex="-1"
         use:modalFocus={{ onEscape: () => (selectedCause = null) }}
       >
-        <h4 id="five-whys-title" class="text-sm font-bold uppercase tracking-widest text-amber-400 mb-2">5 Whys Drill-Down</h4>
+        <h3 id="five-whys-title" class="text-sm font-bold uppercase tracking-widest text-amber-400 mb-2">5 Whys Drill-Down</h3>
         <p class="text-xs text-slate-400 mb-4">Cause: {data.branches[selectedCause.branchIdx].causes[selectedCause.causeIdx].description}</p>
 
         <textarea

@@ -27,7 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 { name: 'Gantt Chart', desc: 'Schedule bars on a time axis with dependency arrows, critical-path highlighting, progress bars, and baseline overlay. Shares data with CPM.' },
                 { name: 'Fishbone (Ishikawa) Diagram', desc: 'Root-cause analysis. Default cause categories (People, Process, Equipment, Materials, Environment, Measurement) branch from a central effect statement. Categories are editable.' },
                 { name: 'Cause-and-Effect Diagram', desc: 'Generic cause/effect tree. More flexible than Fishbone; supports arbitrary nesting. Use when Fishbone categories do not fit the domain.' },
-              ] as chart}
+              ] as chart (chart.name)}
                 <div>
                   <p class="text-sm font-medium text-slate-100">{chart.name}</p>
                   <p class="text-xs text-slate-400 mt-0.5">{chart.desc}</p>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 { name: 'Burn-Down Chart', desc: 'Remaining work over time with an ideal trajectory reference line. Tracks sprint or release schedule performance.' },
                 { name: 'Cumulative Flow Diagram', desc: 'Stacked area chart of work in each workflow state over time. Band widths reveal WIP; band slopes reveal throughput.' },
                 { name: 'Control Chart', desc: 'Time series with Upper (UCL) and Lower (LCL) Control Limits. Points outside limits or non-random patterns indicate special-cause variation.' },
-              ] as chart}
+              ] as chart (chart.name)}
                 <div>
                   <p class="text-sm font-medium text-slate-100">{chart.name}</p>
                   <p class="text-xs text-slate-400 mt-0.5">{chart.desc}</p>
@@ -68,7 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 { name: 'Stakeholder Analysis Matrix', desc: 'Stakeholders plotted on a Power vs. Interest grid. Position drives engagement strategy: high power/high interest = manage closely.' },
                 { name: 'Matrix Diagram', desc: 'Generic m×n grid for relating any two dimensions — requirements traceability, quality function deployment, or any custom comparison.' },
                 { name: 'Risk Matrix', desc: '5×5 probability and impact heat map for risks, active issues, and opportunities. Records include owner, status, response, and an optional linked task. A Risk Register document can explicitly refresh its linked matrix after validation.' },
-              ] as chart}
+              ] as chart (chart.name)}
                 <div>
                   <p class="text-sm font-medium text-slate-100">{chart.name}</p>
                   <p class="text-xs text-slate-400 mt-0.5">{chart.desc}</p>
@@ -83,7 +83,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {#each [
                 { name: 'Workflow Diagram', desc: 'Process flow with decisions, gates, and parallel paths. Use for current-state and future-state process mapping in Lean, BPM, or SOP documentation.' },
                 { name: 'Activity Diagram', desc: 'UML-style activity flow with swimlanes for different actors or systems. Use when the process crosses organizational or system boundaries.' },
-              ] as chart}
+              ] as chart (chart.name)}
                 <div>
                   <p class="text-sm font-medium text-slate-100">{chart.name}</p>
                   <p class="text-xs text-slate-400 mt-0.5">{chart.desc}</p>
@@ -184,13 +184,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
             { phase: 'Closing', count: 1, docs: [
               { name: 'Project Closure', desc: 'Formal end-of-project record: final deliverable acceptance, contract closure status, lessons learned, and sponsor sign-off.' },
             ]},
-          ] as group}
+          ] as group (group.phase)}
             <section class="mb-6">
               <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-3">
                 {group.phase} <span class="text-slate-500 font-normal">({group.count})</span>
               </h3>
               <div class="space-y-3">
-                {#each group.docs as doc}
+                {#each group.docs as doc (doc.name)}
                   <div>
                     <p class="text-sm font-medium text-slate-100">{doc.name}</p>
                     <p class="text-xs text-slate-400 mt-0.5">{doc.desc}</p>
@@ -219,6 +219,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </section>
 
           <section class="mb-5">
+            <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">{t('help.sigma.phases.title')}</h3>
+            <p class="text-sm text-slate-300">{t('help.sigma.phases.body')}</p>
+          </section>
+
+          <section class="mb-5">
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Define Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Project Charter</span> — problem statement, goal statement, scope, team roles, timeline, and business case.</li>
@@ -230,8 +235,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <section class="mb-5">
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Measure Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
-              <li><span class="font-medium text-slate-100">Voice of Customer (VoC)</span> — customer needs with CTQ, specifications (lower/upper limits), measurement method, data collection plan, and priority.</li>
-              <li><span class="font-medium text-slate-100">Control Chart</span> — baseline process signature before any improvement changes.</li>
+              <li><span class="font-medium text-slate-100">{t('help.sigma.statistics.step')}</span> {t('help.sigma.statistics.body')}</li>
+              <li><span class="font-medium text-slate-100">{t('help.sigma.capability.step')}</span> {t('help.sigma.capability.body')}</li>
+              <li>{t('help.sigma.controlChart')}</li>
             </ul>
           </section>
 
@@ -240,7 +246,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Fishbone Diagram</span> — structured root-cause analysis across cause categories.</li>
               <li><span class="font-medium text-slate-100">5 Whys</span> — iterative question technique stored per cause branch in the Fishbone structure. Drills to the root cause.</li>
-              <li><span class="font-medium text-slate-100">Pareto Chart</span> — ranks defect causes by frequency or cost to identify the vital few (80/20).</li>
+              <li><span class="font-medium text-slate-100">Pareto Chart</span> — ranks defect causes by frequency to identify the vital few (80/20). Results are not saved.</li>
             </ul>
           </section>
 
@@ -255,7 +261,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Control Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Control Plan</span> — per process step: metric, specification limits, measurement method, frequency, owner, and response plan if out of control.</li>
-              <li><span class="font-medium text-slate-100">Control Chart (ongoing)</span> — monitor the improved process with post-improvement control limits.</li>
+              <li><span class="font-medium text-slate-100">Control Chart (ongoing)</span> — monitor the improved process with post-improvement control limits. Create the chart from the Dashboard.</li>
             </ul>
           </section>
 
@@ -286,7 +292,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     ['Ctrl/⌘ + Q', 'Quit GoPMgr'],
                     ['F11', 'Maximize / restore on Windows and Linux'],
                     ['macOS green control', 'Native Zoom / restore; also available from Window > Zoom'],
-                  ] as [keys, action]}
+                  ] as [keys, action] (keys)}
                     <tr class="border-b border-slate-800">
                       <td class="py-1.5 pr-4 font-mono text-xs text-cyan-300 whitespace-nowrap">{keys}</td>
                       <td class="py-1.5">{action}</td>
@@ -313,7 +319,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     ['Tab / Shift+Tab', 'Move between nodes in a diagram (WBS, Network, PERT, CPM, Workflow, Activity, Stakeholder, Cause-and-Effect).'],
                     ['Enter or Space', 'Select the focused diagram node; edit its fields in the side panel.'],
                     ['Enter', 'In the signature dialog password field: confirm the export.'],
-                  ] as [keys, action]}
+                  ] as [keys, action] (keys)}
                     <tr class="border-b border-slate-800">
                       <td class="py-1.5 pr-4 font-mono text-xs text-cyan-300 whitespace-nowrap">{keys}</td>
                       <td class="py-1.5">{action}</td>

@@ -521,3 +521,81 @@ describe('SigmaProjectView unsaved text', () => {
     expect(app.SigmaSaveSIPOC).toHaveBeenCalledTimes(1);
   });
 });
+
+// The phase bar marked every phase before the one clicked as finished, while
+// the page and the project stayed where they were.
+describe('SigmaProjectView phases', () => {
+  let phase: string;
+  let fishbone: FishboneData;
+  beforeEach(() => {
+    session.view = 'sigma_project';
+    phase = 'improve';
+    fishbone = {
+      problem_statement: 'Stored problem',
+      branches: [{ category: 'Man', causes: [] }],
+    };
+    app.SigmaGetProject = vi.fn(async () => ({ id: 'sig-1', gopmgr_project_id: 'p1', title: 'T', belt_level: 'green', phase }));
+    app.SigmaGetFishbone = vi.fn(async () => structuredClone(fishbone));
+    app.SigmaSaveFishbone = vi.fn(async (_id: string, next: FishboneData) => { fishbone = structuredClone(next); });
+    app.SigmaGetSolutions = vi.fn(async () => []);
+    app.SigmaGetControlPlan = vi.fn(async () => []);
+    app.SigmaCheckReadiness = vi.fn(async () => ({ score: 100, can_advance: true, checks: [], missing_list: '' }));
+    app.SigmaAdvancePhase = vi.fn(async (_id: string, next: string) => { phase = next; });
+  });
+
+  it('opens a finished phase, but none the project has not reached', async () => {
+    const ui = render(SigmaProjectView);
+    expect(await ui.findByRole('button', { name: 'Advance Phase →' })).toBeInTheDocument();
+    expect(ui.getByRole('button', { name: /Control/ })).toBeDisabled();
+    expect(ui.queryByRole('button', { name: /Improve.*finished/ })).toBeNull();
+
+    await fireEvent.click(ui.getByRole('button', { name: /Define.*finished/ }));
+    expect(await ui.findByLabelText('Goal Statement')).toBeInTheDocument();
+    expect(app.SigmaGetToolStatus).toHaveBeenLastCalledWith('sig-1', 'define');
+    // The gate is about the project's phase, not about the one looked at.
+    expect(ui.queryByRole('button', { name: 'Advance Phase →' })).toBeNull();
+    expect(ui.queryByRole('button', { name: /Improve.*finished/ })).toBeNull();
+
+    await fireEvent.click(ui.getByRole('button', { name: 'Back to Improve' }));
+    expect(await ui.findByRole('button', { name: 'Advance Phase →' })).toBeInTheDocument();
+    expect(app.SigmaAdvancePhase).not.toHaveBeenCalled();
+  });
+
+  // The diagram's text is held by the project view, so what was discarded
+  // came back with the phase, taken for the stored text.
+  it('asks about unsaved text, and does not bring discarded text back', async () => {
+    const ui = render(SigmaProjectView);
+    await ui.findByRole('button', { name: 'Advance Phase →' });
+    await fireEvent.click(ui.getByRole('button', { name: /Analyze/ }));
+    await fireEvent.input(await ui.findByLabelText('Problem statement'), { target: { value: 'Typed problem' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Back to Improve' }));
+    expect(navigation.pending).not.toBeNull();
+    await discardAndContinueNavigation();
+    expect(await ui.findByRole('button', { name: 'Advance Phase →' })).toBeInTheDocument();
+    expect(app.SigmaSaveFishbone).not.toHaveBeenCalled();
+
+    await fireEvent.click(ui.getByRole('button', { name: /Analyze/ }));
+    expect(await ui.findByLabelText('Problem statement')).toHaveValue('Stored problem');
+  });
+
+  it('shows the phase it advanced to, without the checks of the one before', async () => {
+    app.SigmaCheckReadiness.mockResolvedValue({
+      score: 100, can_advance: true, checks: [{ name: 'Solution Selected', passed: true, message: '' }], missing_list: '',
+    });
+    const ui = render(SigmaProjectView);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Check Readiness' }));
+    expect(await ui.findByText('Solution Selected')).toBeInTheDocument();
+    await fireEvent.click(ui.getByRole('button', { name: 'Advance Phase →' }));
+    expect(await ui.findByRole('button', { name: '+ Add Item' })).toBeInTheDocument();
+    expect(ui.queryByText('Solution Selected')).toBeNull();
+  });
+
+  it('offers no next phase in the last one', async () => {
+    phase = 'control';
+    const ui = render(SigmaProjectView);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Check Readiness' }));
+    expect(await ui.findByText(/last phase/)).toBeInTheDocument();
+    expect(ui.queryByRole('button', { name: 'Advance Phase →' })).toBeNull();
+    expect(ui.queryByText(/next phase/)).toBeNull();
+  });
+});

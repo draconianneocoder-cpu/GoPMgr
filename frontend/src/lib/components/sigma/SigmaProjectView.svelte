@@ -20,9 +20,15 @@ import SigmaLoadError from './SigmaLoadError.svelte';
 import { createSectionDraft } from './section-draft';
 import { t } from '../../i18n/i18n.svelte';
 import TollgateChecklist from './TollgateChecklist.svelte';
+import { phaseIndex, phaseLabel, sigmaPhases } from './phases';
 import Button from '../Button.svelte';
 
   let project = $state<SigmaProject | null>(null);
+  // The phase on screen: the project's own, or an earlier one opened from the
+  // phase bar.
+  let viewed = $state('');
+  let atGate = $derived(project !== null && viewed === project.phase);
+  let nextPhase = $derived(project ? sigmaPhases[phaseIndex(project.phase) + 1] : undefined);
   let charter = $state<SigmaCharter | null>(null);
   // The scope lists as typed, one item per line.
   let scopeIn = $state('');
@@ -52,7 +58,8 @@ import Button from '../Button.svelte';
   // Tollgate
   let readiness = $state<TollgateResult | null>(null);
   let showTollgate = $state(false);
-  let advancing = $state(false);
+  // The phase is being checked, advanced or changed on screen.
+  let moving = $state(false);
 
   onMount(async () => {
     await loadProject();
@@ -67,6 +74,7 @@ import Button from '../Button.svelte';
         throw new Error('Missing Six Sigma project id');
       }
       project = await desktopApi.SigmaGetProject(projectID);
+      if (viewed === '' || phaseIndex(viewed) > phaseIndex(project.phase)) viewed = project.phase;
       await loadCharter();
       await loadFishbone();
       await loadToolStatus();
@@ -291,7 +299,7 @@ import Button from '../Button.svelte';
   // Unsaved text is saved or discarded before the phase is checked, because
   // the check reads what is stored.
   function advancePhase() {
-    if (advancing) return;
+    if (moving) return;
     const hadDraft = autosave.hasDirty();
     requestNavigation(session.view, session.editingId, async () => {
       await advance(hadDraft);
@@ -301,7 +309,7 @@ import Button from '../Button.svelte';
 
   async function advance(hadDraft: boolean) {
     if (!project) return;
-    advancing = true;
+    moving = true;
     // Discarded text is still on screen and would look saved.
     let reload = hadDraft;
     // A save still being written would land after the check and the reload.
@@ -314,19 +322,37 @@ import Button from '../Button.svelte';
         showTollgate = true;
         return;
       }
-      const phases = ['define', 'measure', 'analyze', 'improve', 'control'];
-      const idx = phases.indexOf(project.phase);
-      if (idx < phases.length - 1) {
-        await desktopApi.SigmaAdvancePhase(project.id, phases[idx + 1]);
-        showToast(`Advanced to ${phases[idx + 1]} phase`, 'success');
+      if (nextPhase) {
+        const next = nextPhase.id;
+        await desktopApi.SigmaAdvancePhase(project.id, next);
+        showToast(`Advanced to ${next} phase`, 'success');
+        viewed = next;
+        showTollgate = false;
+        status = '';
         reload = true;
       }
     } catch (err: any) {
       showToast(`Advance failed: ${err}`, 'error');
     } finally {
       if (reload) await loadProject();
-      advancing = false;
+      moving = false;
     }
+  }
+
+  // The stored text is read again with every phase opened. Text that was
+  // discarded is otherwise still held here, and would be taken for stored.
+  function viewPhase(id: string) {
+    if (moving || loading || id === viewed) return;
+    requestNavigation(session.view, session.editingId, async () => {
+      moving = true;
+      await autosave.settle();
+      viewed = id;
+      showTollgate = false;
+      status = '';
+      await loadProject();
+      moving = false;
+      return false; // this view stays, or the one opened meanwhile
+    });
   }
 
   let phaseTools = $state<PhaseTools>({ phase: '', tools: [] });
@@ -334,7 +360,7 @@ import Button from '../Button.svelte';
   async function loadToolStatus() {
     if (!project) return;
     try {
-      const loaded = await desktopApi.SigmaGetToolStatus(project.id, project.phase);
+      const loaded = await desktopApi.SigmaGetToolStatus(project.id, viewed);
       phaseTools = { ...loaded, tools: loaded.tools ?? [] };
     } catch (err: any) {
       showToast(`Could not load tool status: ${err}`, 'error');
@@ -375,10 +401,10 @@ import Button from '../Button.svelte';
   </header>
 
   {#if project}
-    <SigmaPhaseStepper currentPhase={project.phase} projectId={project.id} />
+    <SigmaPhaseStepper phase={project.phase} {viewed} onview={viewPhase} />
   {/if}
 
-  <main class="p-6 max-w-5xl mx-auto space-y-6" inert={advancing}>
+  <main class="p-6 max-w-5xl mx-auto space-y-6" inert={moving}>
     {#if status}
       <p class="text-xs {status.includes('failed') ? 'text-red-400' : 'text-cyan-400'}">{status}</p>
     {/if}
@@ -388,6 +414,15 @@ import Button from '../Button.svelte';
     {:else if projectError}
       <SigmaLoadError what={t('sigma.load.project')} error={projectError} onretry={loadProject} />
     {:else if project}
+      {#if !atGate}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-800 bg-slate-900 px-4 py-2 text-xs text-slate-300">
+          <p>{t('sigma.phase.earlier', { viewed: phaseLabel(viewed), phase: phaseLabel(project.phase) })}</p>
+          <Button variant="secondary" size="sm" onclick={() => viewPhase(project!.phase)}>
+            {t('sigma.phase.back', { phase: phaseLabel(project.phase) })}
+          </Button>
+        </div>
+      {/if}
+
       <!-- Phase-specific tools -->
       <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
         {#each phaseTools.tools as tool (tool.name)}
@@ -396,7 +431,7 @@ import Button from '../Button.svelte';
             <div class="flex-1">
               <div class="text-sm font-medium text-slate-50">{tool.name}</div>
               <div class="text-[10px] uppercase tracking-wider {tool.status === 'completed' ? 'text-emerald-400' : tool.status === 'active' ? 'text-amber-400' : 'text-slate-400'}">
-                {tool.status === 'completed' ? '✓ Completed' : tool.status === 'active' ? '● In Progress' : '○ Not Started'}
+                {tool.status === 'completed' ? '✓ Completed' : tool.status === 'active' ? '● In Progress' : tool.status === 'calculator' ? t('sigma.tool.calculator') : '○ Not Started'}
               </div>
             </div>
           </div>
@@ -404,7 +439,7 @@ import Button from '../Button.svelte';
       </section>
 
       <!-- Define Phase: Charter Builder -->
-      {#if project.phase === 'define'}
+      {#if viewed === 'define'}
         {#if charterError}
           <SigmaLoadError what={t('sigma.load.charter')} error={charterError} onretry={loadCharter} />
         {:else if charter}
@@ -486,19 +521,18 @@ import Button from '../Button.svelte';
         </section>
         {/if}
 
-         <section class="mt-6">
+         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
            <SigmaSIPOC projectID={project.id} onSaved={loadToolStatus} />
          </section>
 
          <!-- Define Phase: Voice of Customer to CTQ Tree -->
          <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Voice of Customer → CTQ Tree</h2>
            <SigmaVoCCTQ projectID={project.id} onSaved={loadToolStatus} />
          </section>
        {/if}
 
       <!-- Measure Phase: Analytics -->
-      {#if project.phase === 'measure'}
+      {#if viewed === 'measure'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Descriptive Statistics & Capability</h2>
 
@@ -595,7 +629,7 @@ import Button from '../Button.svelte';
       {/if}
 
       <!-- Analyze Phase: Pareto Chart -->
-      {#if project.phase === 'analyze'}
+      {#if viewed === 'analyze'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Pareto Analysis</h2>
 
@@ -643,38 +677,29 @@ import Button from '../Button.svelte';
       {/if}
 
       <!-- Improve Phase: Solution Matrix -->
-      {#if project.phase === 'improve'}
+      {#if viewed === 'improve'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Solution Selection Matrix</h2>
           <SigmaSolutionMatrix projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}
 
       <!-- Control Phase: Control Plan -->
-      {#if project.phase === 'control'}
+      {#if viewed === 'control'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Control Plan</h2>
           <SigmaControlPlan projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}
 
-      <!-- Tollgate Readiness -->
+      <!-- Tollgate Readiness: always about the phase the project is in -->
+      {#if atGate}
       <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-sm font-bold uppercase tracking-widest text-amber-400">Tollgate Readiness</h2>
           <div class="flex gap-2">
-            <button
-              onclick={checkTollgate}
-              class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded"
-            >
-              Check Readiness
-            </button>
-            <button
-              onclick={advancePhase}
-              class="text-xs bg-emerald-800 hover:bg-emerald-700 text-white px-3 py-1.5 rounded font-bold"
-            >
-              Advance Phase →
-            </button>
+            <Button variant="secondary" size="compact" onclick={checkTollgate}>Check Readiness</Button>
+            {#if nextPhase}
+              <Button variant="primary" size="compact" onclick={advancePhase}>Advance Phase →</Button>
+            {/if}
           </div>
         </div>
 
@@ -682,11 +707,13 @@ import Button from '../Button.svelte';
           <TollgateChecklist
             score={readiness.score}
             canAdvance={readiness.can_advance}
+            last={!nextPhase}
             checks={readiness.checks}
             missingList={readiness.missing_list}
           />
         {/if}
       </section>
+      {/if}
     {/if}
   </main>
 </div>
