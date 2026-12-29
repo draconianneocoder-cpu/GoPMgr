@@ -323,13 +323,13 @@ Isolated unified scope model, not wired into application persistence or migratio
 | --- | --- | --- | --- | --- |
 | `internal/wbs/model_test.go` | 15 plus 1 fuzz target | Strict parsing, required identifiers, schema/revisions, topology and resource bounds, dictionary preservation, leaf/source association rules, copy/project/chart/lifetime predicate | boundary, negative, semantic round-trip, bounded fuzz, fault-seeded | Rejects ambiguous or partial writable models without changing legacy WBS behavior. Tests prove exact revision handling above JavaScript precision, combined association limits and decoded UTF-8 size accounting. External source resolution, authorization, transactional CAS and migration are explicitly not established by these tests. |
 
-## `internal/charts/flow` — 97.5%
+## `internal/charts/flow` — 97.7%
 
 Flow-family chart engines: Workflow, Activity diagrams.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `flow_test.go` (extended 2026-12-29) | 34 | REL-71: for 300 random diagrams of every shape, no node lies over another, outside its lane or above a step it follows, and lanes adjoin; many unlinked steps stay four wide. `Parse`/`Layout`/`Encode` for Workflow and Activity diagrams, swimlane assignment, shape resolution | table-driven, round-trip | Layering (rank assignment) must handle diamonds and cycles correctly; nodes with no assigned swimlane must get a default lane rather than vanish from the rendered diagram. |
+| `flow_test.go` (extended 2026-12-29) | 35 | REL-71: for 300 random diagrams of every shape, no node lies over another, outside its lane or above a step it follows, and lanes adjoin; many unlinked steps stay four wide; memory follows the steps, not ranks times lanes. `Parse`/`Layout`/`Encode` for Workflow and Activity diagrams, swimlane assignment, shape resolution | table-driven, round-trip | Layering (rank assignment) must handle diamonds and cycles correctly; nodes with no assigned swimlane must get a default lane rather than vanish from the rendered diagram. |
 
 ## `internal/charts/matrix` — 90.4%
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 )
 
@@ -524,5 +525,30 @@ func TestLayoutActivity_ManyUnlinkedStepsStayNarrow(t *testing.T) {
 	}
 	if layout.Width != 800 {
 		t.Errorf("width = %v, want 800, for four steps in a row", layout.Width)
+	}
+}
+
+// A chart can hold many lanes and a long chain of steps at once. Holding a
+// place for every pair of rank and lane took 24 bytes each: about 100 MB here.
+func TestLayoutActivity_MemoryFollowsTheStepsNotRanksTimesLanes(t *testing.T) {
+	const n = 2000
+	var doc ActivityDocument
+	for i := range n {
+		id := fmt.Sprintf("%05d", i)
+		doc.Swimlanes = append(doc.Swimlanes, Swimlane{ID: "l" + id, Name: id})
+		doc.Nodes = append(doc.Nodes, Node{ID: id, Label: id, SwimlaneID: "l" + id})
+		if i > 0 {
+			doc.Edges = append(doc.Edges, Edge{From: fmt.Sprintf("%05d", i-1), To: id})
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	out, err := LayoutActivity(doc, DefaultOptions())
+	runtime.ReadMemStats(&after)
+	if err != nil || len(out.Nodes) != n {
+		t.Fatalf("LayoutActivity: %d nodes, %v", len(out.Nodes), err)
+	}
+	if got := (after.TotalAlloc - before.TotalAlloc) >> 20; got > 20 {
+		t.Errorf("laying out %d steps in %d lanes allocated %d MB, want at most 20", n, n, got)
 	}
 }
