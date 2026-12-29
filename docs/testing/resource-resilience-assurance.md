@@ -466,7 +466,7 @@ appears where the task's other errors do.
 
 | Requirement | State for this path |
 | --- | --- |
-| MEM-01 | Partial: installed memory, and on Linux what is free and, since the [change below](#a-memory-limit-set-for-gopmgr-counts-mem-01), a container's limit. [Open copies take turns](#open-copies-of-gopmgr-take-turns-mem-01) since the same day. Not Windows |
+| MEM-01 | Partial: installed memory, and on Linux what is free and, since the [change below](#a-memory-limit-set-for-gopmgr-counts-mem-01), a container's limit. [Open copies take turns](#open-copies-of-gopmgr-take-turns-mem-01) since the same day. Windows is [read since the same day](#the-memory-of-a-windows-computer-is-read-mem-01) |
 | MEM-02, MEM-03 | Partial: every large task is estimated before it loads and held to one share. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document and whole-file work are not |
 | MEM-04 | Partial: a task that is too large is refused with the reason and is not left waiting |
 | MEM-05 | Partial: every large task leaves 1 GB for saving where the system says what is free, except tasks of up to 64 MB |
@@ -531,7 +531,7 @@ the program went on. Signing in and opening a project take no turn and have no l
 
 | Requirement | State for this path |
 | --- | --- |
-| MEM-01 | Partial: installed memory, a control group's limit, and what is free on Linux. Not Windows, other copies of GoPMgr, version 1 of control groups, limits set with `ulimit`, or a limit outside a container that the container cannot see |
+| MEM-01 | Partial: installed memory, a control group's limit, and what is free on Linux. Windows is [read since the same day](#the-memory-of-a-windows-computer-is-read-mem-01), and [open copies take turns](#open-copies-of-gopmgr-take-turns-mem-01). Not version 1 of control groups, limits set with `ulimit`, or a limit outside a container that the container cannot see |
 | MEM-02, MEM-03, MEM-05 | Partial, as before, now against the lower limit. The web view's processes count as used when they are in the same group |
 | MEM-04, MEM-11 | Partial: the refusal names the limit. NOT RUN in the built application |
 | MEM-06 to MEM-10 | Unchanged |
@@ -580,7 +580,7 @@ of a task is made into text for the window after its turn, and that is not count
 
 | Requirement | State for this path |
 | --- | --- |
-| MEM-01 | Partial, as above, and now with other open copies that use the same data folder. Not Windows memory, older versions of GoPMgr, which do not know the lock, or copies of other users of the computer |
+| MEM-01 | Partial, as above, and now with other open copies that use the same data folder. Windows memory is [read since the same day](#the-memory-of-a-windows-computer-is-read-mem-01). Not older versions of GoPMgr, which do not know the lock, or copies of other users of the computer |
 | MEM-02, MEM-03 | Partial: one large task at a time in all copies. The answer on its way to the window, and the paths outside the turn, are not counted |
 | MEM-04 | Partial: the order is kept within a copy, not between copies. A copy that is suspended while it works keeps the turn; the others can stop waiting |
 | MEM-05 | Partial, as before: saving takes no turn, in any copy |
@@ -595,6 +595,42 @@ tasks at one time, and the table how much memory still overlaps when the turn pa
 ends a wait in each way. `filelock_test.go` kills a process that holds the lock. 15 faults were planted, such as a
 lock that is not given back, a path of its own for each copy, and memory that is kept. All were caught, three of
 them because a test then waits until its time limit. No fault was planted in the Windows half of the lock.
+
+### The memory of a Windows computer is read (MEM-01)
+
+GoPMgr did not read memory on Windows, so every large task there had 1 GiB, on a small computer and on a large
+one, and **Measure this computer** was off. The owner [decided](../review/shared-memory-owner-decisions-2026-12-29.md)
+on 2026-12-29 that a small C function reads it.
+
+- **What is read.** `GlobalMemoryStatusEx` gives the physical memory, how much of it is free without writing anything
+  to disk first, and how much Windows still promises to programs (the commit limit).
+- **What counts as free** is the lower of the last two. Windows refuses memory beyond its promise even while
+  physical memory is free, and Go then ends the program. This is the author's reading of "free" in the
+  [decision of 2026-12-28](../review/heavy-work-memory-owner-decision-2026-12-28.md), whose rules now apply as on Linux.
+- **What the user sees.** A large task may use 25% of the memory, at most half of what is free, and leaves 1 GB for
+  saving. **Measure this computer** is available.
+
+| Computer | Before | Now |
+| --- | ---: | ---: |
+| 8 GB, 3 GB free | 1,074 MB | 1,500 MB |
+| 8 GB, 1.5 GB free | 1,074 MB | 500 MB |
+| 16 GB, 10 GB free | 1,074 MB | 4,000 MB |
+| 4 GB, 3 GB free | 1,074 MB | 1,000 MB |
+
+These figures are worked out from the rules, not measured. A computer with little memory or little free allows
+less than before.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 | Partial: installed and free memory on Windows. Not a limit on physical memory that Windows sets for a group of programs (a job), as in a container |
+| MEM-02, MEM-03, MEM-05 | Partial, as before, on Windows now against the real memory. The estimates come from macOS and Ubuntu; on Windows only tasks of 3,000 items were compared with them |
+| MEM-04, MEM-11 | NOT RUN in the built application on Windows |
+| MEM-06 to MEM-10 | Unchanged |
+| MEM-12 | Results are unchanged. No independent human review |
+
+**Tests.** `TestReadAgreesWithWindows` compares the reading with what PowerShell gets from Windows through another
+interface. It runs in CI on Windows Server 2025, as does `TestRunCapacitySampleMeasures`, which makes a real
+import measurement of a small schedule and deletes its file. The full measurement and its button were NOT RUN on Windows. No failing run and no planted faults were seen on Windows. MEM-T01 is NOT RUN as an acceptance case.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 

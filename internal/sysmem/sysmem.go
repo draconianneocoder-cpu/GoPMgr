@@ -16,7 +16,8 @@ import (
 
 // Info is the computer's physical memory in bytes, or less where a limit is
 // set for this program (Linux). Available is what the operating system says
-// it could give a program now without swapping; AvailableKnown is false where
+// it could give a program now without swapping, or less where Windows would
+// refuse that much; AvailableKnown is false where
 // it does not say (macOS), and then Available is 0.
 type Info struct {
 	Total          uint64
@@ -27,12 +28,18 @@ type Info struct {
 	Limited bool
 }
 
-// Read returns the memory. Only macOS and Linux are read; elsewhere, Windows
-// included, Supported is false and Read returns an error, so callers check
-// Supported first. An error with a Total means that a limit is set for this
+// Read returns the memory. macOS, Linux and Windows are read; elsewhere
+// Supported is false and Read returns an error, so callers check Supported
+// first. An error with a Total means that a limit is set for this
 // program that cannot be read. It is a variable so tests can give a machine
 // of any size.
 var Read = read
+
+// freeMemory is what Windows can give a program now. It promises programs no
+// more than physical memory and page file together hold, and refuses a request
+// beyond that even while physical memory is free. commit is what is left of
+// that promise.
+func freeMemory(physical, commit uint64) uint64 { return min(physical, commit) }
 
 // parseMemAvailable reads MemAvailable from Linux's /proc/meminfo, in bytes.
 func parseMemAvailable(r io.Reader) (uint64, error) {

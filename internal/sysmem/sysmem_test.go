@@ -25,6 +25,20 @@ func TestParseMemAvailable(t *testing.T) {
 	}
 }
 
+// Windows refuses memory beyond the lower of the two, whatever the other says.
+func TestFreeMemoryIsTheLowerOfPhysicalAndPromised(t *testing.T) {
+	const gib = 1 << 30
+	for _, tc := range []struct{ physical, commit, want uint64 }{
+		{6 * gib, 20 * gib, 6 * gib},
+		{6 * gib, 2 * gib, 2 * gib}, // much promised to other programs, a small page file
+		{6 * gib, 0, 0},
+	} {
+		if got := freeMemory(tc.physical, tc.commit); got != tc.want {
+			t.Errorf("free %d, still to promise %d: got %d, want %d", tc.physical, tc.commit, got, tc.want)
+		}
+	}
+}
+
 // The real query on the machine running the tests.
 func TestReadReportsInstalledMemory(t *testing.T) {
 	info, err := Read()
