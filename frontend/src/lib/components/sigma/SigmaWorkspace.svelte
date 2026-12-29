@@ -109,11 +109,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {#each projects as p (p.id)}
             <button
               onclick={() => goto('sigma_project', p.id)}
-              class="text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg p-5 transition"
+              class="flex flex-col text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg p-5 transition"
             >
               <div class="font-bold text-slate-50 mb-1">{p.title}</div>
               <div class="text-xs text-slate-400 mb-2">
-                {p.belt_level.toUpperCase()} BELL · {p.phase.toUpperCase()} PHASE
+                {p.belt_level.toUpperCase()} BELT · {p.phase.toUpperCase()} PHASE
               </div>
               <div class="flex items-center gap-2">
                 <span class="text-[10px] uppercase px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 border border-emerald-800">

@@ -147,7 +147,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <button
                 type="button"
                 onclick={() => onCreate(definition)}
-                class="group h-full w-full rounded border border-slate-800 bg-slate-950/70 p-3 text-left
+                class="group flex h-full w-full flex-col rounded border border-slate-800 bg-slate-950/70 p-3 text-left
                   hover:border-cyan-800 hover:bg-slate-900"
               >
                 <span class="flex items-start justify-between gap-3">

@@ -866,7 +866,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             bind:value={newPassword}
             class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded text-sm focus:border-cyan-500 outline-none"
           />
-          <span class="text-[10px] text-slate-500">8 characters minimum. Share it securely. The user replaces it with their own at their first sign-in; if they lose it before then, delete the account and create it again.</span>
+          <span class="mt-1 block text-[10px] leading-snug text-slate-500">8 characters minimum. Share it securely. The user replaces it with their own at their first sign-in; if they lose it before then, delete the account and create it again.</span>
         </label>
         {#if iAmSuper}
           <label class="flex items-center gap-2">

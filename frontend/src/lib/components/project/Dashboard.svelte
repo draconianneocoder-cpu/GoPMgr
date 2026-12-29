@@ -432,7 +432,7 @@ import Button from '../Button.svelte';
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           onclick={() => goto('stakeholders')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">People</div>
           <div class="text-base font-bold text-slate-50 mt-1">Stakeholders</div>
@@ -442,7 +442,7 @@ import Button from '../Button.svelte';
         </button>
         <button
           onclick={() => goto('catalog')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Procurement</div>
           <div class="text-base font-bold text-slate-50 mt-1">Suppliers &amp; items</div>
@@ -452,7 +452,7 @@ import Button from '../Button.svelte';
         </button>
         <button
           onclick={() => goto('timeline')}
-          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+          class="p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
         >
           <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Calendar</div>
           <div class="text-base font-bold text-slate-50 mt-1">Timeline</div>
@@ -460,7 +460,7 @@ import Button from '../Button.svelte';
             Sprint + deployment + milestone strip, with country holidays, exportable to iCal.
           </p>
         </button>
-        <div class="md:col-span-2 lg:col-span-3">
+        <div class="md:col-span-3">
           <BudgetPanel />
         </div>
       </div>
@@ -475,7 +475,7 @@ import Button from '../Button.svelte';
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <button
             onclick={() => goto('sigma_dashboard')}
-            class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+            class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
           >
             <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Six Sigma</div>
             <div class="text-base font-bold text-slate-50 mt-1">DMAIC Workspace</div>
@@ -729,7 +729,7 @@ import Button from '../Button.svelte';
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
               onclick={() => goto('kanban')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Board</div>
               <div class="text-base font-bold text-slate-50 mt-1">Kanban</div>
@@ -739,7 +739,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('backlog')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">List</div>
               <div class="text-base font-bold text-slate-50 mt-1">Backlog</div>
@@ -749,7 +749,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('sprints')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Iteration</div>
               <div class="text-base font-bold text-slate-50 mt-1">Sprints</div>
@@ -759,7 +759,7 @@ import Button from '../Button.svelte';
             </button>
             <button
               onclick={() => goto('dora')}
-              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-left"
+              class="p-5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg flex flex-col text-left"
             >
               <div class="text-cyan-400 text-[10px] font-bold uppercase tracking-widest">Metrics</div>
               <div class="text-base font-bold text-slate-50 mt-1">DORA Dashboard</div>

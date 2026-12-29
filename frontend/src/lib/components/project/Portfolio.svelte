@@ -358,7 +358,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <li>
             <button
               onclick={() => open(p)}
-              class="w-full h-full text-left p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg"
+              class="w-full h-full flex flex-col text-left p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="font-bold text-slate-50 truncate" title={p.name}>{p.name}</div>

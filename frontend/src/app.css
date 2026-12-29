@@ -400,10 +400,12 @@ html {
   }
 }
 
-/* No button is smaller than 24 by 24 px, so that a pointer or a finger hits it
-   (WCAG 2.5.8). A link within a sentence keeps the height of its line. */
+/* No button or list box is smaller than 24 by 24 px, so that a pointer or a
+   finger hits it (WCAG 2.5.8). A link within a sentence keeps the height of
+   its line. */
 @layer base {
-  button {
+  button,
+  select {
     min-width: 1.5rem;
     min-height: 1.5rem;
   }
