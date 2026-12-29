@@ -47,10 +47,11 @@ func TestAControlGroupLowersTheMemoryThatIsRead(t *testing.T) {
 		{"a limit above what is installed", computer, []map[string]string{inScope, {scope + "memory.max": "64000\n", scope + "memory.current": "3000\n"}}, computer, false},
 		{"a limit of nothing", computer, []map[string]string{inScope, {scope + "memory.high": "0\n", scope + "memory.current": "3000\n"}},
 			Info{Total: 1, Available: 0, AvailableKnown: true, Limited: true}, false},
-		// The caller then allows a cautious fixed amount, never the computer's.
-		{"a limit that is not a number", computer, []map[string]string{inScope, {scope + "memory.max": "lots\n"}}, Info{}, true},
-		{"a limit without what is used", computer, []map[string]string{inScope, {scope + "memory.max": "8000\n"}}, Info{}, true},
-		{"a group outside the container", computer, []map[string]string{{"proc/self/cgroup": "0::/../other\n"}}, Info{}, true},
+		// The caller then allows a cautious fixed amount, or less where the
+		// computer has little.
+		{"a limit that is not a number", computer, []map[string]string{inScope, {scope + "memory.max": "lots\n"}}, computer, true},
+		{"a limit without what is used", computer, []map[string]string{inScope, {scope + "memory.max": "8000\n"}}, computer, true},
+		{"a group outside the container", computer, []map[string]string{{"proc/self/cgroup": "0::/../other\n"}}, computer, true},
 	} {
 		fsys := fstest.MapFS{}
 		for _, files := range tc.files {

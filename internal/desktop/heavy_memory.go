@@ -24,17 +24,18 @@ import (
 // runs one at a time, so each may use the whole share.
 const (
 	// heavyShare is the most of the installed memory, or of a lower limit set
-	// for this program (sysmem.Info), that a large task may use,
-	// and heavyAvailShare the most of what the system says is available,
-	// where it does.
+	// for this program (sysmem.Info), that a large task may use, and
+	// heavyAvailShare the most of what the system says is available, where it
+	// does.
 	heavyShare      = 0.25
 	heavyAvailShare = 0.50
 	// saveReserve stays free for saving, where the system says how much is
 	// free, except for a task that needs no more than smallWork.
 	saveReserve = 1_000_000_000
 	smallWork   = 64_000_000
-	// heavyUnreadLimit is what it may use where the computer's memory cannot
-	// be read, as on Windows (sysmem.Supported).
+	// heavyUnreadLimit is the most it may use where the computer's memory
+	// cannot be read, as on Windows (sysmem.Supported), or a limit set for
+	// this program cannot.
 	heavyUnreadLimit = 1 << 30
 )
 
@@ -47,9 +48,10 @@ type memoryLimit struct {
 }
 
 // memoryLimitFor gives the limit for a reading of the computer's memory.
-// A failed reading, or one of no memory, never means that there is no limit.
+// A failed reading, or one of no memory, never means that there is no limit,
+// and never allows more than what could be read does.
 func memoryLimitFor(mem sysmem.Info, err error) memoryLimit {
-	if err != nil || mem.Total == 0 {
+	if mem.Total == 0 {
 		return memoryLimit{allowed: heavyUnreadLimit, now: heavyUnreadLimit, unread: true}
 	}
 	l := memoryLimit{allowed: uint64(heavyShare * float64(mem.Total))}
@@ -61,6 +63,10 @@ func memoryLimitFor(mem sysmem.Info, err error) memoryLimit {
 		free := mem.Available - min(mem.Available, saveReserve)
 		free = min(free, uint64(heavyAvailShare*float64(mem.Available)))
 		l.now = min(l.allowed, max(free, smallWork))
+	}
+	if err != nil {
+		l.unread = true
+		l.allowed, l.now = min(l.allowed, heavyUnreadLimit), min(l.now, heavyUnreadLimit)
 	}
 	return l
 }
@@ -97,13 +103,13 @@ func (l memoryLimit) refuse(kind heavyKind, need uint64) error {
 	start := fmt.Sprintf("%s: it needs about %d MB of memory, more than the ", text.outcome, need/mb+1)
 	switch {
 	case l.unread:
-		return fmt.Errorf("%s%d MB allowed where GoPMgr cannot read how much this computer has. %s", start, l.allowed/mb, text.advice)
+		return fmt.Errorf("%s%d MB allowed where GoPMgr cannot read how much this computer has. %s", start, l.now/mb, text.advice)
 	case need > l.allowed && l.limited > 0:
-		return fmt.Errorf("%s%d MB allowed. This computer limits GoPMgr to %d MB. %s, or raise that limit", start, l.allowed/mb, l.limited/mb, text.advice)
+		return fmt.Errorf("%s%d MB allowed. This computer limits GoPMgr to %d MB. %s, or raise that memory limit", start, l.allowed/mb, l.limited/mb, text.advice)
 	case need > l.allowed:
 		return fmt.Errorf("%s%d MB allowed on this computer. %s, or use a computer with more memory", start, l.allowed/mb, text.advice)
 	case l.limited > 0:
-		return fmt.Errorf("%s%d MB it may use of what is free now. This computer limits GoPMgr to %d MB. Close other programs or raise that limit, then try again", start, l.now/mb, l.limited/mb)
+		return fmt.Errorf("%s%d MB it may use of what is free now. This computer limits GoPMgr to %d MB. Close other programs or raise that memory limit, then try again", start, l.now/mb, l.limited/mb)
 	default:
 		return fmt.Errorf("%s%d MB it may use of what is free now. Close other programs, then try again", start, l.now/mb)
 	}

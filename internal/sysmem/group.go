@@ -22,7 +22,8 @@ const noLimit = math.MaxUint64
 // memory the computer has. fsys is the root of the file system.
 //
 // The limit of every group above counts too, with what all its programs use.
-// A limit that is there but cannot be read is an error, never no limit. Only
+// A limit that is there but cannot be read is an error, never no limit, and i
+// is then returned as it was. Only
 // version 2 of control groups is read. A limit set outside a container whose
 // own group is the topmost that it sees cannot be found.
 func (i Info) within(fsys fs.FS) (Info, error) {
@@ -31,7 +32,7 @@ func (i Info) within(fsys fs.FS) (Info, error) {
 		return i, nil
 	}
 	if err != nil {
-		return Info{}, fmt.Errorf("sysmem: control groups: %w", err)
+		return i, fmt.Errorf("sysmem: control groups: %w", err)
 	}
 	group := ""
 	for line := range strings.Lines(string(groups)) {
@@ -40,13 +41,13 @@ func (i Info) within(fsys fs.FS) (Info, error) {
 		}
 	}
 	if group != "" && !fs.ValidPath(group) { // "../other": outside the container
-		return Info{}, fmt.Errorf("sysmem: control group %q cannot be read", group)
+		return i, fmt.Errorf("sysmem: control group %q cannot be read", group)
 	}
 	limit, free := uint64(noLimit), uint64(noLimit)
 	for dir := path.Clean(group); ; dir = path.Dir(dir) {
 		l, f, err := readGroup(fsys, path.Join("sys/fs/cgroup", dir))
 		if err != nil {
-			return Info{}, fmt.Errorf("sysmem: control group %q: %w", dir, err)
+			return i, fmt.Errorf("sysmem: control group %q: %w", dir, err)
 		}
 		limit, free = min(limit, l), min(free, f)
 		if dir == "." {

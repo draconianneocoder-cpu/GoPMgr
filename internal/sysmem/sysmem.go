@@ -15,10 +15,9 @@ import (
 )
 
 // Info is the computer's physical memory in bytes, or less where a limit is
-// set for this program (Linux). Available is what the
-// operating system says it could give a program now without swapping;
-// AvailableKnown is false where it does not say (macOS), and then Available
-// is 0.
+// set for this program (Linux). Available is what the operating system says
+// it could give a program now without swapping; AvailableKnown is false where
+// it does not say (macOS), and then Available is 0.
 type Info struct {
 	Total          uint64
 	Available      uint64
@@ -28,10 +27,11 @@ type Info struct {
 	Limited bool
 }
 
-// Read returns the memory. Only macOS and Linux are read;
-// elsewhere, Windows included, Supported is false and Read returns an error,
-// so callers check Supported first. It is a variable so tests can give a
-// machine of any size.
+// Read returns the memory. Only macOS and Linux are read; elsewhere, Windows
+// included, Supported is false and Read returns an error, so callers check
+// Supported first. An error with a Total means that a limit is set for this
+// program that cannot be read. It is a variable so tests can give a machine
+// of any size.
 var Read = read
 
 // parseMemAvailable reads MemAvailable from Linux's /proc/meminfo, in bytes.

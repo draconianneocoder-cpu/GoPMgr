@@ -504,11 +504,11 @@ kernel's own figure for the computer. Every large task and the import measuremen
 
 The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
 is the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
-MEM-01. It can only refuse more. A limit that is there but cannot be read counts as memory that cannot
-be read: 1 GiB is allowed.
+MEM-01. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
+1 GiB, or less if the computer's own memory allows less.
 
 **What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
-allowed. This computer limits GoPMgr to 524 MB. Split it into smaller charts, or raise that limit". The
+allowed. This computer limits GoPMgr to 524 MB. Split it into smaller charts, or raise that memory limit". The
 import measurement now says "Total memory" where it said "Installed memory".
 
 **Measured** on Ubuntu 26.04 amd64 with 32.5 GB, by the reader before (`857c5f8e`) and after (`cb082b43`):
@@ -524,11 +524,10 @@ import measurement now says "Total memory" where it said "Installed memory".
 | The same, while another program in the slice holds 1 GB | not run | 3,221 / 2,214 MB |
 | A scope of 2 GiB, after writing and reading a file of 1.5 GB | not run | 2,147 / 2,104 MB |
 
-A project with 100,000 tasks was levelled in a scope of 500 MiB without swap, twice with each version, by a
-test program that calls the methods of `App`. Before, the kernel ended the program both times. After, levelling
-was refused both times and the program went on. In a scope of 400 MiB the program was sometimes ended before
-levelling began, also when it only listed the charts: signing in and opening a project take no turn and
-have no limit.
+A project with 100,000 tasks was levelled in scopes of 400 MiB and 500 MiB without swap, three times with
+each version, by a test program that calls the methods of `App`. Before, the kernel ended the program all
+six times, after the project was open and levelling had begun. After, levelling was refused all six times and
+the program went on. Signing in and opening a project take no turn and have no limit of their own.
 
 | Requirement | State for this path |
 | --- | --- |
@@ -539,8 +538,8 @@ have no limit.
 | MEM-12 | Results are unchanged. No independent human review |
 
 MEM-T01 is NOT RUN as an acceptance case. **Tests and planted faults:** `group_test.go` reads 17 layouts of groups with
-figures worked out by hand, on every system. 18 faults were planted in the reading and the messages, and
-all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
+figures worked out by hand, on every system. 22 faults were planted in the reading, the limit and the messages,
+and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
