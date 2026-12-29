@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"unicode/utf8"
 
 	"gopmgr/internal/debug"
@@ -173,6 +174,21 @@ func setSync(ctx context.Context, conn *sql.Conn, synchronous, fullfsync int) er
 }
 
 func appendAuditEventTx(tx *sql.Tx, in AuditEventInput) (AuditEvent, error) {
+	before, err := canonicalJSON(in.BeforeJSON)
+	if err != nil {
+		return AuditEvent{}, fmt.Errorf("canonical before json: %w", err)
+	}
+	after, err := canonicalJSON(in.AfterJSON)
+	if err != nil {
+		return AuditEvent{}, fmt.Errorf("canonical after json: %w", err)
+	}
+	return appendRecordEventTx(tx, in, before, after)
+}
+
+// appendRecordEventTx is appendAuditEventTx for texts that are canonical
+// already; it does not read in.BeforeJSON and in.AfterJSON. An empty text
+// means that there is no such record.
+func appendRecordEventTx(tx *sql.Tx, in AuditEventInput, before, after canonicalText) (AuditEvent, error) {
 	if in.ProjectID == "" {
 		return AuditEvent{}, fmt.Errorf("audit event: project_id is required")
 	}
@@ -182,13 +198,11 @@ func appendAuditEventTx(tx *sql.Tx, in AuditEventInput) (AuditEvent, error) {
 	if in.EntityType == "" {
 		return AuditEvent{}, fmt.Errorf("audit event: entity_type is required")
 	}
-	before, err := canonicalJSON(in.BeforeJSON)
-	if err != nil {
-		return AuditEvent{}, fmt.Errorf("canonical before json: %w", err)
+	if before == "" {
+		before = "null"
 	}
-	after, err := canonicalJSON(in.AfterJSON)
-	if err != nil {
-		return AuditEvent{}, fmt.Errorf("canonical after json: %w", err)
+	if after == "" {
+		after = "null"
 	}
 	if in.SignatureStatus == "" {
 		in.SignatureStatus = "unsigned"
@@ -227,8 +241,8 @@ func appendAuditEventTx(tx *sql.Tx, in AuditEventInput) (AuditEvent, error) {
 		EventType:             in.EventType,
 		EntityType:            in.EntityType,
 		EntityID:              in.EntityID,
-		BeforeCanonicalJSON:   before,
-		AfterCanonicalJSON:    after,
+		BeforeCanonicalJSON:   string(before),
+		AfterCanonicalJSON:    string(after),
 		UserID:                in.UserID,
 		SessionID:             in.SessionID,
 		TimestampUTC:          nowTimestamp(),
@@ -369,7 +383,22 @@ func invalidAudit(report AuditVerification, event AuditEvent, reason string) Aud
 	return report
 }
 
-func canonicalJSON(raw string) (string, error) {
+// canonicalText is JSON in the form in which the audit history stores it: as
+// canonicalJSON writes it, with the names of each object in order.
+type canonicalText string
+
+// canonicalRecord gives the canonical text of a record whose fields are texts
+// and numbers. Encoding a map puts its names in order, so a record that holds
+// a whole chart is encoded once and never decoded.
+func canonicalRecord(fields map[string]any) (canonicalText, error) {
+	var text strings.Builder
+	if err := json.NewEncoder(&text).Encode(fields); err != nil {
+		return "", err
+	}
+	return canonicalText(strings.TrimSuffix(text.String(), "\n")), nil
+}
+
+func canonicalJSON(raw string) (canonicalText, error) {
 	if raw == "" {
 		return "null", nil
 	}
@@ -381,7 +410,7 @@ func canonicalJSON(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return string(out), nil
+	return canonicalText(out), nil
 }
 
 // auditText is a text of an event under its name in the hashed JSON object.

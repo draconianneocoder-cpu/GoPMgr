@@ -310,21 +310,21 @@ func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) 
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	branched, err := getScenarioChartTx(tx, id)
+	branched := ScenarioChart{
+		ID: id, ScenarioID: scenario.ID, ProjectID: scenario.ProjectID, SourceChartID: chart.ID, SourceBaselineID: baselineID,
+		Kind: chart.Kind, Title: chart.Title, Data: chart.Data, Config: chart.Config, BaselineData: baselineData,
+		CreatedAt: now.text, UpdatedAt: now.text,
+	}
+	afterText, err := scenarioChartAuditText(branched)
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	afterJSON, err := scenarioChartAuditJSON(branched)
-	if err != nil {
-		return ScenarioChart{}, err
-	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
 		ProjectID:  branched.ProjectID,
 		EventType:  "scenario_chart.create",
 		EntityType: "scenario_chart",
 		EntityID:   branched.ID,
-		AfterJSON:  afterJSON,
-	}); err != nil {
+	}, "", afterText); err != nil {
 		return ScenarioChart{}, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -405,26 +405,22 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	`, title, data, config, now.text, now.unixNano, c.ID); err != nil {
 		return ScenarioChart{}, err
 	}
-	saved, err := getScenarioChartTx(tx, c.ID)
+	saved := existing
+	saved.Title, saved.Data, saved.Config, saved.UpdatedAt = title, data, config, now.text
+	beforeText, err := scenarioChartAuditText(existing)
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	beforeJSON, err := scenarioChartAuditJSON(existing)
+	afterText, err := scenarioChartAuditText(saved)
 	if err != nil {
 		return ScenarioChart{}, err
 	}
-	afterJSON, err := scenarioChartAuditJSON(saved)
-	if err != nil {
-		return ScenarioChart{}, err
-	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
 		ProjectID:  saved.ProjectID,
 		EventType:  "scenario_chart.update",
 		EntityType: "scenario_chart",
 		EntityID:   saved.ID,
-		BeforeJSON: beforeJSON,
-		AfterJSON:  afterJSON,
-	}); err != nil {
+	}, beforeText, afterText); err != nil {
 		return ScenarioChart{}, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -458,7 +454,7 @@ func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string)
 	if sourceChart.ProjectID != scenarioChart.ProjectID {
 		return Baseline{}, errors.New("scenario promotion: source chart is outside scenario project")
 	}
-	baseline, baselineJSON, err := saveBaselineTx(tx, Baseline{
+	baseline, baselineText, err := saveBaselineTx(tx, Baseline{
 		ProjectID: scenarioChart.ProjectID,
 		ChartID:   scenarioChart.SourceChartID,
 		Name:      name,
@@ -467,7 +463,7 @@ func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string)
 	if err != nil {
 		return Baseline{}, err
 	}
-	if _, err = appendApprovalCheckpointTx(tx, baseline.ProjectID, "baseline", baseline.ID, "scenario_promoted_to_baseline", baselineJSON); err != nil {
+	if _, err = appendApprovalCheckpointTx(tx, baseline.ProjectID, "baseline", baseline.ID, "scenario_promoted_to_baseline", baselineText); err != nil {
 		return Baseline{}, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -564,10 +560,11 @@ func getScenarioChartTx(tx *sql.Tx, id string) (ScenarioChart, error) {
 	`, id))
 }
 
-func scenarioChartAuditJSON(c ScenarioChart) (string, error) {
-	data, err := json.Marshal(c)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
+// scenarioChartAuditText is the scenario chart's JSON as canonical text.
+func scenarioChartAuditText(c ScenarioChart) (canonicalText, error) {
+	return canonicalRecord(map[string]any{
+		"id": c.ID, "scenario_id": c.ScenarioID, "project_id": c.ProjectID, "source_chart_id": c.SourceChartID,
+		"source_baseline_id": c.SourceBaselineID, "kind": c.Kind, "title": c.Title, "data": c.Data, "config": c.Config,
+		"baseline_data": c.BaselineData, "created_at": c.CreatedAt, "updated_at": c.UpdatedAt,
+	})
 }

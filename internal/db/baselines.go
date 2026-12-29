@@ -5,7 +5,6 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -173,23 +172,23 @@ func (db *Database) DeleteBaseline(id string) error {
 	if _, err = tx.Exec(`DELETE FROM baselines WHERE id = ?`, id); err != nil {
 		return err
 	}
-	beforeJSON, err := baselineAuditJSON(before)
+	beforeText, err := baselineAuditText(before)
 	if err != nil {
 		return err
 	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
 		ProjectID:  before.ProjectID,
 		EventType:  "baseline.delete",
 		EntityType: "baseline",
 		EntityID:   before.ID,
-		BeforeJSON: beforeJSON,
-	}); err != nil {
+	}, beforeText, ""); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func saveBaselineTx(tx *sql.Tx, b Baseline) (Baseline, string, error) {
+// saveBaselineTx stores a baseline and returns it with its canonical text.
+func saveBaselineTx(tx *sql.Tx, b Baseline) (Baseline, canonicalText, error) {
 	if b.ID == "" {
 		id, err := recordid.New("baseline")
 		if err != nil {
@@ -208,24 +207,20 @@ func saveBaselineTx(tx *sql.Tx, b Baseline) (Baseline, string, error) {
 	`, b.ID, b.ProjectID, b.ChartID, b.Name, b.Data, now.text, now.unixNano); err != nil {
 		return Baseline{}, "", err
 	}
-	saved, err := getBaselineTx(tx, b.ID)
+	b.CreatedAt = baselineTime(now.text)
+	text, err := baselineAuditText(b)
 	if err != nil {
 		return Baseline{}, "", err
 	}
-	afterJSON, err := baselineAuditJSON(saved)
-	if err != nil {
-		return Baseline{}, "", err
-	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
-		ProjectID:  saved.ProjectID,
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
+		ProjectID:  b.ProjectID,
 		EventType:  "baseline.create",
 		EntityType: "baseline",
-		EntityID:   saved.ID,
-		AfterJSON:  afterJSON,
-	}); err != nil {
+		EntityID:   b.ID,
+	}, "", text); err != nil {
 		return Baseline{}, "", err
 	}
-	return saved, afterJSON, nil
+	return b, text, nil
 }
 
 func getBaselineTx(tx *sql.Tx, id string) (Baseline, error) {
@@ -249,14 +244,19 @@ func readBaseline(row *sql.Row) (Baseline, error) {
 	if err := row.Scan(&b.ID, &b.ProjectID, &b.ChartID, &b.Name, &b.Data, &created); err != nil {
 		return Baseline{}, err
 	}
-	b.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+	b.CreatedAt = baselineTime(created)
 	return b, nil
 }
 
-func baselineAuditJSON(b Baseline) (string, error) {
-	data, err := json.Marshal(b)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
+// baselineTime reads a stored creation time. It is zero if that is not a time.
+func baselineTime(stored string) time.Time {
+	at, _ := time.Parse(time.RFC3339Nano, stored)
+	return at
+}
+
+// baselineAuditText is the baseline's JSON as canonical text.
+func baselineAuditText(b Baseline) (canonicalText, error) {
+	return canonicalRecord(map[string]any{
+		"id": b.ID, "project_id": b.ProjectID, "chart_id": b.ChartID, "name": b.Name, "data": b.Data, "created_at": b.CreatedAt,
+	})
 }

@@ -10,16 +10,12 @@ import (
 	"encoding/json"
 )
 
-func appendApprovalCheckpointTx(tx *sql.Tx, projectID, entityType, entityID, approvalType, approvedJSON string) (AuditEvent, error) {
-	return appendApprovalCheckpointForUserTx(tx, projectID, entityType, entityID, approvalType, approvedJSON, "")
+func appendApprovalCheckpointTx(tx *sql.Tx, projectID, entityType, entityID, approvalType string, approved canonicalText) (AuditEvent, error) {
+	return appendApprovalCheckpointForUserTx(tx, projectID, entityType, entityID, approvalType, approved, "")
 }
 
-func appendApprovalCheckpointForUserTx(tx *sql.Tx, projectID, entityType, entityID, approvalType, approvedJSON, userID string) (AuditEvent, error) {
-	canonicalApproved, err := canonicalJSON(approvedJSON)
-	if err != nil {
-		return AuditEvent{}, err
-	}
-	hash := sha256.Sum256([]byte(canonicalApproved))
+func appendApprovalCheckpointForUserTx(tx *sql.Tx, projectID, entityType, entityID, approvalType string, approved canonicalText, userID string) (AuditEvent, error) {
+	hash := sha256.Sum256([]byte(approved))
 	payloadHash := hex.EncodeToString(hash[:])
 	now := nowTimestamp()
 

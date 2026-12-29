@@ -5,7 +5,6 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -216,31 +215,32 @@ func (db *Database) saveChart(c Chart, imported *importedChartSave) (Chart, erro
 		}
 		return Chart{}, &ChartChangedError{Based: c.Version, Stored: stored.Version}
 	}
-	after, err := getChartTx(tx, c.ID)
-	if err != nil {
-		return Chart{}, err
+	// after is what this transaction stored. The write leaves an existing
+	// chart's project and creation time as they were.
+	after := c
+	after.CreatedAt, after.UpdatedAt, after.Version = now.text, now.text, 1
+	if !isCreate {
+		after.ProjectID, after.CreatedAt, after.Version = before.ProjectID, before.CreatedAt, before.Version+1
 	}
-	beforeJSON := ""
+	var beforeText canonicalText
 	eventType := "chart.create"
 	if !isCreate {
-		beforeJSON, err = chartAuditJSON(before)
+		beforeText, err = chartAuditText(before)
 		if err != nil {
 			return Chart{}, err
 		}
 		eventType = "chart.update"
 	}
-	afterJSON, err := chartAuditJSON(after)
+	afterText, err := chartAuditText(after)
 	if err != nil {
 		return Chart{}, err
 	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
 		ProjectID:  after.ProjectID,
 		EventType:  eventType,
 		EntityType: "chart",
 		EntityID:   after.ID,
-		BeforeJSON: beforeJSON,
-		AfterJSON:  afterJSON,
-	}); err != nil {
+	}, beforeText, afterText); err != nil {
 		return Chart{}, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -419,17 +419,16 @@ func (db *Database) DeleteChart(id string, actions ...AuditAction) error {
 	if _, err = tx.Exec(`DELETE FROM charts WHERE id = ?`, id); err != nil {
 		return err
 	}
-	beforeJSON, err := chartAuditJSON(before)
+	beforeText, err := chartAuditText(before)
 	if err != nil {
 		return err
 	}
-	if _, err = appendAuditEventTx(tx, AuditEventInput{
+	if _, err = appendRecordEventTx(tx, AuditEventInput{
 		ProjectID:  before.ProjectID,
 		EventType:  "chart.delete",
 		EntityType: "chart",
 		EntityID:   before.ID,
-		BeforeJSON: beforeJSON,
-	}); err != nil {
+	}, beforeText, ""); err != nil {
 		return err
 	}
 	for _, action := range actions {
@@ -451,12 +450,12 @@ func getChartTx(tx *sql.Tx, id string) (Chart, error) {
 	return scanChart(row)
 }
 
-func chartAuditJSON(c Chart) (string, error) {
-	data, err := json.Marshal(c)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
+// chartAuditText is the chart's JSON as canonical text.
+func chartAuditText(c Chart) (canonicalText, error) {
+	return canonicalRecord(map[string]any{
+		"id": c.ID, "project_id": c.ProjectID, "kind": c.Kind, "title": c.Title, "data": c.Data, "config": c.Config,
+		"template_id": c.TemplateID, "created_at": c.CreatedAt, "updated_at": c.UpdatedAt, "version": c.Version,
+	})
 }
 
 func scanChart(row interface {
