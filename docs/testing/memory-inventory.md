@@ -7,7 +7,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 **Status:** current. Inventory and baseline recorded 2026-12-26 at `eac1215b`.
 The numeric decision that MR-0 also needs is open, so MR-0 is not complete.
-The measurements, limits and method counts below describe that commit. The
+The measurements, limits and method counts below describe that commit. Since
+2026-12-28 Wails 3.2.0 writes an answer as JSON once, not twice, in a release
+build ([evidence](wails-3-2-upgrade.md)); this was not measured. The
 [findings](#findings) and the [current limits](../STATUS.md#limits-that-are-easy-to-confuse)
 say what changed later.
 

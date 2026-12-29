@@ -80,7 +80,7 @@ describe('SigmaFishbone 5 Whys dialog', () => {
   });
 });
 
-// window.prompt() returns null at once in the macOS app: Wails v3.1.0's
+// window.prompt() returns null at once in the macOS app: Wails v3.2.0's
 // WKUIDelegate does not implement runJavaScriptTextInputPanel, so the old
 // prompt-based "+ Add Cause" silently added nothing. The cause is now
 // entered in an in-app dialog.

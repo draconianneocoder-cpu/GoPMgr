@@ -12,7 +12,7 @@ posture, and validator coverage, so keep them intentional and verified.
 ## Toolchain
 
 - Go: 1.27.5 minimum from `go.mod`; CI and release workflows select that version.
-- Wails: v3.1.0.
+- Wails: v3.2.0.
 - Node frontend: Node.js 26 in CI/release workflows, with Vite 8, Svelte 5,
   TypeScript 6 and 7, and npm scripts in `frontend/package.json`. Browser storage
   code uses `window.localStorage`, and Vitest workers disable Node's
@@ -26,7 +26,7 @@ posture, and validator coverage, so keep them intentional and verified.
   `libwebkitgtk-6.0-dev`; runtime packages are `libgtk-4-1` and
   `libwebkitgtk-6.0-4`. Minimum-target package qualification remains pending.
 - CLI: task-local `.tmp/wails-v3/bin/wails3`, built from
-  `github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`. Current metadata authority
+  `github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0`. Current metadata authority
   is `build/config.yml` `info.version`.
 
 The Wails migration was approved on 2026-11-03. Dated vulnerability and build
@@ -105,8 +105,11 @@ only rebuilt executables carry the fixes.
 
 ## Core Go Dependencies
 
-- `github.com/wailsapp/wails/v3` v3.1.0: desktop application/services runtime.
-  The matching `@wailsio/runtime` npm package is pinned to 3.1.0; generated
+- `github.com/wailsapp/wails/v3` v3.2.0 (since 2026-12-28;
+  [evidence](testing/wails-3-2-upgrade.md)): desktop application/services runtime.
+  Since 3.2.0 it also links `github.com/ebitengine/purego` (Apache-2.0, macOS and
+  Linux) and `golang.org/x/term` (BSD-3-Clause).
+  The matching `@wailsio/runtime` npm package is pinned to 3.2.0; generated
   bindings feed the frontend `desktop-api` namespace and narrow event adapter.
 - `github.com/mutecomm/go-sqlcipher/v4`: SQLCipher-capable SQLite driver
   registered through `internal/sqlitedriver`. The published module stopped at
@@ -147,7 +150,9 @@ only rebuilt executables carry the fixes.
   of the archived jung-kurt/gofpdf; see ADR-003).
 - `github.com/gomutex/godocx`: DOCX generation.
 - `github.com/xuri/excelize/v2`: XLSX generation (released v2.11.1).
-- `github.com/rickar/cal/v2`: Country holiday calendars.
+- `github.com/rickar/cal/v2`: Country holiday calendars. An update can change
+  past or future working days, so compare the supported countries day by day, as
+  for [v2.1.38](testing/wails-3-2-upgrade.md#calendar-library-2138).
 - `gonum.org/v1/gonum`: Numerical/statistical support.
 - `gopkg.in/yaml.v3` and `github.com/pelletier/go-toml/v2`: build-time
   configuration parsing for `make config-check`. These parser packages are
@@ -503,7 +508,7 @@ Some gates use optional or required tools outside Go/npm:
 - `openssl`: CMS ASN.1 and detached signature verification.
 - `dss-validation-tool`: DSS PAdES baseline classification when
   installed.
-- `wails3` v3.1.0: development server, generated bindings, and reviewed native
+- `wails3` v3.2.0: development server, generated bindings, and reviewed native
   build tasks through `scripts/wails-build.sh`.
 - `nfpm` v2.47.0: builds the Linux `.deb` and `.rpm` packages from
   `build/linux/nfpm.yaml`.

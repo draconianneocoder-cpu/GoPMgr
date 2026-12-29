@@ -37,6 +37,10 @@
       "license": "BSD-2-Clause",
       "producer": "Digitorus B.V."
     },
+    "github.com/ebitengine/purego": {
+      "license": "Apache-2.0",
+      "producer": "The Ebitengine Authors"
+    },
     "github.com/go-ole/go-ole": {
       "license": "MIT",
       "producer": "Yasuhiro Matsumoto"
@@ -139,6 +143,10 @@
       "producer": "The Go Authors"
     },
     "golang.org/x/sys": {
+      "license": "BSD-3-Clause",
+      "producer": "The Go Authors"
+    },
+    "golang.org/x/term": {
       "license": "BSD-3-Clause",
       "producer": "The Go Authors"
     },

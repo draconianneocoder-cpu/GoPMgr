@@ -432,8 +432,10 @@ class PublicClaimTests(unittest.TestCase):
             page = copied / 'content/_index.md'
             text = page.read_text()
             # Read the pin from the ledger so a re-pin cannot turn this into a no-op.
-            self.assertIn(ledger['canonical_commit'], text)
-            page.write_text(text.replace(ledger['canonical_commit'], '0' * 40, 1))
+            home = next(p for p in ledger['pages'] if p['content_path'] == 'website/content/_index.md')
+            link = 'blob/' + home['dependencies'][0]['reviewed_commit'] + '/'
+            self.assertIn(link, text)
+            page.write_text(text.replace(link, 'blob/' + '0' * 40 + '/', 1))
             with patch.object(site, 'SITE', copied), patch.object(site, 'ROOT', root):
                 (copied / 'quality/reviewed-inputs.json').write_text(
                     json.dumps({'files': site.input_inventory()}))

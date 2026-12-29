@@ -34,9 +34,9 @@ SOFTWARE.
 // version reviewed, so an update is reviewed again (it may add a file).
 export const NO_LICENSE_FILE = {
   '@wailsio/runtime': {
-    version: '3.1.0',
+    version: '3.2.0',
     license: 'MIT',
-    checked: 'The npm package omits its license. The exact upstream v3.1.0 root LICENSE is retained with its original copyright at third_party/wails-runtime-LICENSE.txt (https://github.com/wailsapp/wails/blob/v3.1.0/LICENSE).',
+    checked: 'The npm package omits its license. The exact upstream v3.2.0 root LICENSE is retained with its original copyright at third_party/wails-runtime-LICENSE.txt (https://github.com/wailsapp/wails/blob/v3.2.0/LICENSE).',
     upstreamFile: 'third_party/wails-runtime-LICENSE.txt',
     sha256: 'cede95c28e6e9d67d1c1e49e8ba3c20250c7d4080c3faca1579b6732327ae40d',
   },

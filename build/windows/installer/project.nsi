@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 # SPDX-License-Identifier: MIT
 #
-# GoPMgr-owned Wails v3.1 NSIS entrypoint (pinned CLI v3.1.0). scripts/package-windows.sh
+# GoPMgr-owned Wails v3.2 NSIS entrypoint (pinned CLI v3.2.0). scripts/package-windows.sh
 # generates wails_tools.nsh and the WebView2 bootstrapper with the pinned
 # task-local CLI in private staging, retaining this product policy.
 

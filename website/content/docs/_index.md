@@ -12,7 +12,7 @@ label = "docs/user-guide.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/304f465ceccb49ec8d605355dd053186997cdc0b/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md"
 +++
 
 <!--
@@ -33,11 +33,11 @@ its requirements and features differ.
 
 ## Install or build
 
-- [Which file to download](https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md#which-file-do-i-download) and how to
+- [Which file to download](https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md#which-file-do-i-download) and how to
   install it on macOS and Linux.
-- [Build from source](https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md#run--build-from-source): the toolchain and
+- [Build from source](https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md#run--build-from-source): the toolchain and
   system libraries the current source needs.
-- [Where your data lives](https://github.com/draconianneocoder-cpu/GoPMgr/blob/62c798ddd7277a5ebf0b0a442beebd9f165bf96d/docs/INSTALL.md#where-your-data-lives), for backups and
+- [Where your data lives](https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md#where-your-data-lives), for backups and
   removal.
 
 ## Find a feature in the user guide

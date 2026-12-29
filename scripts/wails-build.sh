@@ -13,9 +13,9 @@ fail() {
 	echo "wails-build: $*" >&2
 	exit 1
 }
-[ -x "$cli" ] || fail 'missing task-local .tmp/wails-v3/bin/wails3 (requires v3.1.0)'
+[ -x "$cli" ] || fail 'missing task-local .tmp/wails-v3/bin/wails3 (requires v3.2.0)'
 cli_version="$(go version -m "$cli" | awk '$1 == "mod" && $2 == "github.com/wailsapp/wails/v3" {print $3}')"
-[ "$cli_version" = v3.1.0 ] || fail "requires CLI v3.1.0; found ${cli_version:-unknown}"
+[ "$cli_version" = v3.2.0 ] || fail "requires CLI v3.2.0; found ${cli_version:-unknown}"
 # The Wails version gate checks runtime/npm/CLI consistency together.
 # This runner also fails closed if invoked directly with legacy CLI options.
 dev=false

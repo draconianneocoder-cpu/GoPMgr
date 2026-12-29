@@ -6,7 +6,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # Wails v3 native lifecycle qualification shell
 
 Isolated migration evidence, not a second application runtime or fallback.
-Wails v3.1.0/Go 1.27.3/CGO are pinned in this module. It uses an embedded
+Wails v3.2.0/Go 1.27.5/CGO are pinned in this module. It uses an embedded
 plain JavaScript test frontend, actual native windows/events, and a disposable
 file to model resource ownership. It never opens GoPMgr account/project data.
 It does not qualify SQLCipher, production editors or the 209-method bridge.
@@ -75,7 +75,7 @@ close routing. Current blocked checks and platform limits are in the
 
 ## Linux checks
 
-On a prepared local Linux target, verify `pkg-config --modversion gtk4 webkitgtk-6.0` first. Use Go 1.27.3 (a task-specific `GOTOOLCHAIN=go1.27.3`
+On a prepared local Linux target, verify `pkg-config --modversion gtk4 webkitgtk-6.0` first. Use Go 1.27.5 (a task-specific `GOTOOLCHAIN=go1.27.5`
 can retain the host's installed compiler), then:
 
 ```sh
@@ -90,7 +90,7 @@ env GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" \
   XDG_CACHE_HOME="$probe_output/home/cache" \
   XDG_DATA_HOME="$probe_output/home/data" \
   WAILS_SHELL_BIN="$probe_output/shell" \
-  xvfb-run -a -s '-screen 0 1280x800x24 -extension GLX' \
+  xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' \
   dbus-run-session -- go test -race -count=1 -v -timeout=180s ./...
 ```
 
@@ -116,7 +116,9 @@ Do not substitute the active desktop's display.
 Remove only the retained `probe_output` directory after inspection and after
 all owned child processes have exited.
 
-The GLX setting is specific to the current Xvfb host. Keep a private,
+GLX must be on: without it, GTK 4.22.4 on the Ubuntu host crashes on opening a
+window (2026-12-28, Wails 3.1.0 and 3.2.0 alike). Earlier in 2026 the same host
+needed it off. Keep a private,
 mode-0700 `XDG_RUNTIME_DIR` when the host needs one. Preserve renderer and
 portal warnings in the evidence. Xvfb does not qualify Wayland, accelerated
 rendering, desktop accessibility, accepted file selections or installed

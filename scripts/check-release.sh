@@ -176,7 +176,7 @@ echo "Race detector clean."
 # release linker identity is carried through GOPMGR_RELEASE_LDFLAGS.
 if ! make build >/dev/null; then
 	# shellcheck disable=SC2016 # Print the command literally for the caller to run.
-	echo 'Final build failed (install task-local Wails v3.1.0: GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0).'
+	echo 'Final build failed (install task-local Wails v3.2.0: GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0).'
 	exit 1
 fi
 echo "Build verified."

@@ -156,7 +156,7 @@ live on the user's machine rather than requiring a hosted service.
 The current repository uses:
 
 - Go 1.27.5 or later;
-- Wails v3.1.0;
+- Wails v3.2.0;
 - Svelte 5;
 - TypeScript 6 and 7 ([why both](DEPENDENCIES.md#typescript-7-beside-typescript-6-2026-12-21));
 - Vite 8;
@@ -204,7 +204,7 @@ leaves ownership clearer.
 A normal development checkout requires:
 
 - Go 1.27.5 or later;
-- **Wails v3.1.0** (the exact CLI version, not "latest");
+- **Wails v3.2.0** (the exact CLI version, not "latest");
 - Node.js and npm;
 - Python 3 for the build wrapper and metadata query helper;
 - a C compiler and CGO-capable Go toolchain;
@@ -214,7 +214,7 @@ Install the matching Wails CLI:
 
 ``` sh
 mkdir -p .tmp/wails-v3/bin
-GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+GOBIN="$PWD/.tmp/wails-v3/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 ```
 
 Do not use an arbitrary newer Wails CLI. The repository intentionally
@@ -279,7 +279,7 @@ GOOS=darwin GOARCH=arm64 bash scripts/wails-build.sh
 
 Linux uses GTK 4 and WebKitGTK 6.0 (`libgtk-4-dev` and
 `libwebkitgtk-6.0-dev` on Debian/Ubuntu), with no legacy backend tag.
-The pinned npm `@wailsio/runtime` is 3.1.0. Source/build evidence is separate
+The pinned npm `@wailsio/runtime` is 3.2.0. Source/build evidence is separate
 from package or release qualification: macOS 27 and Ubuntu 26.04 execution
 remain mandatory release gates (macOS 27 is the macOS minimum since 2026-12-08,
 qualified on a Mac mini running it; Ubuntu 26.04 is the Linux minimum since
@@ -483,7 +483,7 @@ enforce security and persistence invariants.
 
 ### 4.3 Generated service bindings and editor views
 
-The pinned Wails v3.1.0 CLI generates
+The pinned Wails v3.2.0 CLI generates
 `frontend/bindings/gopmgr/internal/desktop/index.ts` and `app.ts` from the
 actual Go service. `frontend/src/lib/desktop-api.ts` exports
 the generated `App` namespace as `desktopApi`, rethrowing a Go method's

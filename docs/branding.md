@@ -36,7 +36,7 @@ masters are retained so those choices can be revised without reconstructing
 the originals.
 
 macOS, Windows, and Linux each expose one installed application icon per
-package. They cannot switch when GoPMgr's frontend theme changes. Wails v3.1
+package. They cannot switch when GoPMgr's frontend theme changes. Wails v3.2
 icon generation in `scripts/wails-build.sh` consumes `build/appicon.png` and
 creates temporary ICNS/ICO files for the owned macOS/Windows bundle/resource
 steps. The macOS bundle contains `Contents/Resources/iconfile.icns`. Linux
