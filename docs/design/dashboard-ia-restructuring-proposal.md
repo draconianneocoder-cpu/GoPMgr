@@ -487,3 +487,13 @@ the running `wails dev` build alongside the R3/R4 re-check above. See
 `TEST_COVERAGE_LEDGER.md`'s `Dashboard.test.ts`/`ChartCatalog.test.ts`/
 `DocumentCatalog.test.ts` rows for the full detail, including the
 `initiallyExpanded` prop's narrowed (test-only) role after this change.
+
+**Addition, 2026-12-29: a fifth tab.** Cost Control stood above the tab row
+with the Budget panel and had grown to more than three screens in a window of 800 by 600, so the lists that
+R3 wanted within reach began below it. It is now the **Cost Control** tab,
+between Documents and Dev Tools; the Budget summary stays above the tabs.
+Unlike the other panels, this one stays mounted and is only hidden, because it
+holds text that the unsaved-changes prompt must still be able to save. When
+such a save fails, the tab comes forward with the reason. The names of charts
+and documents do not occur in it, so the objection above to keeping all panels
+mounted does not apply.
