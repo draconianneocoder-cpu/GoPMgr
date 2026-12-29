@@ -70,6 +70,29 @@ describe('ReportComposer schedule audits', () => {
   });
 });
 
+describe('ReportComposer preflight', () => {
+  // The check gives one finding per recommended document that is missing: the
+  // same code, without an ID. As list keys they stopped the page from updating.
+  it('lists every finding and lets the report be exported', async () => {
+    app.ListDocumentSummaries = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word', version: 1, status: 'draft' }]);
+    app.PreflightCombinedReport = vi.fn(async () => ({
+      ready: true,
+      profile: { id: 'industry', name: 'Construction', required_documents: [], recommended_documents: [], recommended_charts: [] },
+      issues: [
+        { severity: 'warning', code: 'recommended_document_missing', message: 'Recommended profile document is not included: risk_register' },
+        { severity: 'warning', code: 'recommended_document_missing', message: 'Recommended profile document is not included: wbs' },
+      ],
+    }));
+    const { getByRole, findByRole, findByText } = render(ReportComposer);
+    await fireEvent.click(await findByRole('button', { name: 'Add →' }));
+    await fireEvent.click(getByRole('button', { name: 'Run preflight' }));
+
+    expect(await findByText(/not included: risk_register/)).toBeInTheDocument();
+    expect(await findByText(/not included: wbs/)).toBeInTheDocument();
+    expect(getByRole('button', { name: 'Export PDF' })).toBeEnabled();
+  });
+});
+
 describe('ReportComposer refusals', () => {
   // The check and the export can wait a long time for another large task and
   // can then be refused, for example for lack of memory.

@@ -332,7 +332,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 		  <p class="text-xs text-emerald-300 mt-2">No findings.</p>
 		{:else}
 		  <ul class="mt-2 space-y-1 text-xs">
-			{#each preflight.issues as issue (`${issue.code}-${issue.entity_id ?? ''}`)}
+			{#each preflight.issues as issue (issue)}
 			  <li class={issue.severity === 'error' ? 'text-red-300' : 'text-amber-300'}>{issue.severity}: {issue.message}{issue.entity_id ? ` (${issue.entity_id})` : ''}</li>
 			{/each}
 		  </ul>
