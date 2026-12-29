@@ -586,7 +586,8 @@ A separate model, not an independent human, reviewed the plan and the code.
 the backend sent `null` for an empty list of links. The tests, the measurements and the check in
 the app had used charts with links, or lists written by hand. The nine drawing editors were then
 opened on layouts that the backend wrote for charts with no tasks, with one task and with a stored
-`null`: 9 of 27 failed with the layouts from before the fix, and none after it.
+`null`: 9 of 27 failed with the layouts from before the fix, and none after it. In the app, a CPM and
+a Gantt chart without links are drawn, and a first task can be added to an empty Gantt chart.
 
 ### Drawing the visible part of the Gantt editor (MI-10)
 

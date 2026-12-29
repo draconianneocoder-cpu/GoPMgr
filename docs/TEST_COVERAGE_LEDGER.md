@@ -290,7 +290,7 @@ Working-day/holiday calendars per country, used by scheduling.
 | --- | --- | --- | --- | --- |
 | `calendar_test.go` (updated 2026-12-23) | 9 | `For` (country lookup + fallback), `IsWorkday` (weekends, and New Year's Day as a non-workday in every supported country), `HolidaysIn`, supported policies | table-driven | Every supported country's policy must actually validate against its declared regions (not silently accept garbage), and each country's holiday pack must be loaded, since scheduling skips non-workdays. The `IsHoliday`/`WorkdaysFrom` tests went with those unused functions (2026-09-29); fault-seeded by dropping the DE holiday pack. 2026-12-23 (REL-31): the default time zone is accepted for every country, including "UK" and one without a policy, and a holiday range over 200 years is refused. |
 
-## `internal/charts` — 96.1%
+## `internal/charts` — 96.2%
 
 Chart taxonomy/dispatch layer: 22 chart kinds routed to one of 4 layout engines (DAG, Stats, Matrix, Flow).
 
@@ -321,7 +321,7 @@ Isolated unified scope model, not wired into application persistence or migratio
 | --- | --- | --- | --- | --- |
 | `internal/wbs/model_test.go` | 15 plus 1 fuzz target | Strict parsing, required identifiers, schema/revisions, topology and resource bounds, dictionary preservation, leaf/source association rules, copy/project/chart/lifetime predicate | boundary, negative, semantic round-trip, bounded fuzz, fault-seeded | Rejects ambiguous or partial writable models without changing legacy WBS behavior. Tests prove exact revision handling above JavaScript precision, combined association limits and decoded UTF-8 size accounting. External source resolution, authorization, transactional CAS and migration are explicitly not established by these tests. |
 
-## `internal/charts/flow` — 96.0%
+## `internal/charts/flow` — 96.1%
 
 Flow-family chart engines: Workflow, Activity diagrams.
 
