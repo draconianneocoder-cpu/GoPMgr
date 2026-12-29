@@ -324,20 +324,20 @@ func (s *WBSStore) Save(ctx context.Context, r WBSWrite) (WBSReceipt, error) {
 	if err != nil {
 		return WBSReceipt{}, err
 	}
-	beforeJSON := ""
+	var beforeText canonicalText
 	eventType := "chart.create"
 	if !r.Create {
-		beforeJSON, err = chartAuditJSON(before)
+		beforeText, err = chartAuditText(before)
 		if err != nil {
 			return WBSReceipt{}, err
 		}
 		eventType = "chart.update"
 	}
-	afterJSON, err := chartAuditJSON(after)
+	afterText, err := chartAuditText(after)
 	if err != nil {
 		return WBSReceipt{}, err
 	}
-	event, err := appendAuditEventTx(tx, AuditEventInput{ProjectID: s.binding.ProjectID, EventType: eventType, EntityType: "chart", EntityID: r.ChartID, UserID: s.binding.ActorID, SessionID: s.binding.LifetimeID, BeforeJSON: beforeJSON, AfterJSON: afterJSON})
+	event, err := appendRecordEventTx(tx, AuditEventInput{ProjectID: s.binding.ProjectID, EventType: eventType, EntityType: "chart", EntityID: r.ChartID, UserID: s.binding.ActorID, SessionID: s.binding.LifetimeID}, beforeText, afterText)
 	if err != nil {
 		return WBSReceipt{}, err
 	}

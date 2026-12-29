@@ -50,12 +50,12 @@ grows with the size of that text.
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |
 | P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
-| P2 Chart write: save, baseline, scenario | The new text, the stored one, and both again as JSON for the audit entry, which is decoded, encoded and hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 30 s |
+| P2 Chart write: save, baseline, scenario | The new text, the stored one, the scheduled tasks while a schedule is checked, and both texts again as JSON for the audit entry, which is hashed | Go, C | 64 MiB for one call from the window (Wails); none in GoPMgr | One write at a time; another waits at most 30 s |
 | P3 Levelling and histogram | The schedule two or three times; for a histogram a demand and a capacity value for each resource and day | Go, web view | None ([KRN-05](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)) | None |
 | P4 Schedule audit | The schedule and every saved baseline of it | Go | None | Stops when the call is cancelled |
 | P5 Timeline and calendar file | Every chart of the project, then a full layout of each CPM and Gantt chart in turn | Go, C | None | None |
 | P6 Simulation | The schedule, at most 16 MiB of samples, and a copy of the tasks for each worker | Go | 100,000 runs, 128 workers | [Estimated and limited](resource-resilience-assurance.md#monte-carlo-memory-limit-mr-1-pilot-second-part-2026-12-26) before loading; one at a time; can be stopped |
-| P7 Schedule import (MSPDI) | The file, the parsed schedule, the chart, a layout and the save | Go, C | 64 MiB; 100,000 tasks unless the user raises it; links and assignments follow | Not while the capacity measurement runs; several imports may run together |
+| P7 Schedule import (MSPDI) | The file, the parsed schedule, the chart, its scheduled tasks and the save | Go, C | 64 MiB; 100,000 tasks unless the user raises it; links and assignments follow | Not while the capacity measurement runs; several imports may run together |
 | P8 Tabular import | The rows, then the answer as JSON | Go, web view | 10,000 rows, 1,000,000 cells, 64 MiB of text, 16 MiB for one record; limits on Parquet metadata | Stops when the window closes |
 | P9 Schedule export (PDF, DOCX, ODT, CSV, HTML, XML) | The schedule and the whole file | Go | None | None |
 | P10 Reports, documents and signing | Every section and linked chart; the PDF, then a new copy for each of the PDF/A and signature steps | Go | None on sections; certificate 16 MiB; time-stamp answer 1 MiB | None. A report cannot be stopped |
@@ -147,6 +147,9 @@ such a start is too small. The program is not in the repository.
 **Since then:** hashing an audit event no longer copies it. At 50,000 tasks, checking
 the audit history now takes up to 52 MB on the Mac and 169 MB on Ubuntu, and
 a save took up to 382 MB on Ubuntu. On the Mac a save did not change measurably. [Figures](resource-resilience-assurance.md#audit-event-hashing-mr-0).
+A save also no longer lays the schedule out, decodes it for the audit history or
+reads it back. It took up to 319 MB on the Mac and 325 MB on Ubuntu, 1.1 s and 3.9 s
+without Wails' copies. An import of 50,000 tasks took up to 261 MB on Ubuntu. [Figures](resource-resilience-assurance.md#a-lighter-chart-save-mr-0).
 
 **Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline);
 Windows; several charts, long histories or several heavy steps at once; 100,000
@@ -218,6 +221,7 @@ None of these is made here.
 3. **How heavy work shares it:** one at a time, or several within one total.
 4. **The reserve for saving.** A save of 50,000 tasks took 465 MB on the minimum
    computer, and one of 100,000 tasks 919 MB; its size follows the largest chart GoPMgr promises to save.
+   Since 2026-12-28 they take up to 325 MB and 577 MB.
 5. **The largest chart** GoPMgr accepts, so that whatever opens can be saved.
 
 ## Every method

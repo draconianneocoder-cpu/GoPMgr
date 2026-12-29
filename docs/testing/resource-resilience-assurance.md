@@ -135,7 +135,8 @@ locked for these times, in milliseconds (the last of three updates):
 | Commit | 71 | 53 |
 
 Writing and hashing take about 60%, so a shorter lock alone would not have fixed this.
-Reading back and the JSON are the parts that could still go. A save no longer reads the
+Reading back and the JSON are the parts that could still go, and they
+[went later that day](#a-lighter-chart-save-mr-0). A save no longer reads the
 stored chart once more, before it takes the lock, only to check which project it is in.
 
 **Limits.** A save still fails if the writes ahead of it take more than 30 s, or if another
@@ -231,6 +232,78 @@ no part of the app calls yet.
 No budget or profile is approved, so this makes no qualification claim, and MR-0
 stays open. The plan was reviewed by a separate model, not by an independent
 human.
+
+### A lighter chart save (MR-0)
+
+After the hash, a save still turned each version of the chart into JSON, decoded it
+and encoded it again to put its names in order. It read the stored chart back only
+to describe it, and before all that it laid the whole chart out for the screen, only
+to see whether that gives an error. Since 2026-12-28 it does none of these.
+
+- **Audit text.** A chart, a baseline and a scenario's chart are encoded once, with
+  the names in order. The stored bytes are the same, so older and newer entries can
+  still be compared, and the file format is unchanged.
+- **No reading back.** A save returns the text that it stored, with the project,
+  creation time and version that the stored record keeps.
+- **Validation.** A CPM or Gantt chart is only scheduled, which gives every error
+  that its layout can give. An MSPDI import checks its schedule in the same way.
+  Other kinds are still laid out.
+
+**Measured** as [above](#audit-event-hashing-mr-0), with 50,000 tasks (10.8 MB), at
+`b471d961` ("before") and `e0640845` ("now"), two runs each. Memory is the growth
+of the process, or the highest Go heap above the start, in MB.
+
+| | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Save a chart, whole time in Go | 1.9 s | 1.1 s | 6.0–6.1 s | 3.9 s |
+| Time that it keeps the project locked | 1.0 s | 0.8 s | 2.0–2.1 s | 1.6 s |
+| Save a chart, in Go only | 207–223 | 148–157 | 220–221 | 160–171 |
+| Its Go heap | 191–193 | 145–146 | 190–192 | 145 |
+| Save a chart, with Wails' copies | 352–362 | 281–319 | 384–388 | 300–325 |
+| Set a baseline | 275–285 | 227–230 | 251–310 | 235–246 |
+
+The Mac figures for a baseline were taken before the validation changed, which
+setting a baseline does not use. The first two changes alone made the lock shorter
+but left the heap of a save at 191 MB, because the layout reached that too.
+
+On Ubuntu only, two runs each:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Save 100,000 tasks (21.6 MB), whole time in Go | 13.0 s | 7.5–7.6 s |
+| Time that it keeps the project locked | 3.9–4.0 s | 3.2 s |
+| Save 100,000 tasks, in Go only | 505–518 MB | 344–357 MB |
+| Save 100,000 tasks, with Wails' copies | 661–806 MB | 538–577 MB |
+| Import an MSPDI file of 50,000 tasks | 316–317 MB | 251–261 MB |
+| Time for that import | 8.0–8.2 s | 6.8–6.9 s |
+
+One update of the chart that is mostly quotation marks (34 MB) had these highest
+values in MB, in the database package alone:
+
+| | Mac before | Mac now | Ubuntu before | Ubuntu now |
+| --- | ---: | ---: | ---: | ---: |
+| Go heap | 801–869 | 357 | 732–802 | 357 |
+| Process | 1152–1258 | 735–825 | 1031–1123 | 647–735 |
+
+**Same results.** The tests in `audit_record_test.go` compare what a save returns with
+what is stored, and the audit text with the old form, for text with quotation marks,
+control characters, bytes that are not valid UTF-8 and wrong values from the caller.
+They passed on the old code too. One text is written out by hand. The validation was
+compared with the layout for 1.47 million random schedules of up to six tasks, as CPM
+and as Gantt: both accepted the same 0.49 million and refused the others for the same
+reason, most of them as too long. Sixteen planted faults were caught.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it removes work and adds no queue or limit. Admission for saves is open (MI-5) |
+| MEM-06 to MEM-10 | N/A for this change: no worker, retry or new stored state. The event is still committed with its data |
+| MEM-11 | N/A: a save is faster, and nothing else is visible |
+| MEM-12 | Same bytes, results and refusals, as above. The installed app and Windows were not measured |
+
+No budget or profile is approved, so this makes no qualification claim, and MR-0
+stays open. A separate model, not an independent human, reviewed the plan for the
+first two changes and the finished work. The change to the validation was added after
+that plan, when the measurement showed that the layout set the peak.
 
 ### Password settings (MI-6)
 

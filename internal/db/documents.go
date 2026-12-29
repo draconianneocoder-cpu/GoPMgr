@@ -128,7 +128,11 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 		return Document{}, err
 	}
 	if after.Status == "approved" && (isCreate || before.Status != "approved") {
-		if _, err = appendApprovalCheckpointTx(tx, after.ProjectID, "document", after.ID, "document_status_approved", afterJSON); err != nil {
+		approved, err := canonicalJSON(afterJSON)
+		if err != nil {
+			return Document{}, err
+		}
+		if _, err = appendApprovalCheckpointTx(tx, after.ProjectID, "document", after.ID, "document_status_approved", approved); err != nil {
 			return Document{}, err
 		}
 	}

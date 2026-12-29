@@ -561,7 +561,11 @@ func (db *Database) ApproveCostBaseline(projectID, actor, note string) (CostBase
 	if _, err = appendAuditEventTx(tx, AuditEventInput{ProjectID: projectID, EventType: "cost_baseline_snapshot.create", EntityType: "cost_baseline_snapshot", EntityID: s.ID, AfterJSON: string(payload), UserID: s.ApprovedBy}); err != nil {
 		return CostBaselineSnapshot{}, err
 	}
-	if _, err = appendApprovalCheckpointForUserTx(tx, projectID, "cost_baseline_snapshot", s.ID, "cost_baseline_approved", string(payload), s.ApprovedBy); err != nil {
+	approved, err := canonicalJSON(string(payload))
+	if err != nil {
+		return CostBaselineSnapshot{}, err
+	}
+	if _, err = appendApprovalCheckpointForUserTx(tx, projectID, "cost_baseline_snapshot", s.ID, "cost_baseline_approved", approved, s.ApprovedBy); err != nil {
 		return CostBaselineSnapshot{}, err
 	}
 	err = tx.Commit()

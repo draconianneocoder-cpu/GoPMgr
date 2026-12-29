@@ -23,14 +23,28 @@ import (
 // un-anchored path and marked unapplied (no_start); use
 // LayoutCPMScheduledWithPlan when a project start date is available.
 func LayoutCPM(doc LayeredDocument) (Layout, error) {
-	tasks := cpmTasksFromDoc(doc)
-	kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
-	if err := scheduleCPM(tasks); err != nil {
+	tasks, err := scheduleWithoutDates(doc)
+	if err != nil {
 		return Layout{}, err
 	}
 	kernel.DetectOverallocations(tasks, nil)
 	copyCPMResults(doc, tasks)
 	return LayoutLayered(doc, DefaultLayeredOptions())
+}
+
+// scheduleWithoutDates runs the CPM passes on a document without a project
+// start, so its date constraints do not apply.
+func scheduleWithoutDates(doc LayeredDocument) (map[string]*kernel.Task, error) {
+	tasks := cpmTasksFromDoc(doc)
+	kernel.MarkConstraintsUnapplied(tasks, kernel.ConstraintNoStart)
+	return tasks, scheduleCPM(tasks)
+}
+
+// CheckSchedule returns the error that LayoutCPM and LayoutGantt give for the
+// document, without making a layout.
+func CheckSchedule(doc LayeredDocument) error {
+	_, err := scheduleWithoutDates(doc)
+	return err
 }
 
 // LayoutCPMScheduledWithPlan is LayoutCPM with full schedule context:
