@@ -144,6 +144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     checking = true;
     status = failure = '';
+    preflight = null;
     try {
       preflight = normaliseReportPreflight(await desktopApi.PreflightCombinedReport(buildSections(), reportOptions()));
       status = preflight.ready

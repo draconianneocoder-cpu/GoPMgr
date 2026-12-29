@@ -35,6 +35,10 @@ describe('restoreEdges', () => {
       { from: 'b', to: 'c' },
     ]);
   });
+  it('adds back both links of two tasks that had two', () => {
+    const both = [{ from: 'a', to: 'b', label: 'SS' }, { from: 'a', to: 'b', label: 'FF' }];
+    expect(restoreEdges(new Set(['a', 'b']), [], both)).toEqual(both);
+  });
 });
 
 describe('restoreNode', () => {

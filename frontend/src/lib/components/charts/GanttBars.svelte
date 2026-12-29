@@ -59,12 +59,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const area = new DrawnArea();
   const drawnRows = $derived(area.rows(layout.rows.length, rowH));
   // A link is drawn when the box around its path is in the area, also when
-  // both its bars are not.
+  // both its bars are not. Its key is its place in the list, because two tasks
+  // can have two links (SS and FF).
   const drawnDeps = $derived(
-    layout.deps.flatMap((dep) => {
+    layout.deps.flatMap((dep, i) => {
       const box = depBox(dep, places, pxPerDay);
       if (!box || !area.holds(box.left, box.top, box.right, box.bottom)) return [];
-      return [{ from: dep.from, to: dep.to, path: depPath(dep, places, pxPerDay) }];
+      return [{ key: i, from: dep.from, to: dep.to, path: depPath(dep, places, pxPerDay) }];
     }),
   );
   const drawnDays = $derived.by(() => {
@@ -87,7 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/each}
 
     <!-- dependency arrows under the bars -->
-    {#each drawnDeps as dep (dep.from + '>' + dep.to)}
+    {#each drawnDeps as dep (dep.key)}
       <path d={dep.path} data-testid="dep-{dep.from}-{dep.to}" fill="none" class="stroke-slate-500" stroke-width="1.2" />
     {/each}
 

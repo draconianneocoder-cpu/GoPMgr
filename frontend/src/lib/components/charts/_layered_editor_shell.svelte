@@ -656,7 +656,7 @@ not routed directly.
           {#if doc.edges.some((e) => e.to === selectedNode.id)}
             <div class="border-t border-slate-800 pt-3">
               <span class="text-xs text-slate-500 uppercase">Incoming links</span>
-              {#each doc.edges.filter((e) => e.to === selectedNode.id) as edge (edge.from)}
+              {#each doc.edges.filter((e) => e.to === selectedNode.id) as edge, i (i)}
                 <div class="flex items-center gap-2 mt-1">
                   <span class="flex-1 text-xs text-slate-400 truncate">
                     from {doc.nodes.find((n) => n.id === edge.from)?.label ?? edge.from}

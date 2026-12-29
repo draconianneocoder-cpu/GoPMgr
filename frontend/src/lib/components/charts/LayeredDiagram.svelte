@@ -87,16 +87,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   });
   // A link is drawn when the box around its path is in the area, also when
-  // both its nodes are not.
+  // both its nodes are not. Its key is its place in the list, because an
+  // imported schedule can link two tasks twice (SS and FF).
   const drawnEdges = $derived(
-    layout.edges.flatMap((e) => {
+    layout.edges.flatMap((e, i) => {
       const from = placeOf(e.from), to = placeOf(e.to);
       if (!from || !to) return [];
       const near = area.holds(
         Math.min(from.x, to.x), Math.min(from.y, to.y),
         Math.max(from.x + from.width, to.x + to.width), Math.max(from.y + from.height, to.y + to.height),
       );
-      return near ? [{ key: e.from + '-' + e.to, path: edgePath(from, to) }] : [];
+      return near ? [{ key: i, path: edgePath(from, to) }] : [];
     }),
   );
 

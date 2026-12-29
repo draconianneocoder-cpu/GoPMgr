@@ -83,13 +83,19 @@ describe('ReportComposer preflight', () => {
         { severity: 'warning', code: 'recommended_document_missing', message: 'Recommended profile document is not included: wbs' },
       ],
     }));
-    const { getByRole, findByRole, findByText } = render(ReportComposer);
+    const { getByRole, findByRole, findByText, queryByText } = render(ReportComposer);
     await fireEvent.click(await findByRole('button', { name: 'Add →' }));
     await fireEvent.click(getByRole('button', { name: 'Run preflight' }));
 
     expect(await findByText(/not included: risk_register/)).toBeInTheDocument();
     expect(await findByText(/not included: wbs/)).toBeInTheDocument();
     expect(getByRole('button', { name: 'Export PDF' })).toBeEnabled();
+
+    // A check that was refused does not leave the findings of the last one.
+    app.PreflightCombinedReport = vi.fn(async () => { throw new Error('the report was not checked'); });
+    await fireEvent.click(getByRole('button', { name: 'Run preflight' }));
+    expect(await findByRole('alert')).toHaveTextContent('the report was not checked');
+    expect(queryByText(/not included: wbs/)).toBeNull();
   });
 });
 

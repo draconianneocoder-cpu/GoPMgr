@@ -519,7 +519,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <div class="p-3 border-t border-slate-800">
         <span class="text-[10px] uppercase text-slate-500">{t('gantt.links')}</span>
         <div {@attach linkArea.follow}>
-        {#each drawnLinks as { index: i, gap } (doc.edges[i].from + '>' + doc.edges[i].to)}
+        {#each drawnLinks as { index: i, gap } (i)}
           {@const e = doc.edges[i]}
           {#if gap}<div aria-hidden="true" style="height: {gap * LINK_H}px"></div>{/if}
           <div class="flex items-center gap-1 text-xs" style="height: {LINK_H}px" data-link onfocusin={() => (focusedLink = i)}>

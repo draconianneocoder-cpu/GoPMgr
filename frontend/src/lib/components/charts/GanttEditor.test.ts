@@ -221,6 +221,31 @@ describe('GanttEditor keeps levelled split segments', () => {
   });
 });
 
+describe('GanttEditor with two links between two tasks', () => {
+  it('draws the chart and changes the lag of the second link only', async () => {
+    const row = (id: string, es: number) => ({ id, label: id, es, ef: es + 2, float: 0, is_critical: true, milestone: false, percent_complete: 0 });
+    const app = installApp({
+      GetChart: vi.fn(async () => ({
+        id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G',
+        data: JSON.stringify({ nodes: [{ id: 'A', label: 'A', duration: 2 }, { id: 'B', label: 'B', duration: 2 }], edges: [{ from: 'A', to: 'B', label: 'SS' }, { from: 'A', to: 'B', label: 'FF' }] }),
+      })),
+      LayoutChart: vi.fn(async () => ({
+        body: { layout: { rows: [row('A', 0), row('B', 0)], deps: [{ from: 'A', to: 'B', type: 'SS' }, { from: 'A', to: 'B', type: 'FF' }], horizon: 2, anchored: false } },
+      })),
+    });
+    const { findAllByTestId, findAllByLabelText } = await mountLoaded(app);
+    expect(await findAllByTestId('dep-A-B')).toHaveLength(2);
+    const lags = (await findAllByLabelText(/A → B/)) as HTMLInputElement[];
+    expect(lags.map((input) => input.value)).toEqual(['SS', 'FF']);
+
+    await fireEvent.input(lags[1], { target: { value: 'FF+1' } });
+    await fireEvent.change(lags[1]);
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    const saved = JSON.parse((app.SaveChart.mock.calls.at(-1)![0] as { data: string }).data);
+    expect(saved.edges.map((e: { label: string }) => e.label)).toEqual(['SS', 'FF+1']);
+  });
+});
+
 // REL-04: levelling saves the chart on the server, which moves it to a new
 // version. The editor reloads it, so its next edit is saved from that version
 // and is not refused as a change from another window.
