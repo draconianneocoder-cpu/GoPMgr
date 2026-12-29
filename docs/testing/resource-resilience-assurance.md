@@ -503,8 +503,8 @@ leaves. The contents of files, which the kernel drops when memory is needed, cou
 kernel's own figure for the computer. Every large task and the import measurement use this reading.
 
 The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
-is the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
-MEM-01. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
+was the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
+MEM-01, which the owner [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) on 2026-12-29. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
 1 GiB, or less if the computer's own memory allows less.
 
 **What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
@@ -557,7 +557,8 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
 - **What the user sees.** The notice says "In progress: A task in another open copy of GoPMgr". **Stop
   waiting**, closing the project, signing out and closing the window end the wait.
 - **If the file cannot be locked,** as on some network drives, large tasks go on as before, one at a time in
-  each copy, and the log says so. This is the author's choice: a turn that never comes would stop the work.
+  each copy, and the log says so. A turn that never comes would stop the work. The owner
+  [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this choice on 2026-12-29.
 
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu
@@ -612,7 +613,8 @@ on 2026-12-29 that a small C function reads it.
 - **What is read.** `GlobalMemoryStatusEx` gives the physical memory, how much of it is free without writing anything
   to disk first, and how much Windows still promises to programs (the commit limit).
 - **What counts as free** is the lower of the last two. Windows refuses memory beyond its promise even while
-  physical memory is free, and Go then ends the program. This is the author's reading of "free" in the
+  physical memory is free, and Go then ends the program. The owner
+  [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this reading of "free" in the
   [decision of 2026-12-28](../review/heavy-work-memory-owner-decision-2026-12-28.md), whose rules now apply as on Linux.
 - **What the user sees.** A large task may use 25% of the memory, at most half of what is free, and leaves 1 GB for
   saving. **Measure this computer** is available.
