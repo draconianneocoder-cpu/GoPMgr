@@ -550,7 +550,7 @@ import Button from '../Button.svelte';
               {:else}
                 <button
                   onclick={() => (deletingChartId = c.id)}
-                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-500 hover:text-red-300"
+                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-400 hover:text-red-300"
                   aria-label={`Delete ${c.title}`}
                 >Delete</button>
               {/if}
@@ -604,7 +604,7 @@ import Button from '../Button.svelte';
               {:else}
                 <button
                   onclick={() => (deletingDocId = d.id)}
-                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-500 hover:text-red-300"
+                  class="text-xs bg-slate-800 hover:bg-red-900/60 px-2 py-1 rounded text-slate-400 hover:text-red-300"
                   aria-label={`Delete ${d.title}`}
                 >Delete</button>
               {/if}
