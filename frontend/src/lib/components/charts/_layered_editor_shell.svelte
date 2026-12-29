@@ -257,8 +257,9 @@ not routed directly.
   // this editor's queue, so a save asked for meanwhile runs after it and saves
   // the levelled chart, which stores nothing new, instead of being refused
   // as a change made elsewhere (REL-07). 'unsaved' when the edits could not be
-  // stored first, so levelling did not run. discarded reports an edit made
-  // while levelling ran, which the levelled chart replaced.
+  // stored first, or this editor closed meanwhile, so levelling did not run.
+  // discarded reports an edit made while levelling ran, which the levelled
+  // chart replaced.
   export async function runLevelling<T>(
     level: (chartId: string) => Promise<T>,
   ): Promise<'unsaved' | { result: T; discarded: boolean }> {
@@ -275,6 +276,8 @@ not routed directly.
       // Nothing in this job may queue on the writer (save, refresh or load):
       // it would wait for the job itself.
       const out = await writer.write(async () => {
+        // The user left while the edits were stored: do not change the chart.
+        if (destroyed) return 'unsaved' as const;
         const result = await level(id);
         let discarded = false;
         try {
@@ -533,6 +536,8 @@ not routed directly.
   onDestroy(() => {
     destroyed = true;
     stopAutosave?.();
+    // Levelling that has not started must not change the chart later.
+    if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;

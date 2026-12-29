@@ -208,6 +208,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // as a change made elsewhere. Nothing in this job may queue on the
       // writer: it would wait for the job itself.
       const out = await writer.write(async () => {
+        // The user left while the edits were stored: do not change the chart.
+        if (destroyed) return null;
         const res = await desktopApi.LevelChartResources(id, 'ltf', false, true /* allow splitting */);
         let discarded = false;
         try {
@@ -222,7 +224,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         }
         return { res, discarded, shown: true };
       });
-      if (!out.shown) return;
+      if (!out?.shown) return;
       await refreshLayout();
       if (out.discarded) levelNote = t('chart.level.editsDiscarded');
       status = splitLevelStatus(out.res);
@@ -363,6 +365,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     destroyed = true;
     window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
+    // Levelling that has not started must not change the chart later.
+    if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (statusTimer) clearTimeout(statusTimer);
   });
 </script>

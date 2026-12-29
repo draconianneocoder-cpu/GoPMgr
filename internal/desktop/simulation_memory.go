@@ -22,6 +22,10 @@ const (
 	// available, where it does.
 	simulationShare      = 0.25
 	simulationAvailShare = 0.50
+	// saveReserve stays free for saving, where the system says how much is
+	// free (owner decision,
+	// docs/review/heavy-work-memory-owner-decision-2026-12-28.md).
+	saveReserve = 1_000_000_000
 	// simulationUnreadLimit is what it may use where the computer's memory
 	// cannot be read, as on Windows (sysmem.Supported).
 	simulationUnreadLimit = 1 << 30
@@ -50,7 +54,8 @@ func simulationLimitFor(mem sysmem.Info, err error) simulationLimit {
 	l := simulationLimit{allowed: uint64(simulationShare * float64(mem.Total))}
 	l.now = l.allowed
 	if mem.AvailableKnown {
-		l.now = min(l.now, uint64(simulationAvailShare*float64(mem.Available)))
+		free := mem.Available - min(mem.Available, saveReserve)
+		l.now = min(l.now, free, uint64(simulationAvailShare*float64(mem.Available)))
 	}
 	return l
 }

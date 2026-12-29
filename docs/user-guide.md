@@ -410,6 +410,13 @@ do: the simulation takes longer and gives the same results. If it does not fit
 even then, it does not run, and the message says how much memory it needs and
 what you can do.
 
+To save memory, GoPMgr runs large tasks one at a time: simulations, schedule and
+data file imports, levelling, resource histograms, schedule audits, schedule and
+calendar exports, and combined reports. If one has to wait, a notice at the
+bottom left says what is in progress and what waits. **Stop waiting** ends the
+wait, and what waited is then not done. Leaving an editor also ends the wait of
+its levelling. Saving never waits for a large task.
+
 The CPM editor aside also has a **Schedule quality** panel. Choose the
 thresholds (GoPMgr default or DCMA-style, which is guidance, not a DCMA
 assessment) and a status date, then choose **Run audit**. GoPMgr first saves

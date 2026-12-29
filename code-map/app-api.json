@@ -284,7 +284,7 @@
     {
       "method": "AuditSchedule",
       "file": "internal/desktop/app_schedule_audit.go",
-      "line": 47,
+      "line": 48,
       "params": "ctx context.Context, chartID string, reportingDate string, profile string",
       "returns": "schedaudit.Result, error",
       "uses_internal_packages": [
@@ -304,7 +304,7 @@
     {
       "method": "BranchScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 423,
+      "line": 424,
       "params": "scenarioID string, chartID string, baselineID string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -316,7 +316,7 @@
     {
       "method": "BuildTimeline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 588,
+      "line": 589,
       "params": "",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": []
@@ -335,7 +335,7 @@
     {
       "method": "CheckLatestVersion",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1128,
+      "line": 1139,
       "params": "",
       "returns": "update.Status, error",
       "uses_internal_packages": [
@@ -345,7 +345,7 @@
     {
       "method": "CheckOpenProject",
       "file": "internal/desktop/app_documents.go",
-      "line": 555,
+      "line": 581,
       "params": "",
       "returns": "OpenProjectCheck, error",
       "uses_internal_packages": []
@@ -353,7 +353,7 @@
     {
       "method": "ChooseCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1166,
+      "line": 1177,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -361,7 +361,7 @@
     {
       "method": "ChooseTSARootCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1189,
+      "line": 1200,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -389,7 +389,7 @@
     {
       "method": "CompareScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 549,
+      "line": 550,
       "params": "scenarioChartID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -429,7 +429,7 @@
     {
       "method": "ComputeBudget",
       "file": "internal/desktop/app_foundation.go",
-      "line": 863,
+      "line": 864,
       "params": "",
       "returns": "BudgetSummaryWire, error",
       "uses_internal_packages": [
@@ -527,7 +527,7 @@
     {
       "method": "CreateProjectFromLaunchpad",
       "file": "internal/desktop/app_foundation.go",
-      "line": 95,
+      "line": 96,
       "params": "name string, description string, industry string, subCategory string, methodology string, countryCode string, timeZone string, seeds []string",
       "returns": "LaunchpadResult, error",
       "uses_internal_packages": [
@@ -571,7 +571,7 @@
     {
       "method": "DeleteDocument",
       "file": "internal/desktop/app_documents.go",
-      "line": 276,
+      "line": 282,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -599,7 +599,7 @@
     {
       "method": "DeleteResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 332,
+      "line": 333,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -609,7 +609,7 @@
     {
       "method": "DeleteScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 402,
+      "line": 403,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -637,7 +637,7 @@
     {
       "method": "DeleteStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 266,
+      "line": 267,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -665,7 +665,7 @@
     {
       "method": "DismissOpenProjectCheck",
       "file": "internal/desktop/app_documents.go",
-      "line": 587,
+      "line": 613,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -673,7 +673,7 @@
     {
       "method": "DownloadAndInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1143,
+      "line": 1154,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -737,7 +737,7 @@
     {
       "method": "ExportCombinedReport",
       "file": "internal/desktop/app_documents.go",
-      "line": 313,
+      "line": 319,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -747,7 +747,7 @@
     {
       "method": "ExportCombinedReportGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 470,
+      "line": 489,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -758,7 +758,7 @@
     {
       "method": "ExportCombinedReportSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 359,
+      "line": 371,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -766,7 +766,7 @@
     {
       "method": "ExportCombinedReportWithOptions",
       "file": "internal/desktop/app_documents.go",
-      "line": 321,
+      "line": 327,
       "params": "reportTitle string, subtitle string, sections []documents.ReportSection, options CombinedReportOptions",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -786,7 +786,7 @@
     {
       "method": "ExportDocumentDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 772,
+      "line": 798,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -797,7 +797,7 @@
     {
       "method": "ExportDocumentODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 781,
+      "line": 807,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -808,7 +808,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1295,
+      "line": 1326,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -818,7 +818,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1368,
+      "line": 1399,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -830,7 +830,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1417,
+      "line": 1448,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -861,7 +861,7 @@
     {
       "method": "ExportScheduleReportCSV",
       "file": "internal/desktop/app_documents.go",
-      "line": 808,
+      "line": 834,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -871,7 +871,7 @@
     {
       "method": "ExportScheduleReportDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 790,
+      "line": 816,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -881,7 +881,7 @@
     {
       "method": "ExportScheduleReportHTML",
       "file": "internal/desktop/app_documents.go",
-      "line": 814,
+      "line": 840,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -891,7 +891,7 @@
     {
       "method": "ExportScheduleReportMSPDI",
       "file": "internal/desktop/app_documents.go",
-      "line": 821,
+      "line": 847,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -901,7 +901,7 @@
     {
       "method": "ExportScheduleReportODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 796,
+      "line": 822,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -911,7 +911,7 @@
     {
       "method": "ExportScheduleReportPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 802,
+      "line": 828,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -932,7 +932,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 942,
+      "line": 954,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1002,7 +1002,7 @@
     {
       "method": "GetScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 366,
+      "line": 367,
       "params": "id string",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1012,7 +1012,7 @@
     {
       "method": "GetScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 473,
+      "line": 474,
       "params": "id string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1050,7 +1050,7 @@
     {
       "method": "ImportDatasetForAnalysis",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1095,
+      "line": 1096,
       "params": "",
       "returns": "analytics.Dataset, error",
       "uses_internal_packages": [
@@ -1070,7 +1070,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 1067,
+      "line": 1085,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": []
@@ -1098,7 +1098,7 @@
     {
       "method": "LaunchpadEvaluate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 42,
+      "line": 43,
       "params": "industry string, methodology string",
       "returns": "[]string, error",
       "uses_internal_packages": [
@@ -1130,7 +1130,7 @@
     {
       "method": "ListCalendarPolicies",
       "file": "internal/desktop/app_foundation.go",
-      "line": 74,
+      "line": 75,
       "params": "",
       "returns": "[]calendar.Policy",
       "uses_internal_packages": [
@@ -1258,7 +1258,7 @@
     {
       "method": "ListHolidays",
       "file": "internal/desktop/app_foundation.go",
-      "line": 840,
+      "line": 841,
       "params": "fromISO string, toISO string",
       "returns": "[]calendar.HolidayEvent, error",
       "uses_internal_packages": [
@@ -1294,7 +1294,7 @@
     {
       "method": "ListResourceCalendars",
       "file": "internal/desktop/app_foundation.go",
-      "line": 299,
+      "line": 300,
       "params": "",
       "returns": "[]db.ResourceCalendar, error",
       "uses_internal_packages": []
@@ -1302,7 +1302,7 @@
     {
       "method": "ListScenarioCharts",
       "file": "internal/desktop/app_foundation.go",
-      "line": 452,
+      "line": 453,
       "params": "scenarioID string",
       "returns": "[]db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1312,7 +1312,7 @@
     {
       "method": "ListScenarios",
       "file": "internal/desktop/app_foundation.go",
-      "line": 353,
+      "line": 354,
       "params": "",
       "returns": "[]db.Scenario, error",
       "uses_internal_packages": []
@@ -1344,7 +1344,7 @@
     {
       "method": "ListStakeholders",
       "file": "internal/desktop/app_foundation.go",
-      "line": 234,
+      "line": 235,
       "params": "category string",
       "returns": "[]db.Stakeholder, error",
       "uses_internal_packages": []
@@ -1387,7 +1387,7 @@
     {
       "method": "MoveTimelineEntry",
       "file": "internal/desktop/app_foundation.go",
-      "line": 600,
+      "line": 601,
       "params": "kind string, sourceID string, dateISO string",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": [
@@ -1491,7 +1491,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 866,
+      "line": 872,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1512,7 +1512,7 @@
     {
       "method": "PromoteScenarioChartToBaseline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 528,
+      "line": 529,
       "params": "scenarioChartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -1522,7 +1522,7 @@
     {
       "method": "QuitToInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1159,
+      "line": 1170,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1540,7 +1540,7 @@
     {
       "method": "RepairAndSwap",
       "file": "internal/desktop/app_documents.go",
-      "line": 611,
+      "line": 637,
       "params": "",
       "returns": "db.RepairResult, error",
       "uses_internal_packages": [
@@ -1611,7 +1611,7 @@
     {
       "method": "RunPortfolioAnalytics",
       "file": "internal/desktop/app_foundation.go",
-      "line": 898,
+      "line": 899,
       "params": "",
       "returns": "PortfolioSummaryWire, error",
       "uses_internal_packages": [
@@ -1731,7 +1731,7 @@
     {
       "method": "SaveResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 313,
+      "line": 314,
       "params": "c db.ResourceCalendar",
       "returns": "db.ResourceCalendar, error",
       "uses_internal_packages": [
@@ -1741,7 +1741,7 @@
     {
       "method": "SaveScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 388,
+      "line": 389,
       "params": "s db.Scenario",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1751,7 +1751,7 @@
     {
       "method": "SaveScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 494,
+      "line": 495,
       "params": "c db.ScenarioChart",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1784,7 +1784,7 @@
     {
       "method": "SaveStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 247,
+      "line": 248,
       "params": "s db.Stakeholder",
       "returns": "db.Stakeholder, error",
       "uses_internal_packages": [
@@ -2065,9 +2065,17 @@
     },
     {
       "method": "StopSimulations",
-      "file": "internal/desktop/simulation_queue.go",
-      "line": 83,
+      "file": "internal/desktop/heavy_queue.go",
+      "line": 198,
       "params": "",
+      "returns": "",
+      "uses_internal_packages": []
+    },
+    {
+      "method": "StopWaitingWork",
+      "file": "internal/desktop/heavy_queue.go",
+      "line": 209,
+      "params": "kind string",
       "returns": "",
       "uses_internal_packages": []
     },

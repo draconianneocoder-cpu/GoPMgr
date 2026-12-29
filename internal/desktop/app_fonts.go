@@ -123,11 +123,17 @@ func (a *App) SetDefaultFont(family string) error {
 // Returns the absolute path. The frontend should open the file in
 // the user's default calendar app.
 func (a *App) ExportProjectICS(includeHolidays bool) (string, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	u := a.requireUser()
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
 	}
+	task, err := a.startHeavy(heavyCalendarExport, scope, nil)
+	if err != nil {
+		return "", err
+	}
+	defer task.leave()
 	p, err := d.GetProject()
 	if err != nil {
 		return "", err
@@ -202,6 +208,7 @@ func (a *App) ExportProjectICS(includeHolidays bool) (string, error) {
 	}
 
 	bytes := export.ICalRender(spec)
+	task.leave() // the save dialog may stay open for any time
 
 	stamp := time.Now().UTC().Format("20060102-150405")
 	path, err := a.selectExportDestination(

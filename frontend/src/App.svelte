@@ -24,6 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { shouldAutoCheckForUpdates } from './lib/update-gate';
 
   import ToastContainer from './lib/components/ToastContainer.svelte';
+  import HeavyWorkNotice from './lib/components/HeavyWorkNotice.svelte';
 
   // Set once an automatic update check has run this session, so a second
   // sign-in (e.g. after Logout -> Login without restarting the app)
@@ -368,6 +369,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <ToastContainer />
+<HeavyWorkNotice />
 
 {#if nativeCloseLocked}
   <div class="fixed inset-0 z-[60] bg-slate-950/75" aria-hidden="true"></div>

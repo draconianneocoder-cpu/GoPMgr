@@ -263,10 +263,16 @@ func (a *App) ListReportProfiles() []documents.ReportProfile { return documents.
 // custom selection intentionally has no required-kind policy, so users can
 // tailor an industry baseline rather than being locked into it.
 func (a *App) PreflightCombinedReport(sections []documents.ReportSection, options CombinedReportOptions) (documents.ReportPreflight, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	if d == nil {
 		return documents.ReportPreflight{}, errors.New("no project open")
 	}
+	task, err := a.startHeavy(heavyReportCheck, scope, nil)
+	if err != nil {
+		return documents.ReportPreflight{}, err
+	}
+	defer task.leave()
 	return reportService(d).Preflight(sections, reporting.Options{
 		ProfileID: options.ProfileID,
 		Mode:      options.Mode,
@@ -319,7 +325,8 @@ func (a *App) ExportCombinedReport(reportTitle, subtitle string, sections []docu
 // tuples — the report renders sections in that order. Desktop callers choose
 // a new PDF path; direct/headless callers retain the private exports fallback.
 func (a *App) ExportCombinedReportWithOptions(reportTitle, subtitle string, sections []documents.ReportSection, options CombinedReportOptions) (string, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	u := a.requireUser()
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
@@ -333,6 +340,11 @@ func (a *App) ExportCombinedReportWithOptions(reportTitle, subtitle string, sect
 	if err := ensureExportDestinationsAvailable(outputPath, outputPath+".manifest.json"); err != nil {
 		return "", err
 	}
+	task, err := a.startHeavy(heavyReport, scope, nil)
+	if err != nil {
+		return "", err
+	}
+	defer task.leave()
 	return a.exportCombinedReportToPath(d, u, reportTitle, subtitle, sections, options, outputPath)
 }
 
@@ -377,7 +389,8 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	certPath, certPassword string,
 	runtime padesExportRuntime,
 ) (string, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	u := a.requireUser()
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
@@ -401,6 +414,12 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	if err := ensureExportDestinationsAvailable(outPath, outPath+".manifest.json"); err != nil {
 		return "", err
 	}
+	// The turn covers the timestamp request, which has its own time limit.
+	task, err := a.startHeavy(heavyReport, scope, nil)
+	if err != nil {
+		return "", err
+	}
+	defer task.leave()
 	timestampConfig, err := runtime.timestamp(d)
 	if err != nil {
 		fail("timestamp settings", err)
@@ -468,7 +487,8 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 // ExportCombinedReportGnuPG writes an unsigned combined PDF plus a detached
 // ASCII-armored GnuPG signature sidecar.
 func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections []documents.ReportSection, keyID string) (GnuPGExportResult, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	u := a.requireUser()
 	if d == nil || u == nil {
 		return GnuPGExportResult{}, errors.New("no project open")
@@ -487,7 +507,13 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	if err := ensureExportDestinationsAvailable(pdfPath, pdfPath+".manifest.json", sigPath); err != nil {
 		return GnuPGExportResult{}, err
 	}
+	task, err := a.startHeavy(heavyReport, scope, nil)
+	if err != nil {
+		return GnuPGExportResult{}, err
+	}
+	defer task.leave()
 	pdfPath, err = a.exportCombinedReportToPath(d, u, reportTitle, subtitle, sections, CombinedReportOptions{Mode: documents.ReportModeDraft}, pdfPath)
+	task.leave() // GnuPG may ask for a passphrase, which can take any time
 	if err != nil {
 		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("build report: %v", err), "")
 		return GnuPGExportResult{}, err
@@ -750,7 +776,7 @@ func (a *App) recoverFromFailedSwapLocked(d *db.Database, path string, dek []byt
 		reopened, openErr = db.InitDB(path)
 	}
 	if openErr != nil {
-		a.simulations.stop(errSimulationProjectClosed)
+		a.heavy.stopForProject()
 		a.db = nil
 		a.dbPath = ""
 		a.adminSvc = nil
@@ -866,24 +892,28 @@ func (a *App) exportDocumentAs(
 // the current project's CPM schedule (Administrative Pack report) in
 // DOCX or ODT.
 func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	u := a.requireUser()
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
 	}
+	task, err := a.startHeavy(heavyScheduleExport, scope, nil)
+	if err != nil {
+		return "", err
+	}
+	defer task.leave()
 
 	proj, err := d.GetProject()
 	if err != nil {
 		return "", err
 	}
 
-	// Best-effort load of current schedule data.
-	// V2 priority: active CPM chart (the one the user is actually maintaining).
-	// Fallback: legacy V1 tasks table (for old projects).
+	// A project without a schedule has no tasks, and its report is empty. A
+	// schedule that cannot be read must not look like that.
 	kernelTasks, err := loadCurrentProjectSchedule(d, proj.ID)
 	if err != nil {
-		// Non-fatal for export — we can still produce an empty report.
-		kernelTasks = make(map[string]*kernel.Task)
+		return "", fmt.Errorf("load schedule for export: %w", err)
 	}
 
 	if len(kernelTasks) > 0 {
@@ -912,6 +942,7 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 	if err != nil {
 		return "", err
 	}
+	task.leave() // the save dialog may stay open for any time
 
 	var ext string
 	switch format {

@@ -72,6 +72,7 @@ function installApp(overrides: Partial<AppMock> = {}): AppMock {
     CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => ({})),
     ListStakeholders: vi.fn(async () => []),
+    StopWaitingWork: vi.fn(async () => {}),
     ...overrides,
   };
   desktopApiMock.current = app;
@@ -538,6 +539,65 @@ describe('CPMEditor levelling during a save', () => {
     await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
     await fireEvent.click(getByText('Level'));
     expect(await findByText('Your latest changes could not be saved, so levelling did not run.')).toBeInTheDocument();
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+  });
+});
+
+describe('CPMEditor closed while levelling waits', () => {
+  it('ends the wait, so that the chart is not levelled later', async () => {
+    const app = installApp({ LevelChartResources: vi.fn(() => new Promise(() => {})) });
+    const { getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+    expect(app.StopWaitingWork).not.toHaveBeenCalled();
+    unmount();
+    expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling');
+  });
+
+  // The backend may handle both stops at once. Levelling that waits for the
+  // simulation would start if the simulation were stopped first.
+  it('ends the wait before it stops the simulation that levelling waits for', async () => {
+    const ended: (() => void)[] = [];
+    const app = installApp({
+      LevelChartResources: vi.fn(() => new Promise(() => {})),
+      RunChartMonteCarlo: vi.fn(() => new Promise(() => {})),
+      StopSimulations: vi.fn(async () => {}),
+      StopWaitingWork: vi.fn(() => new Promise<void>((resolve) => { ended.push(resolve); })),
+    });
+    const { getByRole, getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(app.RunChartMonteCarlo).toHaveBeenCalled());
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+
+    unmount();
+    await waitFor(() => expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(app.StopSimulations).not.toHaveBeenCalled();
+    ended.forEach((end) => end());
+    await waitFor(() => expect(app.StopSimulations).toHaveBeenCalledTimes(1));
+  });
+
+  // Nothing waits yet while the edits are saved first, so there is nothing
+  // for the stop to end; the editor must not ask for levelling afterwards.
+  it('does not ask for levelling when it closes during the save before it', async () => {
+    // The added node is saved once with the new layout and once for levelling.
+    let stored!: () => void;
+    const storage = new Promise<void>((resolve) => { stored = resolve; });
+    const app = installApp({
+      LevelChartResources: vi.fn(async () => ({ pinned: 0 })),
+      SaveChart: vi.fn(async (c: unknown) => { await storage; return c; }),
+    });
+    const { getByRole, getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    unmount();
+    stored();
+    await new Promise((r) => setTimeout(r, 20));
     expect(app.LevelChartResources).not.toHaveBeenCalled();
   });
 });

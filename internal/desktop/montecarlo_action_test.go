@@ -266,7 +266,7 @@ func TestStoppedMonteCarloGivesNoResultAndNoReport(t *testing.T) {
 
 	// Another simulation has the turn, so both calls wait for it until
 	// they are stopped.
-	other, err := app.simulations.enter(context.Background())
+	other, err := app.heavy.enter(heavySimulation, context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,9 +330,9 @@ func TestStoppingEndsAChartSimulationThatHasStarted(t *testing.T) {
 		done <- err
 	}()
 	for started := false; !started; {
-		app.simulations.mu.Lock()
-		started = len(app.simulations.turn) == 1
-		app.simulations.mu.Unlock()
+		app.heavy.mu.Lock()
+		started = len(app.heavy.tasks) == 1
+		app.heavy.mu.Unlock()
 		select {
 		case err := <-done:
 			t.Fatalf("the simulation ended before it was stopped: %v", err)
@@ -359,7 +359,7 @@ func TestNoSimulationStartsAfterTheWindowHasClosed(t *testing.T) {
 	}
 	// Repeated because a turn is free as well, and either could win.
 	for range 1000 {
-		if _, err := app.simulations.enter(closed); !errors.Is(err, errSimulationStopped) {
+		if _, err := app.heavy.enter(heavySimulation, closed, nil); !errors.Is(err, errSimulationStopped) {
 			t.Fatalf("a simulation got its turn after the window closed: err = %v", err)
 		}
 	}

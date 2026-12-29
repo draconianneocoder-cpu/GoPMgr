@@ -53,6 +53,13 @@ from before reading memory through publishing or discarding the report. File
 imports remain eligible to run together. Other workloads can still affect the
 measurement.
 
+Since 2026-12-28 an import and a measurement also take a turn among all [large
+tasks](resource-resilience-assurance.md#one-large-task-at-a-time-mi-5), so two imports, or a
+measurement and a report, no longer run together. The refusal above still applies
+while the other one runs or waits. The owner's share for all large tasks is 25% of
+installed memory; the upper limit of 40% recommended here is [still to be
+settled](../review/heavy-work-memory-owner-decision-2026-12-28.md).
+
 The admission tests use a real project database. A held connection pauses
 preparation, and a SQLite commit hook pauses the transaction after preparation.
 Releasing admission between those points let the memory probe run and failed

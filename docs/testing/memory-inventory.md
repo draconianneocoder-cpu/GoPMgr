@@ -6,7 +6,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 # Memory inventory (MR-0)
 
 **Status:** current. Inventory and baseline recorded 2026-12-26 at `eac1215b`.
-The numeric decision that MR-0 also needs is open, so MR-0 is not complete.
+The owner [set the numbers](../review/heavy-work-memory-owner-decision-2026-12-28.md) on
+2026-12-28. MR-0 is not complete: owners and independent reviewers are not assigned,
+and nothing was measured on an 8 GB computer.
 The measurements, limits and method counts below describe that commit. Since
 2026-12-28 Wails 3.2.0 writes an answer as JSON once, not twice, in a release
 build ([evidence](wails-3-2-upgrade.md)); this was not measured. The
@@ -36,7 +38,8 @@ detailed record of each path that already has one.
 - Memory grew about in line with the schedule, from 10,000 to 50,000 tasks. The
   copies of whole project files stayed under 10 MB at every size.
 - Nothing stops heavy paths from running together, except two simulations, and
-  an import with a capacity measurement.
+  an import with a capacity measurement. Since 2026-12-28 most of them
+  [run one at a time](#what-can-run-together).
 - A backup of a project larger than 1 GiB is reported as made and cannot be
   restored ([MI-1](#findings)). A project with a schedule of 10,000 tasks
   was larger than that after 64 saves.
@@ -151,7 +154,8 @@ A save also no longer lays the schedule out, decodes it for the audit history or
 reads it back. It took up to 319 MB on the Mac and 325 MB on Ubuntu, 1.1 s and 3.9 s
 without Wails' copies. An import of 50,000 tasks took up to 261 MB on Ubuntu. [Figures](resource-resilience-assurance.md#a-lighter-chart-save-mr-0).
 
-**Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline);
+**Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)
+and single readings of the CPM editor ([MI-9](#findings));
 Windows; several charts, long histories or several heavy steps at once; 100,000
 tasks, except saving; an 8 GB computer.
 
@@ -170,12 +174,18 @@ So a report, a layout, an import and a simulation can hold their memory at the
 same time, and the simulation's limit does not count the others. A second copy
 of GoPMgr counts nothing of the first.
 
+Since 2026-12-28 the large tasks of P3 to P10 [run one at a
+time](resource-resilience-assurance.md#one-large-task-at-a-time-mi-5): a simulation, its
+report, an import, the import measurement, levelling, the preview of splitting, a
+histogram, a schedule audit, a schedule or calendar export, and a combined report. The
+others in this inventory still run beside them, and so does a second copy of GoPMgr.
+
 ## What is kept, and when
 
 | State | What it means today |
 | --- | --- |
 | Edited | Only in the window's memory. Nothing is written to disk as a draft. The schedule and statistics editors save about 0.3 s after an edit. Other editors save every 60 s by default, and 0 turns that off, so a crash can lose the edits since the last save that finished |
-| Waiting | A simulation waiting for its turn is in memory only and is lost when GoPMgr closes. No other work is queued |
+| Waiting | A large task waiting for its turn is in memory only and is lost when GoPMgr closes. Until 2026-12-28 only simulations waited |
 | Saved | The save returned, and the data and its audit entry were committed together. It survives a crash of GoPMgr. After a power loss, the project file is whole but the last commits can be missing, except audit entries for signed files, which reach the disk first |
 | Issued | Reports and exports are written to a temporary file, synced and then named, so a file under its final name is whole |
 
@@ -186,12 +196,12 @@ No memory failure has been tried in any of these states.
 | ID | State |
 | --- | --- |
 | MEM-01 Capacity and profile | Scoped, not met. The computer's memory is read on macOS and Linux (`internal/sysmem`), and what is free on Linux only. A container's limit, Windows and other copies of GoPMgr are not read. DEC-HARDWARE names an 8 GB laptop as the minimum and a 30 GB computer to measure it on, so no figure here comes from 8 GB |
-| MEM-02 Budgets under one limit | Scoped, not met. The paths and their costs are above. No budget is set, and only the simulation has a limit |
+| MEM-02 Budgets under one limit | Scoped, not met. The paths and their costs are above. One share for all large tasks is decided. Since 2026-12-28 they take turns, but only the simulation is held to the share |
 | MEM-09 States and drafts | Scoped: the table above. There is no draft on disk and no durable queue. Both need MR-3 decisions |
 | MEM-12 Independent qualification | Not started. The author made these measurements. No MEM-T case was run |
 
-Owners and independent reviewers are not assigned. Until they are, and until the
-numbers below are approved, the contract keeps MR-0 open.
+Owners and independent reviewers are not assigned. Until they are, the contract
+keeps MR-0 open. The numbers below were approved on 2026-12-28.
 
 ## Findings
 
@@ -201,17 +211,20 @@ numbers below are approved, the contract keeps MR-0 open.
 | MI-2 | The audit evidence export holds the whole history about eight times over. A project near 1 GiB would need several gigabytes, so the export can fail for the project that needs it | Medium | Fixed 2026-12-28: the export is [streamed](resource-resilience-assurance.md#streamed-audit-repair-evidence-mi-2) |
 | MI-3 | The Dashboard, the chart picker and the report composer load the whole text of every chart to show titles. Opening a schedule loads every saved baseline to count them, and so does the schedule audit | Medium | Fixed 2026-12-28: these screens read [titles](resource-resilience-assurance.md#metadata-only-chart-lists-mi-3) and [baseline names](resource-resilience-assurance.md#scoped-baseline-reads-mi-3) only |
 | MI-4 | A chart has no size limit of its own, and one call from the window may carry at most 64 MiB (Wails). By calculation a schedule passes that between about 80,000 tasks with notes and three links each and 270,000 plain ones. It could then be opened but not saved from its editor. An import may bring 100,000 tasks, or more if the user raises the limit | Medium | Open. Native windows reproduced the mismatch with 10,000 quote-heavy task names. Task count alone cannot predict encoded size. [Evidence and limits](resource-resilience-assurance.md#mi-4-import-to-save-boundary-2026-12-27). |
-| MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Open: MR-1 |
+| MI-5 | Heavy paths do not count each other ([above](#what-can-run-together)) | Medium | Fixed 2026-12-28 for the large tasks, which [run one at a time](resource-resilience-assurance.md#one-large-task-at-a-time-mi-5). Paths outside the turn, and other copies of GoPMgr, are not counted |
 | MI-6 | Signing in uses the memory setting stored with the password's hash and does not check that it is reasonable. A damaged or altered account file could ask for up to 4 TiB | Low | Fixed 2026-12-28: a hash that asks for more than GoPMgr has ever written is [refused before any work](resource-resilience-assurance.md#password-settings-mi-6) |
 | MI-7 | The problem report read the whole daily log to show its last 200 lines | Low | Fixed 2026-12-28: the report reads only the [end of the log](resource-resilience-assurance.md#mi-7-problem-report-log-tail) |
 | MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Fixed 2026-12-28: the failure was reproduced with a chart of 41.8 MB, and a save now [waits up to 30 s](resource-resilience-assurance.md#waiting-for-another-save-mi-8) |
+| MI-9 | Opening a schedule in the CPM editor uses much memory in the web view: 343 MB with 1,000 tasks, 825 MB with 2,000, and more than 12 GB with 10,000, where the diagram was still not drawn after about 45 s. One run each on the reference computer (macOS 27), with the app slowed on purpose, so the time is not a normal one | High | Open. Found 2026-12-28. The cause was not investigated, and it was not checked whether earlier versions do the same |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.
 
 ## Decisions that MR-0 needs
 
-None of these is made here.
+None of these is made here. The owner [made all five](../review/heavy-work-memory-owner-decision-2026-12-28.md)
+on 2026-12-28: 8 GB, 25%, one at a time, 1 GB, and what one save can send today.
+The list says what was asked.
 
 1. **The computer to protect.** DEC-HARDWARE says about 8 GB. Confirm it, and
    name one to measure on.

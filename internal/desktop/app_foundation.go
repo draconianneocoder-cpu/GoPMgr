@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1093,6 +1094,7 @@ func portfolioScheduleEVM(
 // is not handled here: the Sigma import uses the frontend read-excel-file
 // reader.
 func (a *App) ImportDatasetForAnalysis() (analytics.Dataset, error) {
+	scope := a.heavyScope()
 	if a.requireUser() == nil {
 		return analytics.Dataset{}, errors.New("not signed in")
 	}
@@ -1116,8 +1118,17 @@ func (a *App) ImportDatasetForAnalysis() (analytics.Dataset, error) {
 	if path == "" {
 		return analytics.Dataset{}, nil // user cancelled the picker
 	}
+	return a.importDataset(a.ctx, path, scope)
+}
 
-	return analytics.ImportTabular(a.ctx, path)
+// importDataset reads the chosen file when it has its turn (heavyQueue).
+func (a *App) importDataset(ctx context.Context, path string, scope heavyScope) (analytics.Dataset, error) {
+	task, err := a.startHeavy(heavyTableImport, scope, nil)
+	if err != nil {
+		return analytics.Dataset{}, err
+	}
+	defer task.leave()
+	return analytics.ImportTabular(ctx, path)
 }
 
 // ----- iCal export -----
