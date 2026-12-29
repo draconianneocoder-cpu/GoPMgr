@@ -68,14 +68,27 @@ libraries were updated on 2026-12-07. The shell's instructions now turn GLX on.
 
 ## Real app on macOS 27.3.1
 
-Stopping the app with `SIGTERM`, once after it had started and three times
-during start, gave exit status 0. On macOS the log then has no "exited cleanly"
-line; an app built with 3.1.0 from the commit before this change behaves the
-same.
+The build of commit `b9b47ecb`, on throwaway data, driven in the background.
 
-## Calendar library in the same change
+| Check | Result |
+|---|---|
+| First picture taken after a start | The finished page, in dark colours |
+| Sign in, open a project | Pass |
+| Save a report through the system dialog | Pass; the PDF is there and readable by the owner only |
+| Quit GoPMgr while that dialog, or the About box, is open | Refused, as intended. The app goes on after the dialog is closed |
+| Quit GoPMgr with an unsaved stakeholder, then Cancel | The app stays open and keeps the draft |
+| Edit it further, close the window, then Save and continue | Exit status 0; the full text is there after a restart |
+| Quit GoPMgr with another draft, then Discard | Exit status 0; the draft is not there after a restart |
+| Quit GoPMgr about a second after the start | Exit status 0 |
+| Close the window with nothing unsaved | Exit status 0 |
+| Stop with `SIGTERM`, once after the start and three times during it | Exit status 0 |
 
-`github.com/rickar/cal` moved from 2.1.37 to 2.1.38. Every day from 1990 to 2060
+On macOS the log has no "exited cleanly" line after an exit. An app built with
+3.1.0 from the commit before this change behaves the same.
+
+## Calendar library 2.1.38
+
+`github.com/rickar/cal` moved from 2.1.37 to 2.1.38 on the same day. Every day from 1990 to 2060
 was compared for the nine countries that GoPMgr supports. Only these United
 Kingdom days differ, and all are corrections of real bank holidays:
 
@@ -94,13 +107,13 @@ holidays.
 
 ## Limits
 
-- The real macOS window was not tried: the first drawing of the page, Cmd+Q and
-  the close button with unsaved work, and file dialogs. The Mac's screen was
-  locked.
+- On macOS, a short flash before the first finished picture would not have been
+  seen. The quit command was given through the menu, not with Cmd+Q.
 - No package was built or installed with 3.2.0. The
   [package checks of 2026-12-25](native-qualification-2026-12-25.md) used 3.1.0.
 - Wayland, a real Linux screen and a Linux window manager were not used.
 - No Windows desktop has run this version. CI builds it and runs the tests there.
-- The other npm updates that Dependabot offers were left out, to keep this change
-  to Wails. Svelte 5.63.0 also marks older syntax as deprecated, which gives 77
-  warnings in 35 files, and GoPMgr's type check does not allow warnings.
+- The tests in the real app came before newer versions of chart.js, Vite and
+  other npm packages were merged into this change.
+- Svelte stays at 5.61.1. Version 5.63.0 marks older syntax as deprecated, which
+  gives 77 warnings in 35 files, and GoPMgr's type check does not allow warnings.

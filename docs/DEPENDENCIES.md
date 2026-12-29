@@ -152,7 +152,7 @@ only rebuilt executables carry the fixes.
 - `github.com/xuri/excelize/v2`: XLSX generation (released v2.11.1).
 - `github.com/rickar/cal/v2`: Country holiday calendars. An update can change
   past or future working days, so compare the supported countries day by day, as
-  for [v2.1.38](testing/wails-3-2-upgrade.md#calendar-library-in-the-same-change).
+  for [v2.1.38](testing/wails-3-2-upgrade.md#calendar-library-2138).
 - `gonum.org/v1/gonum`: Numerical/statistical support.
 - `gopkg.in/yaml.v3` and `github.com/pelletier/go-toml/v2`: build-time
   configuration parsing for `make config-check`. These parser packages are
