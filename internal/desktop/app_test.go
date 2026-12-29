@@ -315,8 +315,9 @@ func findMenuItem(m *application.Menu, label string) *application.MenuItem {
 	}
 }
 
+// The menu tests share the one application that Wails keeps for a process, and
+// making it is not safe in parallel.
 func TestBuildAppMenu_Darwin(t *testing.T) {
-	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Wails v3 macOS role construction is native-platform-specific")
 	}
@@ -344,7 +345,6 @@ func TestBuildAppMenu_Darwin(t *testing.T) {
 }
 
 func TestBuildAppMenu_NonDarwin(t *testing.T) {
-	t.Parallel()
 	application.New(application.Options{Name: "GoPMgr"})
 	for _, goos := range []string{"windows", "linux"} {
 		t.Run(goos, func(t *testing.T) {
