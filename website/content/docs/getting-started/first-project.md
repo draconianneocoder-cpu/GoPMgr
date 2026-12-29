@@ -9,7 +9,7 @@ last_reviewed = "2026-12-25"
 claim_ids = ["page.docs.getting-started.first-project"]
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/68ae7f85a36104384807b31e7172e12c5f794225/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/15c10239c2fafd1f63eb838008966dda039821ae/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md"
