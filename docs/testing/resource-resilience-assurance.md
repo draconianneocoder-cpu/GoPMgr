@@ -585,7 +585,7 @@ of a task is made into text for the window after its turn, and that is not count
 | MEM-04 | Partial: the order is kept within a copy, not between copies. A copy that is suspended while it works keeps the turn; the others can stop waiting |
 | MEM-05 | Partial, as before: saving takes no turn, in any copy |
 | MEM-07 | Partial: the turn is given up when the task has returned or its copy has ended |
-| MEM-11 | Partial: the notice was tested as a component. NOT RUN in the built application with two windows |
+| MEM-11 | Partial: the notice was tested as a component and seen in the built application on macOS, as below. NOT RUN with a second GoPMgr at work, or on Ubuntu and Windows |
 | MEM-06, MEM-08 to MEM-10, MEM-12 | Unchanged. No independent human review |
 
 MEM-T01 asks that two copies cannot both count on the same memory. The tests show that two copies do not run large
@@ -595,6 +595,12 @@ tasks at one time, and the table how much memory still overlaps when the turn pa
 ends a wait in each way. `filelock_test.go` kills a process that holds the lock. 15 faults were planted, such as a
 lock that is not given back, a path of its own for each copy, and memory that is kept. All were caught, three of
 them because a test then waits until its time limit. No fault was planted in the Windows half of the lock.
+
+**Built application.** On 2026-12-29 the application built from `235a1fcd` ran on macOS 27 arm64 with throwaway data,
+while a small script held the lock in place of a second copy. **Measure this computer** waited, and the notice named
+"A task in another open copy of GoPMgr". When the script gave the lock back, the measurement ran, and the script then had
+to wait 5.0 s for it. **Stop waiting** ended a second wait at once, with the reason beside the button. Two copies also
+started on one data folder.
 
 ### The memory of a Windows computer is read (MEM-01)
 
@@ -630,7 +636,9 @@ less than before.
 
 **Tests.** `TestReadAgreesWithWindows` compares the reading with what PowerShell gets from Windows through another
 interface. It runs in CI on Windows Server 2025, as does `TestRunCapacitySampleMeasures`, which makes a real
-import measurement of a small schedule and deletes its file. The full measurement and its button were NOT RUN on Windows. No failing run and no planted faults were seen on Windows. MEM-T01 is NOT RUN as an acceptance case.
+import measurement of a small schedule and deletes its file. On the run for the merged
+change both reported 17,174 MB installed, and 13,893 and 13,833 MB free. The commit limit left 16,647 MB, so it did not decide
+the result there. The full measurement and its button were NOT RUN on Windows. No failing run and no planted faults were seen on Windows. MEM-T01 is NOT RUN as an acceptance case.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 
