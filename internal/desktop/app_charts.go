@@ -104,24 +104,34 @@ func (a *App) SaveChart(c db.Chart) (db.Chart, error) {
 	if _, ok := charts.Get(charts.Kind(c.Kind)); !ok {
 		return db.Chart{}, fmt.Errorf("unknown chart kind %q", c.Kind)
 	}
-	if c.Data == "" {
-		c.Data = "{}"
-	}
-	if c.Config == "" {
-		c.Config = "{}"
-	}
-	if !json.Valid([]byte(c.Data)) || !json.Valid([]byte(c.Config)) {
-		return db.Chart{}, errors.New("chart data and configuration must be valid JSON")
-	}
-	if c.Data != "{}" {
-		if err := charts.Validate(charts.Kind(c.Kind), c.Data); err != nil {
-			if errors.Is(err, kernel.ErrScheduleTooLong) {
-				return db.Chart{}, scheduleTooLongErr(err)
-			}
-			return db.Chart{}, fmt.Errorf("chart data does not satisfy the %s schema: %w", c.Kind, err)
-		}
+	if err := checkChartContent(charts.Kind(c.Kind), &c.Data, &c.Config); err != nil {
+		return db.Chart{}, err
 	}
 	return chartSaveResult(d.SaveChart(c))
+}
+
+// checkChartContent refuses a chart, or a scenario's copy of one, that its
+// editor could not open again. Data or configuration left blank becomes "{}".
+func checkChartContent(kind charts.Kind, data, config *string) error {
+	if *data == "" {
+		*data = "{}"
+	}
+	if *config == "" {
+		*config = "{}"
+	}
+	if !json.Valid([]byte(*data)) || !json.Valid([]byte(*config)) {
+		return errors.New("chart data and configuration must be valid JSON")
+	}
+	if *data == "{}" {
+		return nil
+	}
+	if err := charts.Validate(kind, *data); err != nil {
+		if errors.Is(err, kernel.ErrScheduleTooLong) {
+			return scheduleTooLongErr(err)
+		}
+		return fmt.Errorf("chart data does not satisfy the %s schema: %w", kind, err)
+	}
+	return nil
 }
 
 // chartSaveResult words a chart save refused as stale (REL-04) for every
@@ -257,17 +267,7 @@ func (a *App) SetScheduleBaseline(chartID, name string) (db.Baseline, error) {
 	if err != nil {
 		return db.Baseline{}, err
 	}
-	tasks, err := cpmChartDataToKernelTasks(c.Data)
-	if err != nil {
-		return db.Baseline{}, err
-	}
-	if len(tasks) == 0 {
-		return db.Baseline{}, errors.New("chart has no tasks to baseline")
-	}
-	if err := scheduleProjectTasks(proj, tasks); err != nil {
-		return db.Baseline{}, err
-	}
-	blob, err := json.Marshal(tasks)
+	data, err := scheduledBaselineData(proj, c.Kind, c.Data)
 	if err != nil {
 		return db.Baseline{}, err
 	}
@@ -275,8 +275,53 @@ func (a *App) SetScheduleBaseline(chartID, name string) (db.Baseline, error) {
 		ProjectID: proj.ID,
 		ChartID:   chartID,
 		Name:      name,
-		Data:      string(blob),
+		Data:      data,
 	})
+}
+
+// scheduledBaselineData schedules a CPM or Gantt chart's tasks and returns
+// them as a baseline stores them. decodeBaseline reads the result.
+func scheduledBaselineData(proj db.Project, kind, chartData string) (string, error) {
+	if !isScheduleKind(kind) {
+		return "", errors.New("only a CPM or Gantt chart has a schedule to baseline")
+	}
+	tasks, err := cpmChartDataToKernelTasks(chartData)
+	if err != nil {
+		return "", err
+	}
+	if len(tasks) == 0 {
+		return "", errors.New("chart has no tasks to baseline")
+	}
+	if err := scheduleProjectTasks(proj, tasks); err != nil {
+		return "", err
+	}
+	blob, err := json.Marshal(tasks)
+	if err != nil {
+		return "", err
+	}
+	return string(blob), nil
+}
+
+// errBaselineIsChart marks a baseline that holds a chart. Promoting a scenario
+// stored the copy's chart until 2026-12-29. The dates of the schedule that was
+// approved cannot be told from it, because the project's start date or
+// calendar may have changed since.
+var errBaselineIsChart = errors.New("it was promoted from a scenario by an earlier version of GoPMgr, which did not store the schedule")
+
+// decodeBaseline reads the scheduled tasks that a baseline stores.
+func decodeBaseline(data string) (map[string]*kernel.Task, error) {
+	baseline := make(map[string]*kernel.Task)
+	err := json.Unmarshal([]byte(data), &baseline)
+	if err == nil {
+		return baseline, nil
+	}
+	var chart struct {
+		Nodes []json.RawMessage `json:"nodes"`
+	}
+	if json.Unmarshal([]byte(data), &chart) == nil && chart.Nodes != nil {
+		return nil, errBaselineIsChart
+	}
+	return nil, err
 }
 
 func (a *App) baselineListScope(chartID string) (*db.Database, string, error) {
@@ -368,8 +413,11 @@ func (a *App) CompareScheduleBaseline(chartID, baselineID string) (map[string]ke
 		}
 	}
 
-	baseline := make(map[string]*kernel.Task)
-	if err := json.Unmarshal([]byte(base.Data), &baseline); err != nil {
+	baseline, err := decodeBaseline(base.Data)
+	if errors.Is(err, errBaselineIsChart) {
+		return nil, fmt.Errorf("the baseline %q cannot be compared: %w; delete it and promote the scenario copy again", base.Name, err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("baseline %s is corrupt: %w", base.ID, err)
 	}
 

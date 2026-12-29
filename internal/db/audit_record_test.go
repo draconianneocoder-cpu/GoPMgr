@@ -179,7 +179,7 @@ func TestScenarioChartSavesReturnAndRecordWhatIsStored(t *testing.T) {
 	checkLastEvent(t, d, chart.ProjectID, "scenario_chart.update", storedForm(t, branched), storedForm(t, saved))
 
 	// The approval names the baseline by the hash of the same text.
-	promoted, err := d.PromoteScenarioChartToBaseline(branched.ID, "Promoted")
+	promoted, err := d.PromoteScenarioChartToBaseline(saved, "Promoted", `{"a":{"id":"a"}}`)
 	if err != nil {
 		t.Fatal(err)
 	}

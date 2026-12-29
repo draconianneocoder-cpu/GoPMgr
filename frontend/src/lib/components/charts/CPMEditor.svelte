@@ -390,7 +390,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {baseline.count > 0 ? t('cpm.rebaseline', { count: baseline.count }) : t('chart.setBaseline')}
     </Button>
     {#if chartId}
-      <BaselineList chartId={chartId} onchange={baseline.load} />
+      <BaselineList chartId={chartId} problem={baseline.problem} onchange={baseline.load} />
     {/if}
   {/snippet}
   {#snippet nodeContent(data, n)}

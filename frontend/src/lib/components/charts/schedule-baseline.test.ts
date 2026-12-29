@@ -141,7 +141,7 @@ describe.each(Object.entries(editors))('the baseline comparison in the %s editor
     expect(baselineFinish(ui, 6)).toBe(1);
   });
 
-  it('shows no baseline figure when the changed schedule cannot be compared', async () => {
+  it('shows no baseline figure and says why when the changed schedule cannot be compared', async () => {
     let fail = false;
     const { ui } = await open(Editor, [{ id: 'a', label: 'Pour', duration: 1 }], { a: 1 }, async () => {
       if (fail) throw new Error('refused');
@@ -152,6 +152,14 @@ describe.each(Object.entries(editors))('the baseline comparison in the %s editor
     await setDuration(box, 4);
     await waitFor(() => expect(baselineFinish(ui, 4)).toBeNull(), { timeout: 3000 });
     await waitFor(() => expect(ui.container.querySelector('rect.fill-slate-500')).toBeNull());
+    await fireEvent.click(ui.getByRole('button', { name: 'Baselines: not compared' }));
+    expect(await ui.findByRole('alert')).toHaveTextContent('refused');
+
+    fail = false;
+    await setDuration(box, 5);
+    await waitFor(() => expect(baselineFinish(ui, 5)).toBe(1), { timeout: 3000 });
+    expect(ui.getByRole('button', { name: 'Baselines' })).toBeTruthy();
+    expect(ui.queryByText('refused')).toBeNull();
   });
 
   it('compares the displayed chart when the route changes before the editor is replaced', async () => {

@@ -374,7 +374,7 @@ func TestPromoteScenarioChartToBaselineAppendsSignedApprovalCheckpoint(t *testin
 		t.Fatalf("BranchScenarioChart: %v", err)
 	}
 
-	promoted, err := d.PromoteScenarioChartToBaseline(branched.ID, "Approved scenario baseline")
+	promoted, err := d.PromoteScenarioChartToBaseline(branched, "Approved scenario baseline", `{"a":{"id":"a"}}`)
 	if err != nil {
 		t.Fatalf("PromoteScenarioChartToBaseline: %v", err)
 	}

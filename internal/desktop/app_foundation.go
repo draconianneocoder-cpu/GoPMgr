@@ -508,8 +508,7 @@ func (a *App) SaveScenarioChart(c db.ScenarioChart) (db.ScenarioChart, error) {
 	if existing.ProjectID != p.ID {
 		return db.ScenarioChart{}, db.ErrNoScenarioChart
 	}
-	// The scenario editor takes JSON, so an ID is easily repeated there.
-	if _, err := dag.ParseLayered(c.Data); errors.Is(err, itemid.ErrRepeated) {
+	if err := checkChartContent(charts.Kind(existing.Kind), &c.Data, &c.Config); err != nil {
 		return db.ScenarioChart{}, err
 	}
 	return d.SaveScenarioChart(c)
@@ -525,7 +524,7 @@ func repairHint(err error) string {
 }
 
 // PromoteScenarioChartToBaseline approves an isolated scenario chart copy
-// by saving its current data as a named baseline on the source chart.
+// by saving its schedule as a named baseline on the source chart.
 func (a *App) PromoteScenarioChartToBaseline(scenarioChartID, name string) (db.Baseline, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -542,7 +541,11 @@ func (a *App) PromoteScenarioChartToBaseline(scenarioChartID, name string) (db.B
 	if scenarioChart.ProjectID != p.ID {
 		return db.Baseline{}, db.ErrNoScenarioChart
 	}
-	return d.PromoteScenarioChartToBaseline(scenarioChartID, name)
+	data, err := scheduledBaselineData(p, scenarioChart.Kind, scenarioChart.Data)
+	if err != nil {
+		return db.Baseline{}, err
+	}
+	return d.PromoteScenarioChartToBaseline(scenarioChart, name, data)
 }
 
 // CompareScenarioChart diffs an isolated scenario chart copy against the
@@ -566,8 +569,11 @@ func (a *App) CompareScenarioChart(scenarioChartID string) (map[string]kernel.Sc
 	if scenarioChart.BaselineData == "" || scenarioChart.BaselineData == "{}" {
 		return map[string]kernel.ScheduleVariance{}, nil
 	}
-	baseline := make(map[string]*kernel.Task)
-	if err := json.Unmarshal([]byte(scenarioChart.BaselineData), &baseline); err != nil {
+	baseline, err := decodeBaseline(scenarioChart.BaselineData)
+	if errors.Is(err, errBaselineIsChart) {
+		return nil, fmt.Errorf("this copy's baseline cannot be compared: %w; promote that scenario again and make a new copy with the new baseline", err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("scenario baseline %s is corrupt: %w", scenarioChart.ID, err)
 	}
 	current, err := cpmChartDataToKernelTasks(scenarioChart.Data)
@@ -768,7 +774,7 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 
 	var out []timeline.Milestone
 	for _, summary := range stored {
-		if !datesMilestones(summary) {
+		if !isScheduleKind(summary.Kind) {
 			continue
 		}
 		// One at a time, so that only the largest chart needs memory.
@@ -817,10 +823,10 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 	return out, nil
 }
 
-// datesMilestones reports whether a chart is a schedule, whose milestones
-// belong on the timeline.
-func datesMilestones(c db.ChartSummary) bool {
-	kind := charts.Kind(c.Kind)
+// isScheduleKind reports whether a chart of this kind is a schedule: its
+// milestones belong on the timeline, and it can have a baseline.
+func isScheduleKind(chartKind string) bool {
+	kind := charts.Kind(chartKind)
 	return kind == charts.KindCPM || kind == charts.KindGantt
 }
 

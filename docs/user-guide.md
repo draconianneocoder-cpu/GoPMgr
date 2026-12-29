@@ -163,7 +163,10 @@ Every open project has a Project Settings view. Use it to edit:
   copy a source chart with current data or a saved schedule baseline into an
   isolated scenario partition. Copied scenario charts can be opened in a
   dedicated scenario editor, edited, compared against their captured baseline
-  data, and promoted back to named schedule baselines from the editor.
+  data, and promoted back to named schedule baselines from the editor. Only a
+  copy of a CPM or Gantt chart with tasks can be promoted. A baseline that an
+  earlier version made this way cannot be compared: delete it and promote the
+  copy again.
 - Compliance mode, which verifies the tamper-evident audit chain before a
   project opens and blocks the open if the chain has been altered. Project,
   chart, document, schedule-baseline, scenario, scenario-chart copy, document
@@ -356,7 +359,8 @@ bars then show drift against that snapshot as the plan changes. **Baselines**
 in the CPM and Gantt editors lists a chart's snapshots, newest first, and
 deletes one after confirmation; variances then compare against the newest
 remaining one. A baseline a what-if scenario uses as its source can't be
-deleted until the scenario's source changes.
+deleted until the scenario's source changes. If the button reads **Baselines:
+not compared**, the list says why the newest one can't be compared.
 
 CPM charts can generate a Resource Histogram. The generated histogram shows
 resource demand as bars and overlays dashed capacity lines from stakeholder

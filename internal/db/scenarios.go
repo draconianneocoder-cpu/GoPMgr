@@ -429,9 +429,14 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	return saved, nil
 }
 
-// PromoteScenarioChartToBaseline writes a scenario chart's current data
-// back as a named immutable baseline for its source chart.
-func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string) (Baseline, error) {
+// ErrScenarioChartChanged is returned when a scenario chart was saved between
+// the read that a promotion was made from and the promotion itself.
+var ErrScenarioChartChanged = errors.New("scenario promotion: the copy was changed while it was being promoted; promote it again")
+
+// PromoteScenarioChartToBaseline stores the schedule of a scenario chart as a
+// named immutable baseline of its source chart. read is the scenario chart
+// that schedule was computed from.
+func (db *Database) PromoteScenarioChartToBaseline(read ScenarioChart, name, schedule string) (Baseline, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Baseline{}, errors.New("scenario promotion: baseline name is required")
@@ -443,9 +448,12 @@ func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	scenarioChart, err := getScenarioChartTx(tx, scenarioChartID)
+	scenarioChart, err := getScenarioChartTx(tx, read.ID)
 	if err != nil {
 		return Baseline{}, err
+	}
+	if scenarioChart.Data != read.Data {
+		return Baseline{}, ErrScenarioChartChanged
 	}
 	sourceChart, err := getChartTx(tx, scenarioChart.SourceChartID)
 	if err != nil {
@@ -458,7 +466,7 @@ func (db *Database) PromoteScenarioChartToBaseline(scenarioChartID, name string)
 		ProjectID: scenarioChart.ProjectID,
 		ChartID:   scenarioChart.SourceChartID,
 		Name:      name,
-		Data:      scenarioChart.Data,
+		Data:      schedule,
 	})
 	if err != nil {
 		return Baseline{}, err

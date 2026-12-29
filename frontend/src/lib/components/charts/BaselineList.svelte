@@ -10,8 +10,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // confirmation. The list is fetched each time the panel opens, so a
   // baseline set from the editor since the last look always appears.
   // onchange lets the editor refresh its variance view, which follows the
-  // newest remaining baseline.
-  let { chartId, onchange }: { chartId: string; onchange?: () => void } = $props();
+  // newest remaining baseline. problem says why the newest baseline could not
+  // be compared with the chart.
+  let { chartId, problem = '', onchange }: { chartId: string; problem?: string; onchange?: () => void } = $props();
 
   let open = $state(false);
   let loading = $state(false);
@@ -69,7 +70,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     aria-expanded={open}
     aria-controls="baseline-list-panel"
     class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded"
-  >Baselines</button>
+  >{problem ? 'Baselines: not compared' : 'Baselines'}</button>
 
   {#if open}
     <div
@@ -82,6 +83,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         Variances compare against the newest baseline. Scenarios already branched from a
         baseline keep their own copy.
       </p>
+      {#if problem}
+        <p class="text-xs text-red-400" role="alert">Not compared: {problem}</p>
+      {/if}
       {#if loading}
         <p class="text-xs text-slate-500">Loading…</p>
       {:else if baselines.length === 0}
@@ -91,7 +95,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {#each baselines as b, i (b.id)}
             <li class="flex items-center justify-between gap-2 text-xs">
               <span class="min-w-0 truncate text-slate-200" title={label(b)}>
-                {label(b)}{#if i === 0}<span class="ml-1 text-cyan-400">(compared)</span>{/if}
+                {label(b)}{#if i === 0 && !problem}<span class="ml-1 text-cyan-400">(compared)</span>{/if}
               </span>
               <button
                 type="button"
