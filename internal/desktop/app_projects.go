@@ -812,11 +812,11 @@ func (a *App) CloneProject(path string) (ProjectFile, error) {
 	storedName := ""
 	if source != nil {
 		defer func() { _ = source.Close() }()
-		p, err := source.GetProject()
-		if err != nil && !errors.Is(err, db.ErrNoProject) {
-			return ProjectFile{}, cloneSourceError(err)
+		// Without a readable name the clone keeps what is stored. Damage is
+		// found by the snapshot, which reads every page in use.
+		if p, err := source.GetProject(); err == nil {
+			storedName = strings.TrimSpace(p.Name)
 		}
-		storedName = strings.TrimSpace(p.Name)
 	}
 	srcName := storedName
 	switch {
