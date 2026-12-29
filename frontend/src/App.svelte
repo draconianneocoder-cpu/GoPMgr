@@ -11,6 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, type Component } from 'svelte';
   import {
     session,
+    navigation,
     goto,
     leaveProject,
     lockPage,
@@ -376,8 +377,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <ToastContainer />
 
 <!-- The notices stay at the bottom of the window but have their own place at the
-     end of the page, so that whatever they cover can be scrolled clear of them. -->
-<div class="pointer-events-none sticky bottom-0 z-[9998] w-fit max-w-sm">
+     end of the page, so that whatever they cover can be scrolled clear of them.
+     The unsaved-changes prompt covers them. -->
+<div class={['pointer-events-none sticky bottom-0 w-fit max-w-sm', navigation.pending ? 'z-40' : 'z-[9998]']}>
   <PageFailureNotice />
   <HeavyWorkNotice />
 </div>

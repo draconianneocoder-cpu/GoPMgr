@@ -48,7 +48,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <p class="mt-1 text-xs text-slate-400">{t('pageFailure.advice')}</p>
         <p class="mt-2 break-words text-xs text-slate-400">{t('pageFailure.detail', { view: session.view, error: pageFailure.detail })}</p>
         <div class="mt-3 flex flex-wrap gap-2">
-          <Button size="compact" onclick={reopen}>{t('pageFailure.reopen')}</Button>
+          <Button variant="primary" size="compact" onclick={reopen}>{t('pageFailure.reopen')}</Button>
           {#if exit}
             <Button variant="secondary" size="compact" onclick={() => goto(exit)}>{t(`pageFailure.exit.${exit}`)}</Button>
           {/if}
