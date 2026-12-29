@@ -87,7 +87,7 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		checks := tollgate.CheckImproveReadiness(solutions).Checks
 
 		tools = []ToolStatus{
-			{Name: "Solution Matrix", Icon: "✅", Status: toolState(len(solutions) > 0, checks,
+			{Name: "Solution Matrix", Icon: "⚖️", Status: toolState(len(solutions) > 0, checks,
 				"Solutions Added", "Impact/Effort Scored", "Solution Selected")},
 		}
 

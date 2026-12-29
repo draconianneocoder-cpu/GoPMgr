@@ -96,18 +96,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     solutions = solutions.filter((_, i) => i !== index);
   }
 
-  function updateSolution(index: number, field: keyof SigmaSolution, value: unknown) {
-    solutions = solutions.map((s, i) => (i === index ? { ...s, [field]: value } : s));
-  }
-
-  let prioritySolutions = $derived([...solutions]
-    .map((s) => ({ ...s, score: s.impact - s.effort - s.risk }))
+  let ranking = $derived(solutions
+    .map((solution) => ({ solution, score: solution.impact - solution.effort - solution.risk }))
     .sort((a, b) => b.score - a.score));
 </script>
 
-<div class="solution-matrix">
+<div>
   <div class="header">
-    <h3>Solution Selection Matrix</h3>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Solution Selection Matrix</h2>
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addSolution}>+ Add Solution</Button>
@@ -129,11 +125,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <table>
         <thead>
           <tr>
-            <th>Solution</th>
-            <th>Impact (1-10)</th>
-            <th>Effort (1-10)</th>
-            <th>Risk (1-10)</th>
-            <th>{currency ? t('sigma.solutions.costIn', { currency }) : t('sigma.solutions.cost')}</th>
+            <th class="wide">Solution</th>
+            <th class="number">Impact <span>(1-10)</span></th>
+            <th class="number">Effort <span>(1-10)</span></th>
+            <th class="number">Risk <span>(1-10)</span></th>
+            <th class="money">{currency ? t('sigma.solutions.costIn', { currency }) : t('sigma.solutions.cost')}</th>
             <th>Priority Score</th>
             <th>Select</th>
             <th>Status</th>
@@ -141,15 +137,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </tr>
         </thead>
         <tbody>
-          {#each solutions as solution, index}
+          {#each solutions as solution, index (solution)}
             <tr>
               <td>
                 <input
                   type="text"
                   bind:value={solution.title}
+                  title={solution.title}
                   placeholder="Solution title"
                   aria-label={t('a11y.rowField', { field: t('sigma.solutions.title'), row: index + 1 })}
-                  oninput={() => updateSolution(index, 'title', solution.title)}
                 />
               </td>
               <td>
@@ -159,7 +155,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   max="10"
                   bind:value={solution.impact}
                   aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.impact'), item: solution.title || String(index + 1) })}
-                  oninput={() => updateSolution(index, 'impact', +solution.impact)}
                 />
               </td>
               <td>
@@ -169,7 +164,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   max="10"
                   bind:value={solution.effort}
                   aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.effort'), item: solution.title || String(index + 1) })}
-                  oninput={() => updateSolution(index, 'effort', +solution.effort)}
                 />
               </td>
               <td>
@@ -179,7 +173,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   max="10"
                   bind:value={solution.risk}
                   aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.risk'), item: solution.title || String(index + 1) })}
-                  oninput={() => updateSolution(index, 'risk', +solution.risk)}
                 />
               </td>
               <td>
@@ -189,7 +182,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   step="0.01"
                   bind:value={solution.cost}
                   aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.cost'), item: solution.title || String(index + 1) })}
-                  oninput={() => updateSolution(index, 'cost', +solution.cost)}
                 />
               </td>
               <td class="score">{solution.impact - solution.effort - solution.risk}</td>
@@ -198,11 +190,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   type="checkbox"
                   bind:checked={solution.selected}
                   aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.select'), item: solution.title || String(index + 1) })}
-                  onchange={() => updateSolution(index, 'selected', solution.selected)}
                 />
               </td>
               <td>
-                <select bind:value={solution.status} aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.status'), item: solution.title || String(index + 1) })} onchange={() => updateSolution(index, 'status', solution.status)}>
+                <select bind:value={solution.status} aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.status'), item: solution.title || String(index + 1) })}>
                   <option value="proposed">Proposed</option>
                   <option value="pilot">Pilot</option>
                   <option value="implemented">Implemented</option>
@@ -218,10 +209,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
 
     <div class="summary">
-      <h4>Priority Ranking</h4>
+      <h3>Priority Ranking</h3>
       <ol>
-        {#each prioritySolutions as s}
-          <li>{s.title || 'Untitled'} (Score: {s.impact - s.effort - s.risk})</li>
+        {#each ranking as { solution, score } (solution)}
+          <li>{solution.title || 'Untitled'} (score {score})</li>
         {/each}
       </ol>
     </div>
@@ -229,9 +220,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <style>
-  .solution-matrix {
-    padding: 1rem;
-  }
   .header {
     display: flex;
     justify-content: space-between;
@@ -254,10 +242,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
     padding: 0.5rem;
     border: 1px solid rgb(var(--slate-700));
     text-align: left;
+    font-size: 0.875rem;
   }
   th {
-    background: rgb(var(--slate-900));
     font-weight: 600;
+    font-size: 0.75rem;
+    color: rgb(var(--slate-400));
+  }
+  /* The name takes the width the short columns leave. */
+  .wide {
+    width: 100%;
+    min-width: 16rem;
+  }
+  .number {
+    min-width: 4.75rem;
+  }
+  .number span {
+    white-space: nowrap;
+  }
+  .money {
+    min-width: 7.5rem;
+  }
+  select {
+    min-width: 8rem;
   }
   input[type="text"],
   input[type="number"],
@@ -273,10 +280,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     text-align: center;
   }
   .summary {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: rgb(var(--slate-900));
-    border-radius: 4px;
+    font-size: 0.875rem;
+  }
+  .summary h3 {
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+  .summary ol {
+    list-style: decimal;
+    padding-left: 1.5rem;
+  }
+  .summary li {
+    margin-bottom: 0.25rem;
+    overflow-wrap: anywhere;
   }
   .empty-state {
     text-align: center;

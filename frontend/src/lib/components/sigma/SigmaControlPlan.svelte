@@ -82,14 +82,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     items = items.filter((_, i) => i !== index);
   }
 
-  function updateItem(index: number, field: keyof SigmaControlPlanItem, value: string) {
-    items = items.map((item, i) => (i === index ? { ...item, [field]: value } : item));
-  }
+  const fields = [
+    { name: 'process_step', label: 'processStep', placeholder: 'Process step' },
+    { name: 'metric', label: 'metric', placeholder: 'Metric to monitor' },
+    { name: 'specification', label: 'specification', placeholder: 'Target / spec limits' },
+    { name: 'measurement_method', label: 'measurementMethod', placeholder: 'How to measure' },
+    { name: 'frequency', label: 'frequency', placeholder: 'e.g., Every hour, Daily' },
+    { name: 'owner', label: 'owner', placeholder: 'Owner name' },
+    { name: 'response_plan', label: 'responsePlan', placeholder: 'Action if out of control' },
+  ] as const;
 </script>
 
-<div class="control-plan">
+<div>
   <div class="header">
-    <h3>Control Plan</h3>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Control Plan</h2>
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addItem}>+ Add Item</Button>
@@ -107,101 +113,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p>No control plan items yet. Click "Add Item" to begin.</p>
     </div>
   {:else}
-    <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Process Step</th>
-            <th>Metric</th>
-            <th>Specification</th>
-            <th>Measurement Method</th>
-            <th>Frequency</th>
-            <th>Owner</th>
-            <th>Response Plan</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each items as item, index}
-            <tr>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.process_step}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.processStep'), row: index + 1 })}
-                  placeholder="Process step"
-                  oninput={() => updateItem(index, 'process_step', item.process_step)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.metric}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.metric'), row: index + 1 })}
-                  placeholder="Metric to monitor"
-                  oninput={() => updateItem(index, 'metric', item.metric)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.specification}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.specification'), row: index + 1 })}
-                  placeholder="Target / spec limits"
-                  oninput={() => updateItem(index, 'specification', item.specification)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.measurement_method}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.measurementMethod'), row: index + 1 })}
-                  placeholder="How to measure"
-                  oninput={() => updateItem(index, 'measurement_method', item.measurement_method)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.frequency}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.frequency'), row: index + 1 })}
-                  placeholder="e.g., Every hour, Daily"
-                  oninput={() => updateItem(index, 'frequency', item.frequency)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.owner}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.owner'), row: index + 1 })}
-                  placeholder="Owner name"
-                  oninput={() => updateItem(index, 'owner', item.owner)}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  bind:value={item.response_plan}
-                  aria-label={t('a11y.rowField', { field: t('sigma.controlPlan.col.responsePlan'), row: index + 1 })}
-                  placeholder="Action if out of control"
-                  oninput={() => updateItem(index, 'response_plan', item.response_plan)}
-                />
-              </td>
-              <td>
-                <Button variant="danger" size="sm" onclick={() => removeItem(index)} aria-label={t('sigma.controlPlan.remove', { number: index + 1 })}>×</Button>
-              </td>
-            </tr>
+    {#each items as item, index (item)}
+      <div class="item">
+        <div class="item-header">
+          <h3>{t('sigma.controlPlan.item', { number: index + 1 })}</h3>
+          <Button variant="danger" size="sm" onclick={() => removeItem(index)} aria-label={t('sigma.controlPlan.remove', { number: index + 1 })}>×</Button>
+        </div>
+        <div class="fields">
+          {#each fields as field (field.name)}
+            {@const label = t(`sigma.controlPlan.col.${field.label}`)}
+            <label class={{ whole: field.name === 'response_plan' }}>
+              <span class="label">{label}</span>
+              <input
+                type="text"
+                bind:value={item[field.name]}
+                aria-label={t('a11y.rowField', { field: label, row: index + 1 })}
+                placeholder={field.placeholder}
+              />
+            </label>
           {/each}
-        </tbody>
-      </table>
-    </div>
+        </div>
+      </div>
+    {/each}
   {/if}
 </div>
 
 <style>
-  .control-plan {
-    padding: 1rem;
-  }
   .header {
     display: flex;
     justify-content: space-between;
@@ -212,26 +149,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     gap: 0.5rem;
   }
-  .table-wrapper {
-    overflow-x: auto;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
+  .item {
+    border: 1px solid rgb(var(--slate-700));
+    border-radius: 8px;
+    padding: 1rem;
     margin-bottom: 1rem;
   }
-  th, td {
-    padding: 0.5rem;
-    border: 1px solid rgb(var(--slate-700));
-    text-align: left;
+  .item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
   }
-  th {
-    background: rgb(var(--slate-900));
+  .item-header h3 {
     font-weight: 600;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem 1rem;
+  }
+  .whole {
+    grid-column: 1 / -1;
+  }
+  .label {
+    display: block;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: rgb(var(--slate-400));
+    margin-bottom: 0.25rem;
   }
   input[type="text"] {
     width: 100%;
-    padding: 0.25rem;
+    padding: 0.5rem;
+    font-size: 0.875rem;
     border: 1px solid rgb(var(--slate-700));
     border-radius: 4px;
     background: rgb(var(--slate-950));

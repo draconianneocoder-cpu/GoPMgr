@@ -521,13 +521,12 @@ import Button from '../Button.svelte';
         </section>
         {/if}
 
-         <section class="mt-6">
+         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
            <SigmaSIPOC projectID={project.id} onSaved={loadToolStatus} />
          </section>
 
          <!-- Define Phase: Voice of Customer to CTQ Tree -->
          <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Voice of Customer → CTQ Tree</h2>
            <SigmaVoCCTQ projectID={project.id} onSaved={loadToolStatus} />
          </section>
        {/if}
@@ -680,7 +679,6 @@ import Button from '../Button.svelte';
       <!-- Improve Phase: Solution Matrix -->
       {#if viewed === 'improve'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Solution Selection Matrix</h2>
           <SigmaSolutionMatrix projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}
@@ -688,7 +686,6 @@ import Button from '../Button.svelte';
       <!-- Control Phase: Control Plan -->
       {#if viewed === 'control'}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Control Plan</h2>
           <SigmaControlPlan projectID={project.id} onSaved={loadToolStatus} />
         </section>
       {/if}

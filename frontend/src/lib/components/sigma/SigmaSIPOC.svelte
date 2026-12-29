@@ -111,9 +111,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<div class="sipoc-builder">
+<div>
   <div class="header">
-    <h3>SIPOC Diagram</h3>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">SIPOC Diagram</h2>
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="primary" size="lg" onclick={saveSIPOC} disabled={saving}>Save</Button>
@@ -164,10 +164,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
 
     <div class="sipoc-columns">
-      {#each categories as cat}
+      {#each categories as cat (cat.key)}
         <div class="sipoc-column border-t-4 {cat.color}">
           <div class="column-header">
-            <h4>{cat.label}</h4>
+            <h3>{cat.label}</h3>
             <Button variant="secondary" size="sm" onclick={() => addElement(cat.key)} aria-label={t('sigma.sipoc.add', { column: cat.label })}>+</Button>
           </div>
           <div class="column-content">
@@ -214,9 +214,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <style>
-  .sipoc-builder {
-    padding: 1rem;
-  }
   .header {
     display: flex;
     justify-content: space-between;
@@ -229,9 +226,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .process-info {
     margin-bottom: 1.5rem;
-    padding: 1rem;
-    background: rgb(var(--slate-900));
-    border-radius: 4px;
   }
   .process-info label {
     display: block;
@@ -276,7 +270,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     padding-bottom: 0.5rem;
     border-bottom: 1px solid rgb(var(--slate-700));
   }
-  .column-header h4 {
+  .column-header h3 {
     font-size: 0.875rem;
     font-weight: 600;
     margin: 0;
@@ -299,6 +293,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 0.75rem;
     padding: 0.25rem;
   }
+  /* Clear of the button that removes the card. */
+  .element-card textarea {
+    padding-right: 1.5rem;
+  }
   .btn-remove {
     /* #B91C1C matches Tailwind's stock red-700 (this app's danger-button
        precedent, incl. Button.svelte's danger variant) — not a themed CSS
@@ -314,8 +312,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     color: white;
     border: none;
     border-radius: 50%;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.5rem;
+    height: 1.5rem;
     font-size: 0.75rem;
     cursor: pointer;
     display: flex;

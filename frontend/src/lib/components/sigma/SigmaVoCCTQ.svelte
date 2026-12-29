@@ -108,9 +108,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     })));
 </script>
 
-<div class="voc-ctq-builder">
+<div>
   <div class="header">
-    <h3>Voice of Customer → CTQ Tree</h3>
+    <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Voice of Customer → CTQ Tree</h2>
     {#if !loading && !loadError}
       <div class="actions">
         <Button variant="secondary" size="lg" onclick={addEntry}>+ Add Entry</Button>
@@ -132,7 +132,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#each vocData.entries as entry, index (entry.id || index)}
         <div class="voc-entry-card">
           <div class="entry-header">
-            <h4>Entry #{index + 1}</h4>
+            <h3>Entry #{index + 1}</h3>
             <Button variant="danger" size="sm" onclick={() => removeEntry(index)} aria-label={t('sigma.voc.remove', { number: index + 1 })}>×</Button>
           </div>
 
@@ -227,9 +227,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     {#if ctqs.length > 0}
       <div class="ctq-summary">
-        <h4>CTQs for Charter ({ctqs.length})</h4>
+        <h3>CTQs for Charter ({ctqs.length})</h3>
         <ol>
-          {#each ctqs as ctq}
+          {#each ctqs as ctq (ctq)}
             <li>
               <strong>{ctq.ctq}</strong>: {ctq.customer_need}
               [{ctq.lower_spec}, {ctq.upper_spec}]
@@ -242,9 +242,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <style>
-  .voc-ctq-builder {
-    padding: 1rem;
-  }
   .header {
     display: flex;
     justify-content: space-between;
@@ -271,7 +268,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: flex-start;
     margin-bottom: 0.75rem;
   }
-  .entry-header h4 {
+  .entry-header h3 {
     margin: 0 0 0.25rem 0;
     font-size: 1rem;
     color: rgb(var(--slate-100));
@@ -311,17 +308,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .ctq-summary {
     margin-top: 1.5rem;
-    padding: 1rem;
-    background: rgb(var(--slate-900));
-    border-radius: 4px;
   }
-  .ctq-summary h4 {
+  .ctq-summary h3 {
     margin-top: 0;
     margin-bottom: 0.75rem;
     font-size: 1.125rem;
     color: rgb(var(--slate-100));
   }
   .ctq-summary ol {
+    list-style: decimal;
     padding-left: 1.5rem;
   }
   .ctq-summary li {

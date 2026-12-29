@@ -259,6 +259,7 @@ export const en = {
   'sigma.load.fishbone': 'the Fishbone diagram',
   'sigma.load.solutions': 'the solutions',
   'sigma.load.controlPlan': 'the control plan',
+  'sigma.controlPlan.item': 'Control item {number}',
   'sigma.controlPlan.remove': 'Remove row {number}',
   'sigma.sipoc.add': 'Add to {column}',
   'sigma.sipoc.remove': 'Remove {column} item {number}',

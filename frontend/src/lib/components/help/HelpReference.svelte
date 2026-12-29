@@ -219,6 +219,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </section>
 
           <section class="mb-5">
+            <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Moving Between Phases</h3>
+            <p class="text-sm text-slate-300">The bar at the top of a project shows the phase it is in. Select a finished phase to read or change its tools; the project stays where it is. <span class="font-medium text-slate-100">Advance Phase</span> moves the project on once the tollgate checks pass.</p>
+          </section>
+
+          <section class="mb-5">
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Define Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Project Charter</span> — problem statement, goal statement, scope, team roles, timeline, and business case.</li>
@@ -230,8 +235,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <section class="mb-5">
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Measure Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
-              <li><span class="font-medium text-slate-100">Voice of Customer (VoC)</span> — customer needs with CTQ, specifications (lower/upper limits), measurement method, data collection plan, and priority.</li>
-              <li><span class="font-medium text-slate-100">Control Chart</span> — baseline process signature before any improvement changes.</li>
+              <li><span class="font-medium text-slate-100">Descriptive Statistics</span> — mean, standard deviation and count of values that you type or import. Results are not saved.</li>
+              <li><span class="font-medium text-slate-100">Process Capability</span> — Cp, Cpk, sigma level and DPMO of the same values between two specification limits. Results are not saved.</li>
+              <li>For a baseline process signature, create a Control Chart from the Dashboard.</li>
             </ul>
           </section>
 
@@ -240,7 +246,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Fishbone Diagram</span> — structured root-cause analysis across cause categories.</li>
               <li><span class="font-medium text-slate-100">5 Whys</span> — iterative question technique stored per cause branch in the Fishbone structure. Drills to the root cause.</li>
-              <li><span class="font-medium text-slate-100">Pareto Chart</span> — ranks defect causes by frequency or cost to identify the vital few (80/20).</li>
+              <li><span class="font-medium text-slate-100">Pareto Chart</span> — ranks defect causes by frequency to identify the vital few (80/20). Results are not saved.</li>
             </ul>
           </section>
 
@@ -255,7 +261,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Control Phase</h3>
             <ul class="text-sm text-slate-300 space-y-1 ml-3">
               <li><span class="font-medium text-slate-100">Control Plan</span> — per process step: metric, specification limits, measurement method, frequency, owner, and response plan if out of control.</li>
-              <li><span class="font-medium text-slate-100">Control Chart (ongoing)</span> — monitor the improved process with post-improvement control limits.</li>
+              <li><span class="font-medium text-slate-100">Control Chart (ongoing)</span> — monitor the improved process with post-improvement control limits. Create the chart from the Dashboard.</li>
             </ul>
           </section>
 
