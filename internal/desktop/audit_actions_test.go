@@ -272,7 +272,7 @@ func TestCloneHoldsOneStateOfAProjectBeingSaved(t *testing.T) {
 			}
 		}
 	}()
-	for i := range 6 {
+	for i := range 10 {
 		clone, err := app.CloneProject(path)
 		if err != nil {
 			t.Errorf("clone %d: %v", i+1, err)
