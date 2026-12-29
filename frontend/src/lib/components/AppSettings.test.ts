@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 import AppSettings from './AppSettings.svelte';
@@ -149,6 +149,18 @@ describe('default document font', () => {
     await fireEvent.change(picker, { target: { value: 'My Font' } });
     expect(picker).not.toHaveAttribute('aria-describedby');
     expect(document.getElementById('app-default-font-description')).toBeNull();
+  });
+
+  // Importing Roboto-Regular.ttf gives a second font named Roboto. That once
+  // kept the whole page from showing.
+  it('opens when an imported font has the name of a supplied one', async () => {
+    app.GetAppInfo = vi.fn(async () => ({
+      ...appInfo,
+      fonts: [font('Roboto', 'Supplied.'), { ...font('Roboto', 'User-imported font'), origin: 'user' }],
+    }));
+    const { findByRole } = render(AppSettings);
+    const picker = await findByRole('combobox', { name: /default document font/i });
+    expect(within(picker).getAllByRole('option', { name: 'Roboto' })).toHaveLength(2);
   });
 
   it('saves the chosen font', async () => {
