@@ -401,13 +401,16 @@ bytes alone are too many is not counted.
 | Task | Base | per stored byte | per task | per link | per booked day |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Levelling | 10 MB | 20 | 2,500 | 550 | 25 |
-| Preview of splitting | 10 MB | 4 | 2,200 | 250 | 265 |
-| Schedule audit, alone or while a report is checked | 10 MB | 3 | 5,200 | 270 | 245 |
+| Preview of splitting | 10 MB | 7 | 2,200 | 450 | 25 |
+| Schedule audit, alone or while a report is checked | 10 MB | 5 | 5,200 | 270 | 25 |
 | Resource histogram | 10 MB | 6 | 2,500 | 300 | 0 |
-| Schedule export, any format | 10 MB | 9 | 6,700 | 400 | 8 |
-| Calendar export, for the largest schedule | 10 MB | 12 | 2,500 | 260 | 255 |
-| Combined report, for each audit | 10 MB once | 13 | 10,000 | 0 | 225 |
-| Combined report, for each linked chart | with the above | 15 | 3,400 | 100 | 27 |
+| Schedule export, any format | 10 MB | 9 | 6,800 | 400 | 1 |
+| Calendar export, for the largest schedule | 10 MB | 17 | 2,500 | 260 | 1 |
+| Combined report, for each audit | 10 MB once | 16 | 10,000 | 0 | 100 |
+| Combined report, for each linked chart | with the above | 16 | 3,400 | 100 | 8 |
+
+All but levelling and the histogram were measured again and changed later the same day, when
+[overbooked days were no longer kept](#overbooked-days-are-not-kept-mi-12).
 
 A histogram is checked twice more, because its size is known only after scheduling: with 8
 bytes for each value and 14 for each byte of its text, first with the shortest text that the
@@ -423,26 +426,26 @@ duration, 50,000 with four links each, and four with 4,000 or 5,000 tasks of 1,0
 days. Seven import files with 10,000 to 300,000 tasks. The numbers above cover the
 highest readings with a tenth to spare, rounded up.
 
-- For schedules with ordinary durations the estimate is 1.1 to 3.0 times what was measured.
-  An XML export needs less than the other formats and came to up to 5.2.
+- For schedules with ordinary durations the estimate is 1.1 to 2.8 times what was measured.
+  An XML export needs less than the other formats and came to up to 5.2 with the first numbers.
 - A histogram of 10,000 tasks came to 0.95 before its values are added. With them, the two
   histograms with the most values came to 1.2 and 1.5.
-- Long tasks are estimated too high when nothing is overbooked, because that is known only
-  after scheduling: up to 7 times for tasks of 90 days, and up to 275 times for tasks of
-  years. Such a schedule can be refused although it would fit: where 1 GiB is allowed, from about
-  4 million booked days, which is 1,000 tasks of 4,000 days.
+- Tasks of years are still estimated too high, by up to 17 times (275 with the first numbers).
+  Such a schedule can be refused although it would fit: where 1 GiB is allowed, a report with
+  its audit from about 10 million booked days, which is 2,500 tasks of 4,000 days, and
+  the others from about 40 million.
 
 **The largest schedule that is allowed,** by estimate, for ordinary tasks as above (about three links for every two tasks):
 
 | Task | 8 GB computer | Memory not known |
 | --- | ---: | ---: |
 | Levelling | 265,000 | 132,000 |
-| Preview of splitting | 269,000 | 134,000 |
-| Schedule audit | 205,000 | 102,000 |
-| Schedule export | 228,000 | 113,000 |
-| Calendar export | 218,000 | 108,000 |
-| Combined report on one chart | 295,000 | 146,000 |
-| Combined report with one audit | 128,000 | 64,000 |
+| Preview of splitting | 445,000 | 221,000 |
+| Schedule audit | 300,000 | 149,000 |
+| Schedule export | 225,000 | 112,000 |
+| Calendar export | 325,000 | 161,000 |
+| Combined report on one chart | 299,000 | 148,000 |
+| Combined report with one audit | 141,000 | 70,000 |
 
 No 8 GB computer was measured; the figures apply its share to the estimates.
 
@@ -532,6 +535,47 @@ the register's own texts, which came through the same call.
 quotes, control characters and other scripts, checks the limit byte by byte, and runs each of the
 three tasks on a chart past it. All three stored the chart before the change. 10 faults were planted in the
 count, the limit and the three checks, and all were caught.
+
+### Overbooked days are not kept (MI-12)
+
+Finding overbooked resources made a record for each resource on each overbooked day: the
+day, the demand, the capacity and the tasks. Opening a chart needs only a mark on each
+overbooked task, an audit the resources of each task, and the preview of splitting the names of
+the resources. Nothing read the rest. A few thousand tasks that overbook people for years
+have millions of such days, and opening their chart takes no turn and has no limit.
+
+Since 2026-12-29 `kernel.DetectOverallocations` marks the tasks and hands each day to its
+caller, which keeps what it needs. The growth of the process on the Mac, one new process for
+each reading (4,000 tasks, 12 million booked days):
+
+| Task | Before | After |
+| --- | ---: | ---: |
+| Open and lay out the chart | 2,935 MB, 1.1 s | 12 MB, 0.3 s |
+| Schedule audit | 2,658 MB | 25 MB |
+| Calendar export | 2,650 MB | 16 MB |
+| Preview of splitting | 2,319 MB | 241 MB |
+| Combined report with the audit | 2,504 MB | 75 MB |
+
+On Ubuntu 26.04 amd64 the same chart took 18 MB to open and 17 to 231 MB for the others; it was
+not measured there before the change. An ordinary schedule of 50,000 tasks takes about as much as
+before, because few of its days are overbooked.
+
+**Estimates.** They counted these records, and large schedules would have stayed refused. The five
+tasks were measured again on the twelve schedules and both computers, and
+[their numbers](#the-memory-share-for-every-large-task-mr-1) cover the highest readings with a tenth to spare.
+
+**Results are unchanged.** The hand-worked cases, the frozen earlier detector and the two other
+reference detectors compare every record and mark as before. `TestOverbookedDaysAreNotKept` checks the
+memory of a schedule of 18,000 overbooked days. 9 faults were planted. Four were missed at first,
+in how the audit and the preview name each resource once, which no test had covered; two tests
+now do.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-02, MEM-03 | Partial: opening and laying out a chart still has no limit, but overbooked days no longer add to it |
+| MEM-04 | Partial: fewer long schedules are refused |
+| MEM-01, MEM-05 to MEM-11 | Unchanged |
+| MEM-12 | Results are unchanged. MEM-T cases were not run |
 
 ### Finding a drawing's items by ID (MI-9, MI-10)
 

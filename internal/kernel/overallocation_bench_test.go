@@ -88,7 +88,7 @@ func benchmarkDetect(b *testing.B, schedule func(int) (map[string]*Task, Resourc
 	for _, tier := range overallocationBenchTiers {
 		b.Run(tier.name, func(b *testing.B) {
 			tasks, plan := schedule(tier.tasks)
-			records := DetectOverallocationsWithPlan(tasks, plan)
+			records := collectOverallocations(tasks, plan)
 			if len(records) == 0 {
 				b.Fatal("the benchmark schedule has no overallocations, so it would not time the participant scan")
 			}
@@ -98,7 +98,7 @@ func benchmarkDetect(b *testing.B, schedule func(int) (map[string]*Task, Resourc
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				DetectOverallocationsWithPlan(tasks, plan)
+				DetectOverallocations(tasks, plan, nil)
 			}
 			b.ReportMetric(float64(len(records)), "breaches/op")
 			b.ReportMetric(float64(refs), "task-refs/op")

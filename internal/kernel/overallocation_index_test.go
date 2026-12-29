@@ -90,14 +90,14 @@ func BenchmarkDetectOverallocationsWithPlanLarge(b *testing.B) {
 	}{{"T2_50000", 50_000}, {"T3_100000", 100_000}} {
 		b.Run(tier.name, func(b *testing.B) {
 			tasks, plan := benchmarkOverallocationSchedule(tier.tasks)
-			records := DetectOverallocationsWithPlan(tasks, plan)
+			records := collectOverallocations(tasks, plan)
 			refs := 0
 			for _, rec := range records {
 				refs += len(rec.TaskIDs)
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				DetectOverallocationsWithPlan(tasks, plan)
+				DetectOverallocations(tasks, plan, nil)
 			}
 			b.ReportMetric(float64(len(records)), "breaches/op")
 			b.ReportMetric(float64(refs), "task-refs/op")
@@ -115,7 +115,7 @@ func TestOverallocationAllocationDoesNotScaleWithUnassignedHorizon(t *testing.T)
 		tasks["unassigned"] = &Task{ID: "unassigned", Duration: 1, ES: float64(horizon - 1), EF: float64(horizon)}
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		if got := DetectOverallocations(tasks, nil); len(got) != 0 {
+		if got := detectOverallocations(tasks, nil); len(got) != 0 {
 			t.Fatalf("unexpected breaches: %v", got)
 		}
 		runtime.ReadMemStats(&after)
@@ -142,5 +142,41 @@ func TestResourceDayDemandPreservesAdditionOrder(t *testing.T) {
 	addResourceDayDemand(demand, "r", runs, entries)
 	if got, want := demand[0], 0x1p30+0x1p-22; got != want {
 		t.Fatalf("demand = %g, want %g", got, want)
+	}
+}
+
+// A schedule of decades can overbook a resource on every day. Keeping a record
+// for each day took gigabytes to open such a chart (MI-12).
+func TestOverbookedDaysAreNotKept(t *testing.T) {
+	const days = 18_000
+	tasks := map[string]*Task{}
+	for i := range 20 {
+		id := fmt.Sprintf("T%d", i)
+		tasks[id] = &Task{ID: id, Duration: days, EF: days - float64(i%2)/2, Assignments: []Assignment{{Resource: "crew", Units: 1}}}
+	}
+	for name, found := range map[string]func(*int) func(Overallocation){
+		"flags only": func(n *int) func(Overallocation) { *n = days; return nil },
+		"each day": func(n *int) func(Overallocation) {
+			return func(o Overallocation) {
+				if len(o.TaskIDs) == 20 {
+					*n++
+				}
+			}
+		},
+	} {
+		n := 0
+		visit := found(&n)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		DetectOverallocations(tasks, ResourceCapacityPlan{}, visit)
+		runtime.ReadMemStats(&after)
+		if n != days || !tasks["T7"].Overallocated {
+			t.Errorf("%s: %d days and flag %v, want %d and true", name, n, tasks["T7"].Overallocated, days)
+		}
+		// A number for each day is 144 kB. A list of the tasks of each day
+		// would be 5.8 MB.
+		if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+			t.Errorf("%s: allocated %d bytes, want at most 1 MiB", name, got)
+		}
 	}
 }

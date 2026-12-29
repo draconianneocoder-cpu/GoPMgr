@@ -62,7 +62,7 @@ func LayoutGantt(doc LayeredDocument) (GanttLayout, error) {
 	if err != nil {
 		return GanttLayout{}, err
 	}
-	kernel.DetectOverallocations(tasks, nil)
+	kernel.DetectOverallocations(tasks, kernel.ResourceCapacityPlan{}, nil)
 	copyCPMResults(doc, tasks)
 	return ganttFromDoc(doc, tasks, false), nil
 }
@@ -77,7 +77,7 @@ func LayoutGanttScheduledWithPlan(doc LayeredDocument, projectStart time.Time, i
 	if err := scheduleCPM(tasks); err != nil {
 		return GanttLayout{}, err
 	}
-	kernel.DetectOverallocationsWithPlan(tasks, plan)
+	kernel.DetectOverallocations(tasks, plan, nil)
 	kernel.AnchorSchedule(tasks, projectStart, isWorkday)
 	copyCPMResults(doc, tasks)
 	return ganttFromDoc(doc, tasks, true), nil

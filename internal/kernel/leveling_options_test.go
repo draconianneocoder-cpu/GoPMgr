@@ -29,7 +29,7 @@ func TestLevelResourcesWithOptions_HorizonExceededReturnsSentinel(t *testing.T) 
 	// The unplaceable task stays at its earliest start and remains visible
 	// to overallocation detection.
 	approx(t, "A.ES", tasks["A"].ES, 0)
-	if breaches := DetectOverallocations(tasks, nil); len(breaches) != 1 {
+	if breaches := detectOverallocations(tasks, nil); len(breaches) != 1 {
 		t.Errorf("impossible demand must remain visible: %+v", breaches)
 	}
 }
@@ -111,7 +111,7 @@ func TestLevelResourcesWithOptions_CustomHorizonBounds(t *testing.T) {
 		t.Fatalf("roomy horizon: UnplacedTaskIDs = %v, want empty", res.UnplacedTaskIDs)
 	}
 	approx(t, "B.ES", roomy["B"].ES, 2)
-	if breaches := DetectOverallocations(roomy, nil); len(breaches) != 0 {
+	if breaches := detectOverallocations(roomy, nil); len(breaches) != 0 {
 		t.Errorf("roomy horizon: plan still overallocated: %+v", breaches)
 	}
 }
@@ -275,7 +275,7 @@ func TestLevelResourcesSplittingSpreadsWork(t *testing.T) {
 	approx(t, "S.ES", tasks["S"].ES, 0)
 	approx(t, "S.EF", tasks["S"].EF, 5) // finishes the day after the last worked day (4)
 	// The split schedule must be conflict-free: no idle-day demand counted.
-	if breaches := DetectOverallocationsWithPlan(tasks, plan); len(breaches) != 0 {
+	if breaches := collectOverallocations(tasks, plan); len(breaches) != 0 {
 		t.Fatalf("split plan still overallocated: %+v", breaches)
 	}
 }
@@ -307,7 +307,7 @@ func TestLevelResourcesSplittingDisabledDelaysContiguously(t *testing.T) {
 	}
 	approx(t, "S.ES", tasks["S"].ES, 6) // first free 3-day contiguous run
 	approx(t, "S.EF", tasks["S"].EF, 9)
-	if breaches := DetectOverallocationsWithPlan(tasks, plan); len(breaches) != 0 {
+	if breaches := collectOverallocations(tasks, plan); len(breaches) != 0 {
 		t.Fatalf("contiguous plan still overallocated: %+v", breaches)
 	}
 }

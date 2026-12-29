@@ -56,10 +56,6 @@ type ResourceCapacityPlan struct {
 	Calendars       map[string]ResourceCalendar `json:"calendars,omitempty"`
 }
 
-func capacityPlanFromMap(capacities map[string]float64) ResourceCapacityPlan {
-	return ResourceCapacityPlan{DefaultCapacity: 1, Capacities: capacities}
-}
-
 func (p ResourceCapacityPlan) baseCapacity(resource string) float64 {
 	defaultCapacity := p.DefaultCapacity
 	if defaultCapacity <= 0 {
@@ -354,17 +350,15 @@ type Overallocation struct {
 	TaskIDs  []string `json:"task_ids"`
 }
 
-// DetectOverallocations compares each resource's usage profile to its
-// capacity (capacities[resource]; a missing entry means 1.0) and
-// returns every (resource, day) breach sorted by resource then day.
-// It also sets Task.Overallocated on each task that occupies a
-// breached day with the breached resource (clearing the flag on all
-// other tasks first), so editors can mark the offenders directly.
-func DetectOverallocations(tasks map[string]*Task, capacities map[string]float64) []Overallocation {
-	return DetectOverallocationsWithPlan(tasks, capacityPlanFromMap(capacities))
-}
-
-// DetectOverallocationsWithPlan flags every resource-day on which, at some
+// DetectOverallocations sets Task.Overallocated on each task that uses a
+// resource on a day, and at a moment, when that resource is overbooked, and
+// clears it on all others, so editors can mark the offenders. A nil found is
+// allowed. Otherwise found is called for every overbooked day of every
+// resource, by resource and then by day. A long schedule can have millions of
+// them, so no list is kept (MI-12): the record's TaskIDs are only valid during
+// the call.
+//
+// It reports every resource-day on which, at some
 // moment, the resource is used by more than it has (owner decision
 // 2026-11-23, D-TIME: time intervals). A contiguous task uses its
 // assignment's units over [ES, EF) on the working-time axis; a split task
@@ -375,7 +369,7 @@ func DetectOverallocations(tasks map[string]*Task, capacities map[string]float64
 // below Capacity when the breach is an overlap within the day; Capacity is
 // the smallest capacity among the participants' assignments to the
 // resource; TaskIDs are the tasks in use at an overloaded moment.
-func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacityPlan) []Overallocation {
+func DetectOverallocations(tasks map[string]*Task, plan ResourceCapacityPlan, found func(Overallocation)) {
 	for _, t := range tasks {
 		t.Overallocated = false
 	}
@@ -391,12 +385,12 @@ func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacity
 	sort.Strings(resources)
 
 	if len(resources) == 0 {
-		return nil
+		return
 	}
 	// Only one resource is evaluated at a time. Clear its occupied slots
 	// as they are consumed so empty days need no per-resource scan.
 	demand := make([]float64, horizon)
-	var out []Overallocation
+	var taskIDs []string
 	members := newOverallocationMembers(len(entries))
 	sweep := &instantSweep{entries: entries, plan: plan, workDays: map[int][]int{}}
 	for _, r := range resources {
@@ -417,17 +411,18 @@ func DetectOverallocationsWithPlan(tasks map[string]*Task, plan ResourceCapacity
 			demand[day] = 0
 			participants, capacity, breach := sweep.day(day, total, members)
 			if breach {
-				record := Overallocation{Resource: r, Day: day, Demand: total, Capacity: capacity}
+				taskIDs = taskIDs[:0]
 				for _, i := range participants {
-					record.TaskIDs = append(record.TaskIDs, entries[i].task.ID)
 					entries[i].task.Overallocated = true
+					taskIDs = append(taskIDs, entries[i].task.ID)
 				}
-				out = append(out, record)
+				if found != nil {
+					found(Overallocation{Resource: r, Day: day, Demand: total, Capacity: capacity, TaskIDs: taskIDs})
+				}
 			}
 			day++
 		}
 	}
-	return out
 }
 
 // boundaryEpsilon absorbs noise from summed fractional durations: an
@@ -444,6 +439,7 @@ type instantSweep struct {
 	workDays map[int][]int // entry -> its sorted split days
 	occ      []occupancy
 	over     [][2]float64 // overloaded segments of the day, ascending
+	users    []int        // of the resource, on a day that they all cover whole
 	sweepBuffers
 }
 
@@ -509,8 +505,8 @@ func wholeDay(t *Task, d int) bool {
 }
 
 // day evaluates day d for the current resource given the entries occupying
-// it and its usage total. It returns the participants in entry order, the
-// record's capacity and whether the day is a breach.
+// it and its usage total. It returns the participants in entry order, valid
+// until the next call, the record's capacity and whether the day is a breach.
 func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]int, float64, bool) {
 	minCap := math.Inf(1)
 	whole := true
@@ -525,7 +521,9 @@ func (s *instantSweep) day(d int, demand float64, m *overallocationMembers) ([]i
 		if demand <= minCap+boundaryEpsilon {
 			return nil, 0, false
 		}
-		return m.sorted(), minCap, true
+		s.users = append(s.users[:0], m.active...)
+		slices.Sort(s.users)
+		return s.users, minCap, true
 	}
 
 	s.occ = s.occ[:0]
@@ -970,13 +968,6 @@ func (m *overallocationMembers) advanceTo(day int) {
 		m.active = m.active[:len(m.active)-1]
 		m.pos[ev.entry] = -1
 	}
-}
-
-// sorted returns the current members in entry order.
-func (m *overallocationMembers) sorted() []int {
-	out := slices.Clone(m.active)
-	slices.Sort(out)
-	return out
 }
 
 // LevelResourcesWithOptions reschedules ES/EF so no resource exceeds capacity,

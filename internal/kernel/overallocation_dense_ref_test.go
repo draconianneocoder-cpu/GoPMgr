@@ -97,7 +97,7 @@ func TestDetectionMatchesDenseProfiles(t *testing.T) {
 				partDay(rng, input)
 			}
 			got, want := cloneTaskMap(input), cloneTaskMap(input)
-			gotRecords := DetectOverallocationsWithPlan(got, plan)
+			gotRecords := collectOverallocations(got, plan)
 			wantRecords := denseDetectOverallocationsWithPlan(want, plan)
 			if diff := overallocationDiff(gotRecords, wantRecords); diff != "" {
 				t.Fatalf("seed %d case %d: records differ from the dense detector:%s\ninput:\n%s", seed, i, diff, describeOverallocationCase(input, plan))

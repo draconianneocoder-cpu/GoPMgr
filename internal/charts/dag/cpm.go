@@ -27,7 +27,7 @@ func LayoutCPM(doc LayeredDocument) (Layout, error) {
 	if err != nil {
 		return Layout{}, err
 	}
-	kernel.DetectOverallocations(tasks, nil)
+	kernel.DetectOverallocations(tasks, kernel.ResourceCapacityPlan{}, nil)
 	copyCPMResults(doc, tasks)
 	return LayoutLayered(doc, DefaultLayeredOptions())
 }
@@ -59,7 +59,7 @@ func LayoutCPMScheduledWithPlan(doc LayeredDocument, projectStart time.Time, isW
 	if err := scheduleCPM(tasks); err != nil {
 		return Layout{}, err
 	}
-	kernel.DetectOverallocationsWithPlan(tasks, plan)
+	kernel.DetectOverallocations(tasks, plan, nil)
 	kernel.AnchorSchedule(tasks, projectStart, isWorkday)
 	copyCPMResults(doc, tasks)
 	return LayoutLayered(doc, DefaultLayeredOptions())

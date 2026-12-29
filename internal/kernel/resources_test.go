@@ -123,7 +123,7 @@ func TestDetectOverallocations(t *testing.T) {
 	}
 	mustCPM(t, tasks)
 
-	breaches := DetectOverallocations(tasks, nil)
+	breaches := detectOverallocations(tasks, nil)
 
 	// alice is double-booked on day 0 (A+B); day 1 only A. bob fine.
 	if len(breaches) != 1 {
@@ -154,7 +154,7 @@ func TestDetectOverallocationsHonoursCapacity(t *testing.T) {
 	}
 	mustCPM(t, tasks)
 
-	if breaches := DetectOverallocations(tasks, map[string]float64{"team": 2}); len(breaches) != 0 {
+	if breaches := detectOverallocations(tasks, map[string]float64{"team": 2}); len(breaches) != 0 {
 		t.Errorf("capacity 2 must absorb both tasks: %+v", breaches)
 	}
 	if tasks["A"].Overallocated || tasks["B"].Overallocated {
@@ -180,7 +180,7 @@ func TestDetectOverallocationsWithResourceCalendarOverrides(t *testing.T) {
 			},
 		},
 	}
-	breaches := DetectOverallocationsWithPlan(tasks, plan)
+	breaches := collectOverallocations(tasks, plan)
 
 	if len(breaches) != 1 {
 		t.Fatalf("breaches = %d, want 1: %+v", len(breaches), breaches)
@@ -210,7 +210,7 @@ func TestLevelResourcesSerialisesContention(t *testing.T) {
 
 	approx(t, "A.ES", tasks["A"].ES, 0)
 	approx(t, "B.ES", tasks["B"].ES, 2) // pushed behind A
-	if breaches := DetectOverallocations(tasks, nil); len(breaches) != 0 {
+	if breaches := detectOverallocations(tasks, nil); len(breaches) != 0 {
 		t.Errorf("levelled plan still overallocated: %+v", breaches)
 	}
 }
@@ -270,7 +270,7 @@ func TestLevelResourcesWithCalendarsSkipsUnavailableDays(t *testing.T) {
 	}
 	approx(t, "A.ES", tasks["A"].ES, 1)
 	approx(t, "A.EF", tasks["A"].EF, 2)
-	if breaches := DetectOverallocationsWithPlan(tasks, plan); len(breaches) != 0 {
+	if breaches := collectOverallocations(tasks, plan); len(breaches) != 0 {
 		t.Fatalf("levelled plan still overallocated: %+v", breaches)
 	}
 }
@@ -425,7 +425,7 @@ func TestLevelResourcesInPartDays(t *testing.T) {
 			for id, es := range tc.want {
 				approx(t, id+".ES", tc.tasks[id].ES, es)
 			}
-			if over := DetectOverallocations(tc.tasks, map[string]float64{"alice": tc.capacity}); len(over) != 0 {
+			if over := detectOverallocations(tc.tasks, map[string]float64{"alice": tc.capacity}); len(over) != 0 {
 				t.Errorf("levelled schedule still overallocated: %+v", over)
 			}
 		})
@@ -461,7 +461,7 @@ func TestLevelResourcesImpossibleDemandStaysPut(t *testing.T) {
 	// Units 2 can never fit capacity 1: stays at earliest, flagged by
 	// a subsequent detection run.
 	approx(t, "A.ES", tasks["A"].ES, 0)
-	if breaches := DetectOverallocations(tasks, nil); len(breaches) != 1 {
+	if breaches := detectOverallocations(tasks, nil); len(breaches) != 1 {
 		t.Errorf("impossible demand must remain visible: %+v", breaches)
 	}
 }
@@ -541,7 +541,7 @@ func TestLevelledScheduleIsOverallocatedOnlyByUnplacedTasks(t *testing.T) {
 				break
 			}
 		}
-		for _, rec := range DetectOverallocationsWithPlan(tasks, plan) {
+		for _, rec := range collectOverallocations(tasks, plan) {
 			if !slices.ContainsFunc(rec.TaskIDs, func(id string) bool { return slices.Contains(res.UnplacedTaskIDs, id) }) {
 				var b strings.Builder
 				for _, id := range sortedTaskKeys(tasks) {

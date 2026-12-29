@@ -6,7 +6,6 @@ package schedaudit
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -441,25 +440,11 @@ func (a *auditor) checkOverallocation() error {
 		a.skipped(Overallocation, reason)
 		return nil
 	}
-	byTask := map[string]map[string]bool{}
-	for _, b := range a.breaches {
-		for _, id := range b.TaskIDs {
-			if byTask[id] == nil {
-				byTask[id] = map[string]bool{}
-			}
-			byTask[id][b.Resource] = true
-		}
-	}
 	for _, id := range a.ids {
 		if !a.cpm[id].Overallocated {
 			continue
 		}
-		var res []string
-		for r := range byTask[id] {
-			res = append(res, r)
-		}
-		sort.Strings(res)
-		a.add(Overallocation, SeverityWarning, id, nil, "over capacity: "+strings.Join(res, ", "), "",
+		a.add(Overallocation, SeverityWarning, id, nil, "over capacity: "+strings.Join(a.overbooked[id], ", "), "",
 			"At some moment the work assigned to a resource needs more of it at once than it has, so the dates cannot all be met as planned.",
 			"Level the resource, change the assignment, or add capacity.")
 	}

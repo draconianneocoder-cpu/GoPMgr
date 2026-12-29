@@ -60,7 +60,7 @@ func levelledByResource(t *Task) bool {
 // RebuildSplitDays restores, after a schedule pass, the working days of
 // each task levelling split, from the work segments saved relative to its
 // start (PlannedWorkSegments; Gate A R4.2 and conditions C1, C2, M6). Call
-// it after ScheduleCPM and before DetectOverallocationsWithPlan and
+// it after ScheduleCPM and before DetectOverallocations and
 // AnchorSchedule, in every path that schedules a saved chart, so detection,
 // dates and reports see the split as levelling placed it.
 //
