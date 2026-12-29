@@ -308,6 +308,7 @@ Find a document by ID with `make docs-ledger find=DOC-0001`.
 | DOC-0152 | [`reporting-extension-integration.md`](review/reporting-extension-integration.md) | review | historical | Reporting and extension plan integration review |
 | DOC-0153 | [`sec-04-triage.md`](review/sec-04-triage.md) | review | historical | SEC-04 triage: low-severity scan items |
 | DOC-0139 | [`security-keys-v4-critical-review.md`](review/security-keys-v4-critical-review.md) | review | historical | Critical review and formal decision delta — tiered hardware authentication v4 |
+| DOC-0296 | [`shared-memory-owner-decisions-2026-12-29.md`](review/shared-memory-owner-decisions-2026-12-29.md) | decision | accepted | Owner decisions, 2026-12-29: open copies of GoPMgr take turns with large tasks, and memory is read on Windows |
 | DOC-0278 | [`signed-documents-and-workers-owner-decisions-2026-12-22.md`](review/signed-documents-and-workers-owner-decisions-2026-12-22.md) | decision | accepted | Owner decisions, later on 2026-12-22: audit entry before a signed document, and G1 worker codes and cancel |
 | DOC-0287 | [`simulation-memory-owner-decision-2026-12-26.md`](review/simulation-memory-owner-decision-2026-12-26.md) | decision | accepted | Owner decision, 2026-12-26: a simulation may use a quarter of installed memory, with fewer workers before a refusal |
 | DOC-0283 | [`uuid-v7-owner-decision-2026-12-24.md`](review/uuid-v7-owner-decision-2026-12-24.md) | decision | accepted | Owner decision, 2026-12-24: version 7 UUIDs for new records and chart items |

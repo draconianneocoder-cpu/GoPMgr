@@ -6,10 +6,14 @@ package desktop
 import (
 	"context"
 	"errors"
+	"log"
+	"runtime/debug"
 	"slices"
 	"sync"
+	"time"
 
 	"gopmgr/internal/db"
+	"gopmgr/internal/filelock"
 )
 
 // heavyKind names a task that can need much memory. The interface has a name
@@ -59,10 +63,15 @@ var (
 // (docs/review/heavy-work-memory-owner-decision-2026-12-28.md). Saving never
 // takes a turn. A task must not ask for a second turn while it has one: it
 // would wait for itself. The zero value is ready to use.
+//
+// Open copies of GoPMgr with the same lockPath take turns too
+// (docs/review/shared-memory-owner-decisions-2026-12-29.md). The order is
+// kept within a copy, not between copies.
 type heavyQueue struct {
 	mu       sync.Mutex
 	tasks    []*heavyTask // the first has the turn, the others wait
 	revision uint64
+	lockPath string // set before use; empty if other copies do not count
 	// changed, if set, is told each new state. Two calls can overlap, so
 	// only the state with the highest revision counts.
 	changed func(HeavyWorkWire)
@@ -76,12 +85,21 @@ type heavyTask struct {
 	cancel context.CancelCauseFunc
 	turn   chan struct{} // closed when the task gets its turn
 	leave  func()
+	// elsewhere is set while the task is the first here and another copy of
+	// GoPMgr has the turn. The queue's mu guards it.
+	elsewhere bool
+	unlock    func() // gives the turn on to other copies; nil if not taken
 }
+
+// sharedRetry is how often a task asks again for a turn that another copy
+// of GoPMgr has. The system could wait for it, but such a wait has no end
+// when the user stops waiting or quits.
+const sharedRetry = 100 * time.Millisecond
 
 // HeavyWorkWire tells the window which heavy task runs and which wait.
 type HeavyWorkWire struct {
 	Revision uint64      `json:"revision"`
-	Running  heavyKind   `json:"running"` // empty when none runs
+	Running  heavyKind   `json:"running"` // empty when none runs here; if one waits then, another copy has the turn
 	Waiting  []heavyKind `json:"waiting"`
 }
 
@@ -105,11 +123,19 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 	t.leave = sync.OnceFunc(func() {
 		unwatch()
 		cancel(nil)
+		// First, or the next task here would find the turn still taken.
+		if t.unlock != nil {
+			// Go keeps the memory of a finished task for the next one,
+			// which another copy of GoPMgr cannot use.
+			debug.FreeOSMemory()
+			t.unlock()
+		}
 		q.remove(t)
 	})
 	q.add(t)
 	select {
 	case <-t.turn:
+		q.takeShared(t)
 	case <-ctx.Done():
 	}
 	// Both can have happened; a task that is to stop never starts.
@@ -119,6 +145,40 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 		return nil, err
 	}
 	return t, nil
+}
+
+// takeShared waits until no other copy of GoPMgr runs a heavy task, or until
+// t is to stop. Where the lock does not work, t goes on: work that is
+// refused for good would be worse than two tasks at once.
+func (q *heavyQueue) takeShared(t *heavyTask) {
+	for q.lockPath != "" {
+		unlock, err := filelock.Try(q.lockPath)
+		if err == nil {
+			t.unlock = unlock
+			break
+		}
+		if !errors.Is(err, filelock.ErrHeld) {
+			log.Printf("heavy: other open copies of GoPMgr are not waited for: %v", err)
+			break
+		}
+		q.setElsewhere(t, true)
+		select {
+		case <-time.After(sharedRetry):
+		case <-t.ctx.Done():
+			return
+		}
+	}
+	q.setElsewhere(t, false)
+}
+
+func (q *heavyQueue) setElsewhere(t *heavyTask, elsewhere bool) {
+	q.mu.Lock()
+	if t.elsewhere == elsewhere {
+		q.mu.Unlock()
+		return
+	}
+	t.elsewhere = elsewhere
+	q.publishAndUnlock()
 }
 
 func (q *heavyQueue) add(t *heavyTask) {
@@ -147,7 +207,7 @@ func (q *heavyQueue) publishAndUnlock() {
 	q.revision++
 	state := HeavyWorkWire{Revision: q.revision, Waiting: []heavyKind{}}
 	for i, t := range q.tasks {
-		if i == 0 {
+		if i == 0 && !t.elsewhere {
 			state.Running = t.kind
 		} else {
 			state.Waiting = append(state.Waiting, t.kind)
@@ -167,7 +227,7 @@ func (q *heavyQueue) stop(reason func(kind heavyKind, waiting bool) error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for i, t := range q.tasks {
-		if err := reason(t.kind, i > 0); err != nil {
+		if err := reason(t.kind, i > 0 || t.elsewhere); err != nil {
 			t.cancel(err)
 		}
 	}

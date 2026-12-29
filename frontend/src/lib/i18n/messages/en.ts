@@ -42,6 +42,7 @@ export const en = {
   'heavy.title': 'Waiting for another task to finish',
   'heavy.why': 'GoPMgr runs large tasks one at a time to save memory.',
   'heavy.running': 'In progress',
+  'heavy.elsewhere': 'A task in another open copy of GoPMgr',
   'heavy.waiting': 'Waiting',
   'heavy.stopWaiting': 'Stop waiting',
   'heavy.stopFailed': 'The wait could not be stopped: {error}',

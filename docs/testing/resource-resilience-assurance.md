@@ -466,7 +466,7 @@ appears where the task's other errors do.
 
 | Requirement | State for this path |
 | --- | --- |
-| MEM-01 | Partial: installed memory, and on Linux what is free and, since the [change below](#a-memory-limit-set-for-gopmgr-counts-mem-01), a container's limit. Not Windows or other copies of GoPMgr |
+| MEM-01 | Partial: installed memory, and on Linux what is free and, since the [change below](#a-memory-limit-set-for-gopmgr-counts-mem-01), a container's limit. [Open copies take turns](#open-copies-of-gopmgr-take-turns-mem-01) since the same day. Not Windows |
 | MEM-02, MEM-03 | Partial: every large task is estimated before it loads and held to one share. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document and whole-file work are not |
 | MEM-04 | Partial: a task that is too large is refused with the reason and is not left waiting |
 | MEM-05 | Partial: every large task leaves 1 GB for saving where the system says what is free, except tasks of up to 64 MB |
@@ -541,6 +541,60 @@ MEM-T01 is NOT RUN as an acceptance case. **Tests and planted faults:** `group_t
 figures worked out by hand, on every system. 22 faults were planted in the reading, the limit and the messages,
 and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
+
+### Open copies of GoPMgr take turns (MEM-01)
+
+Each open copy ran one large task at a time and gave it 25% of the memory, so two copies could
+use twice the share. The owner [decided](../review/shared-memory-owner-decisions-2026-12-29.md) on
+2026-12-29 that all open copies share one turn.
+
+- **Turn.** The task whose turn it is in its own window also takes a lock on the file `large-task.lock`
+  in the data folder (`internal/filelock`: `flock`, on Windows `LockFileEx`). If another copy has it,
+  the task asks again every 100 ms. The system gives the lock back when a copy ends, also after a crash.
+- **Memory.** Go keeps the memory of a finished task for the next one, and another copy cannot use it.
+  With the lock alone two copies were as large as without it (table). GoPMgr now gives the memory back to
+  the system before it passes the turn on.
+- **What the user sees.** The notice says "In progress: A task in another open copy of GoPMgr". **Stop
+  waiting**, closing the project, signing out and closing the window end the wait.
+- **If the file cannot be locked,** as on some network drives, large tasks go on as before, one at a time in
+  each copy, and the log says so. This is the author's choice: a turn that never comes would stop the work.
+
+**Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
+methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu
+26.04 amd64: two runs. "One copy" is the same task in a single copy.
+
+| | One copy | Two, without the turn | Two, lock only | Two, now |
+| --- | ---: | ---: | ---: | ---: |
+| Levelling, Mac | 335–361 | 677–680 | 684–685 | 490–603 |
+| Schedule audit report, Mac | 445–478 | 891–929 | 940 (one run) | 510–576 |
+| Levelling, Ubuntu | 299–302 | 565–586 | not run | 275–312 |
+| Schedule audit report, Ubuntu | 426–428 | 833–840 | not run | 404–442 |
+| Time until all are done, Mac | 2.1–2.2 s | 2.3–2.6 s | 4.3–4.7 s | 4.3–4.7 s |
+| Time until all are done, Ubuntu | 6.4–7.2 s | 6.9–9.6 s | not run | 12.8–14.8 s |
+
+On Ubuntu two copies now need what one does. On the Mac they need up to 250 MB more, and two tasks that are
+started together take about twice as long as before.
+
+The first copy still held 78–286 MB on the Mac and about 100 MB on Ubuntu when the second one started. The answer
+of a task is made into text for the window after its turn, and that is not counted.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 | Partial, as above, and now with other open copies that use the same data folder. Not Windows memory, older versions of GoPMgr, which do not know the lock, or copies of other users of the computer |
+| MEM-02, MEM-03 | Partial: one large task at a time in all copies. The answer on its way to the window, and the paths outside the turn, are not counted |
+| MEM-04 | Partial: the order is kept within a copy, not between copies. A copy that is suspended while it works keeps the turn; the others can stop waiting |
+| MEM-05 | Partial, as before: saving takes no turn, in any copy |
+| MEM-07 | Partial: the turn is given up when the task has returned or its copy has ended |
+| MEM-11 | Partial: the notice was tested as a component. NOT RUN in the built application with two windows |
+| MEM-06, MEM-08 to MEM-10, MEM-12 | Unchanged. No independent human review |
+
+MEM-T01 asks that two copies cannot both count on the same memory. The tests show that two copies do not run large
+tasks at one time, and the table how much memory still overlaps when the turn passes. The case as a whole is NOT RUN. A data folder on a network drive can make two computers wait for each other.
+
+**Tests and planted faults.** `heavy_shared_test.go` starts two copies with `NewApp` on one data folder, and
+ends a wait in each way. `filelock_test.go` kills a process that holds the lock. 15 faults were planted, such as a
+lock that is not given back, a path of its own for each copy, and memory that is kept. All were caught, three of
+them because a test then waits until its time limit. No fault was planted in the Windows half of the lock.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 

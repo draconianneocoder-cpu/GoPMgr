@@ -59,6 +59,16 @@ it('says what waits for what, and lets the user end the wait', async () => {
   expect(notice).toBeEmptyDOMElement();
 });
 
+// Another open copy of GoPMgr has the turn; what it does is not known here.
+it('says that another open copy is at work', async () => {
+  render(HeavyWorkNotice);
+  changed(1, '', ['levelling']);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    /In progress A task in another open copy of GoPMgr Waiting Resource levelling/,
+  );
+});
+
 // The backend tells each state from the call that made it, so an older one
 // can arrive last. It must not bring a finished wait back.
 it('ignores a state that a newer one has overtaken', async () => {

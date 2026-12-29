@@ -141,7 +141,7 @@ func NewApp() (*App, error) {
 		log.Printf("templates: engine init failed: %v (launchpad will skip seeding)", err)
 		tmpl = nil
 	}
-	return &App{store: store, templates: tmpl}, nil
+	return &App{store: store, templates: tmpl, heavy: heavyQueue{lockPath: filepath.Join(root, "large-task.lock")}}, nil
 }
 
 // startupFailureMessage is the dialog text for a data store that would not
