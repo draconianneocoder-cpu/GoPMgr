@@ -27,6 +27,7 @@ export default {
           950: 'rgb(var(--slate-950) / <alpha-value>)',
         },
         cyan: {
+          100: 'rgb(var(--cyan-100) / <alpha-value>)',
           200: 'rgb(var(--cyan-200) / <alpha-value>)',
           300: 'rgb(var(--cyan-300) / <alpha-value>)',
           400: 'rgb(var(--cyan-400) / <alpha-value>)',
@@ -59,6 +60,7 @@ export default {
           950: 'rgb(var(--emerald-950) / <alpha-value>)',
         },
         amber: {
+          100: 'rgb(var(--amber-100) / <alpha-value>)',
           200: 'rgb(var(--amber-200) / <alpha-value>)',
           300: 'rgb(var(--amber-300) / <alpha-value>)',
           400: 'rgb(var(--amber-400) / <alpha-value>)',

@@ -1005,7 +1005,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                         {/if}
                         {#if protectionOf(user)}
                           {@const protection = protectionOf(user)!}
-                          <p class="basis-full text-[11px] text-emerald-300/80 text-right">
+                          <p class="basis-full text-[11px] text-emerald-300 text-right">
                             Protected until {formatDate(protection.until)} after the takeover ({protection.reason}): they
                             can't be disabled, deleted, or removed as an administrator until then.
                           </p>

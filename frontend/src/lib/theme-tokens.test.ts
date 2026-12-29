@@ -56,4 +56,22 @@ describe('theme custom properties', () => {
 
     expect(undefinedRefs).toEqual([]);
   });
+
+  // The shades up to 400 are pale text for dark surfaces. Tailwind takes one
+  // that tailwind.config.js does not name from its own palette, so it stays
+  // pale in the light theme: the notice over a new account's recovery codes
+  // was 1.04:1 there.
+  it('draws text in no pale shade that the light theme leaves pale', () => {
+    const themed = new Set(
+      matchesOutsideComments(readFileSync(join(FRONTEND, 'tailwind.config.js'), 'utf-8'), /var\(--([a-z]+-\d+)\)/g).map((m) => m[1]),
+    );
+    const fixedShades = sourceFiles(SRC).flatMap((file) =>
+      matchesOutsideComments(readFileSync(file, 'utf-8'), /\b(?:text|fill)-([a-z]+-(?:50|[1-4]00))\b/g)
+        .map((m) => m[1])
+        .filter((shade) => !themed.has(shade))
+        .map((shade) => `${file.slice(FRONTEND.length + 1)}: ${shade}`),
+    );
+
+    expect(fixedShades).toEqual([]);
+  });
 });
