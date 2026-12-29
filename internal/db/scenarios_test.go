@@ -3,7 +3,10 @@
 
 package db
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestScenariosTableExists(t *testing.T) {
 	d := newBackupTestDB(t)
@@ -225,7 +228,8 @@ func TestPromoteScenarioChartToBaselineCreatesNamedBaseline(t *testing.T) {
 		t.Fatalf("BranchScenarioChart: %v", err)
 	}
 
-	promoted, err := d.PromoteScenarioChartToBaseline(branched.ID, "Approved scenario baseline")
+	const schedule = `{"a":{"id":"a"}}`
+	promoted, err := d.PromoteScenarioChartToBaseline(branched, "Approved scenario baseline", schedule)
 	if err != nil {
 		t.Fatalf("PromoteScenarioChartToBaseline: %v", err)
 	}
@@ -235,20 +239,33 @@ func TestPromoteScenarioChartToBaselineCreatesNamedBaseline(t *testing.T) {
 	if promoted.Name != "Approved scenario baseline" {
 		t.Fatalf("promoted baseline name = %q", promoted.Name)
 	}
-	if promoted.Data != branched.Data {
-		t.Fatalf("promoted baseline data = %q, want scenario data %q", promoted.Data, branched.Data)
+	if promoted.Data != schedule {
+		t.Fatalf("promoted baseline data = %q, want the schedule %q", promoted.Data, schedule)
 	}
 
 	got, err := d.GetBaseline(promoted.ID)
 	if err != nil {
 		t.Fatalf("GetBaseline promoted: %v", err)
 	}
-	if got.ID != promoted.ID || got.Data != branched.Data {
+	if got.ID != promoted.ID || got.Data != schedule {
 		t.Fatalf("stored promoted baseline mismatch: %+v", got)
 	}
 
-	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, " "); err == nil {
+	if _, err := d.PromoteScenarioChartToBaseline(branched, " ", schedule); err == nil {
 		t.Fatal("PromoteScenarioChartToBaseline accepted a blank name")
+	}
+
+	// The schedule was computed from an older version of the copy.
+	edited := branched
+	edited.Data = `{"tasks":{"a":{"title":"A","duration":9}}}`
+	if _, err := d.SaveScenarioChart(edited); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.PromoteScenarioChartToBaseline(branched, "Outdated", schedule); !errors.Is(err, ErrScenarioChartChanged) {
+		t.Fatalf("promoting a schedule of an older copy = %v, want ErrScenarioChartChanged", err)
+	}
+	if n, err := d.CountBaselines(p.ID, chart.ID); err != nil || n != 1 {
+		t.Fatalf("baselines = %d, %v; want only the first promotion", n, err)
 	}
 }
 

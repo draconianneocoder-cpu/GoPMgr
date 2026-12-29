@@ -192,7 +192,7 @@ func (l memoryLimit) admitCalendar(d *db.Database) error {
 		return err
 	}
 	for _, c := range stored {
-		if !datesMilestones(c) {
+		if !isScheduleKind(c.Kind) {
 			continue
 		}
 		if err := l.admitChart(d, heavyCalendarExport, calendarCost, c.ID); err != nil {

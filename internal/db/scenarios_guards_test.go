@@ -220,7 +220,7 @@ func TestPromoteScenarioChartToBaseline_RejectsCrossProjectSourceChart(t *testin
 	beforeBaselines := countBaselines(t, d)
 	beforeEvents := countAuditEvents(t, d)
 
-	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, "Should not be created"); err == nil {
+	if _, err := d.PromoteScenarioChartToBaseline(branched, "Should not be created", `{"a":{"id":"a"}}`); err == nil {
 		t.Fatal("PromoteScenarioChartToBaseline with a cross-project source chart = nil error, want a rejection")
 	}
 
@@ -269,7 +269,7 @@ func TestPromoteScenarioChartToBaseline_FailsCleanlyWhenSourceChartWasDeleted(t 
 		t.Fatalf("DeleteChart: %v", err)
 	}
 
-	if _, err := d.PromoteScenarioChartToBaseline(branched.ID, "Orphaned promotion"); !errors.Is(err, ErrNoChart) {
+	if _, err := d.PromoteScenarioChartToBaseline(branched, "Orphaned promotion", `{"a":{"id":"a"}}`); !errors.Is(err, ErrNoChart) {
 		t.Errorf("PromoteScenarioChartToBaseline after source chart deleted: err = %v, want ErrNoChart", err)
 	}
 }

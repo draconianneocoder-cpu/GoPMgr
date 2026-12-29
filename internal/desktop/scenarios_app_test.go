@@ -134,35 +134,19 @@ func TestScenarioChartAppMethodsCopyScheduleData(t *testing.T) {
 	}
 }
 
-func TestScenarioChartAppMethodsPromoteToBaseline(t *testing.T) {
+// A promoted copy becomes the newest baseline of its source chart, so the
+// editor compares the chart with it, and a later copy can start from it.
+func TestPromotedScenarioIsComparedLikeAnyBaseline(t *testing.T) {
 	t.Parallel()
-	app := newEncryptionProjectTestApp(t)
-	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
-		t.Fatalf("CreateAccount: %v", err)
-	}
-	mustOpenProject(t, app, "Scenario Promotion Bridge Plan")
-
-	chart, err := app.SaveChart(db.Chart{
-		Kind:   "cpm",
-		Title:  "Scenario Promotion Source CPM",
-		Data:   `{"nodes":[{"id":"a","label":"A"}],"edges":[]}`,
-		Config: `{"view":"network"}`,
-	})
-	if err != nil {
-		t.Fatalf("SaveChart: %v", err)
-	}
-	scenario, err := app.SaveScenario(db.Scenario{
-		Name:     "Scenario promotion",
-		IsActive: true,
-	})
-	if err != nil {
-		t.Fatalf("SaveScenario: %v", err)
-	}
+	app, chart, scenario := scenarioWithSource(t, "cpm", `{"nodes":[{"id":"a","label":"A","duration":2}],"edges":[]}`)
 	copied, err := app.BranchScenarioChart(scenario.ID, chart.ID, "")
 	if err != nil {
-		t.Fatalf("BranchScenarioChart: %v", err)
+		t.Fatal(err)
 	}
-
+	copied.Data = `{"nodes":[{"id":"a","label":"A","duration":5}],"edges":[]}`
+	if copied, err = app.SaveScenarioChart(copied); err != nil {
+		t.Fatal(err)
+	}
 	promoted, err := app.PromoteScenarioChartToBaseline(copied.ID, "Approved scenario")
 	if err != nil {
 		t.Fatalf("PromoteScenarioChartToBaseline: %v", err)
@@ -170,17 +154,86 @@ func TestScenarioChartAppMethodsPromoteToBaseline(t *testing.T) {
 	if promoted.ChartID != chart.ID || promoted.Name != "Approved scenario" {
 		t.Fatalf("promoted baseline mismatch: %+v", promoted)
 	}
-	if promoted.Data != copied.Data {
-		t.Fatalf("promoted data = %q, want %q", promoted.Data, copied.Data)
-	}
 
-	list, err := app.ListScheduleBaselineSummaries(chart.ID)
+	// The chart takes 2 days and the approved scenario 5.
+	variances, err := app.CompareScheduleBaseline(chart.ID, "")
+	if err != nil || variances["a"].FinishVarDays != -3 {
+		t.Fatalf("chart against the promoted scenario = %+v, %v; want a finish 3 days earlier", variances, err)
+	}
+	next, err := app.BranchScenarioChart(scenario.ID, chart.ID, promoted.ID)
 	if err != nil {
-		t.Fatalf("ListScheduleBaselineSummaries: %v", err)
+		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].ID != promoted.ID {
-		t.Fatalf("ListScheduleBaselineSummaries = %+v, want promoted baseline", list)
+	variances, err = app.CompareScenarioChart(next.ID)
+	if err != nil || variances["a"].FinishVarDays != -3 {
+		t.Fatalf("new copy against the promoted scenario = %+v, %v; want a finish 3 days earlier", variances, err)
 	}
+}
+
+func TestOnlyASchedulePromotesToABaseline(t *testing.T) {
+	t.Parallel()
+	for _, source := range []struct{ name, kind, data string }{
+		{"no tasks", "cpm", `{"nodes":[],"edges":[]}`},
+		{"not a schedule", "workflow", `{"nodes":[{"id":"a","label":"A"}],"edges":[]}`},
+	} {
+		t.Run(source.name, func(t *testing.T) {
+			t.Parallel()
+			app, chart, scenario := scenarioWithSource(t, source.kind, source.data)
+			copied, err := app.BranchScenarioChart(scenario.ID, chart.ID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := app.PromoteScenarioChartToBaseline(copied.ID, "Approved"); err == nil {
+				t.Error("promoted")
+			}
+			if n, err := app.CountScheduleBaselines(chart.ID); err != nil || n != 0 {
+				t.Errorf("baselines after the refusal = %d, %v; want none", n, err)
+			}
+		})
+	}
+}
+
+// Until 2026-12-29 a promotion stored the copy's chart instead of its
+// schedule. Such a baseline cannot be compared, and the message says what to do.
+func TestABaselinePromotedByAnEarlierVersionSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	app, chart, scenario := scenarioWithSource(t, "cpm", `{"nodes":[{"id":"a","label":"A","duration":2}],"edges":[]}`)
+	old, err := app.requireDB().SaveBaseline(db.Baseline{ProjectID: chart.ProjectID, ChartID: chart.ID, Name: "Approved scenario", Data: chart.Data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := app.BranchScenarioChart(scenario.ID, chart.ID, old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cause = "it was promoted from a scenario by an earlier version of GoPMgr, which did not store the schedule"
+	_, err = app.CompareScheduleBaseline(chart.ID, "")
+	if want := `the baseline "Approved scenario" cannot be compared: ` + cause + "; delete it and promote the scenario copy again"; err == nil || err.Error() != want {
+		t.Errorf("chart: %v, want %s", err, want)
+	}
+	_, err = app.CompareScenarioChart(copied.ID)
+	if want := "this copy's baseline cannot be compared: " + cause + "; promote that scenario again and make a new copy with the new baseline"; err == nil || err.Error() != want {
+		t.Errorf("copy: %v, want %s", err, want)
+	}
+}
+
+// scenarioWithSource opens a project that holds one chart and one scenario.
+func scenarioWithSource(t *testing.T, kind, data string) (*App, db.Chart, db.Scenario) {
+	t.Helper()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "pass-horse-battery-staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Scenario Plan")
+	chart, err := app.SaveChart(db.Chart{Kind: kind, Title: "Source", Data: data})
+	if err != nil {
+		t.Fatalf("SaveChart: %v", err)
+	}
+	scenario, err := app.SaveScenario(db.Scenario{Name: "Scenario"})
+	if err != nil {
+		t.Fatalf("SaveScenario: %v", err)
+	}
+	return app, chart, scenario
 }
 
 func TestScenarioChartAppMethodsCompareToCopiedBaseline(t *testing.T) {
@@ -274,14 +327,21 @@ func TestScenarioChartAppMethodsSaveIsolatedCopy(t *testing.T) {
 		t.Fatalf("saved scenario chart mismatch: %+v", saved)
 	}
 
-	// The copy is edited as JSON, where an ID is easily repeated.
-	repeated := saved
-	repeated.Data = `{"nodes":[{"id":"a","label":"Dig","duration":5},{"id":"a","label":"Pour","duration":1}],"edges":[]}`
-	if _, err := app.SaveScenarioChart(repeated); !errors.Is(err, itemid.ErrRepeated) {
-		t.Fatalf("saving a repeated task ID: %v, want itemid.ErrRepeated", err)
-	}
-	if kept, err := app.GetScenarioChart(saved.ID); err != nil || kept.Data != copied.Data {
-		t.Fatalf("stored copy after the refusal = %q, %v; want the last good edit", kept.Data, err)
+	// The copy is edited as JSON, so a save is checked as a chart's is.
+	for name, data := range map[string]string{
+		"a repeated task ID":    `{"nodes":[{"id":"a","label":"Dig","duration":5},{"id":"a","label":"Pour","duration":1}],"edges":[]}`,
+		"text that is not JSON": `{"nodes":[`,
+		"tasks in a circle":     `{"nodes":[{"id":"a","duration":1},{"id":"b","duration":1}],"edges":[{"from":"a","to":"b"},{"from":"b","to":"a"}]}`,
+	} {
+		broken := saved
+		broken.Data = data
+		_, err := app.SaveScenarioChart(broken)
+		if err == nil || strings.Contains(name, "repeated") && !errors.Is(err, itemid.ErrRepeated) {
+			t.Errorf("saving %s: %v, want a refusal", name, err)
+		}
+		if kept, err := app.GetScenarioChart(saved.ID); err != nil || kept.Data != copied.Data {
+			t.Errorf("stored copy after %s = %q, %v; want the last good edit", name, kept.Data, err)
+		}
 	}
 
 	live, err := app.GetChart(chart.ID)
