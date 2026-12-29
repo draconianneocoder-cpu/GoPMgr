@@ -93,6 +93,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('says that a chart is loading before it says that it is empty', async () => {
+  let load: (value: unknown) => void;
+  const app = installApp({ GetChart: vi.fn(() => new Promise((r) => (load = r))) });
+  const { getByText, queryByText } = render(NetworkEditor);
+  await waitFor(() => expect(app.GetChart).toHaveBeenCalled());
+  expect(getByText('Loading…')).toBeInTheDocument();
+  expect(queryByText(/Empty diagram/)).toBeNull();
+
+  load({ id: 'chart-1', project_id: 'p1', kind: 'network', title: 'N', data: '{"nodes":[],"edges":[]}' });
+  await waitFor(() => expect(getByText(/Empty diagram/)).toBeInTheDocument());
+  expect(queryByText('Loading…')).toBeNull();
+});
+
 describe('_layered_editor_shell migrated canvas-toolbar buttons (via NetworkEditor)', () => {
   it('"Connect…"/"Clear edges": Button variant="canvas" size="sm"; "Delete node": variant="canvas-danger" — all disabled by default with no node selected', async () => {
     const app = installApp();

@@ -618,6 +618,31 @@ describe('GanttEditor task without a duration', () => {
 });
 
 // Building every row, link and bar took over 2 GB for 10,000 tasks (MI-10).
+it('says that a chart is loading, and that it is empty only when it is', async () => {
+  let load: (value: unknown) => void;
+  let lay: (value: unknown) => void;
+  const app = installApp({
+    GetChart: vi.fn(() => new Promise((r) => (load = r))),
+    LayoutChart: vi.fn(() => new Promise((r) => (lay = r))),
+  });
+  const ui = render(GanttEditor);
+  await waitFor(() => expect(app.GetChart).toHaveBeenCalled());
+  expect(ui.getByText('Loading…')).toBeInTheDocument();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+
+  load({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', data: '{"nodes":[{"id":"A","label":"A","duration":2}],"edges":[]}' });
+  await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+  expect(ui.getByText('Loading…')).toBeInTheDocument();
+  expect(ui.queryByText(/No tasks yet/)).toBeNull();
+
+  lay({ body: { layout: { rows: [{ id: 'A', label: 'A', es: 0, ef: 2 }], deps: [], horizon: 2 } } });
+  await waitFor(() => expect(ui.queryByText('Loading…')).toBeNull());
+  await fireEvent.click(ui.getByLabelText(t('chart.deleteTask')));
+  await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(2));
+  lay({ body: { layout: { rows: [], deps: [], horizon: 0 } } });
+  await waitFor(() => expect(ui.getByText(/No tasks yet/)).toBeInTheDocument());
+});
+
 describe('GanttEditor with a large schedule', () => {
   const count = 1000;
   function largeApp(count = 1000) {

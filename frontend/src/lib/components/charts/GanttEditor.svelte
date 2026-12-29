@@ -450,8 +450,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <aside class="w-[420px] border-r border-slate-800 overflow-y-auto" inert={levelling} aria-busy={levelling}>
       <table class="w-full text-xs" aria-rowcount={layout.rows.length + 1}>
         <thead class="text-slate-500 uppercase text-[10px] sticky top-0 bg-slate-950">
-          <tr>
-            <th class="text-left p-2">{t('chart.task')}</th>
+          <tr style="height: {rowH}px">
+            <th class="text-left px-2">{t('chart.task')}</th>
             <th class="w-14 p-1">{t('gantt.days')}</th>
             <th class="w-12 p-1">%</th>
             <th class="w-8 p-1" title={t('chart.milestone')}>◆</th>
@@ -548,8 +548,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </aside>
 
     <!-- Bar canvas -->
-    <main class="flex-1 overflow-auto p-4" inert={levelling} aria-busy={levelling}>
-      <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
+    <!-- The space above the bars is the table's header row, so that each bar is
+         beside its task. -->
+    <main class="flex-1 overflow-auto px-4 pb-4" style="padding-top: {rowH}px" inert={levelling} aria-busy={levelling}>
+      {#if layout.rows.length > 0 || (chart && doc.nodes.length === 0)}
+        <GanttBars {layout} {pxPerDay} variances={baseline.variances} ariaLabel={ganttSummary} {barTitle} />
+      {:else if !failure}
+        <p class="text-slate-500 text-sm">{t('common.loading')}</p>
+      {/if}
       {#if layout.rows.length > 0}
         <p class="text-[10px] text-slate-500 mt-2 max-w-xl">
           {t('gantt.legend')}
