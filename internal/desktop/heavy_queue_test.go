@@ -439,3 +439,28 @@ func TestAHeavyTaskOfAnEarlierSessionDoesNotStart(t *testing.T) {
 		t.Error("the refused task kept the turn")
 	}
 }
+
+// Closing the audit panel cancels its call, which must not stay in the
+// queue to audit the schedule for nobody.
+func TestACancelledAuditStopsWaiting(t *testing.T) {
+	t.Parallel()
+	app, _, chart := newMonteCarloTestApp(t)
+	running, err := app.heavy.enter(heavyReport, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer running.leave()
+	call, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { _, err := app.AuditSchedule(call, chart.ID, "", ""); done <- err }()
+	waitUntilQueued(t, app, heavyScheduleAudit, done)
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("err = %v, want %v", err, context.Canceled)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the cancelled audit still waits")
+	}
+}

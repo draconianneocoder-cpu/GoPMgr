@@ -554,6 +554,25 @@ describe('CPMEditor closed while levelling waits', () => {
     unmount();
     expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling');
   });
+
+  // Nothing waits yet while the edits are saved first, so there is nothing
+  // for the stop to end; the editor must not ask for levelling afterwards.
+  it('does not ask for levelling when it closes during the save before it', async () => {
+    let stored!: () => void;
+    const app = installApp({
+      LevelChartResources: vi.fn(async () => ({ pinned: 0 })),
+      SaveChart: vi.fn((c: unknown) => new Promise((resolve) => { stored = () => resolve(c); })),
+    });
+    const { getByRole, getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.SaveChart).toHaveBeenCalled());
+    unmount();
+    stored();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+  });
 });
 
 describe('CPMEditor levelled chart that cannot be read back', () => {

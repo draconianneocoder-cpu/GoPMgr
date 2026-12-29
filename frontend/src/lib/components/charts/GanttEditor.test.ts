@@ -483,6 +483,20 @@ describe('GanttEditor replaced while levelling runs', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(app.LayoutChart.mock.calls.length).toBe(layouts);
   });
+
+  it('does not ask for levelling when it is replaced during the refresh before it', async () => {
+    const app = installApp({ LevelChartResources: vi.fn(async () => ({ pinned: 0 })) });
+    const { getByText, unmount } = await mountLoaded(app);
+    let laidOut!: () => void;
+    const answer = await app.LayoutChart();
+    app.LayoutChart.mockImplementationOnce(() => new Promise((resolve) => { laidOut = () => resolve(answer); }));
+    await fireEvent.click(getByText('Level (split)'));
+    await waitFor(() => expect(laidOut).toBeTypeOf('function'));
+    unmount();
+    laidOut();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(app.LevelChartResources).not.toHaveBeenCalled();
+  });
 });
 
 describe('GanttEditor levelled chart that cannot be read back', () => {
