@@ -47,17 +47,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
      that whatever it covers can be scrolled clear of it. -->
 <div role="status" class="heavy-notice pointer-events-none sticky bottom-0 z-[9998] w-fit max-w-sm">
   {#if heavyWork.shown}
-    <div class="pointer-events-auto m-4 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl">
-      <p class="font-bold">{t('heavy.title')}</p>
-      <p class="mt-1 text-xs text-slate-400">{t('heavy.why')}</p>
-      <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt class="text-slate-400">{t('heavy.running')}</dt>
-        <dd>{heavyWork.work.running ? name(heavyWork.work.running) : t('heavy.elsewhere')}</dd>
-        <dt class="text-slate-400">{t('heavy.waiting')}</dt>
-        <dd>{heavyWork.work.waiting.map(name).join(', ')}</dd>
-      </dl>
-      {#if error}<p class="mt-2 break-words text-xs text-amber-300">{error}</p>{/if}
-      <Button variant="secondary" size="compact" class="mt-3" onclick={stopWaiting}>{t('heavy.stopWaiting')}</Button>
+    <div class="p-4">
+      <div class="pointer-events-auto rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl">
+        <p class="font-bold">{t('heavy.title')}</p>
+        <p class="mt-1 text-xs text-slate-400">{t('heavy.why')}</p>
+        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt class="text-slate-400">{t('heavy.running')}</dt>
+          <dd>{heavyWork.work.running ? name(heavyWork.work.running) : t('heavy.elsewhere')}</dd>
+          <dt class="text-slate-400">{t('heavy.waiting')}</dt>
+          <dd>{heavyWork.work.waiting.map(name).join(', ')}</dd>
+        </dl>
+        {#if error}<p class="mt-2 break-words text-xs text-amber-300">{error}</p>{/if}
+        <Button variant="secondary" size="compact" class="mt-3" onclick={stopWaiting}>{t('heavy.stopWaiting')}</Button>
+      </div>
     </div>
   {/if}
 </div>
