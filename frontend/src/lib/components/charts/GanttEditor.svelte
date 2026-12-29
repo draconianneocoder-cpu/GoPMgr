@@ -398,7 +398,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
-  <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+  <header class="editor-bar bg-slate-950 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <div class="flex items-center gap-4">
       <Button variant="nav" onclick={() => goto('dashboard')}>
         {t('chart.dashboard')}
@@ -422,7 +422,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         </span>
       {/if}
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-end gap-2">
       <SavedAt at={lastSavedAt} />
       <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>

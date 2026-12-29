@@ -258,7 +258,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </div>
 {:else}
-<div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
+<div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <Button variant="nav" onclick={() => goto('dashboard')}>
@@ -287,18 +287,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </button>
     </div>
   </header>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
 
-  <div class="flex-1 flex">
+  <div class="flex-1 min-h-0 flex">
     <!-- Diagram -->
-    <main class="flex-1 overflow-auto p-6">
-      <ChartMessages {status} {failure} />
+    <main class="relative flex-1 overflow-auto p-6">
       {#if doc.categories.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Use the <strong>6 Ms preset</strong> or click <strong>+ Category</strong>.
         </p>
       {:else}
+        <!-- Nothing in the drawing takes the focus, so it does itself: then the arrow keys scroll it. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <svg
           role="application"
+          tabindex="0"
           aria-label="Fishbone diagram"
           width={Math.max(layout.width + 40, 700)}
           height={Math.max(layout.height + 40, 400)}
@@ -368,7 +371,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </main>
 
     <!-- Side editor -->
-    <aside class="w-96 border-l border-slate-800 p-4 bg-slate-900 overflow-y-auto">
+    <aside class="relative w-96 border-l border-slate-800 p-4 bg-slate-900 overflow-y-auto">
       <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-4">
         Effect &amp; categories
       </h2>

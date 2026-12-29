@@ -270,7 +270,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </div>
 {:else}
-<div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
+<div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <Button variant="nav" onclick={() => goto('dashboard')}>
@@ -306,10 +306,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
 
-  <div class="flex-1 flex">
-    <main class="flex-1 overflow-auto p-6">
-      <ChartMessages {status} {failure} />
+  <div class="flex-1 min-h-0 flex">
+    <main class="relative flex-1 overflow-auto p-6">
       {#if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty workflow. Click <strong>+ Node</strong> and pick a shape.
@@ -394,7 +394,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
     </main>
 
-    <aside class="w-96 border-l border-slate-800 p-4 bg-slate-900 overflow-y-auto">
+    <aside class="relative w-96 border-l border-slate-800 p-4 bg-slate-900 overflow-y-auto">
       <h2 class="text-xs font-bold tracking-widest uppercase text-slate-500 mb-4">
         Selected node
       </h2>

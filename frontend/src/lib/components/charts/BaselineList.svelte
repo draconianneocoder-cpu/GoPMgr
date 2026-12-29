@@ -77,7 +77,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       id="baseline-list-panel"
       role="region"
       aria-label="Baselines"
-      class="absolute right-0 z-20 mt-1 w-80 max-h-80 overflow-y-auto bg-slate-900 border border-slate-700 rounded shadow-xl p-3 space-y-2"
+      class="absolute right-0 top-full z-20 mt-1 w-80 max-h-80 overflow-y-auto bg-slate-900 border border-slate-700 rounded shadow-xl p-3 space-y-2"
     >
       <p class="text-[11px] text-slate-500">
         Variances compare against the newest baseline. Scenarios already branched from a
