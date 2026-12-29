@@ -31,6 +31,9 @@ describe('Help Guide reference navigation', () => {
     expect(main.getByRole('heading', { name: 'Table of contents' })).toBeInTheDocument();
     await fireEvent.click(main.getByRole('button', { name: 'Database Encryption' }));
     expect(main.getByRole('heading', { name: 'Database Encryption' })).toBeInTheDocument();
+    // The section list says which section is open, not only by its color.
+    expect(screen.getByRole('button', { name: 'Database Encryption', current: 'page' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Table of contents', current: 'page' })).not.toBeInTheDocument();
   });
 
   it('finds a term through filtered search and focuses its definition repeatedly', async () => {
