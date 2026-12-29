@@ -3,15 +3,20 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { t } from '../../i18n/i18n.svelte';
+
   // TollgateChecklist shows readiness score and individual checks.
   let {
     score = 0,
     canAdvance = false,
+    last = false,
     checks = [],
     missingList = '',
   }: {
     score?: number;
     canAdvance?: boolean;
+    /** No phase follows the one checked. */
+    last?: boolean;
     checks?: { name: string; passed: boolean; message: string }[];
     missingList?: string;
   } = $props();
@@ -77,14 +82,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   {#if !canAdvance}
     <div class="mt-4 p-3 bg-red-900/30 border border-red-800 rounded text-xs text-red-300">
-      ⚠️ Tollgate not ready. Complete missing items before advancing phase.
+      ⚠️ {last ? t('sigma.tollgate.notReadyLast') : t('sigma.tollgate.notReady')}
       {#if missingList}
         <br/>Missing: <span class="font-medium">{missingList}</span>
       {/if}
     </div>
   {:else}
     <div class="mt-4 p-3 bg-emerald-900/30 border border-emerald-800 rounded text-xs text-emerald-300">
-      ✅ Tollgate passed. You may advance to the next phase.
+      ✅ {last ? t('sigma.tollgate.passedLast') : t('sigma.tollgate.passed')}
     </div>
   {/if}
 </div>

@@ -4,6 +4,7 @@
 package service
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -79,21 +80,18 @@ func TestSaveVoC_EmptyProjectID_ReturnsError(t *testing.T) {
 
 // --- GetToolStatus ---
 
-func TestGetToolStatus_MeasurePhase_ThreeNotStartedTools(t *testing.T) {
+// The calculators store nothing, so a status of theirs could never change.
+func TestGetToolStatus_MeasurePhase_CalculatorsHaveNoProgress(t *testing.T) {
 	result, err := nilSvc.GetToolStatus("p1", "measure")
 	if err != nil {
 		t.Fatalf("GetToolStatus: %v", err)
 	}
-	if result.Phase != "measure" {
-		t.Errorf("Phase = %q, want %q", result.Phase, "measure")
-	}
-	if len(result.Tools) != 3 {
-		t.Fatalf("len(Tools) = %d, want 3", len(result.Tools))
-	}
-	for _, tool := range result.Tools {
-		if tool.Status != "not_started" {
-			t.Errorf("tool %q Status = %q, want %q", tool.Name, tool.Status, "not_started")
-		}
+	want := PhaseTools{Phase: "measure", Tools: []ToolStatus{
+		{Name: "Descriptive Statistics", Icon: "📈", Status: "calculator"},
+		{Name: "Process Capability", Icon: "📏", Status: "calculator"},
+	}}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("GetToolStatus = %+v, want %+v", result, want)
 	}
 }
 

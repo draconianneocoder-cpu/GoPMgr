@@ -117,7 +117,7 @@ func CheckPhase(phase domain.Phase, charter domain.Charter, sipoc *domain.SIPOCD
 	case domain.PhaseControl:
 		return CheckControlReadiness(controlPlan)
 	default:
-		return Result{Score: 100, CanAdvance: true, Checks: []Check{{Name: "Phase " + string(phase), Passed: true, Message: "Auto-approved in MVP 1"}}}
+		return Result{Score: 100, CanAdvance: true, Checks: []Check{{Name: "No checks for this phase", Passed: true}}}
 	}
 }
 

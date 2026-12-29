@@ -10,9 +10,11 @@ import (
 
 // ToolStatus represents the completion state of a single tool.
 type ToolStatus struct {
-	Name   string `json:"name"`
-	Icon   string `json:"icon"`
-	Status string `json:"status"` // "completed", "active", "not_started"
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+	// "completed", "active", "not_started", or "calculator" for a tool that
+	// stores nothing and so has no progress to report.
+	Status string `json:"status"`
 }
 
 // PhaseTools holds all tool statuses for a given phase.
@@ -51,9 +53,8 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 
 	case "measure":
 		tools = []ToolStatus{
-			{Name: "Data Collection Plan", Icon: "📊", Status: "not_started"},
-			{Name: "Descriptive Statistics", Icon: "📈", Status: "not_started"},
-			{Name: "Process Capability", Icon: "📏", Status: "not_started"},
+			{Name: "Descriptive Statistics", Icon: "📈", Status: "calculator"},
+			{Name: "Process Capability", Icon: "📏", Status: "calculator"},
 		}
 
 	case "analyze":
@@ -73,7 +74,7 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		checks := tollgate.CheckAnalyzeReadiness(fishbone).Checks
 
 		tools = []ToolStatus{
-			{Name: "Pareto Chart", Icon: "📉", Status: "not_started"},
+			{Name: "Pareto Chart", Icon: "📉", Status: "calculator"},
 			{Name: "Fishbone Diagram", Icon: "🐟", Status: toolState(hasCause, checks, "Fishbone Diagram")},
 			{Name: "5 Whys", Icon: "❓", Status: toolState(hasWhy, checks, "5 Whys Drill-Down")},
 		}
@@ -88,7 +89,6 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		tools = []ToolStatus{
 			{Name: "Solution Matrix", Icon: "✅", Status: toolState(len(solutions) > 0, checks,
 				"Solutions Added", "Impact/Effort Scored", "Solution Selected")},
-			{Name: "Pilot Plan", Icon: "🧪", Status: "not_started"},
 		}
 
 	case "control":
@@ -101,7 +101,6 @@ func (s *ProjectService) GetToolStatus(projectID string, phase string) (PhaseToo
 		tools = []ToolStatus{
 			{Name: "Control Plan", Icon: "🛡️", Status: toolState(len(controlPlan) > 0, checks,
 				"Control Items Added", "Owners Assigned", "Response Plans Defined")},
-			{Name: "SOP Builder", Icon: "📖", Status: "not_started"},
 		}
 
 	default:

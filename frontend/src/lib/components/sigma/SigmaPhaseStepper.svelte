@@ -3,80 +3,57 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
-  // SigmaPhaseStepper renders the DMAIC phase navigation and status.
-  // Used in the project workspace to switch between Define, Measure, etc.
+  import { t } from '../../i18n/i18n.svelte';
+  import { phaseIndex, sigmaPhases } from './phases';
 
+  // `phase` is where the project is, `viewed` is the phase on screen. Only the
+  // tollgate moves the project; the bar opens a phase it has reached.
   let {
-    currentPhase = $bindable<string>('define'),
-    projectId = $bindable<string>(''),
+    phase,
+    viewed,
+    onview,
   }: {
-    currentPhase?: string;
-    projectId?: string;
+    phase: string;
+    viewed: string;
+    onview: (id: string) => void;
   } = $props();
 
-  const phases = [
-    { id: 'define', label: 'Define', icon: '🎯' },
-    { id: 'measure', label: 'Measure', icon: '📏' },
-    { id: 'analyze', label: 'Analyze', icon: '🔍' },
-    { id: 'improve', label: 'Improve', icon: '🚀' },
-    { id: 'control', label: 'Control', icon: '🛡️' },
-  ];
-
-  const phaseOrder = ['define', 'measure', 'analyze', 'improve', 'control'];
-
-  function phaseIndex(id: string) {
-    return phaseOrder.indexOf(id);
-  }
-
-  function isCompleted(id: string) {
-    return phaseIndex(id) < phaseIndex(currentPhase);
-  }
-
-  function isCurrent(id: string) {
-    return id === currentPhase;
-  }
-
-  function goToPhase(id: string) {
-    currentPhase = id;
-    // In a real app, we'd save this to backend
-  }
+  let reached = $derived(phaseIndex(phase));
 </script>
 
-<div class="w-full bg-slate-900 border-b border-slate-800 px-6 py-4">
-  <div class="flex items-center justify-between max-w-5xl mx-auto">
-    {#each phases as phase (phase.id)}
-      <button
-        onclick={() => goToPhase(phase.id)}
-        class="flex flex-col items-center gap-2 group"
-      >
-        <div
-          class="w-10 h-10 rounded-full flex items-center justify-center text-lg transition-all
-            {isCompleted(phase.id)
-              ? 'bg-emerald-700 text-white'
-              : isCurrent(phase.id)
-              ? 'bg-cyan-700 text-white ring-4 ring-cyan-900'
-              : 'bg-slate-800 text-slate-400 group-hover:bg-slate-700'}"
+<nav class="w-full bg-slate-900 border-b border-slate-800 px-6 py-3" aria-label={t('sigma.phases')}>
+  <ol class="flex items-center max-w-5xl mx-auto">
+    {#each sigmaPhases as step, index (step.id)}
+      {@const finished = index < reached}
+      {@const current = index === reached}
+      <li class={['flex items-center', index > 0 && 'flex-1']}>
+        {#if index > 0}
+          <span class={['flex-1 h-0.5 mx-2', index <= reached ? 'bg-emerald-600' : 'bg-slate-800']} aria-hidden="true"></span>
+        {/if}
+        <button
+          type="button"
+          disabled={index > reached}
+          aria-current={step.id === viewed ? 'step' : undefined}
+          onclick={() => onview(step.id)}
+          class={[
+            'flex items-center gap-2 rounded px-2 py-1.5 text-xs font-bold uppercase tracking-wider border-b-2',
+            step.id === viewed ? 'border-cyan-500' : 'border-transparent enabled:hover:bg-slate-800',
+            finished ? 'text-emerald-400' : current ? 'text-cyan-400' : 'text-slate-500',
+          ]}
         >
-          {isCompleted(phase.id) ? '✓' : phase.icon}
-        </div>
-        <span
-          class="text-xs font-bold uppercase tracking-wider transition-colors
-            {isCurrent(phase.id)
-              ? 'text-cyan-400'
-              : isCompleted(phase.id)
-              ? 'text-emerald-400'
-              : 'text-slate-500'}"
-        >
-          {phase.label}
-        </span>
-      </button>
-
-      {#if phase.id !== 'control'}
-        <div
-          class="flex-1 h-0.5 mx-2 transition-colors
-            {isCompleted(phase.id) ? 'bg-emerald-600' : 'bg-slate-800'}"
-        ></div>
-      {/if}
+          <span
+            class={[
+              'w-6 h-6 rounded-full flex items-center justify-center font-mono',
+              finished ? 'bg-emerald-700 text-white' : current ? 'bg-cyan-700 text-white' : 'border border-slate-700',
+            ]}
+            aria-hidden="true"
+          >{finished ? '✓' : index + 1}</span>
+          {step.label}
+          <span class="sr-only">
+            {finished ? t('sigma.phase.finished') : current ? t('sigma.phase.current') : t('sigma.phase.notReached')}
+          </span>
+        </button>
+      </li>
     {/each}
-  </div>
-</div>
+  </ol>
+</nav>
