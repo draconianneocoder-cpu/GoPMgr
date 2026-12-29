@@ -489,7 +489,7 @@ the reading. A chart that names its list "Nodes" is counted by its bytes only. C
 documents that a calendar export reads are not counted. The list of what one task keeps was
 measured, not proved.
 
-### No task makes a chart too large to save (MI-4)
+### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 
 An editor saves its chart in one call, and Wails refuses a call of more than 64 MiB. Until
 2026-12-29 an import, a resource histogram or levelling could store a chart past that. It
@@ -507,14 +507,18 @@ already past 64 MiB, because it takes nothing from it.
 text, so a quote in a task name takes four bytes. The number of tasks therefore cannot predict
 the size. A chart built up to the limit was read back, and the call for it written by Node
 24.18: 66,057,750 bytes, 362 more than the count. For an import of 40,000 tasks with links,
-assignments and levelling delays the call had 9,632,522 bytes, also 362 more. The rest of the
+assignments and levelling delays the call had 9,632,522 bytes, also 362 more. The CPM, Gantt and
+bar chart editors were opened on charts of 300 tasks that the backend wrote, and one value was
+edited: they sent as many bytes as were stored, or two fewer. The rest of the
 call is counted with the kept MiB. `<`, `>` and `&` in a name are counted at 7 bytes, as Go
 stores them, and an editor sends 1, so a schedule with millions of them can be refused too early.
 
 **What stays open.** A chart that is already larger is opened, restored and copied as before,
 and its editor still explains why it cannot save. An editor can itself bring a chart to the
 limit; that save is refused and the edits stay in the window. The [larger transfer](../design/chart-save-transfer.md)
-needs its MR-3 approvals. The risk matrix made from a risk register is not checked: it holds
+needs its MR-3 approvals. A **scenario copy** is not checked: its save also sends the baseline it
+was copied with, and its editor shows the data with indentation, so a copy can stop being
+savable at less than half the size of its chart. The risk matrix made from a risk register is not checked: it holds
 the register's own texts, which came through the same call.
 
 | Requirement | State for this path |
@@ -528,8 +532,8 @@ the register's own texts, which came through the same call.
 | MEM-12 | Charts under the limit are stored as before. MEM-T cases were not run |
 
 **Tests and planted faults.** `chart_size_test.go` compares the count with sizes from Node for
-quotes, control characters and other scripts, and runs the three tasks on charts just inside and
-just past the limit. All three stored the chart before the change. 10 faults were planted in the
+quotes, control characters and other scripts, checks the limit byte by byte, and runs each of the
+three tasks on a chart past it. All three stored the chart before the change. 10 faults were planted in the
 count, the limit and the three checks, and all were caught.
 
 ### Overbooked days are not kept (MI-12)
@@ -668,6 +672,12 @@ resize happens to cancel the move out.
 NOT RUN: PERT and network charts in the app, the web views on Ubuntu and Windows, and an
 8 GB computer. **Open:** the memory for 50,000 tasks, and an agreed limit for an open chart.
 A separate model, not an independent human, reviewed the plan and the code.
+
+**Correction, 2026-12-29 (REL-60).** This change broke the diagram of every chart without links, because
+the backend sent `null` for an empty list of links. The tests, the measurements and the check in
+the app had used charts with links, or lists written by hand. The nine drawing editors were then
+opened on layouts that the backend wrote for charts with no tasks, with one task and with a stored
+`null`: 9 of 27 failed with the layouts from before the fix, and none after it.
 
 ### Drawing the visible part of the Gantt editor (MI-10)
 

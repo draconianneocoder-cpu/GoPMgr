@@ -133,6 +133,7 @@ func LayoutFishbone(doc FishboneDocument, opt FishboneLayoutOptions) FishboneLay
 				ID: "effect", Type: "effect", Label: doc.Effect,
 				X: 0, Y: 0, Width: opt.EffectWidth, Height: opt.EffectHeight,
 			}},
+			Edges:  []FishboneEdge{},
 			Width:  opt.EffectWidth,
 			Height: opt.EffectHeight,
 		}
