@@ -1296,7 +1296,7 @@
       "file": "internal/desktop/app_foundation.go",
       "line": 453,
       "params": "scenarioID string",
-      "returns": "[]db.ScenarioChart, error",
+      "returns": "[]db.ScenarioChartSummary, error",
       "uses_internal_packages": [
         "gopmgr/internal/db"
       ]

@@ -448,9 +448,9 @@ func (a *App) BranchScenarioChart(scenarioID, chartID, baselineID string) (db.Sc
 	return d.BranchScenarioChart(scenarioID, chartID, baselineID)
 }
 
-// ListScenarioCharts returns isolated chart copies for a scenario in the
-// open project.
-func (a *App) ListScenarioCharts(scenarioID string) ([]db.ScenarioChart, error) {
+// ListScenarioCharts returns summaries of a scenario's isolated chart copies
+// in the open project.
+func (a *App) ListScenarioCharts(scenarioID string) ([]db.ScenarioChartSummary, error) {
 	d := a.requireDB()
 	if d == nil {
 		return nil, errors.New("no project open")

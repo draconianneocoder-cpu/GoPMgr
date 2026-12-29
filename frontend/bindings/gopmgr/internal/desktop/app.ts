@@ -1279,10 +1279,10 @@ export function ListResourceCalendars(): $CancellablePromise<db$0.ResourceCalend
 }
 
 /**
- * ListScenarioCharts returns isolated chart copies for a scenario in the
- * open project.
+ * ListScenarioCharts returns summaries of a scenario's isolated chart copies
+ * in the open project.
  */
-export function ListScenarioCharts(scenarioID: string): $CancellablePromise<db$0.ScenarioChart[] | null> {
+export function ListScenarioCharts(scenarioID: string): $CancellablePromise<db$0.ScenarioChartSummary[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.ListScenarioCharts", scenarioID);
 }
 

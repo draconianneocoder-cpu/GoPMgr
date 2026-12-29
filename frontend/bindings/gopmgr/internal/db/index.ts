@@ -17,6 +17,7 @@ export type {
     ResourceCalendar,
     Scenario,
     ScenarioChart,
+    ScenarioChartSummary,
     Stakeholder,
     UserSettings
 } from "./models.js";

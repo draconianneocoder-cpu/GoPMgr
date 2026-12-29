@@ -516,9 +516,9 @@ stores them, and an editor sends 1, so a schedule with millions of them can be r
 **What stays open.** A chart that is already larger is opened, restored and copied as before,
 and its editor still explains why it cannot save. An editor can itself bring a chart to the
 limit; that save is refused and the edits stay in the window. The [larger transfer](../design/chart-save-transfer.md)
-needs its MR-3 approvals. A **scenario copy** is not checked: its save also sends the baseline it
-was copied with, and its editor shows the data with indentation, so a copy can stop being
-savable at less than half the size of its chart. The risk matrix made from a risk register is not checked: it holds
+needs its MR-3 approvals. A **scenario copy** takes what its chart takes since the
+[change below](#scenario-copies-take-what-their-chart-takes-mi-4-mi-13), so it needs no check of
+its own. The risk matrix made from a risk register is not checked: it holds
 the register's own texts, which came through the same call.
 
 | Requirement | State for this path |
@@ -535,6 +535,40 @@ the register's own texts, which came through the same call.
 quotes, control characters and other scripts, checks the limit byte by byte, and runs each of the
 three tasks on a chart past it. All three stored the chart before the change. 10 faults were planted in the
 count, the limit and the three checks, and all were caught.
+
+### Scenario copies take what their chart takes (MI-4, MI-13)
+
+Until 2026-12-29 the save of a scenario copy also sent the baseline that the copy was made with,
+which the backend ignores, and the data with the indentation of its text box. Project Settings
+loaded the data and the baseline of every copy of every scenario to list their titles. A save
+without a change wrote the copy and its baseline into the audit history twice.
+
+Now the window drops the baseline and the indentation, the list holds titles only, a copy is
+loaded when it is edited, and a save without a change is not recorded, as for charts. One
+schedule of 10,000 tasks with an assignment each (2.2 MB) and its baseline (3.4 MB):
+
+| Path | Before | After |
+| --- | ---: | ---: |
+| One save of the copy | 7.55 MB | 2.43 MB |
+| The list of five copies in Project Settings | 31.3 MB | 1 KB |
+
+These are the bytes of the call and of the answer, computed from what the backend returned. The
+memory of the window was not measured. Only the spaces between the parts of the text change:
+`JSON.parse`, used until then, can round a number of more than 15 digits and moves keys that look
+like a number, so opening and saving a copy could change it. A copy that is still too large to
+save says what to do, as a chart does.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01, MEM-05 | Unchanged: opening and editing a copy takes no turn and has no limit |
+| MEM-02, MEM-03 | N/A: nothing is estimated |
+| MEM-04, MEM-11 | Partial: a refused save keeps the text and says what to do. NOT RUN in the built application |
+| MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
+| MEM-07, MEM-10 | Unchanged |
+| MEM-12 | Stored data is kept as written, except its spaces. The audit format is unchanged. MEM-T cases were not run |
+
+`json-text.test.ts`, `ScenarioChartEditor.test.ts`, `ProjectSettings.test.ts` and
+`TestSaveScenarioChartDoesNotRecordAnUnchangedCopy` hold these.
 
 ### Overbooked days are not kept (MI-12)
 
