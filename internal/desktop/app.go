@@ -613,6 +613,9 @@ func runHeadlessExport(cfg *cli.Config, d *db.Database) error {
 	if err != nil {
 		return err
 	}
+	if err := memoryLimitFor(capacityMemory()).admitScheduleExport(d); err != nil {
+		return err
+	}
 	tasks, err := loadCurrentProjectSchedule(d, proj.ID)
 	if err != nil {
 		return fmt.Errorf("load schedule for export: %w", err)

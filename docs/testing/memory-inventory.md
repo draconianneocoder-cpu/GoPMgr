@@ -50,6 +50,11 @@ detailed record of each path that already has one.
 the web view, or only the disk. A chart is one JSON text, so a chart path
 grows with the size of that text.
 
+The table is as of 2026-12-26. Since then the large tasks of P3 to P10 [take turns](#what-can-run-together),
+imports included, and since 2026-12-29 each is refused if it is [estimated to need more than its
+share](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1). This does not
+hold for the timeline, reports of one document and opening a chart.
+
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |
 | P1 Chart read: open, list, lay out, compare | The chart's text and the decoded chart; for a layout also the scheduled tasks and the laid-out document; then the answer as JSON, encoded twice. `ListCharts` holds every chart of the project | Go, C, web view | None | None |
@@ -153,6 +158,9 @@ a save took up to 382 MB on Ubuntu. On the Mac a save did not change measurably.
 A save also no longer lays the schedule out, decodes it for the audit history or
 reads it back. It took up to 319 MB on the Mac and 325 MB on Ubuntu, 1.1 s and 3.9 s
 without Wails' copies. An import of 50,000 tasks took up to 261 MB on Ubuntu. [Figures](resource-resilience-assurance.md#a-lighter-chart-save-mr-0).
+On 2026-12-29 every large task was measured again on twelve shapes of schedule, and the
+preview of splitting, the calendar export and the check of a report for the first time.
+Levelling 50,000 tasks now takes up to 306 MB on the Mac and 302 MB on Ubuntu. [Figures](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1).
 
 **Not measured:** the web view, except the [histogram](resource-resilience-assurance.md#krn-05-resource-histogram-baseline)
 and the [schedule editors](resource-resilience-assurance.md#finding-a-drawings-items-by-id-mi-9-mi-10);
@@ -179,6 +187,8 @@ time](resource-resilience-assurance.md#one-large-task-at-a-time-mi-5): a simulat
 report, an import, the import measurement, levelling, the preview of splitting, a
 histogram, a schedule audit, a schedule or calendar export, and a combined report. The
 others in this inventory still run beside them, and so does a second copy of GoPMgr.
+Since 2026-12-29 each of them is also [refused](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1) before
+it loads anything if it is estimated to need more than its share of memory.
 
 ## What is kept, and when
 
@@ -196,7 +206,7 @@ No memory failure has been tried in any of these states.
 | ID | State |
 | --- | --- |
 | MEM-01 Capacity and profile | Scoped, not met. The computer's memory is read on macOS and Linux (`internal/sysmem`), and what is free on Linux only. A container's limit, Windows and other copies of GoPMgr are not read. DEC-HARDWARE names an 8 GB laptop as the minimum and a 30 GB computer to measure it on, so no figure here comes from 8 GB |
-| MEM-02 Budgets under one limit | Scoped, not met. The paths and their costs are above. One share for all large tasks is decided. Since 2026-12-28 they take turns, but only the simulation is held to the share |
+| MEM-02 Budgets under one limit | Scoped, not met. The paths and their costs are above. One share for all large tasks is decided. Since 2026-12-28 they take turns, and since 2026-12-29 each is held to the share. Paths outside the turn have no budget |
 | MEM-09 States and drafts | Scoped: the table above. There is no draft on disk and no durable queue. Both need MR-3 decisions |
 | MEM-12 Independent qualification | Not started. The author made these measurements. No MEM-T case was run |
 
@@ -217,6 +227,8 @@ keeps MR-0 open. The numbers below were approved on 2026-12-28.
 | MI-8 | A save waits at most 5 s for another one, then fails. On the minimum computer a save kept the project locked for 0.5 s at 10,000 tasks, 2.1 s at 50,000 and 4.0 s at 100,000 (21.6 MB), so one of more than about 26 MB would make another save fail | Medium | Fixed 2026-12-28: the failure was reproduced with a chart of 41.8 MB, and a save now [waits up to 30 s](resource-resilience-assurance.md#waiting-for-another-save-mi-8) |
 | MI-9 | Opening a schedule in the CPM editor uses much memory in the web view: 343 MB with 1,000 tasks, 825 MB with 2,000, and more than 12 GB with 10,000, where the diagram was still not drawn after about 45 s. One run each on the reference computer (macOS 27), with the app slowed on purpose, so the time is not a normal one | High | Reduced 2026-12-28, still open. Each link of the diagram searched the whole list of tasks, and the window then remembered every task that each link had passed. Items are now [found by ID](resource-resilience-assurance.md#finding-a-drawings-items-by-id-mi-9-mi-10): in the app, 2,000 tasks take 271 MB and 10,000 take 1,081 MB, drawn within 10 s. The diagram now also holds [only the part in and near the window](resource-resilience-assurance.md#drawing-the-visible-part-of-a-diagram-mi-9): 10,000 tasks take 250–344 MB in the app. 50,000 tasks still took 1,817 MiB in a measuring page, and the memory that an open chart may use has no agreed limit |
 | MI-10 | The Gantt, activity, cause and effect, WBS and workflow editors searched in the same way. Opening 2,000 tasks in the Gantt editor took 1,742–2,357 MiB in a measuring page | High | Reduced 2026-12-28 with MI-9, still open: 597–621 MiB for 2,000 tasks. 10,000 still take 2,252–2,317 MiB, because the Gantt editor builds every table row, link and bar |
+| MI-11 | A resource histogram keeps a value for every resource on every day. 50,000 tasks on 5,000 resources over 13,409 days made 270 MB of text and took 3.6 GB on the Mac and 4.2 GB on Ubuntu. A chart that large could not be opened or saved from its editor either (MI-4) | Medium | Reduced 2026-12-29: it is [refused](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1) before the values are built if they do not fit in the share. A computer with more than about 20 GB still makes it |
+| MI-12 | Finding overbooked resources keeps a record for each overbooked day. 4,000 tasks of 3,000 days each took up to 2.7 GB in an audit, 2.9 GB in the preview of splitting and 2.8 GB in the calendar export. Opening such a chart does the same work | Low | Open. The large tasks count these days and are refused. Opening and laying out a chart takes no turn and has no limit |
 
 The growth behind MI-1 is known: [ADR-011](../design/ADR-011-normalized-schedule-store.md)
 plans compact audit entries, which wait for DEC-AUDIT.

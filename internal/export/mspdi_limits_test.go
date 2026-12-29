@@ -85,7 +85,7 @@ func TestMSPDILimitsDefault(t *testing.T) {
 	if got := (MSPDILimits{Tasks: MaxMSPDITaskLimit + 1}).TaskLimit(); got != 2_500_000 {
 		t.Errorf("a limit above the ceiling = %d, want 2,500,000", got)
 	}
-	c := countMSPDI(mspdiWith(DefaultMSPDITaskLimit+1, 0, 0, 0))
+	c := CountMSPDI(mspdiWith(DefaultMSPDITaskLimit+1, 0, 0, 0))
 	var tooLarge *ImportTooLargeError
 	if err := (MSPDILimits{}).check(c); !errors.As(err, &tooLarge) || tooLarge.Count != 100_001 {
 		t.Errorf("default limit with 100,001 tasks: %v", err)
@@ -105,19 +105,66 @@ func TestCountMSPDICountsAtLeastWhatTheParseDecodes(t *testing.T) {
 	}
 }
 
+// A file can be within the count limits and still need more memory than the
+// computer can spare, so the caller is asked before anything is decoded.
+// The last file breaks off, which only decoding it would report.
+func TestFromMSPDIAsksBeforeDecoding(t *testing.T) {
+	refusal := errors.New("too much memory")
+	for _, tc := range []struct {
+		name, file string
+		want       MSPDIExtent
+	}{
+		{"kept text only", `<Project><Title>ignored</Title><Tasks><Task><UID>1</UID><Name>Düker</Name><Notes>` + strings.Repeat("x", 500) +
+			`</Notes><PredecessorLink><PredecessorUID>22</PredecessorUID></PredecessorLink></Task></Tasks></Project>`,
+			MSPDIExtent{Tasks: 1, Links: 1, Text: 1 + 6 + 2}},
+		{"a resource's name is stored in each of its assignments", `<Project><Tasks><Task/></Tasks><Resources><Resource><Name>ab</Name></Resource><Resource><Name>abc<!-- -->de</Name></Resource></Resources><Assignments><Assignment/><Assignment/><Assignment/></Assignments></Project>`,
+			MSPDIExtent{Tasks: 1, Resources: 2, Assignments: 3, Text: 2 + 5 + 3*5}},
+		{"a file that cannot be decoded", `<Project><Tasks><Task><UID>1</UID></Task>`, MSPDIExtent{Tasks: 1, Text: 1}},
+	} {
+		var asked []MSPDIExtent
+		_, err := FromMSPDIWithOptions([]byte(tc.file), allOptions, MSPDILimits{Admit: func(e MSPDIExtent) error {
+			asked = append(asked, e)
+			return refusal
+		}})
+		if !errors.Is(err, refusal) {
+			t.Errorf("%s: err = %v, want the refusal", tc.name, err)
+		}
+		if len(asked) != 1 || asked[0] != tc.want {
+			t.Errorf("%s: asked about %+v, want %+v once", tc.name, asked, tc.want)
+		}
+	}
+}
+
 func assertCountCoversParse(t *testing.T, data []byte) {
 	t.Helper()
 	raw, err := decodeMSPDI(data)
 	if err != nil {
 		return
 	}
-	links := 0
+	links, text := 0, 0
 	for _, task := range raw.Tasks {
 		links += len(task.Predecessors)
+		text += len(task.UID) + len(task.Name) + len(task.Duration) + len(task.Milestone) + len(task.Summary) +
+			len(task.IsNull) + len(task.ConstraintDate) + len(task.LevelingDelay) + len(task.LevelingDelayFormat)
+		for _, l := range task.Predecessors {
+			text += len(l.PredecessorUID)
+		}
 	}
-	c := countMSPDI(data)
-	if c.tasks < len(raw.Tasks) || c.links < links || c.resources < len(raw.Resources) || c.assignments < len(raw.Assignments) {
+	names := make(map[string]string, len(raw.Resources))
+	for _, r := range raw.Resources {
+		text += len(r.UID) + len(r.Name)
+		names[r.UID] = r.Name
+	}
+	for _, a := range raw.Assignments {
+		// The chart names the resource in each assignment.
+		text += len(a.TaskUID) + len(a.ResourceUID) + len(names[a.ResourceUID])
+	}
+	c := CountMSPDI(data)
+	if c.Tasks < len(raw.Tasks) || c.Links < links || c.Resources < len(raw.Resources) || c.Assignments < len(raw.Assignments) {
 		t.Fatalf("count %+v is below the decoded tasks %d, links %d, resources %d, assignments %d",
 			c, len(raw.Tasks), links, len(raw.Resources), len(raw.Assignments))
+	}
+	if c.Text < int64(text) {
+		t.Fatalf("count %+v is below the %d bytes of text that were decoded", c, text)
 	}
 }

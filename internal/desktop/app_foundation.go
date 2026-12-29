@@ -761,16 +761,23 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 	if _, ok := parseProjectDate(p.StartDate); !ok {
 		return nil, nil
 	}
-	stored, err := d.ListCharts(p.ID, "")
+	stored, err := d.ListChartSummaries(p.ID, "")
 	if err != nil {
 		return nil, err
 	}
 
 	var out []timeline.Milestone
-	for _, c := range stored {
-		kind := charts.Kind(c.Kind)
-		if kind != charts.KindCPM && kind != charts.KindGantt {
+	for _, summary := range stored {
+		if !datesMilestones(summary) {
 			continue
+		}
+		// One at a time, so that only the largest chart needs memory.
+		c, err := d.GetChart(summary.ID)
+		if errors.Is(err, db.ErrNoChart) {
+			continue // deleted meanwhile
+		}
+		if err != nil {
+			return nil, err
 		}
 		res, err := layoutChartForProject(d, c, p)
 		if err != nil {
@@ -808,6 +815,13 @@ func chartMilestones(d *db.Database, p db.Project) ([]timeline.Milestone, error)
 		}
 	}
 	return out, nil
+}
+
+// datesMilestones reports whether a chart is a schedule, whose milestones
+// belong on the timeline.
+func datesMilestones(c db.ChartSummary) bool {
+	kind := charts.Kind(c.Kind)
+	return kind == charts.KindCPM || kind == charts.KindGantt
 }
 
 func normaliseTimelineMoveDate(dateISO string) (string, error) {
@@ -1123,7 +1137,13 @@ func (a *App) ImportDatasetForAnalysis() (analytics.Dataset, error) {
 
 // importDataset reads the chosen file when it has its turn (heavyQueue).
 func (a *App) importDataset(ctx context.Context, path string, scope heavyScope) (analytics.Dataset, error) {
-	task, err := a.startHeavy(heavyTableImport, scope, nil)
+	task, err := a.startHeavy(heavyTableImport, scope, nil, func(l memoryLimit) error {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil // reading it gives the reason
+		}
+		return l.admit(heavyTableImport, tableMemory(info.Size(), strings.EqualFold(filepath.Ext(path), ".parquet")))
+	})
 	if err != nil {
 		return analytics.Dataset{}, err
 	}

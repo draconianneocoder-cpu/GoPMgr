@@ -129,7 +129,9 @@ func (a *App) ExportProjectICS(includeHolidays bool) (string, error) {
 	if d == nil || u == nil {
 		return "", errors.New("not signed in or no project open")
 	}
-	task, err := a.startHeavy(heavyCalendarExport, scope, nil)
+	task, err := a.startHeavy(heavyCalendarExport, scope, nil, func(l memoryLimit) error {
+		return l.admitCalendar(d)
+	})
 	if err != nil {
 		return "", err
 	}

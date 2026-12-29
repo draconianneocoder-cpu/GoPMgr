@@ -41,14 +41,6 @@ var capacitySizes = []int{10_000, 20_000, 40_000}
 const capacityRuns = 2
 
 const (
-	// capacityRecommendedShare and capacityUpperShare are the shares of
-	// installed memory an import may use for the recommended and upper
-	// limits; capacityRecommendedAvail and capacityUpperAvail cap them at
-	// a share of the memory the system says is available, where known.
-	capacityRecommendedShare = 0.25
-	capacityUpperShare       = 0.40
-	capacityRecommendedAvail = 0.50
-	capacityUpperAvail       = 0.75
 	// capacityExtrapolation is how far beyond the largest measured size a
 	// limit may be recommended.
 	capacityExtrapolation = 10
@@ -75,10 +67,7 @@ type CapacitySampleWire struct {
 
 // CapacityStepWire is one task limit the measurement offers.
 type CapacityStepWire struct {
-	Tasks int `json:"tasks"`
-	// Band is "recommended" (within the recommended share of memory) or
-	// "upper" (between that and the upper share; needs the warning).
-	Band             string  `json:"band"`
+	Tasks            int     `json:"tasks"`
 	EstimatedSeconds float64 `json:"estimated_seconds"`
 	EstimatedBytes   uint64  `json:"estimated_bytes"`
 	Slow             bool    `json:"slow"`
@@ -101,7 +90,6 @@ type CapacityReportWire struct {
 	Superlinear      bool    `json:"superlinear"`
 	ExtrapolationCap int     `json:"extrapolation_cap"`
 	RecommendedTasks int     `json:"recommended_tasks"`
-	UpperTasks       int     `json:"upper_tasks"`
 	// BelowDefault: the recommendation is under the default limit. The
 	// default is not lowered.
 	BelowDefault bool               `json:"below_default"`
@@ -121,9 +109,11 @@ func floorStep(n float64) int {
 
 // recommendImportLimits turns measured samples and the computer's memory
 // into limits. It uses the worst cost per task of any size, not a fitted
-// slope, and offers nothing measured beyond capacityExtrapolation times the
-// largest size, or beyond that size when costs grow faster than the
-// schedule.
+// slope, and at least what importMemory estimates for the schedules that are
+// measured, because the memory limit refuses an import by that estimate (owner
+// decision, docs/review/heavy-work-share-owner-decision-2026-12-29.md). It offers
+// nothing measured beyond capacityExtrapolation times the largest size, or
+// beyond that size when costs grow faster than the schedule.
 func recommendImportLimits(samples []CapacitySampleWire, mem sysmem.Info) CapacityReportWire {
 	r := CapacityReportWire{
 		TotalMemoryBytes: mem.Total, AvailableMemoryBytes: mem.Available, AvailableKnown: mem.AvailableKnown,
@@ -157,35 +147,27 @@ func recommendImportLimits(samples []CapacitySampleWire, mem sysmem.Info) Capaci
 		r.ExtrapolationCap = floorStep(float64(largest))
 	}
 
-	budget := func(share, availShare float64) float64 {
-		b := share * float64(mem.Total)
-		if mem.AvailableKnown {
-			b = math.Min(b, availShare*float64(mem.Available))
-		}
-		return b
-	}
-	limit := func(b float64) int {
-		if worstMem <= 0 {
-			return r.ExtrapolationCap
-		}
-		return min(floorStep(b/worstMem), r.ExtrapolationCap)
-	}
-	r.RecommendedTasks = limit(budget(capacityRecommendedShare, capacityRecommendedAvail))
-	r.UpperTasks = max(limit(budget(capacityUpperShare, capacityUpperAvail)), r.RecommendedTasks)
+	perTask := math.Max(worstMem, estimatedImportBytesPerTask())
+	budget := float64(memoryLimitFor(mem, nil).now) - workBase
+	r.RecommendedTasks = min(floorStep(budget/perTask), r.ExtrapolationCap)
 	r.BelowDefault = r.RecommendedTasks < export.DefaultMSPDITaskLimit
 
-	for n := export.DefaultMSPDITaskLimit + export.MSPDITaskLimitStep; n <= r.UpperTasks; n += export.MSPDITaskLimitStep {
-		band := "upper"
-		if n <= r.RecommendedTasks {
-			band = "recommended"
-		}
+	for n := export.DefaultMSPDITaskLimit + export.MSPDITaskLimitStep; n <= r.RecommendedTasks; n += export.MSPDITaskLimitStep {
 		secs := worstTime * float64(n)
 		r.Steps = append(r.Steps, CapacityStepWire{
-			Tasks: n, Band: band, EstimatedSeconds: secs,
-			EstimatedBytes: uint64(worstMem * float64(n)), Slow: secs > capacitySlowSeconds,
+			Tasks: n, EstimatedSeconds: secs,
+			EstimatedBytes: uint64(perTask * float64(n)), Slow: secs > capacitySlowSeconds,
 		})
 	}
 	return r
+}
+
+// estimatedImportBytesPerTask is importMemory's estimate for each task of the
+// schedules that are measured.
+func estimatedImportBytesPerTask() float64 {
+	const tasks = 1000
+	data := synthMSPDI(tasks)
+	return float64(importMemory(export.CountMSPDI(data), len(data))-workBase) / tasks
 }
 
 // sizeCost is the worst memory and time per task of one size's runs.
@@ -213,12 +195,14 @@ func worstBySize(samples []CapacitySampleWire) []sizeCost {
 
 // measureCapacity measures sizes in order with run, stopping before a size
 // whose projected peak would use more than capacityProbeShare of the
-// memory, or after a size slower than capacityProbeSeconds.
+// memory or than a large task may use, or after a size slower than
+// capacityProbeSeconds.
 func measureCapacity(sizes []int, mem sysmem.Info, run func(tasks int) (CapacitySampleWire, error)) (CapacityReportWire, error) {
 	room := float64(mem.Total)
 	if mem.AvailableKnown {
 		room = float64(mem.Available)
 	}
+	most := math.Min(capacityProbeShare*room, float64(memoryLimitFor(mem, nil).now))
 	var samples []CapacitySampleWire
 	stopped := ""
 	for i, n := range sizes {
@@ -228,7 +212,7 @@ func measureCapacity(sizes []int, mem sysmem.Info, run func(tasks int) (Capacity
 			for _, w := range measured {
 				worst = math.Max(worst, w.mem)
 			}
-			if worst*float64(n) > capacityProbeShare*room {
+			if worst*float64(n) > most {
 				stopped = "memory"
 				break
 			}
@@ -379,7 +363,7 @@ func runCapacitySample(n int) (CapacitySampleWire, error) {
 }
 
 // capacityRun, capacityMemory and capacitySupported are the measurement's
-// seams for tests. Simulations read memory through capacityMemory too.
+// seams for tests. Every large task reads memory through capacityMemory.
 var (
 	capacityRun       = runCapacitySample
 	capacityMemory    = sysmem.Read
@@ -402,7 +386,9 @@ func (a *App) MeasureImportCapacity() (CapacityReportWire, error) {
 		return CapacityReportWire{}, errors.New("an MSPDI import or capacity measurement is already running or waiting to run; wait for it to finish and retry the measurement")
 	}
 	defer a.mspdiActivity.Unlock()
-	task, err := a.startHeavy(heavyMeasurement, heavyScope{epoch: s.epoch}, nil)
+	task, err := a.startHeavy(heavyMeasurement, heavyScope{epoch: s.epoch}, nil, func(l memoryLimit) error {
+		return l.admit(heavyMeasurement, workBase+uint64(float64(capacitySizes[0])*estimatedImportBytesPerTask()))
+	})
 	if err != nil {
 		return CapacityReportWire{}, err
 	}

@@ -263,7 +263,6 @@ export interface CapacityReportWire {
     "superlinear": boolean;
     "extrapolation_cap": number;
     "recommended_tasks": number;
-    "upper_tasks": number;
 
     /**
      * BelowDefault: the recommendation is under the default limit. The
@@ -287,12 +286,6 @@ export interface CapacitySampleWire {
  */
 export interface CapacityStepWire {
     "tasks": number;
-
-    /**
-     * Band is "recommended" (within the recommended share of memory) or
-     * "upper" (between that and the upper share; needs the warning).
-     */
-    "band": string;
     "estimated_seconds": number;
     "estimated_bytes": number;
     "slow": boolean;

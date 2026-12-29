@@ -5,6 +5,8 @@ package kernel
 
 import (
 	"errors"
+	"fmt"
+	"runtime"
 	"testing"
 )
 
@@ -326,4 +328,38 @@ func TestDefaultLevelingHorizonUsedWhenUnset(t *testing.T) {
 		t.Fatalf("UnplacedTaskIDs = %v, want empty", res.UnplacedTaskIDs)
 	}
 	approx(t, "B.ES", tasks["B"].ES, 1)
+}
+
+// Levelling kept a full row of days for each resource, so 5,000 resources
+// that each work for a few days of a long schedule took gigabytes.
+func TestLevelingMemoryDoesNotGrowWithDaysAResourceIsNotBooked(t *testing.T) {
+	const resources = 256
+	allocated := func(startDay int) uint64 {
+		tasks := map[string]*Task{"lead": {ID: "lead", Duration: float64(startDay)}}
+		for i := range resources {
+			id := fmt.Sprintf("resource-%d", i)
+			tasks[id] = &Task{
+				ID: id, Duration: 2,
+				Links:       []Link{{Pred: "lead", Type: FinishToStart}},
+				Assignments: []Assignment{{Resource: id, Units: 1}},
+			}
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		if _, err := LevelResourcesWithOptions(tasks, ResourceCapacityPlan{}, LevelingOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		runtime.ReadMemStats(&after)
+		for i := range resources {
+			if got := tasks[fmt.Sprintf("resource-%d", i)].ES; got != float64(startDay) {
+				t.Fatalf("task %d starts on day %v, want %d", i, got, startDay)
+			}
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	early, late := allocated(1), allocated(18_000)
+	// Two full rows of 18,000 days for each resource are 74 MB.
+	if late > early+8<<20 {
+		t.Fatalf("booking the same work 18,000 days later raised allocated bytes from %d to %d", early, late)
+	}
 }
