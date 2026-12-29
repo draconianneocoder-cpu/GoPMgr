@@ -779,8 +779,8 @@ schedule at a time.
 
 `TestListDocumentSummariesKeepProjectKindAndTimestampOrder` checks project, kind and order in
 both schema shapes, with a document whose text is missing. `TestAdminViewLoadsOnlyWhatItShows`
-views a project with a 24 MiB histogram and a 24 MiB document: each view allocated 25 MB before
-and must now stay below half of that. Six faults were planted and caught. The web view was not measured.
+views a project with a 4 MiB histogram and a 4 MiB document, and each view must allocate less than half
+of either. With 24 MiB each view had allocated 25 MB before the change. Six faults were planted and caught. The web view was not measured.
 
 `ListCharts`, `ListScheduleBaselines` and `ListDocuments` are no longer methods of the app: no
 window called the first two, and the third has no caller left. The tests that used them read the same records

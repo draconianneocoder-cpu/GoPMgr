@@ -231,7 +231,7 @@ func TestAdminViewWarnsAboutABrokenAuditTrail(t *testing.T) {
 // The view shows schedules and document titles. A histogram and a document's
 // text can be tens of megabytes, and it shows neither.
 func TestAdminViewLoadsOnlyWhatItShows(t *testing.T) {
-	const large = 24 << 20
+	const large = 4 << 20
 	padding := `{"note":"` + strings.Repeat("x", large) + `"}`
 	app, _ := viewerFixtureAppWithPreparation(t, func(d *db.Database) {
 		proj, err := d.GetProject()
