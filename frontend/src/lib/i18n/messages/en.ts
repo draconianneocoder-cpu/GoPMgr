@@ -38,6 +38,14 @@ export const en = {
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
   'chartConflict.leave': 'Back to dashboard',
   // Shown when an error stopped the open page from updating.
+  'help.sigma.phases.title': 'Moving between phases',
+  'help.sigma.phases.body':
+    'The bar at the top of a project shows the phase it is in. Select a finished phase to read or change its tools; the project stays where it is. Advance Phase moves the project on once the tollgate checks pass.',
+  'help.sigma.statistics.step': 'Descriptive Statistics',
+  'help.sigma.statistics.body': '— mean, standard deviation and count of values that you type or import. Results are not saved.',
+  'help.sigma.capability.step': 'Process Capability',
+  'help.sigma.capability.body': '— Cp, Cpk, sigma level and DPMO of the same values between two specification limits. Results are not saved.',
+  'help.sigma.controlChart': 'For a baseline process signature, create a Control Chart from the Dashboard.',
   'pageFailure.title': 'Something went wrong on this page',
   'pageFailure.advice':
     'What you see may be incomplete or out of date. Open the page again to continue. If an editor has unsaved changes, GoPMgr asks about them first.',

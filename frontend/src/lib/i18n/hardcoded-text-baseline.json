@@ -45,7 +45,7 @@
   "lib/components/help/HelpFeatures.svelte": 468,
   "lib/components/help/HelpMethodologies.svelte": 281,
   "lib/components/help/HelpOverview.svelte": 36,
-  "lib/components/help/HelpReference.svelte": 195,
+  "lib/components/help/HelpReference.svelte": 191,
   "lib/components/help/HelpTroubleshooting.svelte": 84,
   "lib/components/help/HelpTutorials.svelte": 66,
   "lib/components/project/BudgetPanel.svelte": 9,
@@ -64,13 +64,13 @@
   "lib/components/project/ScenarioChartEditor.svelte": 15,
   "lib/components/project/StakeholderManager.svelte": 32,
   "lib/components/project/TimelineView.svelte": 9,
-  "lib/components/sigma/SigmaControlPlan.svelte": 19,
+  "lib/components/sigma/SigmaControlPlan.svelte": 5,
   "lib/components/sigma/SigmaFishbone.svelte": 7,
   "lib/components/sigma/SigmaParetoChart.svelte": 3,
-  "lib/components/sigma/SigmaProjectView.svelte": 36,
+  "lib/components/sigma/SigmaProjectView.svelte": 33,
   "lib/components/sigma/SigmaSIPOC.svelte": 15,
   "lib/components/sigma/SigmaSolutionMatrix.svelte": 18,
   "lib/components/sigma/SigmaVoCCTQ.svelte": 20,
   "lib/components/sigma/SigmaWorkspace.svelte": 12,
-  "lib/components/sigma/TollgateChecklist.svelte": 3
+  "lib/components/sigma/TollgateChecklist.svelte": 1
 }
