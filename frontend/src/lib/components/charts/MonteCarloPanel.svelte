@@ -97,8 +97,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     });
   }
 
+  // Levelling of this chart may wait for the simulation. Its wait ends first:
+  // the backend can handle two calls at once, and levelling would start if
+  // the simulation were stopped before it.
   onDestroy(() => {
-    if (activity) stop();
+    if (!activity) return;
+    stopRequested = true;
+    void desktopApi.StopWaitingWork('levelling').catch(() => {}).then(() => { if (activity) stop(); });
   });
 
   function oneDecimal(n: number): string {
@@ -179,7 +184,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <p role="alert" class="mt-2 break-words text-xs text-amber-300">{error}</p>
   {/if}
   <!-- Present while empty, so that a screen reader announces each change. -->
-  <p role="status" class="break-words text-xs text-cyan-300" class:mt-2={notice}>{notice}</p>
+  <p role="status" class={['break-words text-xs text-cyan-300', { 'mt-2': notice }]}>{notice}</p>
 {/snippet}
 
 <section aria-labelledby="monte-carlo-title" aria-busy={activity !== null}>
@@ -206,9 +211,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
   <div class="mt-2 h-1.5 overflow-hidden rounded bg-slate-950">
     <div
-      class="h-full rounded bg-cyan-500 transition-all"
+      class={['h-full rounded bg-cyan-500 transition-all', { 'animate-pulse': activity === 'run' }]}
       style:width={activity === 'run' || result ? '100%' : '0%'}
-      class:animate-pulse={activity === 'run'}
     ></div>
   </div>
   {#if about === 'run'}{@render outcome()}{/if}

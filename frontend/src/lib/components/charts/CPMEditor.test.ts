@@ -555,6 +555,31 @@ describe('CPMEditor closed while levelling waits', () => {
     expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling');
   });
 
+  // The backend may handle both stops at once. Levelling that waits for the
+  // simulation would start if the simulation were stopped first.
+  it('ends the wait before it stops the simulation that levelling waits for', async () => {
+    const ended: (() => void)[] = [];
+    const app = installApp({
+      LevelChartResources: vi.fn(() => new Promise(() => {})),
+      RunChartMonteCarlo: vi.fn(() => new Promise(() => {})),
+      StopSimulations: vi.fn(async () => {}),
+      StopWaitingWork: vi.fn(() => new Promise<void>((resolve) => { ended.push(resolve); })),
+    });
+    const { getByRole, getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(app.RunChartMonteCarlo).toHaveBeenCalled());
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+
+    unmount();
+    await waitFor(() => expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(app.StopSimulations).not.toHaveBeenCalled();
+    ended.forEach((end) => end());
+    await waitFor(() => expect(app.StopSimulations).toHaveBeenCalledTimes(1));
+  });
+
   // Nothing waits yet while the edits are saved first, so there is nothing
   // for the stop to end; the editor must not ask for levelling afterwards.
   it('does not ask for levelling when it closes during the save before it', async () => {
