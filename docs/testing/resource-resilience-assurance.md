@@ -582,6 +582,65 @@ NOT RUN: PERT and network charts in the app, the web views on Ubuntu and Windows
 8 GB computer. **Open:** the memory for 50,000 tasks, and an agreed limit for an open chart.
 A separate model, not an independent human, reviewed the plan and the code.
 
+### Drawing the visible part of the Gantt editor (MI-10)
+
+The Gantt editor built a table row, a bar and a list entry for every task and link: 239,215
+page elements for 10,000 tasks. Since 2026-12-29 its table, its bars and its list of links hold
+only what is in the window or within one window of it, as the CPM diagram does. The first and
+last row, and the focused one with its two neighbours, are always there. The table tells
+assistive technology how many rows it has and the number of each row.
+
+The two lists for a new link still hold every task. Their tasks are now in a group, because
+WebKit goes through a whole list again for each option that is added to it directly: 10,000
+took 3.8 s, and 0.03 s in a group.
+
+**Measured** in the page used for MI-9, on the reference computer at `741d346b`, two runs each
+except where the table says one. Highest memory of the web process in MiB, and the time until
+the chart was there:
+
+| Gantt | Everything built (`538eeb5a`) | Visible part |
+| --- | ---: | ---: |
+| 1,000 tasks, opened | 352–356 | 118, 0.2 s |
+| 2,000 tasks, opened | 597–621 | 161–163, 0.2 s |
+| 10,000 tasks, opened | 2,348 (one run), 6.3 s | 401–402, 0.9 s |
+| 10,000 tasks, scrolled from corner to corner and back | not run | 1,484–1,568 |
+| 50,000 tasks, opened | not run | 1,378–1,379, 10.9 s |
+
+The page held 21,297 elements for 10,000 tasks, of which about 20,000 are the options of the
+two lists.
+
+**In the app** (unsigned local build, macOS 27, throwaway project), highest memory of the web
+process, one run each except where the table says two:
+
+| Gantt | Everything built | Visible part |
+| --- | ---: | ---: |
+| 10,000 tasks, opened | 17 GB after about half a minute, not drawn, stopped | 258 and 280 MB (two runs) |
+| 10,000 tasks, after the steps below | not reached | 404 MB |
+| 50,000 tasks, opened | not run | 858 MB |
+
+Why the old editor needed so much more in the app than in the measuring page was not examined.
+So a figure from that page can be far too low for the app.
+
+Seen in the app with 10,000 tasks: rows and links after a jump to the end; a changed task name
+that was still there after reopening; Tab from a box that was scrolled out of view goes to the
+next box and scrolls to it; a list for a new link opens, takes typed letters, and the new link
+is stored.
+
+`GanttEditor.test.ts` and `GanttBars.test.ts` cover what is built, scrolling, editing after
+scrolling and the tab order. Of 27 planted faults the tests caught 26. The other one changed
+which link is deleted only when a gap stands before it, and no test deletes that one.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 to MEM-05 | N/A for this change: it adds no queue or limit. Opening a chart is not admitted or counted |
+| MEM-06 to MEM-10 | N/A: no worker, retry or stored state |
+| MEM-11 | Partly: **a screen reader that browses the editor finds only the rows and links that are built.** The user guide says so. No screen reader was run |
+| MEM-12 | No MEM-T case was run |
+
+NOT RUN: the web views on Ubuntu and Windows, and an 8 GB computer. **Open:** the memory for
+50,000 tasks, an agreed limit for an open chart, and the activity, cause and effect, WBS and
+workflow editors, which build everything.
+
 ### Password settings (MI-6)
 
 Since 2026-12-28, `auth.VerifyPassword` refuses a stored hash that asks for
