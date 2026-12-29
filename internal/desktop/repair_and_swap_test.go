@@ -346,12 +346,17 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 }
 
 // A swap that fails before closing anything (for example, the snapshot
-// failed its check) keeps the same, still-working handle.
+// failed its check) keeps the handle that the repair works with, and a damage
+// notice that was dismissed stays dismissed.
 func TestRepairAndSwapKeepsTheOpenHandleWhenTheSwapFailsBeforeClosingIt(t *testing.T) {
 	app, _ := openHealableProject(t)
-	before := app.requireDB()
+	if check := mustCheckOpenProject(t, app); !check.Damaged {
+		t.Fatalf("check on opening = %+v, want the damage found", check)
+	}
+	app.DismissOpenProjectCheck()
+	var before *db.Database
 	swapErr := errors.New("swap: encrypted snapshot integrity: file is not a database")
-	failSwapWith(t, func(*db.Database, string) error { return swapErr })
+	failSwapWith(t, func(d *db.Database, _ string) error { before = d; return swapErr })
 
 	if _, err := app.RepairAndSwap(); !errors.Is(err, swapErr) {
 		t.Fatalf("RepairAndSwap = %v, want the swap error", err)
@@ -361,5 +366,57 @@ func TestRepairAndSwapKeepsTheOpenHandleWhenTheSwapFailsBeforeClosingIt(t *testi
 	}
 	if _, err := app.ListStakeholders(""); err != nil {
 		t.Fatalf("ListStakeholders after the failed swap: %v", err)
+	}
+	if check := mustCheckOpenProject(t, app); !check.Dismissed {
+		t.Fatalf("damage notice after the failed repair = %+v, want it still dismissed", check)
+	}
+}
+
+// A save that is under way when the repair starts must be in the repaired
+// project if it is reported as stored. The repair used to copy the project
+// without it and move the old file aside, and the save then went into that
+// file (REL-54). Another write keeps the save waiting here.
+func TestRepairAndSwapKeepsASaveThatIsUnderWay(t *testing.T) {
+	t.Parallel()
+	app, _ := openHealableProject(t)
+	tx, err := app.requireDB().Conn.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := make(chan error, 1)
+	go func() {
+		_, err := app.SaveDocument(db.Document{Kind: "charter_word", Title: "Late"})
+		saved <- err
+	}()
+	time.Sleep(300 * time.Millisecond) // The save now waits for the other write.
+
+	repaired := make(chan error, 1)
+	go func() {
+		_, err := app.RepairAndSwap()
+		repaired <- err
+	}()
+	var repairErr error
+	finished := false
+	select {
+	case repairErr = <-repaired:
+		finished = true
+	case <-time.After(2 * time.Second):
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	saveErr := <-saved
+	if !finished {
+		repairErr = <-repaired
+	}
+	if saveErr != nil || repairErr != nil {
+		t.Fatalf("save = %v, repair = %v; want both to finish", saveErr, repairErr)
+	}
+	documents, err := app.ListDocuments("")
+	if err != nil || len(documents) != 1 {
+		t.Fatalf("documents after the repair = %d, %v; want the save that was reported as stored", len(documents), err)
+	}
+	if ok, err := app.requireDB().CheckIntegrity(); err != nil || !ok {
+		t.Fatalf("integrity of the repaired project = %v, %v", ok, err)
 	}
 }

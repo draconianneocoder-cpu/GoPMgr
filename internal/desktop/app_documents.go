@@ -588,7 +588,9 @@ func (a *App) DismissOpenProjectCheck() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.openCheck != nil && a.openCheck.db == a.db {
-		a.openCheck.result.Dismissed = true
+		dismissed := *a.openCheck // CheckOpenProject reads the old one without the lock
+		dismissed.result.Dismissed = true
+		a.openCheck = &dismissed
 	}
 }
 
@@ -599,10 +601,11 @@ func (a *App) DismissOpenProjectCheck() {
 // project was closed" (docs/ERROR_HANDLING.md).
 var ErrRepairClosedProject = errors.New("The repair could not finish, so the project was closed. Reopen it from the project list.")
 
-// RepairAndSwap runs InformativeSelfHeal and, when it wrote a healed
-// snapshot, swaps that snapshot into place and refreshes `a.db`. It holds
-// the write lock throughout, so no call can open another project or read
-// the handle mid-swap. A leftover .bak from an earlier run is never swapped
+// RepairAndSwap checks the open project and, if it is damaged, swaps in a
+// copy rebuilt from what can be read and refreshes `a.db`. It holds the write
+// lock throughout, so no call can open another project or read the handle
+// mid-swap, and it lets the saves that had started end before it makes the
+// copy (takeProjectLocked). A leftover .bak from an earlier run is never swapped
 // in: it is an older copy of the project, and swapping it over a healthy
 // database would silently roll the project back.
 func (a *App) RepairAndSwap() (db.RepairResult, error) {
@@ -615,19 +618,26 @@ func (a *App) RepairAndSwap() (db.RepairResult, error) {
 		return db.RepairResult{}, errors.New("no project open")
 	}
 
-	result, err := d.InformativeSelfHeal(path)
-	if err != nil || !result.Success || result.Snapshot == "" {
-		if err == nil && result.Success {
-			// Healthy now: the next CheckOpenProject re-checks.
-			a.openCheck = nil
-		}
+	result, err := d.DiagnoseForRepair()
+	if err != nil {
+		return result, err
+	}
+	if result.Success {
+		// Healthy now: the next CheckOpenProject re-checks.
+		a.openCheck = nil
+		return result, nil
+	}
+	if d, err = a.takeProjectLocked(d, path, dek); err != nil {
+		result.Log = append(result.Log, "Could not start the repair: "+err.Error())
+		return result, err
+	}
+	if result, err = d.RebuildCopy(path, result); err != nil {
 		return result, err
 	}
 	afterRepairHeal()
 	// db.IsEncryptedFile's own error branch here (os.Open failing on
-	// the live path, which InformativeSelfHeal above just proved
-	// readable) needs a permission-based fixture this repo has
-	// already judged too fragile for its test suite for the same
+	// the live path, which takeProjectLocked above just opened) needs
+	// a permission-based fixture this repo has already judged too fragile for its test suite for the same
 	// class of branch (see repair_selfheal_test.go's documented
 	// deferral of the non-IsNotExist stat-live branch: root bypasses
 	// permission checks, a mid-test panic leaves an unremovable temp
@@ -670,6 +680,49 @@ func (a *App) RepairAndSwap() (db.RepairResult, error) {
 	result.DamagedCopy = path + ".corrupt"
 	result.Log = append(result.Log, "Checked the rebuilt copy and swapped it in. The damaged file is kept as "+result.DamagedCopy+".")
 	return result, nil
+}
+
+// repairWait is how long a repair waits for the saves under way. The last of
+// them may itself wait up to 30 s for its turn and then write for about 10 s.
+const repairWait = time.Minute
+
+var errRepairProjectBusy = errors.New("the project is still being saved, so it was not repaired; try again")
+
+// takeProjectLocked replaces the project's handle d by one that no other call
+// has yet, once the calls that still use d have ended. A save that had started
+// is then in the file and in the copy that the repair makes of it. Without
+// this it could reach the old file after the copy was made, be reported as
+// stored and be lost at the swap (REL-54). A call that only now turns to d
+// fails. Must be called with a.mu held for writing.
+func (a *App) takeProjectLocked(d *db.Database, path string, dek []byte) (*db.Database, error) {
+	encrypted, err := db.IsEncryptedFile(path)
+	if err != nil {
+		return nil, err
+	}
+	open := db.InitDB
+	if encrypted {
+		open = func(path string) (*db.Database, error) { return db.InitEncryptedDB(path, dek) }
+	}
+	// Opened first, so that a file that cannot be opened again stays open.
+	own, err := open(path)
+	if err != nil {
+		return nil, err
+	}
+	if a.openCheck != nil && a.openCheck.db == d {
+		a.openCheck = &openProjectCheck{db: own, result: a.openCheck.result}
+	}
+	a.db = own
+	a.adminSvc = admin.NewService(own)
+	a.sigmaSvc = service.NewProjectService(own)
+	ctx, cancel := context.WithTimeout(context.Background(), repairWait)
+	defer cancel()
+	if err := d.CloseAndWait(ctx); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errRepairProjectBusy
+		}
+		return nil, err
+	}
+	return own, nil
 }
 
 // recoverFromFailedSwapLocked leaves the App on a working database after a

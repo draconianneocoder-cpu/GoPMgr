@@ -8,6 +8,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // versionedChart saves a new chart and returns it.
@@ -137,7 +138,7 @@ func TestSaveChartRefusesAChangeMadeDuringTheSave(t *testing.T) {
 
 	mine := c
 	mine.Title = "Saved here"
-	err = saveBehindWrite(t, other, func(tx *sql.Tx) error {
+	err = saveBehindWrite(t, other, 200*time.Millisecond, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE charts SET title = 'Saved elsewhere', version = version + 1 WHERE id = ?`, c.ID)
 		return err
 	}, func() error {
@@ -177,7 +178,7 @@ func TestImportedScheduleRechecksAfterAnotherConnectionWrites(t *testing.T) {
 			t.Cleanup(func() { _ = other.Close() })
 
 			tc.edit(&project)
-			err = saveBehindWrite(t, other, func(tx *sql.Tx) error {
+			err = saveBehindWrite(t, other, 200*time.Millisecond, func(tx *sql.Tx) error {
 				if _, err := tx.Exec(`UPDATE project SET start_date = ?, country_code = ? WHERE id = ?`,
 					project.StartDate, project.CountryCode, project.ID); err != nil {
 					return err

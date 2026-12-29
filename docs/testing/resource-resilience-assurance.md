@@ -71,6 +71,78 @@ preceding delimiter. This measures the helper only. Memory still scales
 with the selected text, which can include very long lines. Whole-process
 MEM-02 qualification remains open.
 
+### Waiting for another save (MI-8)
+
+SQLite lets one write at a time change a project file. A second one waits, and until
+2026-12-28 it gave up after 5 s with "database is locked". The user's change was then
+not stored. Since then it waits up to 30 s.
+
+**Reproduced.** On local Ubuntu 26.04 amd64, the minimum computer, one save updated a
+large chart in an encrypted project and a second, small save started 1.5 s later.
+
+| Chart | Update took | Small save before | Small save now |
+| ---: | ---: | --- | --- |
+| 41.8 MB | 6.7 s | failed after 5.0 s | stored after 5.1 s |
+| 64.9 MB | 10.4 s | failed after 5.0 s | stored after 8.8 s |
+
+With two updates of 64.9 MB started first, the small save was stored after the first of
+them, 10.2 s after the start, and all three were done after 20.5 s.
+
+**Why 30 s.** One call from the window can carry at most 64 MiB (67.1 MB), and a chart
+grows on the way, because its text is sent as a JSON string. These charts are near that
+limit: 60.0 MB of tasks is 66.9 MB when sent, and 33.2 MB of text that is mostly
+quotation marks is 66.2 MB. The first column of the first four rows used a chart of
+64.9 MB, slightly more than the window can send. The figures are the seconds for which
+one write kept the project locked, seen from another connection on the same computer,
+one run each.
+
+| Write | Tasks | Quotation marks |
+| --- | ---: | ---: |
+| Create the chart | 3.9 | 3.9 |
+| Update it | 10.1 | 8.9 |
+| Set a baseline | 3.8 | 3.9 |
+| Delete the chart | 7.2 | 5.8 |
+| Copy it into a scenario | 3.6 | 3.8 |
+| Update the scenario's chart | 9.1 | 8.9 |
+| Make a baseline of the scenario | 5.6 | 5.8 |
+| Delete the scenario | 2.2 | 1.2 |
+
+So 30 s lets a save wait for two of the longest ones. `TestSaveWaitsForALongWrite` holds
+a write for 6 s, and failed before the change.
+
+**What else waits.** Opening a project that is up to date takes no write lock: it took
+2 ms while another connection held one. The first opening after an upgrade that changes
+the project's tables does take it, and the window does not answer until it has ended.
+Closing a project and signing out do not wait for a save, which then still ends and is
+stored. A repair replaces the file, so such a save could be lost. It now lets the saves
+end first ([REL-54](../STATUS.md#known-defects)). Closing the window waits for running saves, as
+before, so a save that waits can delay it by up to 30 s. That needs another program that
+keeps the file locked, because each write measured here ended sooner. Connections that only
+read, and the account, catalog and deletion records, still wait 5 s; none of them writes
+charts.
+
+**Where the time goes.** A new version of a 20.8 MB chart kept an encrypted project
+locked for these times, in milliseconds (the last of three updates):
+
+| Step | Mac | Ubuntu |
+| --- | ---: | ---: |
+| Read the stored chart, and check that it is not a protected WBS | 161 | 332 |
+| Write the chart | 276 | 516 |
+| Read it back | 137 | 259 |
+| Make the audit entry's JSON | 162 | 414 |
+| Hash the entry | 69 | 273 |
+| Write the entry | 357 | 621 |
+| Commit | 71 | 53 |
+
+Writing and hashing take about 60%, so a shorter lock alone would not have fixed this.
+Reading back and the JSON are the parts that could still go. A save no longer reads the
+stored chart once more, before it takes the lock, only to check which project it is in.
+
+**Limits.** A save still fails if the writes ahead of it take more than 30 s, or if another
+program keeps the file locked that long. SQLite does not keep a queue, so a waiting save
+can be overtaken. Windows was not measured, nor were charts above the window's limit,
+such as an import can make.
+
 ### Audit event hashing (MR-0)
 
 Every save, baseline and approval appends an audit event that holds the record
@@ -111,7 +183,7 @@ The export did not improve measurably, and neither did a save with Wails' copies
 the Mac, where the ranges overlap. A save's highest Go heap stayed near
 200 MB, because other steps of the save reach it too. The time that a save keeps
 the project locked did not change measurably (1.0 s on the Mac, 2.0 to 2.1 s on
-Ubuntu), so MI-8 is as before.
+Ubuntu), so MI-8 was as before (fixed later that day, [below](#waiting-for-another-save-mi-8)).
 
 A chart whose text is mostly quotation marks is the worst case, because each
 layer of JSON makes them longer. One update of such a chart (34 MB) had these

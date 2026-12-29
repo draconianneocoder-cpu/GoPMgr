@@ -122,7 +122,7 @@ func (a *App) SaveChart(c db.Chart) (db.Chart, error) {
 		return db.Chart{}, err
 	}
 	if c.ID != "" {
-		if _, err := chartForProject(d, p.ID, c.ID); err != nil {
+		if err := d.CheckChartProject(p.ID, c.ID); err != nil {
 			return db.Chart{}, err
 		}
 	}
@@ -197,7 +197,7 @@ func (a *App) DeleteChart(id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := chartForProject(d, p.ID, id); err != nil {
+	if err := d.CheckChartProject(p.ID, id); err != nil {
 		if errors.Is(err, db.ErrNoChart) {
 			return nil
 		}
@@ -315,7 +315,7 @@ func (a *App) ListScheduleBaselines(chartID string) ([]db.Baseline, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := chartForProject(d, proj.ID, chartID); err != nil {
+	if err := d.CheckChartProject(proj.ID, chartID); err != nil {
 		return nil, err
 	}
 	return baselinesForProject(d, proj.ID, chartID)
