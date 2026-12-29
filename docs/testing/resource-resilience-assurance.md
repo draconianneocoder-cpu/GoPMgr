@@ -599,8 +599,9 @@ them because a test then waits until its time limit. No fault was planted in the
 **Built application.** On 2026-12-29 the application built from `235a1fcd` ran on macOS 27 arm64 with throwaway data,
 while a small script held the lock in place of a second copy. **Measure this computer** waited, and the notice named
 "A task in another open copy of GoPMgr". When the script gave the lock back, the measurement ran, and the script then had
-to wait 5.0 s for it. **Stop waiting** ended a second wait at once, with the reason beside the button. Two copies also
-started on one data folder.
+to wait 5.0 s for it. **Stop waiting** ended a second wait, with the reason in the same panel. While the task waited, the
+panel already said "Measuring this computer", and the notice covered part of the page below it. A second copy's process
+also started on the same data folder; its window was not looked at.
 
 ### The memory of a Windows computer is read (MEM-01)
 
