@@ -583,10 +583,12 @@ describe('CPMEditor closed while levelling waits', () => {
   // Nothing waits yet while the edits are saved first, so there is nothing
   // for the stop to end; the editor must not ask for levelling afterwards.
   it('does not ask for levelling when it closes during the save before it', async () => {
+    // The added node is saved once with the new layout and once for levelling.
     let stored!: () => void;
+    const storage = new Promise<void>((resolve) => { stored = resolve; });
     const app = installApp({
       LevelChartResources: vi.fn(async () => ({ pinned: 0 })),
-      SaveChart: vi.fn((c: unknown) => new Promise((resolve) => { stored = () => resolve(c); })),
+      SaveChart: vi.fn(async (c: unknown) => { await storage; return c; }),
     });
     const { getByRole, getByText, unmount } = render(CPMEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());

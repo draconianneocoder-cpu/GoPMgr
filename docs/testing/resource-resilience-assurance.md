@@ -372,6 +372,11 @@ now ends first (`CPMEditor.test.ts`, which failed before). At `840c546f` the sam
 run once on a schedule that was not levelled, wrote nothing to the project's write-ahead
 log and left the dates as they were. Levelling run on purpose afterwards changed both.
 
+A last review found one more way in the CPM editor: when the user left while the edits
+were being saved, levelling was still asked for afterwards. Its test had passed only
+because its second save never ended. The test now lets every save end, failed, and
+passes with the fix. This was tested in jsdom, not in the app.
+
 NOT RUN in the app: a second task while a save dialog is open, because the dialog blocks
 the page; the Gantt editor; and the windows on Ubuntu and Windows.
 
