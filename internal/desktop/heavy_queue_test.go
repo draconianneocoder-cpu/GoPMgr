@@ -1,0 +1,377 @@
+// SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package desktop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"gopmgr/internal/db"
+	"gopmgr/internal/documents"
+)
+
+// Two simulations at once would double the memory one is held to, so the
+// second waits for the first instead of being refused.
+func TestSimulationsRunOneAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var q heavyQueue
+		first, err := q.enter(heavySimulation, context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := make(chan *heavyTask, 2)
+		for range 2 {
+			go func() {
+				sim, err := q.enter(heavySimulation, context.Background(), nil)
+				if err != nil {
+					t.Errorf("a waiting simulation was refused: %v", err)
+				}
+				next <- sim
+			}()
+		}
+		synctest.Wait()
+		if len(next) != 0 {
+			t.Fatal("a second simulation started beside the first")
+		}
+		first.leave()
+		second := <-next
+		first.leave() // it has no turn to give up any more
+		synctest.Wait()
+		if len(next) != 0 {
+			t.Fatal("leaving twice gave up another simulation's turn")
+		}
+		second.leave()
+		(<-next).leave()
+	})
+}
+
+// A stop reaches every simulation asked for before it, running or waiting,
+// and none asked for after it.
+func TestStoppingEndsRunningAndWaitingSimulations(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var q heavyQueue
+		running, err := q.enter(heavySimulation, context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waiting := make(chan error, 1)
+		go func() {
+			_, err := q.enter(heavySimulation, context.Background(), nil)
+			waiting <- err
+		}()
+		synctest.Wait()
+
+		reason := errors.New("why")
+		q.stop(func(heavyKind, bool) error { return reason })
+		if got := context.Cause(running.ctx); !errors.Is(got, reason) {
+			t.Errorf("running simulation ended with %v, want %v", got, reason)
+		}
+		if got := <-waiting; !errors.Is(got, reason) {
+			t.Errorf("waiting simulation got %v, want %v", got, reason)
+		}
+		running.leave()
+
+		next, err := q.enter(heavySimulation, context.Background(), nil)
+		if err != nil {
+			t.Fatalf("a simulation asked for after the stop was refused: %v", err)
+		}
+		if err := next.ctx.Err(); err != nil {
+			t.Errorf("a simulation asked for after the stop is stopped: %v", err)
+		}
+		next.leave()
+	})
+}
+
+// Each of these ends the project or the session a simulation is working
+// for. The host context is the one closing the window cancels before it
+// waits for running calls, so a simulation that ignored it kept the
+// application open until it had finished.
+func TestSimulationsStopWithTheirProjectSessionAndApplication(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "alice-password", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	acceptNoRecoveryCodes(t, app)
+	file, err := app.CreateProject("Simulated", "", "", "")
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	host, closeWindow := context.WithCancel(context.Background())
+	defer closeWindow()
+
+	for _, tc := range []struct {
+		name string
+		end  func() error
+		want error
+	}{
+		{"stop", func() error { app.StopSimulations(); return nil }, errSimulationStopped},
+		{"another project opens", func() error { _, err := app.OpenProject(file.Path); return err }, errSimulationProjectClosed},
+		{"the project file is encrypted", func() error { return encryptOpenProject(app, file.Path) }, errSimulationProjectClosed},
+		{"the project closes", app.CloseProject, errSimulationProjectClosed},
+		{"sign-out", app.Logout, errSessionChanged},
+		{"the window closes", func() error { closeWindow(); return nil }, errSimulationStopped},
+	} {
+		if app.requireUser() != nil {
+			if _, err := app.OpenProject(file.Path); err != nil {
+				t.Fatalf("OpenProject: %v", err)
+			}
+		}
+		sim, err := app.heavy.enter(heavySimulation, host, nil)
+		if err != nil {
+			t.Fatalf("%s: enter: %v", tc.name, err)
+		}
+		if err := tc.end(); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		select {
+		case <-sim.ctx.Done():
+			if got := context.Cause(sim.ctx); !errors.Is(got, tc.want) {
+				t.Errorf("%s: the simulation ended with %v, want %v", tc.name, got, tc.want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: the simulation was not stopped", tc.name)
+		}
+		sim.leave()
+	}
+}
+
+// encryptOpenProject closes the project to encrypt its file. This file is
+// encrypted already, so the encryption itself is refused after that.
+func encryptOpenProject(app *App, path string) error {
+	_, err := app.EncryptProjectAtRest(path)
+	if app.requireDB() != nil {
+		return fmt.Errorf("the project is still open: %w", err)
+	}
+	return nil
+}
+
+// waitUntilQueued returns when a task of this kind waits for its turn, and
+// fails the test if call ends first.
+func waitUntilQueued(t *testing.T, app *App, kind heavyKind, done <-chan error) {
+	t.Helper()
+	deadline := time.After(30 * time.Second)
+	for {
+		app.heavy.mu.Lock()
+		waiting := len(app.heavy.tasks) > 1 && app.heavy.tasks[len(app.heavy.tasks)-1].kind == kind
+		app.heavy.mu.Unlock()
+		if waiting {
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("%s did not wait for its turn: err = %v", kind, err)
+		case <-deadline:
+			t.Fatalf("%s neither waits nor ends", kind)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+// heavyCalls starts each task that can need much memory as the window does,
+// or, where it opens a dialog first, from the point after the dialog.
+func heavyCalls(app *App, chartID, importPath string) map[string]struct {
+	kind heavyKind
+	call func() error
+} {
+	sections := []documents.ReportSection{{ScheduleAudit: &documents.ScheduleAuditSection{ChartID: chartID}}}
+	type entry = struct {
+		kind heavyKind
+		call func() error
+	}
+	return map[string]entry{
+		"RunChartMonteCarlo":              {heavySimulation, func() error { _, err := app.RunChartMonteCarlo(chartID, 10, 1); return err }},
+		"ExportChartMonteCarloRiskReport": {heavyRiskReport, func() error { _, err := app.ExportChartMonteCarloRiskReport(chartID, 10, 1); return err }},
+		"ImportMSPDIChartWithOptions": {heavyScheduleImport, func() error {
+			_, err := app.importMSPDIChartWithPicker(allMSPDIFields, func(string) (string, error) { return importPath, nil })
+			return err
+		}},
+		"MeasureImportCapacity": {heavyMeasurement, func() error { _, err := app.MeasureImportCapacity(); return err }},
+		"ImportDatasetForAnalysis": {heavyTableImport, func() error {
+			_, err := app.importDataset(context.Background(), importPath, app.heavyScope())
+			return err
+		}},
+		"LevelChartResources":       {heavyLevelling, func() error { _, err := app.LevelChartResources(chartID, "", false, false); return err }},
+		"PreviewSplitLeveling":      {heavySplitPreview, func() error { _, err := app.PreviewSplitLeveling(chartID); return err }},
+		"GenerateResourceHistogram": {heavyHistogram, func() error { _, err := app.GenerateResourceHistogram(chartID); return err }},
+		"AuditSchedule":             {heavyScheduleAudit, func() error { _, err := app.AuditSchedule(context.Background(), chartID, "", ""); return err }},
+		"ExportScheduleReportCSV":   {heavyScheduleExport, func() error { _, err := app.ExportScheduleReportCSV(); return err }},
+		"ExportProjectICS":          {heavyCalendarExport, func() error { _, err := app.ExportProjectICS(false); return err }},
+		"PreflightCombinedReport":   {heavyReportCheck, func() error { _, err := app.PreflightCombinedReport(sections, CombinedReportOptions{}); return err }},
+		"ExportCombinedReport":      {heavyReport, func() error { _, err := app.ExportCombinedReport("Pack", "", sections); return err }},
+		"ExportCombinedReportSigned": {heavyReport, func() error {
+			_, err := app.exportCombinedReportSignedWithRuntime("Signed", "", sections, "", "", padesExportRuntime{})
+			return err
+		}},
+		"ExportCombinedReportGnuPG": {heavyReport, func() error { _, err := app.ExportCombinedReportGnuPG("Sidecar", "", sections, "key"); return err }},
+	}
+}
+
+func heavyTestApp(t *testing.T) (*App, *db.Database, db.Chart, string) {
+	t.Helper()
+	app, d, chart := newMonteCarloTestApp(t)
+	path := filepath.Join(t.TempDir(), "schedule.xml")
+	if err := os.WriteFile(path, []byte(sampleImportXML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return app, d, chart, path
+}
+
+// Each of these may use the memory set for all heavy work, so none starts
+// beside another one. The user can end the wait, and then nothing was done.
+// Saving goes on meanwhile.
+func TestHeavyTasksWaitForTheirTurn(t *testing.T) {
+	t.Parallel()
+	app, d, chart, path := heavyTestApp(t)
+	running, err := app.heavy.enter(heavyReport, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer running.leave()
+	for name, tc := range heavyCalls(app, chart.ID, path) {
+		done := make(chan error, 1)
+		go func() { done <- tc.call() }()
+		waitUntilQueued(t, app, tc.kind, done)
+
+		chart.Title += "."
+		if chart, err = app.SaveChart(chart); err != nil {
+			t.Fatalf("%s: saving while it waits: %v", name, err)
+		}
+
+		app.StopWaitingWork(string(tc.kind))
+		want := errHeavyWaitStopped
+		if tc.kind == heavySimulation || tc.kind == heavyRiskReport {
+			want = errSimulationStopped // MonteCarloPanel.svelte matches its text
+		}
+		if err := <-done; !errors.Is(err, want) {
+			t.Errorf("%s: err = %v, want %v", name, err, want)
+		}
+	}
+	if err := running.ctx.Err(); err != nil {
+		t.Errorf("the running task was stopped with the waiting ones: %v", err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(app.user.DataDir, "exports")); err == nil && len(entries) > 0 {
+		t.Errorf("tasks that did not start wrote %d files", len(entries))
+	}
+	if charts, err := d.ListCharts(chart.ProjectID, ""); err != nil || len(charts) != 1 {
+		t.Errorf("tasks that did not start left %d charts, want the 1 before them (%v)", len(charts), err)
+	}
+}
+
+// The user has chosen a project, perhaps also a file name, before the wait.
+// The task must not go on with another project, or with the handle that a
+// repair has replaced without closing the project.
+func TestHeavyTasksDoNotStartForAnotherProject(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(app *App, other *db.Database){
+		"closed":   func(app *App, _ *db.Database) { _ = app.CloseProject() },
+		"replaced": func(app *App, other *db.Database) { app.mu.Lock(); app.db = other; app.mu.Unlock() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for call, any := range heavyCalls(nil, "", "") {
+				// A simulation reads its chart again from the project then open.
+				if !any.kind.needsProject() || any.kind.simulates() {
+					continue
+				}
+				app, _, chart, path := heavyTestApp(t)
+				_, other, _ := newMonteCarloTestApp(t)
+				tc := heavyCalls(app, chart.ID, path)[call]
+				running, err := app.heavy.enter(heavyTableImport, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				done := make(chan error, 1)
+				go func() { done <- tc.call() }()
+				waitUntilQueued(t, app, tc.kind, done)
+				change(app, other)
+				if err := running.ctx.Err(); err != nil {
+					t.Errorf("%s: a task that needs no project was stopped: %v", call, err)
+				}
+				running.leave()
+				want := map[string]error{"closed": errHeavyProjectClosed, "replaced": errHeavyProjectChanged}[name]
+				if err := <-done; !errors.Is(err, want) {
+					t.Errorf("%s: err = %v, want %v", call, err, want)
+				}
+				if entries, err := os.ReadDir(filepath.Join(app.user.DataDir, "exports")); err == nil && len(entries) > 0 {
+					t.Errorf("%s did not start and wrote %d files", call, len(entries))
+				}
+			}
+		})
+	}
+}
+
+// Leaving the risk panel stops simulations. That must not end another task
+// that waits, and a call that its page has cancelled must stop waiting.
+func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app App
+		var mu sync.Mutex
+		var last HeavyWorkWire // what the window shows: it ignores older states
+		app.heavy.changed = func(s HeavyWorkWire) {
+			mu.Lock()
+			defer mu.Unlock()
+			if s.Revision > last.Revision {
+				last = s
+			}
+		}
+		running, err := app.heavy.enter(heavySimulation, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, leavePage := context.WithCancel(context.Background())
+		results := map[heavyKind]chan error{}
+		order := make(chan heavyKind, 4)
+		for _, tc := range []struct {
+			kind heavyKind
+			call context.Context
+		}{{heavyRiskReport, nil}, {heavyScheduleExport, nil}, {heavyScheduleAudit, page}, {heavyLevelling, nil}} {
+			done := make(chan error, 1)
+			results[tc.kind] = done
+			go func() {
+				task, err := app.heavy.enter(tc.kind, nil, tc.call)
+				if err == nil {
+					order <- tc.kind
+					task.leave()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+		}
+		want := []heavyKind{heavyRiskReport, heavyScheduleExport, heavyScheduleAudit, heavyLevelling}
+		if last.Running != heavySimulation || !slices.Equal(last.Waiting, want) {
+			t.Errorf("the window was told %+v, want the simulation running and %v waiting", last, want)
+		}
+
+		app.StopSimulations()
+		leavePage()
+		synctest.Wait()
+		if err := <-results[heavyRiskReport]; !errors.Is(err, errSimulationStopped) {
+			t.Errorf("waiting risk report: %v, want %v", err, errSimulationStopped)
+		}
+		if err := <-results[heavyScheduleAudit]; !errors.Is(err, context.Canceled) {
+			t.Errorf("cancelled audit: %v, want %v", err, context.Canceled)
+		}
+		if len(order) != 0 {
+			t.Fatal("a task started before the running one had left")
+		}
+		running.leave()
+		synctest.Wait()
+		if first, second := <-order, <-order; first != heavyScheduleExport || second != heavyLevelling {
+			t.Errorf("started %s, then %s; want the order they were asked for in", first, second)
+		}
+		synctest.Wait()
+		if last.Running != "" || len(last.Waiting) != 0 {
+			t.Errorf("the window was last told %+v, want nothing running or waiting", last)
+		}
+	})
+}

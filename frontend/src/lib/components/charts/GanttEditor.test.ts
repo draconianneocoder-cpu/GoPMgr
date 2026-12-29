@@ -37,6 +37,7 @@ function installApp(overrides: Partial<AppMock> = {}): AppMock {
     CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => ({})),
     LevelChartResources: vi.fn(async () => ({ pinned: 0, split_labels: ['A'] })),
+    StopWaitingWork: vi.fn(async () => {}),
     PreviewSplitLeveling: vi.fn(async () => ({ split_task_labels: ['A'], resolves_overallocation: true })),
     SetScheduleBaseline: vi.fn(async () => undefined),
     ...overrides,
@@ -474,7 +475,10 @@ describe('GanttEditor replaced while levelling runs', () => {
     await fireEvent.click(getByText('Level (split)'));
     await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
     const layouts = app.LayoutChart.mock.calls.length;
+    expect(app.StopWaitingWork).not.toHaveBeenCalled();
     unmount();
+    // Levelling that still waits for its turn would change the chart later.
+    expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling');
     finish();
     await new Promise((r) => setTimeout(r, 20));
     expect(app.LayoutChart.mock.calls.length).toBe(layouts);

@@ -366,7 +366,8 @@ export function AttachCostEntryFile(costEntryID: string): $CancellablePromise<$m
  *
  * reportingDate is the status date as YYYY-MM-DD, or empty for none.
  * profile is "default" (or empty) or "dcma-style". ctx is the frontend
- * call's own context, so cancelling the call stops the audit.
+ * call's own context, so cancelling the call stops the audit, or its wait for
+ * another heavy task.
  */
 export function AuditSchedule(chartID: string, reportingDate: string, profile: string): $CancellablePromise<schedaudit$0.Result> {
     return $Call.ByName("gopmgr/internal/desktop.App.AuditSchedule", chartID, reportingDate, profile);
@@ -1573,7 +1574,7 @@ export function RestoreProjectArchive(): $CancellablePromise<$models.ProjectFile
  * RunChartMonteCarlo runs probabilistic scheduling for a CPM chart
  * using each task's optional DurationEstimate. Tasks without an
  * estimate use their deterministic Duration. It waits while another
- * simulation runs, and StopSimulations stops it.
+ * heavy task runs, and StopSimulations stops it.
  */
 export function RunChartMonteCarlo(chartID: string, iterations: number, workers: number): $CancellablePromise<kernel$0.SimResult> {
     return $Call.ByName("gopmgr/internal/desktop.App.RunChartMonteCarlo", chartID, iterations, workers);
@@ -1921,6 +1922,14 @@ export function SigmaSaveVoC(projectID: string, data: domain$0.VoCData): $Cancel
  */
 export function StopSimulations(): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.StopSimulations");
+}
+
+/**
+ * StopWaitingWork ends the heavy tasks of one kind, or of every kind if it
+ * is empty, that still wait for their turn. The running one goes on.
+ */
+export function StopWaitingWork(kind: string): $CancellablePromise<void> {
+    return $Call.ByName("gopmgr/internal/desktop.App.StopWaitingWork", kind);
 }
 
 /**

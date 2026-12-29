@@ -476,12 +476,12 @@ func (a *App) ComputeScheduleEVM(chartID, asOfDate string) (kernel.EVMetrics, er
 // RunChartMonteCarlo runs probabilistic scheduling for a CPM chart
 // using each task's optional DurationEstimate. Tasks without an
 // estimate use their deterministic Duration. It waits while another
-// simulation runs, and StopSimulations stops it.
+// heavy task runs, and StopSimulations stops it.
 func (a *App) RunChartMonteCarlo(chartID string, iterations int, workers int) (kernel.SimResult, error) {
 	if a.requireDB() == nil {
 		return kernel.SimResult{}, errors.New("no project open")
 	}
-	sim, err := a.simulations.enter(a.ctx)
+	sim, err := a.heavy.enter(heavySimulation, a.ctx, nil)
 	if err != nil {
 		return kernel.SimResult{}, err
 	}
@@ -499,9 +499,9 @@ type chartSimulation struct {
 }
 
 // simulateChart loads the chart and simulates it, on as many workers as the
-// computer has memory for. The caller has its turn (simulationQueue), so
-// that a waiting simulation holds no schedule and only one counts on that
-// memory. It returns no result with an error.
+// computer has memory for. The caller has its turn (heavyQueue), so
+// that a waiting simulation holds no schedule and only one task counts on
+// that memory. It returns no result with an error.
 func (a *App) simulateChart(ctx context.Context, chartID string, iterations int, workers int) (chartSimulation, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -580,7 +580,7 @@ func (a *App) ExportChartMonteCarloRiskReport(chartID string, iterations int, wo
 	if u == nil || a.requireDB() == nil {
 		return "", errors.New("not signed in or no project open")
 	}
-	sim, err := a.simulations.enter(a.ctx)
+	sim, err := a.heavy.enter(heavyRiskReport, a.ctx, nil)
 	if err != nil {
 		return "", err
 	}
@@ -684,10 +684,16 @@ func levelingStrategyFor(s string) kernel.LevelingStrategy {
 // days and its working-day runs are persisted as node WorkSegments (which
 // the Gantt renders as split bars).
 func (a *App) LevelChartResources(chartID string, strategy string, priorityCritical, allowSplitting bool) (LevelResult, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	if d == nil {
 		return LevelResult{}, errors.New("no project open")
 	}
+	task, err := a.startHeavy(heavyLevelling, scope, nil)
+	if err != nil {
+		return LevelResult{}, err
+	}
+	defer task.leave()
 	proj, err := d.GetProject()
 	if err != nil {
 		return LevelResult{}, err
@@ -864,10 +870,16 @@ type SplitLevelingPreview struct {
 // starts only, so splitting is surfaced there as guidance; the Gantt view
 // applies it through LevelChartResources with allowSplitting.
 func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	if d == nil {
 		return SplitLevelingPreview{}, errors.New("no project open")
 	}
+	task, err := a.startHeavy(heavySplitPreview, scope, nil)
+	if err != nil {
+		return SplitLevelingPreview{}, err
+	}
+	defer task.leave()
 	proj, err := d.GetProject()
 	if err != nil {
 		return SplitLevelingPreview{}, err
@@ -940,10 +952,16 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 // The bar chart's config carries {"source_chart_id": ...} so repeated
 // generation updates the same chart instead of accumulating copies.
 func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	if d == nil {
 		return db.Chart{}, errors.New("no project open")
 	}
+	task, err := a.startHeavy(heavyHistogram, scope, nil)
+	if err != nil {
+		return db.Chart{}, err
+	}
+	defer task.leave()
 	proj, err := d.GetProject()
 	if err != nil {
 		return db.Chart{}, err
@@ -1240,7 +1258,7 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 		// .xml or any other extension: attempt the MSPDI parser (it fails
 		// clearly if the content is not MSPDI XML).
 		if !a.mspdiActivity.TryRLock() {
-			return db.Chart{}, errors.New("an MSPDI capacity measurement is running; wait for it to finish and retry the import")
+			return db.Chart{}, errors.New("an MSPDI capacity measurement is running or waiting to run; wait for it to finish and retry the import")
 		}
 		defer a.mspdiActivity.RUnlock()
 
@@ -1256,6 +1274,11 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 		if info.Size() > maxMSPDIImportSize {
 			return db.Chart{}, mspdiImportTooLargeErr()
 		}
+		task, err := a.startHeavy(heavyScheduleImport, heavyScope{db: target.db, epoch: target.epoch}, nil)
+		if err != nil {
+			return db.Chart{}, err
+		}
+		defer task.leave()
 		f, err := os.Open(path) // #nosec G304 -- user-selected import file; size-checked above.
 		if err != nil {
 			return db.Chart{}, err

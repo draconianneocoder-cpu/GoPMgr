@@ -327,7 +327,7 @@ describe('an edit made while levelling runs', () => {
     let finish!: () => void;
     let fail!: (err: Error) => void;
     const level = vi.fn();
-    const b = backend('cpm', { nodes: [], edges: [] }, { LevelChartResources: level });
+    const b = backend('cpm', { nodes: [], edges: [] }, { LevelChartResources: level, StopWaitingWork: vi.fn(async () => {}) });
     level.mockImplementation(() => {
       const read = b.stored();
       return new Promise((resolve, reject) => {

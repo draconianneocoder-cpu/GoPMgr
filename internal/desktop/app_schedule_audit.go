@@ -43,12 +43,19 @@ var auditProfiles = map[string]func() schedaudit.Profile{
 //
 // reportingDate is the status date as YYYY-MM-DD, or empty for none.
 // profile is "default" (or empty) or "dcma-style". ctx is the frontend
-// call's own context, so cancelling the call stops the audit.
+// call's own context, so cancelling the call stops the audit, or its wait for
+// another heavy task.
 func (a *App) AuditSchedule(ctx context.Context, chartID, reportingDate, profile string) (schedaudit.Result, error) {
-	d := a.requireDB()
+	scope := a.heavyScope()
+	d := scope.db
 	if d == nil {
 		return schedaudit.Result{}, errors.New("no project open")
 	}
+	task, err := a.startHeavy(heavyScheduleAudit, scope, ctx)
+	if err != nil {
+		return schedaudit.Result{}, err
+	}
+	defer task.leave()
 	r, err := runChartAudit(ctx, d, chartID, reportingDate, profile)
 	if err != nil {
 		return schedaudit.Result{}, err

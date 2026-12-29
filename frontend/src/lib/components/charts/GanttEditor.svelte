@@ -363,6 +363,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     destroyed = true;
     window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
+    // Levelling that has not started must not change the chart later.
+    if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (statusTimer) clearTimeout(statusTimer);
   });
 </script>

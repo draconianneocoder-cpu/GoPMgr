@@ -533,6 +533,8 @@ not routed directly.
   onDestroy(() => {
     destroyed = true;
     stopAutosave?.();
+    // Levelling that has not started must not change the chart later.
+    if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;

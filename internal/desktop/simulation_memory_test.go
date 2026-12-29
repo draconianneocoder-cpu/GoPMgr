@@ -23,9 +23,10 @@ func useMemory(t *testing.T, mem sysmem.Info, err error) {
 	t.Cleanup(func() { capacityMemory = old })
 }
 
-// The rule approved on 2026-12-26: fewer workers first, then a refusal. The
-// figures are worked out by hand from a quarter of installed memory, half of
-// what is free where that is known, and 1 GiB where memory cannot be read.
+// The rules approved on 2026-12-26 and 28: fewer workers first, then a
+// refusal. The figures are worked out by hand from a quarter of installed
+// memory; half of what is free where that is known, and 1 GB less than that;
+// and 1 GiB where memory cannot be read.
 func TestSimulationWorkersFitTheMemoryAllowed(t *testing.T) {
 	const mib = 1 << 20
 	unread := errors.New("cannot read memory")
@@ -42,7 +43,9 @@ func TestSimulationWorkersFitTheMemoryAllowed(t *testing.T) {
 		{"one just fits", sysmem.Info{Total: 8 * gib}, nil, 1048 * mib, 1000 * mib, 10, 1, ""},
 		{"one byte too many", sysmem.Info{Total: 8 * gib}, nil, 1048*mib + 1, 1000 * mib, 10, 0, "on this computer"},
 		{"the schedule alone is too large", sysmem.Info{Total: 8 * gib}, nil, 3 * gib, 1, 10, 0, "on this computer"},
-		{"little is free", sysmem.Info{Total: 32 * gib, Available: gib, AvailableKnown: true}, nil, 12 * mib, 100 * mib, 10, 5, ""},
+		{"little is free", sysmem.Info{Total: 32 * gib, Available: 4 * gib, AvailableKnown: true}, nil, 48 * mib, 500 * mib, 10, 4, ""},
+		{"so little is free that saving needs it", sysmem.Info{Total: 32 * gib, Available: 1_500_000_000, AvailableKnown: true}, nil, 100_000_000, 100_000_000, 10, 4, ""},
+		{"less is free than saving needs", sysmem.Info{Total: 32 * gib, Available: 999_999_999, AvailableKnown: true}, nil, 1, 1, 10, 0, "free now"},
 		{"plenty is free", sysmem.Info{Total: 8 * gib, Available: 7 * gib, AvailableKnown: true}, nil, 48 * mib, 500 * mib, 10, 4, ""},
 		{"too little is free", sysmem.Info{Total: 32 * gib, Available: gib, AvailableKnown: true}, nil, 500 * mib, 100 * mib, 10, 0, "free now"},
 		{"nothing is free", sysmem.Info{Total: 32 * gib, AvailableKnown: true}, nil, 1, 1, 10, 0, "free now"},

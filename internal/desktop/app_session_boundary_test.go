@@ -37,6 +37,7 @@ var sessionFree = map[string]string{
 	"DismissOpenProjectCheck": "drops the open-project warning, if any",
 	"DiscardRecoveryCodes":    "drops pending recovery codes, if any",
 	"StopSimulations":         "stops running simulations, if any",
+	"StopWaitingWork":         "stops work that waits for its turn, if any",
 
 	// The application shell.
 	"EnableNativeCloseGuard": "window close handling",

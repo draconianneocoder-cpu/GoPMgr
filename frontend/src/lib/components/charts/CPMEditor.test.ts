@@ -72,6 +72,7 @@ function installApp(overrides: Partial<AppMock> = {}): AppMock {
     CountScheduleBaselines: vi.fn(async () => 0),
     CompareScheduleBaseline: vi.fn(async () => ({})),
     ListStakeholders: vi.fn(async () => []),
+    StopWaitingWork: vi.fn(async () => {}),
     ...overrides,
   };
   desktopApiMock.current = app;
@@ -539,6 +540,19 @@ describe('CPMEditor levelling during a save', () => {
     await fireEvent.click(getByText('Level'));
     expect(await findByText('Your latest changes could not be saved, so levelling did not run.')).toBeInTheDocument();
     expect(app.LevelChartResources).not.toHaveBeenCalled();
+  });
+});
+
+describe('CPMEditor closed while levelling waits', () => {
+  it('ends the wait, so that the chart is not levelled later', async () => {
+    const app = installApp({ LevelChartResources: vi.fn(() => new Promise(() => {})) });
+    const { getByText, unmount } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await fireEvent.click(getByText('Level'));
+    await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+    expect(app.StopWaitingWork).not.toHaveBeenCalled();
+    unmount();
+    expect(app.StopWaitingWork).toHaveBeenCalledWith('levelling');
   });
 });
 

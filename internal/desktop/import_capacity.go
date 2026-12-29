@@ -399,9 +399,14 @@ func (a *App) MeasureImportCapacity() (CapacityReportWire, error) {
 		return CapacityReportWire{}, errors.New("GoPMgr cannot read this computer's memory on this system, so it cannot measure it; set the limit by hand")
 	}
 	if !a.mspdiActivity.TryLock() {
-		return CapacityReportWire{}, errors.New("an MSPDI import or capacity measurement is already running; wait for it to finish and retry the measurement")
+		return CapacityReportWire{}, errors.New("an MSPDI import or capacity measurement is already running or waiting to run; wait for it to finish and retry the measurement")
 	}
 	defer a.mspdiActivity.Unlock()
+	task, err := a.startHeavy(heavyMeasurement, heavyScope{epoch: s.epoch}, nil)
+	if err != nil {
+		return CapacityReportWire{}, err
+	}
+	defer task.leave()
 
 	mem, err := capacityMemory()
 	if err != nil {
