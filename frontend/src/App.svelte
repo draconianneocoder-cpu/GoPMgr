@@ -21,6 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { applyTheme, readCachedTheme, rememberTheme } from './lib/theme';
   import { autosave } from './lib/autosave.svelte';
   import { keepTypedText } from './lib/exact-typing';
+  import { heavyWork } from './lib/heavy-work.svelte';
   import { pageFailure } from './lib/page-failure.svelte';
   import { showToast } from './lib/toast.svelte';
   import { shouldAutoCheckForUpdates } from './lib/update-gate';
@@ -378,8 +379,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <!-- The notices stay at the bottom of the window but have their own place at the
      end of the page, so that whatever they cover can be scrolled clear of them.
-     The unsaved-changes prompt covers them. -->
-<div class={['pointer-events-none sticky bottom-0 w-fit max-w-sm', navigation.pending ? 'z-40' : 'z-[9998]']}>
+     The unsaved-changes prompt covers a page failure, but not a waiting task:
+     its save may be what waits. -->
+<div class={['pointer-events-none sticky bottom-0 w-fit max-w-sm', navigation.pending && !heavyWork.shown ? 'z-40' : 'z-[9998]']}>
   <PageFailureNotice />
   <HeavyWorkNotice />
 </div>

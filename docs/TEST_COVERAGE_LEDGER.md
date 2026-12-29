@@ -1024,7 +1024,7 @@ A lock on a file that one process at a time can hold, and that the system gives 
 | --- | --- | --- | --- | --- |
 | `filelock_test.go` (added 2026-12-29) | 2 | `Try` on macOS, Linux and Windows | second process, killed | MEM-01: a lock that stays after a crash would stop every large task for good. Another process holds the lock, this one is refused, the other is killed, and the lock is free. A file that cannot be locked gives another error than one that is held, because a caller waits only for the second. `TestLockHolder` is the other process and is skipped otherwise. |
 
-## `internal/fonts` — 90.0%
+## `internal/fonts` — 89.9%
 
 TrueType font catalog/embedding for generated PDFs.
 
