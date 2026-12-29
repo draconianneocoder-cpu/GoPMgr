@@ -9,7 +9,7 @@ last_reviewed = "2026-12-04"
 claim_ids = ["page.docs"]
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md"
 [[params.sources]]
 label = "docs/INSTALL.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/cbff0290b7a7dac003e12a937acd79f64753c48a/docs/INSTALL.md"
@@ -42,22 +42,22 @@ its requirements and features differ.
 
 ## Find a feature in the user guide
 
-The [user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md) covers every screen, with a table of contents, a subject
+The [user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md) covers every screen, with a table of contents, a subject
 index and a glossary. Common starting points:
 
 | I want to… | Read |
 | --- | --- |
-| Set up a project's calendar, currency and signing | [Project Settings](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#project-settings) |
-| Build a schedule and use constraints | [Scheduling constraints](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#scheduling-constraints) |
-| Track budget, costs and earned value | [Budget and cost control](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#stakeholders-timeline-budget-and-cost-control) |
-| Run sprints and a Kanban board | [Kanban, sprints and DORA](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#kanban-sprints-and-dora) |
-| Create charts | [Charts](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#charts) |
-| Write documents and combined reports | [Documents](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#documents-and-combined-reports) |
-| Exchange files with Microsoft Project | [Import and export](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#schedule-import-and-export) |
-| Sign a PDF | [PDF signing](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#pdf-signing) |
-| Recover a password or encrypted project | [Recovery codes](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#recovery-codes-and-encryption) |
-| Back up and restore a project | [Backups](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#project-backups) |
-| Work from the keyboard | [Shortcuts and accessibility](https://github.com/draconianneocoder-cpu/GoPMgr/blob/b5e2240b5f70c243f5f587176b456814d2a5b2d4/docs/user-guide.md#keyboard-shortcuts-and-accessibility) |
+| Set up a project's calendar, currency and signing | [Project Settings](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#project-settings) |
+| Build a schedule and use constraints | [Scheduling constraints](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#scheduling-constraints) |
+| Track budget, costs and earned value | [Budget and cost control](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#stakeholders-timeline-budget-and-cost-control) |
+| Run sprints and a Kanban board | [Kanban, sprints and DORA](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#kanban-sprints-and-dora) |
+| Create charts | [Charts](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#charts) |
+| Write documents and combined reports | [Documents](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#documents-and-combined-reports) |
+| Exchange files with Microsoft Project | [Import and export](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#schedule-import-and-export) |
+| Sign a PDF | [PDF signing](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#pdf-signing) |
+| Recover a password or encrypted project | [Recovery codes](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#recovery-codes-and-encryption) |
+| Back up and restore a project | [Backups](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#project-backups) |
+| Work from the keyboard | [Shortcuts and accessibility](https://github.com/draconianneocoder-cpu/GoPMgr/blob/717d5a23ffc6130f5789d0d8f04edcd4bd79248b/docs/user-guide.md#keyboard-shortcuts-and-accessibility) |
 
 ## Get help
 

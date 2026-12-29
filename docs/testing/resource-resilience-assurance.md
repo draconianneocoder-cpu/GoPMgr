@@ -466,7 +466,7 @@ appears where the task's other errors do.
 
 | Requirement | State for this path |
 | --- | --- |
-| MEM-01 | Partial: installed memory, and on Linux what is free. Not a container's limit, Windows or other copies of GoPMgr |
+| MEM-01 | Partial: installed memory, and on Linux what is free and, since the [change below](#a-memory-limit-set-for-gopmgr-counts-mem-01), a container's limit. Not Windows or other copies of GoPMgr |
 | MEM-02, MEM-03 | Partial: every large task is estimated before it loads and held to one share. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document and whole-file work are not |
 | MEM-04 | Partial: a task that is too large is refused with the reason and is not left waiting |
 | MEM-05 | Partial: every large task leaves 1 GB for saving where the system says what is free, except tasks of up to 64 MB |
@@ -488,6 +488,59 @@ Both tests were extended and now catch them.
 the reading. A chart that names its list "Nodes" is counted by its bytes only. Charter
 documents that a calendar export reads are not counted. The list of what one task keeps was
 measured, not proved.
+
+### A memory limit set for GoPMgr counts (MEM-01)
+
+Linux can limit the memory of a group of programs. A container and a systemd unit are such
+control groups. When a group passes its limit, the kernel ends its programs, however much memory the
+computer has. GoPMgr read only the memory of the whole computer. In a container of 512 MiB on a
+computer of 32 GB it allowed one task 8 GB. A program that is ended this way loses the edits that are not saved yet.
+
+**Since 2026-12-29** `internal/sysmem` reads the groups that GoPMgr is in, up to the topmost that it can
+see. The lowest `memory.max` or `memory.high` (above which the kernel slows the programs down) takes the place
+of installed memory if it is lower. What is free is the least of what the computer says and what each limit
+leaves. The contents of files, which the kernel drops when memory is needed, count as free, as in the
+kernel's own figure for the computer. Every large task and the import measurement use this reading.
+
+The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
+is the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
+MEM-01. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
+1 GiB, or less if the computer's own memory allows less.
+
+**What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
+allowed. This computer limits GoPMgr to 524 MB. Split it into smaller charts, or raise that memory limit". The
+import measurement now says "Total memory" where it said "Installed memory".
+
+**Measured** on Ubuntu 26.04 amd64 with 32.5 GB, by the reader before (`857c5f8e`) and after (`cb082b43`):
+
+| GoPMgr runs in | Before, total | After, total / free |
+| --- | ---: | ---: |
+| No limited group | 32,517 MB | 32,517 / 29,978 MB |
+| A systemd scope, `MemoryMax=2G` | 32,517 MB | 2,147 / 2,146 MB |
+| A systemd scope, `MemoryHigh=1G` | 32,517 MB | 1,074 / 1,072 MB |
+| Docker, 512 MiB, with its own view of the groups or the computer's | 32,517 MB | 537 / 535 MB |
+| Docker without a limit | 32,517 MB | 32,517 / 29,964 MB |
+| A slice of 3 GiB, its scope without a limit | not run | 3,221 / 3,219 MB |
+| The same, while another program in the slice holds 1 GB | not run | 3,221 / 2,214 MB |
+| A scope of 2 GiB, after writing and reading a file of 1.5 GB | not run | 2,147 / 2,104 MB |
+
+A project with 100,000 tasks was levelled in scopes of 400 MiB and 500 MiB without swap, three times with
+each version, by a test program that calls the methods of `App`. Before, the kernel ended the program all
+six times, after the project was open and levelling had begun. After, levelling was refused all six times and
+the program went on. Signing in and opening a project take no turn and have no limit of their own.
+
+| Requirement | State for this path |
+| --- | --- |
+| MEM-01 | Partial: installed memory, a control group's limit, and what is free on Linux. Not Windows, other copies of GoPMgr, version 1 of control groups, limits set with `ulimit`, or a limit outside a container that the container cannot see |
+| MEM-02, MEM-03, MEM-05 | Partial, as before, now against the lower limit. The web view's processes count as used when they are in the same group |
+| MEM-04, MEM-11 | Partial: the refusal names the limit. NOT RUN in the built application |
+| MEM-06 to MEM-10 | Unchanged |
+| MEM-12 | Results are unchanged. No independent human review |
+
+MEM-T01 is NOT RUN as an acceptance case. **Tests and planted faults:** `group_test.go` reads 17 layouts of groups with
+figures worked out by hand, on every system. 22 faults were planted in the reading, the limit and the messages,
+and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
+computers that run the tests set no limit.
 
 ### Imports, histograms and levelling keep a chart small enough to save (MI-4)
 

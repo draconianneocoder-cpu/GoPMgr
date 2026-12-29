@@ -138,7 +138,7 @@ describe('ImportLimitsSection measurement', () => {
   it('says what it measures and reports the computer and the cost per task', async () => {
     const { utils } = await measured();
     expect(utils.getByText(t('importLimits.scope'))).toBeInTheDocument();
-    expect(utils.getByText(/Installed memory: 16 GB\./)).toBeInTheDocument();
+    expect(utils.getByText(/Total memory: 16 GB\./)).toBeInTheDocument();
     expect(utils.getByText(/How much memory is available is not known here/)).toBeInTheDocument();
     expect(utils.getByText(/Processors: 10\./)).toBeInTheDocument();
     expect(utils.getByText(/used up to 5 kB of memory and 0\.1 ms per task/)).toBeInTheDocument();
