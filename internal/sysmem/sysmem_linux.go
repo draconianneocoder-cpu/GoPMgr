@@ -18,13 +18,11 @@ func read() (Info, error) {
 		return Info{}, err
 	}
 	info := Info{Total: uint64(si.Totalram) * uint64(si.Unit)} //nolint:unconvert // Totalram is narrower on 32-bit Linux.
-	f, err := os.Open("/proc/meminfo")
-	if err != nil {
-		return info, nil
+	if f, err := os.Open("/proc/meminfo"); err == nil {
+		defer func() { _ = f.Close() }()
+		if avail, err := parseMemAvailable(f); err == nil {
+			info.Available, info.AvailableKnown = avail, true
+		}
 	}
-	defer func() { _ = f.Close() }()
-	if avail, err := parseMemAvailable(f); err == nil {
-		info.Available, info.AvailableKnown = avail, true
-	}
-	return info, nil
+	return info.within(os.DirFS("/"))
 }

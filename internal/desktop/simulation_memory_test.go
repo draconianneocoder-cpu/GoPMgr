@@ -55,6 +55,10 @@ func TestSimulationWorkersFitTheMemoryAllowed(t *testing.T) {
 		{"memory cannot be read", sysmem.Info{}, unread, 24 * mib, 200 * mib, 10, 5, ""},
 		{"a reading of nothing", sysmem.Info{}, nil, 24 * mib, 200 * mib, 10, 5, ""},
 		{"too large where memory cannot be read", sysmem.Info{}, unread, gib, 1, 10, 0, "cannot read"},
+		{"too large for a limit set for GoPMgr", sysmem.Info{Total: 2_000_000_000, Available: 2_000_000_000, AvailableKnown: true, Limited: true}, nil, 500_000_000, 1, 10, 0,
+			"more than the 500 MB allowed. This computer limits GoPMgr to 2000 MB. Split the schedule into smaller charts, or raise that limit"},
+		{"little is free within that limit", sysmem.Info{Total: 2_000_000_000, Available: 300_000_000, AvailableKnown: true, Limited: true}, nil, 64_000_000, 1, 10, 0,
+			"more than the 64 MB it may use of what is free now. This computer limits GoPMgr to 2000 MB. Close other programs or raise that limit, then try again"},
 		{"a sum past what a uint64 holds", sysmem.Info{Total: 8 * gib}, nil, 2, math.MaxUint64, 10, 0, "on this computer"},
 	} {
 		got, err := memoryLimitFor(tc.mem, tc.memErr).workers(tc.fixed, tc.perWorker, tc.requested)
