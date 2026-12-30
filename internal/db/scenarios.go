@@ -288,6 +288,9 @@ func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) 
 	baselineData := "{}"
 	if baselineID != "" {
 		baseline, err := db.GetBaseline(baselineID)
+		if inherited && errors.Is(err, ErrNoBaseline) {
+			return ScenarioChart{}, fmt.Errorf("scenario chart: %w; choose another source baseline, or none, for the scenario first", err)
+		}
 		if err != nil {
 			return ScenarioChart{}, err
 		}

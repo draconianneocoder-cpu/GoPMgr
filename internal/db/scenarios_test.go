@@ -5,6 +5,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -392,4 +393,17 @@ func TestScenarioSourceBaselineIsOnlyForItsOwnChart(t *testing.T) {
 			}
 		})
 	}
+
+	// Older versions stored any text that was typed, and deleting a chart deletes
+	// its baselines.
+	t.Run("a baseline that no longer exists", func(t *testing.T) {
+		scenario.SourceBaselineID = "typed by hand"
+		if _, err := d.SaveScenario(scenario); err != nil {
+			t.Fatal(err)
+		}
+		_, err := d.BranchScenarioChart(scenario.ID, chart.ID, "")
+		if !errors.Is(err, ErrNoBaseline) || !strings.Contains(err.Error(), "choose another source baseline, or none, for the scenario") {
+			t.Fatalf("copy with a missing source baseline: err = %v, want the way out", err)
+		}
+	})
 }
