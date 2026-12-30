@@ -407,10 +407,6 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 	if err != nil {
 		return "", err
 	}
-	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
-	fail := func(stage string, err error) {
-		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("%s: %v", stage, err), "")
-	}
 	stamp := time.Now().UTC().Format("20060102-150405")
 	outPath, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), fmt.Sprintf("%s-%s-signed.pdf", sanitizeFilename(reportTitle), stamp), ".pdf", "Export signed combined report")
 	if err != nil {
@@ -427,6 +423,10 @@ func (a *App) exportCombinedReportSignedWithRuntime(
 		return "", err
 	}
 	defer task.leave()
+	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
+	fail := func(stage string, err error) {
+		logCombinedReportSignatureFailure(d, proj.ID, reportID, reportTitle, subtitle, sections, fmt.Sprintf("%s: %v", stage, err), "")
+	}
 	timestampConfig, err := runtime.timestamp(d)
 	if err != nil {
 		fail("timestamp settings", err)
@@ -504,8 +504,6 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 	if err != nil {
 		return GnuPGExportResult{}, err
 	}
-	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
-
 	pdfPath, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), fmt.Sprintf("%s-%s.pdf", sanitizeFilename(reportTitle), time.Now().UTC().Format("20060102-150405")), ".pdf", "Export GnuPG-signed combined report")
 	if err != nil {
 		return GnuPGExportResult{}, err
@@ -521,6 +519,7 @@ func (a *App) ExportCombinedReportGnuPG(reportTitle, subtitle string, sections [
 		return GnuPGExportResult{}, err
 	}
 	defer task.leave()
+	reportID := combinedReportCheckpointID(proj.ID, reportTitle, subtitle, sections)
 	pdfPath, err = a.exportCombinedReportToPath(d, u, reportTitle, subtitle, sections, CombinedReportOptions{Mode: documents.ReportModeDraft}, pdfPath)
 	task.leave() // GnuPG may ask for a passphrase, which can take any time
 	if err != nil {

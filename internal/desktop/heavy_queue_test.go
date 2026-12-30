@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -384,6 +385,114 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 	})
 }
 
+// The running report does not consume one of the 16 waiting places.
+func TestHeavyWaitingLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app App
+		first, err := app.heavy.enter(heavyReport, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer first.leave()
+		newest, _ := shownStates(&app.heavy)
+		done := make(chan error, 18)
+		enqueue := func(kind heavyKind) {
+			go func() {
+				task, err := app.heavy.enter(kind, nil, nil)
+				if task != nil {
+					task.leave()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+		}
+		enqueue(heavyHistogram)
+		for range 15 {
+			enqueue(heavyScheduleAudit)
+		}
+		before := newest()
+		if len(before.Waiting) != 16 || len(done) != 0 {
+			t.Fatal("could not fill all 16 waiting places")
+		}
+		enqueue(heavyLevelling)
+		if len(done) != 1 || newest().Revision != before.Revision {
+			app.StopWaitingWork("")
+			t.Fatal("overflow must return immediately without a queue update")
+		}
+		if err := <-done; err == nil || err.Error() != "16 large tasks are already waiting. Try again when a place is free." {
+			t.Errorf("overflow: %v", err)
+		}
+		app.StopWaitingWork(string(heavyHistogram))
+		if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+			t.Fatal(err)
+		}
+		enqueue(heavyLevelling)
+		after := newest()
+		if len(after.Waiting) != 16 || after.Waiting[15] != heavyLevelling || after.Running != heavyReport {
+			t.Errorf("retry did not join the back of the queue: %+v", after)
+		}
+		app.StopWaitingWork("")
+		for range 16 {
+			if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+				t.Errorf("accepted call: %v", err)
+			}
+		}
+	})
+}
+
+// One stop must not send the window a succession of waiting lists that
+// still include tasks the user just stopped.
+func TestStopWaitingPublishesSurvivorsTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app App
+		first, err := app.heavy.enter(heavyReport, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := []heavyKind{heavyScheduleAudit, heavyHistogram, heavyScheduleAudit, heavyLevelling, heavyScheduleAudit}
+		done := make(chan error, len(kinds))
+		for _, kind := range kinds {
+			go func() {
+				task, err := app.heavy.enter(kind, nil, nil)
+				if task != nil {
+					task.leave()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+		}
+
+		events := make(chan HeavyWorkWire, len(kinds)+1)
+		app.heavy.changed = func(s HeavyWorkWire) { events <- s }
+		app.StopWaitingWork(string(heavyScheduleAudit))
+		synctest.Wait()
+		app.heavy.changed = nil
+		if len(events) != 1 {
+			t.Errorf("one stop published %d updates, want one", len(events))
+		}
+		close(events)
+		for s := range events {
+			if s.Running != heavyReport || !slices.Equal(s.Waiting, []heavyKind{heavyHistogram, heavyLevelling}) {
+				t.Errorf("after stopping audits: %+v", s)
+			}
+		}
+		if len(done) != 3 || first.ctx.Err() != nil {
+			t.Fatalf("finished %d calls, running report error %v", len(done), first.ctx.Err())
+		}
+		for range 3 {
+			if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+				t.Errorf("audit returned %v", err)
+			}
+		}
+		first.leave()
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Errorf("surviving caller returned %v", err)
+			}
+		}
+	})
+}
+
 // GnuPG can ask for a passphrase, which takes as long as the user does. No
 // other task may wait for that: the report is laid out and saved by then.
 func TestGnuPGSigningHoldsNoTurn(t *testing.T) {
@@ -483,4 +592,83 @@ func storedCharts(d *db.Database, projectID, kind string) ([]db.Chart, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// Run alone. HeapAlloc includes other Go allocations in the test process.
+func TestWaitingPayloadMemory(t *testing.T) {
+	if os.Getenv("GOPMGR_MEASURE_WAITING") != "1" {
+		t.Skip("opt-in queue memory diagnostic")
+	}
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	for _, tc := range []struct {
+		name           string
+		sections, size int
+	}{
+		{"audit-small", 0, 16}, {"audit-large", 0, 1 << 20},
+		{"report-small", 1, 16}, {"report-large", 1, 1 << 20}, {"report-many", 4096, 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _, chart := newMonteCarloTestApp(t)
+			full := make(chan struct{}, 1)
+			app.heavy.changed = func(s HeavyWorkWire) {
+				if s.Running == heavyReport && len(s.Waiting) == 16 {
+					full <- struct{}{}
+				}
+			}
+			head, err := app.heavy.enter(heavyReport, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var callers sync.WaitGroup
+			defer func() {
+				app.StopWaitingWork("")
+				head.leave()
+				callers.Wait()
+			}()
+			done := make(chan error, 16)
+			before := heap()
+			for range 16 {
+				callers.Go(func() {
+					if tc.sections == 0 {
+						_, err := app.AuditSchedule(context.Background(), chart.ID, "", strings.Repeat("a", tc.size))
+						done <- err
+						return
+					}
+					sections := make([]documents.ReportSection, tc.sections)
+					for i := range sections {
+						sections[i] = documents.ReportSection{DocumentID: "missing", Description: strings.Repeat("b", tc.size)}
+					}
+					_, err := app.PreflightCombinedReport(sections, CombinedReportOptions{})
+					done <- err
+				})
+			}
+			select {
+			case <-full:
+			case err := <-done:
+				t.Fatalf("returned before full queue: %v", err)
+			case <-time.After(30 * time.Second):
+				t.Fatal("queue did not fill")
+			}
+			waiting := heap()
+			app.StopWaitingWork("")
+			deadline := time.After(30 * time.Second)
+			for i := range 16 {
+				select {
+				case err := <-done:
+					if !errors.Is(err, errHeavyWaitStopped) {
+						t.Fatalf("stop: %v", err)
+					}
+				case <-deadline:
+					t.Fatalf("only %d of 16 callers returned after stop", i)
+				}
+			}
+			callers.Wait()
+			t.Logf("heap bytes relative to baseline: waiting=%d stopped=%d", waiting-before, heap()-before)
+		})
+	}
 }

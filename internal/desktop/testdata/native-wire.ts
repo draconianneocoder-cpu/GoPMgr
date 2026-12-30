@@ -8,6 +8,56 @@ function require(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
 }
 
+// The parent process holds the shared lock. These missing chart IDs must
+// never reach chart loading, even for the first caller in this window.
+async function checkWaitingWork() {
+  const calls = [
+    () => App.AuditSchedule('missing', '', ''),
+    () => App.PreviewSplitLeveling('missing'),
+    () => App.GenerateResourceHistogram('missing'),
+  ];
+  const kinds = ['schedule_audit', 'split_preview', 'histogram'];
+  let revision = 0;
+  function nextState(expected: string[]) {
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error('missing heavy work update: ' + expected.join(',')));
+      }, 5000);
+      const off = Events.On('heavy:changed', ({ data }) => {
+        clearTimeout(timer);
+        off();
+        if (!Number.isSafeInteger(data.revision) || data.revision <= revision ||
+            data.running !== '' || JSON.stringify(data.waiting) !== JSON.stringify(expected)) {
+          reject(new Error('unexpected heavy work state: ' + JSON.stringify(data)));
+          return;
+        }
+        revision = data.revision;
+        resolve();
+      });
+    });
+  }
+
+  const results = [];
+  const expected: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const call = calls[i % calls.length];
+    expected.push(kinds[i % kinds.length]);
+    const waiting = nextState(expected);
+    results.push(call().then(() => 'unexpected success', (error) => String(error)));
+    await waiting;
+  }
+  const overflow = await App.AuditSchedule('missing', '', '').then(
+    () => 'unexpected success', (error) => String(error),
+  );
+  require(overflow.includes('16 large tasks are already waiting. Try again'), 'queue overflow: ' + overflow);
+  const idle = nextState([]);
+  await Promise.all([App.StopWaitingWork(''), idle]);
+  for (const result of await Promise.all(results)) {
+    require(result.includes('you stopped waiting'), 'wrong queue result: ' + result);
+  }
+}
+
 async function exercise() {
   const initial = await App.AccountSetup();
   require(initial.has_accounts === false && initial.has_admin === false, 'fresh account booleans');
@@ -94,7 +144,12 @@ async function exercise() {
     require(await Call.ByName('gopmgr/internal/desktop.nativeWireFixtures.ConfirmFileSelection', selected) === 1, 'single selection RPC dispatch');
     await Call.ByName('gopmgr/internal/desktop.nativeWireFixtures.SessionUsable');
   }
-  await Events.Emit('qualification:passed', file.path);
+  if (fileMode === null && !new URLSearchParams(window.location.search).has('about')) {
+    await checkWaitingWork();
+    await Events.Emit('qualification:bounded-queue-passed', file.path);
+  } else {
+    await Events.Emit('qualification:passed', file.path);
+  }
   await App.CompleteNativeClose();
 }
 

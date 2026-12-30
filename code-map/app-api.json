@@ -345,7 +345,7 @@
     {
       "method": "CheckOpenProject",
       "file": "internal/desktop/app_documents.go",
-      "line": 590,
+      "line": 589,
       "params": "",
       "returns": "OpenProjectCheck, error",
       "uses_internal_packages": []
@@ -665,7 +665,7 @@
     {
       "method": "DismissOpenProjectCheck",
       "file": "internal/desktop/app_documents.go",
-      "line": 622,
+      "line": 621,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -786,7 +786,7 @@
     {
       "method": "ExportDocumentDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 807,
+      "line": 806,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -797,7 +797,7 @@
     {
       "method": "ExportDocumentODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 816,
+      "line": 815,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -808,7 +808,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1342,
+      "line": 1341,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -818,7 +818,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1415,
+      "line": 1414,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -830,7 +830,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1464,
+      "line": 1463,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -861,7 +861,7 @@
     {
       "method": "ExportScheduleReportCSV",
       "file": "internal/desktop/app_documents.go",
-      "line": 843,
+      "line": 842,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -871,7 +871,7 @@
     {
       "method": "ExportScheduleReportDOCX",
       "file": "internal/desktop/app_documents.go",
-      "line": 825,
+      "line": 824,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -881,7 +881,7 @@
     {
       "method": "ExportScheduleReportHTML",
       "file": "internal/desktop/app_documents.go",
-      "line": 849,
+      "line": 848,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -891,7 +891,7 @@
     {
       "method": "ExportScheduleReportMSPDI",
       "file": "internal/desktop/app_documents.go",
-      "line": 856,
+      "line": 855,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -901,7 +901,7 @@
     {
       "method": "ExportScheduleReportODT",
       "file": "internal/desktop/app_documents.go",
-      "line": 831,
+      "line": 830,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -911,7 +911,7 @@
     {
       "method": "ExportScheduleReportPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 837,
+      "line": 836,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -1524,7 +1524,7 @@
     {
       "method": "RepairAndSwap",
       "file": "internal/desktop/app_documents.go",
-      "line": 646,
+      "line": 645,
       "params": "",
       "returns": "db.RepairResult, error",
       "uses_internal_packages": [
@@ -2048,7 +2048,7 @@
     {
       "method": "StopSimulations",
       "file": "internal/desktop/heavy_queue.go",
-      "line": 258,
+      "line": 314,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -2056,7 +2056,7 @@
     {
       "method": "StopWaitingWork",
       "file": "internal/desktop/heavy_queue.go",
-      "line": 269,
+      "line": 325,
       "params": "kind string",
       "returns": "",
       "uses_internal_packages": []

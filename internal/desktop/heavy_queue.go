@@ -6,6 +6,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"runtime/debug"
 	"slices"
@@ -50,7 +51,11 @@ func (k heavyKind) stopped() error {
 	return errHeavyWaitStopped
 }
 
+// The owner approved 16 waiting places per copy on 2026-12-30.
+const maxHeavyWaiting = 16
+
 var (
+	errHeavyQueueFull          = fmt.Errorf("%d large tasks are already waiting. Try again when a place is free.", maxHeavyWaiting)
 	errSimulationStopped       = errors.New("simulation stopped")
 	errSimulationProjectClosed = errors.New("the project was closed while the simulation was in progress, so it was stopped")
 	errHeavyWaitStopped        = errors.New("you stopped waiting for another task to finish, so this was not done")
@@ -77,18 +82,26 @@ type heavyQueue struct {
 	changed func(HeavyWorkWire)
 }
 
+// The local queue head still waits until the shared turn is resolved.
+type heavyPhase uint8
+
+const (
+	heavyPending heavyPhase = iota
+	heavyElsewhere
+	heavyRunning
+)
+
 // heavyTask is one task's turn. ctx ends when the task is to stop, with the
 // reason as its cause; leave gives up the turn and may be called again.
 type heavyTask struct {
-	kind   heavyKind
-	ctx    context.Context
-	cancel context.CancelCauseFunc
-	turn   chan struct{} // closed when the task gets its turn
-	leave  func()
-	// elsewhere is set while the task is the first here and another copy of
-	// GoPMgr has the turn. The queue's mu guards it.
-	elsewhere bool
-	unlock    func() // gives the turn on to other copies; nil if not taken
+	kind     heavyKind
+	ctx      context.Context
+	cancel   context.CancelCauseFunc
+	turn     chan struct{} // closed when first in the local queue
+	leave    func()
+	phase    heavyPhase // guarded by the queue's mu
+	detached bool       // removed with other cancelled waiters, also guarded by mu
+	unlock   func()     // gives the turn on to other copies; nil if not taken
 }
 
 // sharedRetry is how often a task asks again for a turn that another copy
@@ -132,7 +145,11 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 		}
 		q.remove(t)
 	})
-	q.add(t)
+	if err := q.add(t); err != nil {
+		unwatch()
+		cancel(err)
+		return nil, err
+	}
 	select {
 	case <-t.turn:
 		q.takeShared(t)
@@ -151,7 +168,7 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 // t is to stop. Where the lock does not work, t goes on: work that is
 // refused for good would be worse than two tasks at once.
 func (q *heavyQueue) takeShared(t *heavyTask) {
-	for q.lockPath != "" {
+	for q.lockPath != "" && t.ctx.Err() == nil {
 		unlock, err := filelock.Try(q.lockPath)
 		if err == nil {
 			t.unlock = unlock
@@ -161,41 +178,74 @@ func (q *heavyQueue) takeShared(t *heavyTask) {
 			log.Printf("heavy: other open copies of GoPMgr are not waited for: %v", err)
 			break
 		}
-		q.setElsewhere(t, true)
+		q.setPhase(t, heavyElsewhere)
 		select {
 		case <-time.After(sharedRetry):
 		case <-t.ctx.Done():
 			return
 		}
 	}
-	q.setElsewhere(t, false)
+	q.setPhase(t, heavyRunning)
 }
 
-func (q *heavyQueue) setElsewhere(t *heavyTask, elsewhere bool) {
+func (q *heavyQueue) setPhase(t *heavyTask, phase heavyPhase) {
 	q.mu.Lock()
-	if t.elsewhere == elsewhere {
+	// Serialize the grant with StopWaitingWork. If stopping won, enter
+	// releases any lock already acquired without announcing a running task.
+	if t.phase == phase || t.ctx.Err() != nil {
 		q.mu.Unlock()
 		return
 	}
-	t.elsewhere = elsewhere
+	t.phase = phase
 	q.publishAndUnlock()
 }
 
-func (q *heavyQueue) add(t *heavyTask) {
+func (q *heavyQueue) add(t *heavyTask) error {
 	q.mu.Lock()
+	if err := context.Cause(t.ctx); err != nil {
+		q.mu.Unlock()
+		return err
+	}
+	// A head checking or waiting for the shared lock still needs a place.
+	// Count cancelled entries until removal so the list itself stays bounded.
+	waiting := len(q.tasks)
+	if waiting > 0 && q.tasks[0].phase == heavyRunning {
+		waiting--
+	}
+	if waiting >= maxHeavyWaiting {
+		q.mu.Unlock()
+		return errHeavyQueueFull
+	}
 	q.tasks = append(q.tasks, t)
 	if len(q.tasks) == 1 {
 		close(t.turn)
 	}
 	q.publishAndUnlock()
+	return nil
 }
 
 // remove takes t out, whether it runs or waits, and gives the turn on.
 func (q *heavyQueue) remove(t *heavyTask) {
 	q.mu.Lock()
-	i := slices.Index(q.tasks, t)
-	q.tasks = slices.Delete(q.tasks, i, i+1)
-	if i == 0 && len(q.tasks) > 0 {
+	if t.detached {
+		q.mu.Unlock()
+		return
+	}
+	// A single stop can cancel many callers. Remove them in one pass so
+	// the window never gets a shrinking list of already stopped tasks.
+	// Only the head's own leave can release its turn and shared lock.
+	head := q.tasks[0]
+	q.tasks = slices.DeleteFunc(q.tasks, func(other *heavyTask) bool {
+		if other == t {
+			return true
+		}
+		if other != head && other.ctx.Err() != nil {
+			other.detached = true
+			return true
+		}
+		return false
+	})
+	if t == head && len(q.tasks) > 0 {
 		close(q.tasks[0].turn)
 	}
 	q.publishAndUnlock()
@@ -204,12 +254,18 @@ func (q *heavyQueue) remove(t *heavyTask) {
 // publishAndUnlock tells changed the state that q.mu, which it releases, has
 // guarded.
 func (q *heavyQueue) publishAndUnlock() {
+	// Until the first lock attempt resolves, neither a running task nor
+	// a wait for another copy would be accurate.
+	if len(q.tasks) > 0 && q.tasks[0].phase == heavyPending {
+		q.mu.Unlock()
+		return
+	}
 	q.revision++
 	state := HeavyWorkWire{Revision: q.revision, Waiting: []heavyKind{}}
 	for i, t := range q.tasks {
-		if i == 0 && !t.elsewhere {
+		if i == 0 && t.phase == heavyRunning {
 			state.Running = t.kind
-		} else {
+		} else if t.ctx.Err() == nil {
 			state.Waiting = append(state.Waiting, t.kind)
 		}
 	}
@@ -226,8 +282,8 @@ func (q *heavyQueue) publishAndUnlock() {
 func (q *heavyQueue) stop(reason func(kind heavyKind, waiting bool) error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for i, t := range q.tasks {
-		if err := reason(t.kind, i > 0 || t.elsewhere); err != nil {
+	for _, t := range q.tasks {
+		if err := reason(t.kind, t.phase != heavyRunning); err != nil {
 			t.cancel(err)
 		}
 	}

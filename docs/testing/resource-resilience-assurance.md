@@ -347,7 +347,7 @@ and leaves the reserve alone, not only the simulation. The table is as of 2026-1
 | --- | --- |
 | MEM-01 | Partial: installed memory is read for the simulation only |
 | MEM-02, MEM-03 | Partial: the tasks take turns under one share, but only the simulation is estimated and held to it. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document, whole-file work and other copies of GoPMgr are not counted |
-| MEM-04 | Partial: first come, first served, and each wait can be ended. The number of waiting tasks and their age are not limited |
+| MEM-04 | Partial: first come, first served, and each wait can be ended. Since 2026-12-30 [16 tasks can wait per copy](#native-queue-delivery-mem-04). Bytes and age remain open |
 | MEM-05 | Partial: saving takes no turn, and a test saves while each task waits. Only the simulation leaves the reserve alone |
 | MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
 | MEM-07 | Partial: a turn is given up when the task has returned. Except for simulations and audits, a running task cannot be stopped |
@@ -507,7 +507,17 @@ kernel's own figure for the computer. Every large task and the import measuremen
 The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
 was the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
 MEM-01, which the owner [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) on 2026-12-29. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
-1 GiB, or less if the computer's own memory allows less.
+1 GiB, or less if any readable bound requires it.
+
+**Partial readings (MR-1, 2026-12-29).** A failed read used to discard even a known limit.
+For example, a 2 GB group with unreadable usage on a 32 GB host could allow 1 GiB
+instead of at most 500 MB. `Info.within` now keeps the lowest readable ceiling and
+free space across groups and returns the error. Without usage, the ceiling alone
+does not establish free space. Invalid cache figures earn no credit for reclaimable pages.
+`TestAControlGroupLowersTheMemoryThatIsRead` uses synthetic files for these failures,
+including both parent and child errors. These checks cover MEM-01 inputs to MEM-02.
+They do not measure memory pressure or qualify MEM-T01. No job, queue, save or
+recovery behavior changes beyond the admission inputs.
 
 **What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
 allowed. This computer limits GoPMgr to 524 MB. Split it into smaller charts, or raise that memory limit". The
@@ -544,6 +554,114 @@ figures worked out by hand, on every system. 22 faults were planted in the readi
 and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
 
+### Native queue delivery (MEM-04)
+
+On 2026-12-30 the owner approved 16 waiting places per copy. In
+`heavyQueue.add` the count and insertion share a mutex. A task checking
+or waiting for the shared lock counts. A running task does not. A cancelled
+entry frees its place on removal, so an immediate retry may still be refused.
+Saving remains independent. `TestHeavyWaitingLimit` checks that refusal
+leaves the revision unchanged and a freed place can be reused.
+
+On 2026-12-30 the opt-in `TestNativeProductionBridge` passed under the race
+detector on macOS 27.3.1 arm64 and Ubuntu 26.04.1 amd64 (Xvfb, private D-Bus).
+The parent holds the shared lock while a disposable Wails child calls schedule
+audit, split preview and histogram through generated bindings. The webview
+checks successive FIFO lists, increasing revisions and no local running task.
+The 17th call must receive retry guidance. **Stop waiting** must return
+the stop error to all 16 callers and deliver an
+empty list. Without contention the first event reported a running audit and
+the missing chart reached lookup, failing the check.
+
+Build fresh assets from the repository root and run on macOS:
+
+```sh
+assets=$(mktemp -d)
+(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --outDir "$assets")
+GOPMGR_NATIVE_WIRE_ASSETS="$assets" python3 scripts/native-go-env.py go -- go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v
+```
+
+On Ubuntu use the same assets and environment variable with
+`dbus-run-session -- xvfb-run -a go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v`.
+
+**Sizing diagnostic before the limit.** With production code at `52255edd`, a disposable variant
+cycled those three calls, waiting for each event before dispatching the next.
+Three native runs per host without the race detector gave the following ranges.
+Bytes sum UTF-8 JSON re-encoded from event data in the webview during enqueue.
+Heap and stack are changes in Go process HeapAlloc and StackInuse after GC
+from the pre-queue sample, rounded to decimal kB across both hosts.
+
+| Waiting | Cumulative bytes | Heap kB | Stack kB |
+| ---: | ---: | ---: | ---: |
+| 16 | 2,698 | 119–144 | 197–295 |
+| 64 | 33,858 | 523–571 | 1,081–1,343 |
+| 256 | 504,255 | 2,198–2,264 | 4,129–4,686 |
+
+These figures include runtime noise and exclude webview memory, transport
+overhead and large input payloads. They establish neither peak RSS nor a safe
+queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. Installed UI,
+Windows, byte limits, expiry and upstream payload retention remain open.
+
+### Waiting request memory (MEM-04)
+
+On 2026-12-30, 16 waiting calls retained about 16 MiB when each supplied
+a 1 MiB string. The queue stores small task records, but the blocked Go
+callers keep their arguments live. `App.startHeavy` waits before running
+the admission checks. The count limit alone cannot bound these bytes.
+
+Run the opt-in diagnostic alone with Go 1.27.5 on the host under test.
+
+```sh
+GOPMGR_MEASURE_WAITING=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestWaitingPayloadMemory$' -count=3 -v
+```
+
+The table gives the range of Go HeapAlloc changes in bytes after GC relative
+to a running report turn with no waiters. It combines three runs each on
+macOS arm64 and Ubuntu amd64 without the race detector, using production
+code at `fd18aded`. Each caller allocated its own strings.
+
+| Input per caller | Waiting | After cancellation and join |
+| --- | ---: | ---: |
+| Audit profile, 16 bytes | -10,752 to 1,960 | -19,864 to -6,656 |
+| Audit profile, 1 MiB | 16,766,672 to 16,777,472 | -19,152 to -7,960 |
+| Report preflight, one 16-byte description | -9,472 to -4,776 | -19,296 to -14,864 |
+| Report preflight, one 1 MiB description | 16,766,512 to 16,780,480 | -20,288 to -6,072 |
+| Report preflight, 4,096 sections with 16-byte descriptions | 4,701,032 to 4,716,104 | -26,120 to -11,048 |
+
+The synthetic profile keys and missing document IDs exercise waiting before
+validation. These are direct Go calls. Negative deltas reflect other heap
+changes. The results do not establish exact reclamation, peak RSS, Wails
+decoding cost or typical user input sizes. Future byte accounting needs to
+cover section storage as well as strings. Byte limits and expiry still need
+owner decisions. MEM-T04 remains partial.
+
+### Inputs held across a wait (MEM-04)
+
+On 2026-12-30 the 15 call paths in `heavyCalls` had the following inputs to
+consider for byte accounting. This inventory comes from the Go callers.
+Only the audit and preflight samples above have measured heap deltas.
+
+| Paths | Variable inputs to consider |
+| --- | --- |
+| Monte Carlo, risk report, levelling, split preview, histogram, schedule audit | Chart ID. Levelling also takes a strategy and audit takes a reporting date and profile. Both simulation paths enter the queue directly. |
+| Table and schedule imports | Selected path and, for schedule import, the target data directory. Import flags have fixed size. |
+| Calendar export, schedule report export, capacity measurement | No variable user text in the public arguments. Account separately for application state and paths. |
+| Combined preflight, draft export, PAdES export, GnuPG export | Section backing array, document IDs, titles, descriptions and optional audit objects with chart ID, date and profile. Include applicable profile and mode strings, report title, subtitle, destinations, certificate path and password or key ID. Never log credentials or input contents. |
+
+Both signed exports used to copy and JSON-encode all sections for the
+checkpoint ID before waiting. They now do so after `startHeavy` grants
+the turn and accepts the estimate. The ID format and signing order are
+unchanged. With a disposable Go overlay tracing `combinedReportCheckpointID`,
+`TestHeavyTasksWaitForTheirTurn` reached it for both signed calls before
+the fix. Replacing that function body with a panic at entry failed the
+blocked-call test before the fix and passed after it.
+
+This avoids checkpoint work for cancelled waits and refused requests.
+Argument decoding, project lookup and destination selection can still
+precede admission. No maximum legitimate report size follows from these
+samples. A byte policy must account for both retained arguments and
+pre-admission work without silently shortening reports.
+
 ### Open copies of GoPMgr take turns (MEM-01)
 
 Each open copy ran one large task at a time and gave it 25% of the memory, so two copies could
@@ -561,6 +679,37 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
 - **If the file cannot be locked,** as on some network drives, large tasks go on as before, one at a time in
   each copy, and the log says so. A turn that never comes would stop the work. The owner
   [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this choice on 2026-12-29.
+
+**Stopping a batch (MR-1, 2026-12-30).** A single stop used to send the window
+one waiting list per cancelled caller, still listing other stopped tasks.
+The first caller to leave now removes cancelled followers together. Each caller
+cleans up its own context. Only the head can release its turn.
+`TestStopWaitingPublishesSurvivorsTogether` stopped three audits behind a running
+report. It caught two stale updates before the fix. The single update now lists
+the histogram and levelling in order. Concurrent arrivals or a change of head
+can produce separate updates.
+
+In a macOS arm64 diagnostic, hold a report turn, enqueue 256 schedule audits
+one by one, then call `StopWaitingWork("")` before releasing the report.
+Sum the lengths of JSON-encoded `HeavyWorkWire` callbacks during cancellation
+only. At `218f6717` the queue sent 256 updates (566,913 bytes). After the fix
+it sent one (48 bytes), also in three runs through `App.AuditSchedule`.
+The 256 enqueue updates still totalled 571,158 bytes. These are Go payloads.
+See the [subsequent native and count checks](#native-queue-delivery-mem-04) for MEM-04, MEM-07 and MEM-11.
+
+**Stopping during handoff (MR-1, 2026-12-29).** The first local caller used to count
+as running before it checked the shared lock. A stop could miss it. Now the queue
+keeps that caller cancellable until it grants the turn. The grant and **Stop waiting**
+use the same mutex. The file operation and window notification run outside it.
+The window keeps its previous state until the check resolves, which can delay an
+update on slow storage.
+
+On macOS, `TestAWaitForAnotherCopyCanBeEnded` caught four premature running events
+with a real lock held by another queue. `TestStopWaitingDuringSharedHandoff`
+caught a missed stop between local promotion and the lock check. Both passed after
+the repair. These tests cover parts of MEM-04, MEM-07 and MEM-11. They do not
+exercise a packaged window or interrupt a blocked filesystem call. At that point queue size
+and expiry remained open.
 
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu

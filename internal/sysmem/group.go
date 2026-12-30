@@ -22,10 +22,9 @@ const noLimit = math.MaxUint64
 // memory the computer has. fsys is the root of the file system.
 //
 // The limit of every group above counts too, with what all its programs use.
-// A limit that is there but cannot be read is an error, never no limit, and i
-// is then returned as it was. Only
-// version 2 of control groups is read. A limit set outside a container whose
-// own group is the topmost that it sees cannot be found.
+// A limit that is there but cannot be read is an error, never no limit, but
+// readable bounds still apply. Only version 2 of control groups is read.
+// A container may hide limits above its visible root.
 func (i Info) within(fsys fs.FS) (Info, error) {
 	groups, err := fs.ReadFile(fsys, "proc/self/cgroup")
 	if errors.Is(err, fs.ErrNotExist) {
@@ -43,11 +42,12 @@ func (i Info) within(fsys fs.FS) (Info, error) {
 	if group != "" && !fs.ValidPath(group) { // "../other": outside the container
 		return i, fmt.Errorf("sysmem: control group %q cannot be read", group)
 	}
+	var readErr error
 	limit, free := uint64(noLimit), uint64(noLimit)
 	for dir := path.Clean(group); ; dir = path.Dir(dir) {
 		l, f, err := readGroup(fsys, path.Join("sys/fs/cgroup", dir))
 		if err != nil {
-			return i, fmt.Errorf("sysmem: control group %q: %w", dir, err)
+			readErr = errors.Join(readErr, fmt.Errorf("sysmem: control group %q: %w", dir, err))
 		}
 		limit, free = min(limit, l), min(free, f)
 		if dir == "." {
@@ -57,12 +57,12 @@ func (i Info) within(fsys fs.FS) (Info, error) {
 	if limit < i.Total {
 		// 0 would say that the memory is not known.
 		i.Total, i.Limited = max(limit, 1), true
-		if !i.AvailableKnown {
-			i.Available, i.AvailableKnown = i.Total, true
-		}
 	}
-	i.Available = min(i.Available, free)
-	return i, nil
+	if !i.AvailableKnown && free != noLimit {
+		i.Available, i.AvailableKnown = free, true
+	}
+	i.Available = min(i.Available, free, i.Total)
+	return i, readErr
 }
 
 // readGroup returns the limit of the group in dir and what is free below it.
@@ -71,38 +71,38 @@ func readGroup(fsys fs.FS, dir string) (limit, free uint64, err error) {
 	// Above memory.high the kernel slows the programs down, above memory.max
 	// it ends them. A group without one of the files has no such limit.
 	for _, name := range []string{"memory.high", "memory.max"} {
-		n, err := readBytes(fsys, path.Join(dir, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return 0, 0, err
-		}
-		if err == nil {
+		n, readErr := readBytes(fsys, path.Join(dir, name))
+		if readErr == nil {
 			limit = min(limit, n)
+		} else if !errors.Is(readErr, fs.ErrNotExist) {
+			err = errors.Join(err, readErr)
 		}
 	}
 	if limit == noLimit {
-		return noLimit, noLimit, nil
+		return noLimit, noLimit, err
 	}
-	used, err := readBytes(fsys, path.Join(dir, "memory.current"))
-	if err != nil {
-		return 0, 0, err
+	used, usageErr := readBytes(fsys, path.Join(dir, "memory.current"))
+	if usageErr != nil {
+		return limit, noLimit, errors.Join(err, usageErr)
 	}
 	// What is used includes the contents of files, which the kernel drops
 	// when memory is needed. MemAvailable counts most of them as available.
-	stat, err := fs.ReadFile(fsys, path.Join(dir, "memory.stat"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, 0, err
+	freeWithoutCache := limit - min(limit, used)
+	stat, statErr := fs.ReadFile(fsys, path.Join(dir, "memory.stat"))
+	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+		return limit, freeWithoutCache, errors.Join(err, statErr)
 	}
 	for line := range strings.Lines(string(stat)) {
 		name, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		if name == "active_file" || name == "inactive_file" {
-			n, err := strconv.ParseUint(value, 10, 64)
-			if err != nil {
-				return 0, 0, err
+			n, parseErr := strconv.ParseUint(value, 10, 64)
+			if parseErr != nil {
+				return limit, freeWithoutCache, errors.Join(err, parseErr)
 			}
 			used -= min(used, n)
 		}
 	}
-	return limit, limit - min(limit, used), nil
+	return limit, limit - min(limit, used), err
 }
 
 func readBytes(fsys fs.FS, name string) (uint64, error) {
