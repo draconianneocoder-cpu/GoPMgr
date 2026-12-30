@@ -19,6 +19,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"gopmgr/internal/db"
+	"gopmgr/internal/filelock"
 	"gopmgr/internal/users"
 )
 
@@ -52,6 +53,12 @@ func runNativeBridgeFixture() error {
 		return err
 	}
 	app := &App{store: store}
+	passEvent := "qualification:passed"
+	if os.Getenv("GOPMGR_NATIVE_ABOUT_MODE") == "" && os.Getenv("GOPMGR_NATIVE_FILE_MODE") == "" {
+		app.heavy.lockPath = filepath.Join(root, "large-task.lock")
+		// Older assets skipped queue assertions. Do not count their success.
+		passEvent = "qualification:bounded-queue-passed"
+	}
 	passed := make(chan string, 1)
 	failed := make(chan string, 1)
 	options := buildAppOptions(app, os.DirFS(os.Getenv("GOPMGR_NATIVE_WIRE_ASSETS")))
@@ -93,7 +100,7 @@ func runNativeBridgeFixture() error {
 			event.Cancel()
 		}
 	})
-	gui.Event.On("qualification:passed", func(event *application.CustomEvent) {
+	gui.Event.On(passEvent, func(event *application.CustomEvent) {
 		path, ok := event.Data.(string)
 		if !ok {
 			failed <- "unexpected pass event payload"
@@ -197,6 +204,11 @@ func TestNativeProductionBridge(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".native-wire-fixture"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	unlock, err := filelock.Try(filepath.Join(root, "large-task.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +217,7 @@ func TestNativeProductionBridge(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, executable)
 	cmd.Env = append(os.Environ(), "GOPMGR_NATIVE_WIRE_CHILD=1", "GOPMGR_NATIVE_WIRE_ROOT="+root,
+		"GOPMGR_NATIVE_ABOUT_MODE=", "GOPMGR_NATIVE_FILE_MODE=",
 		"HOME="+root, "CFFIXED_USER_HOME="+root, "XDG_CONFIG_HOME="+root, "XDG_DATA_HOME="+root, "XDG_CACHE_HOME="+root)
 	output, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "native-wire:passed generated App calls") {

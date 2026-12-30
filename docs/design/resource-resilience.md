@@ -86,6 +86,10 @@ waiting for another. Do not shrink an active limit below usage and assume safety
 | MR-4 Adopt per domain | Apply MR-0/1 and applicable MR-2/3 to PS-03 imports, ARC-05/08 large data/UI, PS-09 analytics and RILD-2a/4/5 reports from each affected slice. Bounded host-native reporting does not wait for Wasm/public SDK. | Each domain's allocation-to-output path, source integrity and exact numerical/format oracles pass. Unsupported heavy profiles remain BLOCKED; a small-path success cannot qualify a large path. |
 | MR-5 Qualify alongside delivery | Q5/Q7/Q8 and applicable EX3/EX4/EX6: native installed evidence, pressure/failure/recovery and responsiveness per profile before each corresponding capability/release claim. This is repeated, not a final catch-all phase. | MEM-T01–12 applicability and retained independent evidence; no mandatory failure or NOT RUN may be labelled PASS. |
 
+MR-1 progress (2026-12-30). MEM-04 now limits each copy to 16 waiting tasks.
+[Native checks and the owner decision](../testing/resource-resilience-assurance.md#native-queue-delivery-mem-04)
+cover count and refusal. Byte limits and expiry remain open.
+
 MR-0 definition precedes the affected implementation plan. MR-1 can proceed under
 its own bounded authorization without waiting for G1; MR-2 depends on G1, not the
 reverse. MR-3's new storage decisions gate stronger recovery claims, not every

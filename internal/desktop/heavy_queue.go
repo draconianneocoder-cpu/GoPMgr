@@ -6,6 +6,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"runtime/debug"
 	"slices"
@@ -50,7 +51,11 @@ func (k heavyKind) stopped() error {
 	return errHeavyWaitStopped
 }
 
+// The owner approved 16 waiting places per copy on 2026-12-30.
+const maxHeavyWaiting = 16
+
 var (
+	errHeavyQueueFull          = fmt.Errorf("%d large tasks are already waiting. Try again when a place is free.", maxHeavyWaiting)
 	errSimulationStopped       = errors.New("simulation stopped")
 	errSimulationProjectClosed = errors.New("the project was closed while the simulation was in progress, so it was stopped")
 	errHeavyWaitStopped        = errors.New("you stopped waiting for another task to finish, so this was not done")
@@ -140,7 +145,11 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 		}
 		q.remove(t)
 	})
-	q.add(t)
+	if err := q.add(t); err != nil {
+		unwatch()
+		cancel(err)
+		return nil, err
+	}
 	select {
 	case <-t.turn:
 		q.takeShared(t)
@@ -191,13 +200,28 @@ func (q *heavyQueue) setPhase(t *heavyTask, phase heavyPhase) {
 	q.publishAndUnlock()
 }
 
-func (q *heavyQueue) add(t *heavyTask) {
+func (q *heavyQueue) add(t *heavyTask) error {
 	q.mu.Lock()
+	if err := context.Cause(t.ctx); err != nil {
+		q.mu.Unlock()
+		return err
+	}
+	// A head checking or waiting for the shared lock still needs a place.
+	// Count cancelled entries until removal so the list itself stays bounded.
+	waiting := len(q.tasks)
+	if waiting > 0 && q.tasks[0].phase == heavyRunning {
+		waiting--
+	}
+	if waiting >= maxHeavyWaiting {
+		q.mu.Unlock()
+		return errHeavyQueueFull
+	}
 	q.tasks = append(q.tasks, t)
 	if len(q.tasks) == 1 {
 		close(t.turn)
 	}
 	q.publishAndUnlock()
+	return nil
 }
 
 // remove takes t out, whether it runs or waits, and gives the turn on.

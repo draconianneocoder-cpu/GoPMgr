@@ -384,6 +384,61 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 	})
 }
 
+// The running report does not consume one of the 16 waiting places.
+func TestHeavyWaitingLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app App
+		first, err := app.heavy.enter(heavyReport, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer first.leave()
+		newest, _ := shownStates(&app.heavy)
+		done := make(chan error, 18)
+		enqueue := func(kind heavyKind) {
+			go func() {
+				task, err := app.heavy.enter(kind, nil, nil)
+				if task != nil {
+					task.leave()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+		}
+		enqueue(heavyHistogram)
+		for range 15 {
+			enqueue(heavyScheduleAudit)
+		}
+		before := newest()
+		if len(before.Waiting) != 16 || len(done) != 0 {
+			t.Fatal("could not fill all 16 waiting places")
+		}
+		enqueue(heavyLevelling)
+		if len(done) != 1 || newest().Revision != before.Revision {
+			app.StopWaitingWork("")
+			t.Fatal("overflow must return immediately without a queue update")
+		}
+		if err := <-done; err == nil || err.Error() != "16 large tasks are already waiting. Try again when a place is free." {
+			t.Errorf("overflow: %v", err)
+		}
+		app.StopWaitingWork(string(heavyHistogram))
+		if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+			t.Fatal(err)
+		}
+		enqueue(heavyLevelling)
+		after := newest()
+		if len(after.Waiting) != 16 || after.Waiting[15] != heavyLevelling || after.Running != heavyReport {
+			t.Errorf("retry did not join the back of the queue: %+v", after)
+		}
+		app.StopWaitingWork("")
+		for range 16 {
+			if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+				t.Errorf("accepted call: %v", err)
+			}
+		}
+	})
+}
+
 // One stop must not send the window a succession of waiting lists that
 // still include tasks the user just stopped.
 func TestStopWaitingPublishesSurvivorsTogether(t *testing.T) {

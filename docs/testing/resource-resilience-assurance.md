@@ -347,7 +347,7 @@ and leaves the reserve alone, not only the simulation. The table is as of 2026-1
 | --- | --- |
 | MEM-01 | Partial: installed memory is read for the simulation only |
 | MEM-02, MEM-03 | Partial: the tasks take turns under one share, but only the simulation is estimated and held to it. Opening and laying out charts, baselines, the timeline and portfolio pages, reports of one document, whole-file work and other copies of GoPMgr are not counted |
-| MEM-04 | Partial: first come, first served, and each wait can be ended. The number of waiting tasks and their age are not limited |
+| MEM-04 | Partial: first come, first served, and each wait can be ended. Since 2026-12-30 [16 tasks can wait per copy](#native-queue-delivery-mem-04). Bytes and age remain open |
 | MEM-05 | Partial: saving takes no turn, and a test saves while each task waits. Only the simulation leaves the reserve alone |
 | MEM-06, MEM-08, MEM-09 | N/A: no worker, retry or stored job |
 | MEM-07 | Partial: a turn is given up when the task has returned. Except for simulations and audits, a running task cannot be stopped |
@@ -554,6 +554,54 @@ figures worked out by hand, on every system. 22 faults were planted in the readi
 and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
 
+### Native queue delivery (MEM-04)
+
+On 2026-12-30 the owner approved 16 waiting places per copy. In
+`heavyQueue.add` the count and insertion share a mutex. A task checking
+or waiting for the shared lock counts. A running task does not. A cancelled
+entry frees its place on removal, so an immediate retry may still be refused.
+Saving remains independent. `TestHeavyWaitingLimit` checks that refusal
+leaves the revision unchanged and a freed place can be reused.
+
+On 2026-12-30 the opt-in `TestNativeProductionBridge` passed under the race
+detector on macOS 27.3.1 arm64 and Ubuntu 26.04.1 amd64 (Xvfb, private D-Bus).
+The parent holds the shared lock while a disposable Wails child calls schedule
+audit, split preview and histogram through generated bindings. The webview
+checks successive FIFO lists, increasing revisions and no local running task.
+The 17th call must receive retry guidance. **Stop waiting** must return
+the stop error to all 16 callers and deliver an
+empty list. Without contention the first event reported a running audit and
+the missing chart reached lookup, failing the check.
+
+Build fresh assets from the repository root and run on macOS:
+
+```sh
+assets=$(mktemp -d)
+(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --outDir "$assets")
+GOPMGR_NATIVE_WIRE_ASSETS="$assets" python3 scripts/native-go-env.py go -- go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v
+```
+
+On Ubuntu use the same assets and environment variable with
+`dbus-run-session -- xvfb-run -a go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v`.
+
+**Sizing diagnostic before the limit.** With production code at `52255edd`, a disposable variant
+cycled those three calls, waiting for each event before dispatching the next.
+Three native runs per host without the race detector gave the following ranges.
+Bytes sum UTF-8 JSON re-encoded from event data in the webview during enqueue.
+Heap and stack are changes in Go process HeapAlloc and StackInuse after GC
+from the pre-queue sample, rounded to decimal kB across both hosts.
+
+| Waiting | Cumulative bytes | Heap kB | Stack kB |
+| ---: | ---: | ---: | ---: |
+| 16 | 2,698 | 119–144 | 197–295 |
+| 64 | 33,858 | 523–571 | 1,081–1,343 |
+| 256 | 504,255 | 2,198–2,264 | 4,129–4,686 |
+
+These figures include runtime noise and exclude webview memory, transport
+overhead and large input payloads. They establish neither peak RSS nor a safe
+queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. Installed UI,
+Windows, byte limits, expiry and upstream payload retention remain open.
+
 ### Open copies of GoPMgr take turns (MEM-01)
 
 Each open copy ran one large task at a time and gave it 25% of the memory, so two copies could
@@ -587,7 +635,7 @@ Sum the lengths of JSON-encoded `HeavyWorkWire` callbacks during cancellation
 only. At `218f6717` the queue sent 256 updates (566,913 bytes). After the fix
 it sent one (48 bytes), also in three runs through `App.AuditSchedule`.
 The 256 enqueue updates still totalled 571,158 bytes. These are Go payloads.
-Native delivery, queue bounds and expiry remain open (MEM-04, MEM-07, MEM-11).
+See the [subsequent native and count checks](#native-queue-delivery-mem-04) for MEM-04, MEM-07 and MEM-11.
 
 **Stopping during handoff (MR-1, 2026-12-29).** The first local caller used to count
 as running before it checked the shared lock. A stop could miss it. Now the queue
@@ -600,8 +648,8 @@ On macOS, `TestAWaitForAnotherCopyCanBeEnded` caught four premature running even
 with a real lock held by another queue. `TestStopWaitingDuringSharedHandoff`
 caught a missed stop between local promotion and the lock check. Both passed after
 the repair. These tests cover parts of MEM-04, MEM-07 and MEM-11. They do not
-exercise a packaged window or interrupt a blocked filesystem call. Queue size
-and expiry remain open.
+exercise a packaged window or interrupt a blocked filesystem call. At that point queue size
+and expiry remained open.
 
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu

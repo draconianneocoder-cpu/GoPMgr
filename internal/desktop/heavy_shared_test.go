@@ -143,7 +143,10 @@ func TestStopWaitingDuringSharedHandoff(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	next := &heavyTask{kind: heavyLevelling, ctx: ctx, cancel: cancel, turn: make(chan struct{})}
-	app.heavy.add(next)
+	if err := app.heavy.add(next); err != nil {
+		first.leave()
+		t.Fatal(err)
+	}
 	defer app.heavy.remove(next)
 	first.leave()
 	app.StopWaitingWork(string(heavyLevelling))
