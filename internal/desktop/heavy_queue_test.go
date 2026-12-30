@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -591,4 +592,83 @@ func storedCharts(d *db.Database, projectID, kind string) ([]db.Chart, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// Run alone. HeapAlloc includes other Go allocations in the test process.
+func TestWaitingPayloadMemory(t *testing.T) {
+	if os.Getenv("GOPMGR_MEASURE_WAITING") != "1" {
+		t.Skip("opt-in queue memory diagnostic")
+	}
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	for _, tc := range []struct {
+		name           string
+		sections, size int
+	}{
+		{"audit-small", 0, 16}, {"audit-large", 0, 1 << 20},
+		{"report-small", 1, 16}, {"report-large", 1, 1 << 20}, {"report-many", 4096, 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _, chart := newMonteCarloTestApp(t)
+			full := make(chan struct{}, 1)
+			app.heavy.changed = func(s HeavyWorkWire) {
+				if s.Running == heavyReport && len(s.Waiting) == 16 {
+					full <- struct{}{}
+				}
+			}
+			head, err := app.heavy.enter(heavyReport, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var callers sync.WaitGroup
+			defer func() {
+				app.StopWaitingWork("")
+				head.leave()
+				callers.Wait()
+			}()
+			done := make(chan error, 16)
+			before := heap()
+			for range 16 {
+				callers.Go(func() {
+					if tc.sections == 0 {
+						_, err := app.AuditSchedule(context.Background(), chart.ID, "", strings.Repeat("a", tc.size))
+						done <- err
+						return
+					}
+					sections := make([]documents.ReportSection, tc.sections)
+					for i := range sections {
+						sections[i] = documents.ReportSection{DocumentID: "missing", Description: strings.Repeat("b", tc.size)}
+					}
+					_, err := app.PreflightCombinedReport(sections, CombinedReportOptions{})
+					done <- err
+				})
+			}
+			select {
+			case <-full:
+			case err := <-done:
+				t.Fatalf("returned before full queue: %v", err)
+			case <-time.After(30 * time.Second):
+				t.Fatal("queue did not fill")
+			}
+			waiting := heap()
+			app.StopWaitingWork("")
+			deadline := time.After(30 * time.Second)
+			for i := range 16 {
+				select {
+				case err := <-done:
+					if !errors.Is(err, errHeavyWaitStopped) {
+						t.Fatalf("stop: %v", err)
+					}
+				case <-deadline:
+					t.Fatalf("only %d of 16 callers returned after stop", i)
+				}
+			}
+			callers.Wait()
+			t.Logf("heap bytes relative to baseline: waiting=%d stopped=%d", waiting-before, heap()-before)
+		})
+	}
 }

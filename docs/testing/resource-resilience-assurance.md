@@ -602,6 +602,39 @@ overhead and large input payloads. They establish neither peak RSS nor a safe
 queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. Installed UI,
 Windows, byte limits, expiry and upstream payload retention remain open.
 
+### Waiting request memory (MEM-04)
+
+On 2026-12-30, 16 waiting calls retained about 16 MiB when each supplied
+a 1 MiB string. The queue stores small task records, but the blocked Go
+callers keep their arguments live. `App.startHeavy` waits before running
+the admission checks. The count limit alone cannot bound these bytes.
+
+Run the opt-in diagnostic alone with Go 1.27.5 on the host under test.
+
+```sh
+GOPMGR_MEASURE_WAITING=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestWaitingPayloadMemory$' -count=3 -v
+```
+
+The table gives the range of Go HeapAlloc changes in bytes after GC relative
+to a running report turn with no waiters. It combines three runs each on
+macOS arm64 and Ubuntu amd64 without the race detector, using production
+code at `fd18aded`. Each caller allocated its own strings.
+
+| Input per caller | Waiting | After cancellation and join |
+| --- | ---: | ---: |
+| Audit profile, 16 bytes | -10,752 to 1,960 | -19,864 to -6,656 |
+| Audit profile, 1 MiB | 16,766,672 to 16,777,472 | -19,152 to -7,960 |
+| Report preflight, one 16-byte description | -9,472 to -4,776 | -19,296 to -14,864 |
+| Report preflight, one 1 MiB description | 16,766,512 to 16,780,480 | -20,288 to -6,072 |
+| Report preflight, 4,096 sections with 16-byte descriptions | 4,701,032 to 4,716,104 | -26,120 to -11,048 |
+
+The synthetic profile keys and missing document IDs exercise waiting before
+validation. These are direct Go calls. Negative deltas reflect other heap
+changes. The results do not establish exact reclamation, peak RSS, Wails
+decoding cost or typical user input sizes. Future byte accounting needs to
+cover section storage as well as strings. Byte limits and expiry still need
+owner decisions. MEM-T04 remains partial.
+
 ### Open copies of GoPMgr take turns (MEM-01)
 
 Each open copy ran one large task at a time and gave it 25% of the memory, so two copies could
