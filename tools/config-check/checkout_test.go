@@ -89,7 +89,7 @@ func TestWorkflowCheckoutCredentials(t *testing.T) {
 
 func TestCheckoutGuardRegisteredWorkflows(t *testing.T) {
 	// Literal inventory: deleting a registry entry cannot silently delete a test.
-	for _, path := range []string{".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/adr010-g0-spike.yml", ".github/workflows/pages.yml"} {
+	for _, path := range []string{".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/workflows/adr010-g0-spike.yml", ".github/workflows/pages.yml", ".github/workflows/restart-mac-check.yml"} {
 		t.Run(path, func(t *testing.T) {
 			for _, value := range []string{"false", "true"} {
 				files, tracked := validConfigFixture()
