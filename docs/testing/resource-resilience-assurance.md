@@ -572,6 +572,20 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
   each copy, and the log says so. A turn that never comes would stop the work. The owner
   [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this choice on 2026-12-29.
 
+**Stopping during handoff (MR-1, 2026-12-29).** The first local caller used to count
+as running before it checked the shared lock. A stop could miss it. Now the queue
+keeps that caller cancellable until it grants the turn. The grant and **Stop waiting**
+use the same mutex. The file operation and window notification run outside it.
+The window keeps its previous state until the check resolves, which can delay an
+update on slow storage.
+
+On macOS, `TestAWaitForAnotherCopyCanBeEnded` caught four premature running events
+with a real lock held by another queue. `TestStopWaitingDuringSharedHandoff`
+caught a missed stop between local promotion and the lock check. Both passed after
+the repair. These tests cover parts of MEM-04, MEM-07 and MEM-11. They do not
+exercise a packaged window or interrupt a blocked filesystem call. Queue size
+and expiry remain open.
+
 **Measured** with 50,000 tasks: two copies start the same task at the same moment, in test programs that call the
 methods of `App`. Memory is the growth of both processes together, in MB. Mac: two to four runs. Ubuntu
 26.04 amd64: two runs. "One copy" is the same task in a single copy.

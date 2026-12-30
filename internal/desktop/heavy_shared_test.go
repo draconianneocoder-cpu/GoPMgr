@@ -93,6 +93,11 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		app.heavy.changed = func(s HeavyWorkWire) {
+			if s.Running == heavyLevelling {
+				t.Errorf("announced levelling while another copy held the turn: %+v", s)
+			}
+		}
 		host, closeWindow := context.WithCancel(context.Background())
 		for _, tc := range []struct {
 			name string
@@ -125,6 +130,26 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 			task.leave()
 		}
 	})
+}
+
+// Pause the handoff after the local turn passes, before the next caller
+// checks the file lock. Stop waiting must still reach that caller.
+func TestStopWaitingDuringSharedHandoff(t *testing.T) {
+	app := &App{heavy: heavyQueue{lockPath: filepath.Join(t.TempDir(), "turn")}}
+	first, err := app.heavy.enter(heavyReport, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	next := &heavyTask{kind: heavyLevelling, ctx: ctx, cancel: cancel, turn: make(chan struct{})}
+	app.heavy.add(next)
+	defer app.heavy.remove(next)
+	first.leave()
+	app.StopWaitingWork(string(heavyLevelling))
+	if err := context.Cause(ctx); !errors.Is(err, errHeavyWaitStopped) {
+		t.Fatalf("stop during handoff: got %v, want %v", err, errHeavyWaitStopped)
+	}
 }
 
 // The next task of the same copy must not meet the lock of the one before

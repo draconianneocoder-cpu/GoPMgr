@@ -77,18 +77,25 @@ type heavyQueue struct {
 	changed func(HeavyWorkWire)
 }
 
+// The local queue head still waits until the shared turn is resolved.
+type heavyPhase uint8
+
+const (
+	heavyPending heavyPhase = iota
+	heavyElsewhere
+	heavyRunning
+)
+
 // heavyTask is one task's turn. ctx ends when the task is to stop, with the
 // reason as its cause; leave gives up the turn and may be called again.
 type heavyTask struct {
 	kind   heavyKind
 	ctx    context.Context
 	cancel context.CancelCauseFunc
-	turn   chan struct{} // closed when the task gets its turn
+	turn   chan struct{} // closed when first in the local queue
 	leave  func()
-	// elsewhere is set while the task is the first here and another copy of
-	// GoPMgr has the turn. The queue's mu guards it.
-	elsewhere bool
-	unlock    func() // gives the turn on to other copies; nil if not taken
+	phase  heavyPhase // guarded by the queue's mu
+	unlock func()     // gives the turn on to other copies; nil if not taken
 }
 
 // sharedRetry is how often a task asks again for a turn that another copy
@@ -151,7 +158,7 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 // t is to stop. Where the lock does not work, t goes on: work that is
 // refused for good would be worse than two tasks at once.
 func (q *heavyQueue) takeShared(t *heavyTask) {
-	for q.lockPath != "" {
+	for q.lockPath != "" && t.ctx.Err() == nil {
 		unlock, err := filelock.Try(q.lockPath)
 		if err == nil {
 			t.unlock = unlock
@@ -161,23 +168,25 @@ func (q *heavyQueue) takeShared(t *heavyTask) {
 			log.Printf("heavy: other open copies of GoPMgr are not waited for: %v", err)
 			break
 		}
-		q.setElsewhere(t, true)
+		q.setPhase(t, heavyElsewhere)
 		select {
 		case <-time.After(sharedRetry):
 		case <-t.ctx.Done():
 			return
 		}
 	}
-	q.setElsewhere(t, false)
+	q.setPhase(t, heavyRunning)
 }
 
-func (q *heavyQueue) setElsewhere(t *heavyTask, elsewhere bool) {
+func (q *heavyQueue) setPhase(t *heavyTask, phase heavyPhase) {
 	q.mu.Lock()
-	if t.elsewhere == elsewhere {
+	// Serialize the grant with StopWaitingWork. If stopping won, enter
+	// releases any lock already acquired without announcing a running task.
+	if t.phase == phase || t.ctx.Err() != nil {
 		q.mu.Unlock()
 		return
 	}
-	t.elsewhere = elsewhere
+	t.phase = phase
 	q.publishAndUnlock()
 }
 
@@ -204,10 +213,16 @@ func (q *heavyQueue) remove(t *heavyTask) {
 // publishAndUnlock tells changed the state that q.mu, which it releases, has
 // guarded.
 func (q *heavyQueue) publishAndUnlock() {
+	// Until the first lock attempt resolves, neither a running task nor
+	// a wait for another copy would be accurate.
+	if len(q.tasks) > 0 && q.tasks[0].phase == heavyPending {
+		q.mu.Unlock()
+		return
+	}
 	q.revision++
 	state := HeavyWorkWire{Revision: q.revision, Waiting: []heavyKind{}}
 	for i, t := range q.tasks {
-		if i == 0 && !t.elsewhere {
+		if i == 0 && t.phase == heavyRunning {
 			state.Running = t.kind
 		} else {
 			state.Waiting = append(state.Waiting, t.kind)
@@ -226,8 +241,8 @@ func (q *heavyQueue) publishAndUnlock() {
 func (q *heavyQueue) stop(reason func(kind heavyKind, waiting bool) error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for i, t := range q.tasks {
-		if err := reason(t.kind, i > 0 || t.elsewhere); err != nil {
+	for _, t := range q.tasks {
+		if err := reason(t.kind, t.phase != heavyRunning); err != nil {
 			t.cancel(err)
 		}
 	}
