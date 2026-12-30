@@ -1516,7 +1516,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {/if}
 
           <div class="border border-slate-800 rounded bg-slate-900/40 p-3 space-y-3">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label class="block">
                 <span class="text-xs text-slate-500 uppercase">Scenario</span>
                 <select
@@ -1548,7 +1548,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   {/each}
                 </select>
               </label>
-              <label class="block">
+              <label class="block md:col-span-2">
                 <span class="text-xs text-slate-500 uppercase">Baseline</span>
                 <select
                   bind:value={scenarioCopyDraft.baseline_id}
@@ -1622,7 +1622,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             {chartKindNames.get(chart.kind) ?? chart.kind}{chart.source_baseline_id ? ` · ${t('scenario.baseline.ofCopy', { baseline: baselineText(chart.source_baseline_id) })}` : ''}
                           </span>
                         </div>
-                        <div class="flex flex-wrap gap-2 md:justify-end">
+                        <div class="flex flex-wrap items-start gap-2 md:justify-end">
                           <button
                             onclick={() => goto('scenario_chart', chart.id)}
                             class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded"
