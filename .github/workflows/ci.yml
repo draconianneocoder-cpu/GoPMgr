@@ -123,10 +123,11 @@ jobs:
         run: printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | bash scripts/check-pr-text.sh
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -136,12 +137,31 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install Wails system dependencies (root package links GTK/WebKit)
+        id: gtk
         run: |
           sudo apt-get update
           # make verify includes source-contract checks implemented with rg.
           # The Java worker check runs without a network under bubblewrap.
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config ripgrep bubblewrap
           command -v rg >/dev/null
+          echo "versions=$(dpkg-query -W -f='${Version}-' libgtk-4-dev libwebkitgtk-6.0-dev)" >> "$GITHUB_OUTPUT"
+
+      # This job alone saves the Linux build cache, as it compiles the most;
+      # Build, Lint, Security and Vulnerability only restore it. With a key
+      # shared by all, the first job to finish kept its small cache. The key
+      # names the GTK packages, because Go does not notice changed C headers.
+      # Every test still runs: saved results are discarded.
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-ubuntu-26.04-${{ steps.go.outputs.go-version }}-gtk-${{ steps.gtk.outputs.versions }}-${{ hashFiles('go.sum') }}
+
+      - name: Discard cached test results
+        run: go clean -testcache
 
       - name: Download Go modules
         run: go mod download
@@ -231,6 +251,15 @@ jobs:
           fi
           make docs-ledger-history BASE="$base"
 
+      - name: Save the Go build cache
+        if: steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
   windows-preview:
     name: Windows preview (CGO build and tests)
     runs-on: windows-2025
@@ -251,10 +280,23 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: false
+
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-windows-2025-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+
+      - name: Discard cached test results
+        run: go clean -testcache
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -328,10 +370,24 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: false
+
+      # This job alone saves the Windows build cache; the preview job restores it.
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-windows-2025-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+
+      - name: Discard cached test results
+        run: go clean -testcache
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -388,6 +444,15 @@ jobs:
           path: .tmp/go-test.json
           retention-days: 7
           include-hidden-files: true
+
+      - name: Save the Go build cache
+        if: steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   license:
     name: License check (REUSE)
@@ -517,10 +582,11 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -530,9 +596,20 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install Wails system dependencies
+        id: gtk
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+          echo "versions=$(dpkg-query -W -f='${Version}-' libgtk-4-dev libwebkitgtk-6.0-dev)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-ubuntu-26.04-${{ steps.go.outputs.go-version }}-gtk-${{ steps.gtk.outputs.versions }}-${{ hashFiles('go.sum') }}
 
       - name: Install pinned Wails v3 CLI
         run: |
@@ -576,10 +653,11 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -589,9 +667,20 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install Wails system dependencies (golangci-lint type-checks the root package)
+        id: gtk
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+          echo "versions=$(dpkg-query -W -f='${Version}-' libgtk-4-dev libwebkitgtk-6.0-dev)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-ubuntu-26.04-${{ steps.go.outputs.go-version }}-gtk-${{ steps.gtk.outputs.versions }}-${{ hashFiles('go.sum') }}
 
       - name: Stub embedded frontend (satisfies //go:embed for type-check; real assets not needed)
         run: |
@@ -623,15 +712,27 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Install Wails system dependencies (vet compiles the root package)
+        id: gtk
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+          echo "versions=$(dpkg-query -W -f='${Version}-' libgtk-4-dev libwebkitgtk-6.0-dev)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-ubuntu-26.04-${{ steps.go.outputs.go-version }}-gtk-${{ steps.gtk.outputs.versions }}-${{ hashFiles('go.sum') }}
 
       - name: Stub embedded frontend (satisfies //go:embed for go vet; real assets not needed)
         run: |
@@ -690,15 +791,27 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Install Wails system dependencies (govulncheck compiles the root package)
+        id: gtk
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+          echo "versions=$(dpkg-query -W -f='${Version}-' libgtk-4-dev libwebkitgtk-6.0-dev)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go build cache
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-build-ubuntu-26.04-${{ steps.go.outputs.go-version }}-gtk-${{ steps.gtk.outputs.versions }}-${{ hashFiles('go.sum') }}
 
       - name: Stub embedded frontend (satisfies //go:embed for the build-time analysis)
         run: |
