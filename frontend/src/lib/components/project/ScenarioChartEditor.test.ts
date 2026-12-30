@@ -88,11 +88,20 @@ describe('ScenarioChartEditor scenario context', () => {
     app.GetScenarioChart = vi.fn(async () => ({ ...stored, kind: 'cpm', source_baseline_id: 'base-1' }));
     app.ListChartKinds = vi.fn(async () => [{ kind: 'cpm', name: 'Critical Path Method' }]);
     app.ListChartSummaries = vi.fn(async () => [{ id: 'chart-1', title: 'Master schedule', kind: 'cpm' }]);
-    app.ListScheduleBaselineSummaries = vi.fn(async () => [{ id: 'base-1', name: 'Approved plan' }]);
+    app.ListScheduleBaselineSummaries = vi.fn(async () => [{ id: 'base-1', name: 'Approved plan', created_at: '2026-09-02T10:00:00Z' }]);
     const utils = render(ScenarioChartEditor);
     expect(await utils.findByText('Critical Path Method')).toBeInTheDocument();
     expect(await utils.findByText('Master schedule')).toBeInTheDocument();
-    expect(await utils.findByText('Approved plan')).toBeInTheDocument();
+    expect(await utils.findByText(/^Approved plan · .*2026/)).toBeInTheDocument();
+  });
+
+  it('says that a copy without a baseline cannot be compared', async () => {
+    app.CompareScenarioChart = vi.fn(async () => ({}));
+    const utils = render(ScenarioChartEditor);
+    expect(await utils.findByText('Source baseline')).toBeInTheDocument();
+    expect(utils.getByText('None')).toBeInTheDocument();
+    await fireEvent.click(utils.getAllByRole('button', { name: 'Compare to baseline' })[0]);
+    expect(await utils.findByText('This copy has no baseline to compare with.')).toBeInTheDocument();
   });
 
   it('still opens the chart when the scenario cannot be read', async () => {

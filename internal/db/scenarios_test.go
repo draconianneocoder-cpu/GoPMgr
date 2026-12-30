@@ -359,3 +359,37 @@ func TestSaveScenarioChartUpdatesIsolatedCopyOnly(t *testing.T) {
 		t.Fatalf("scenario edit mutated live chart: live=%+v scenario=%+v", live, saved)
 	}
 }
+
+// A scenario's source baseline belongs to one chart. A copy of any other chart
+// was refused for it, although the person had chosen no baseline.
+func TestScenarioSourceBaselineIsOnlyForItsOwnChart(t *testing.T) {
+	d := newBackupTestDB(t)
+	chart := versionedChart(t, d)
+	other, err := d.SaveChart(Chart{ProjectID: chart.ProjectID, Kind: "cpm", Title: "Other", Data: `{"nodes":[]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := d.SaveBaseline(Baseline{ProjectID: chart.ProjectID, ChartID: chart.ID, Name: "Approved", Data: `{"a":{"id":"a"}}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scenario, err := d.SaveScenario(Scenario{ProjectID: chart.ProjectID, Name: "S", SourceBaselineID: baseline.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, chartID, baselineID, baselineData string }{
+		{"the baseline's chart", chart.ID, baseline.ID, baseline.Data},
+		{"another chart", other.ID, "", "{}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			copied, err := d.BranchScenarioChart(scenario.ID, tc.chartID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored, err := d.GetScenarioChart(copied.ID)
+			if err != nil || stored.SourceBaselineID != tc.baselineID || stored.BaselineData != tc.baselineData {
+				t.Fatalf("stored copy = %+v, %v; want baseline %q with data %s", stored, err, tc.baselineID, tc.baselineData)
+			}
+		})
+	}
+}

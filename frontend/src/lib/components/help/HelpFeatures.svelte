@@ -359,7 +359,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Workflow</h3>
             <ol class="space-y-1.5 text-sm text-slate-300 list-decimal list-inside">
               <li>In <Button variant="link" onclick={() => nav('project-settings')}>Project Settings</Button>, create a scenario and select it as active.</li>
-              <li>Copy a source chart into it — either with its <span class="font-medium text-slate-100">current data</span> or from a <span class="font-medium text-slate-100">saved schedule baseline</span>.</li>
+              <li>Copy a source chart into it. The copy starts with the chart's <span class="font-medium text-slate-100">current data</span>; choose a <span class="font-medium text-slate-100">schedule baseline</span> to compare it with.</li>
               <li>Open the copy in the dedicated scenario editor and experiment: change durations, dependencies, whatever the question needs.</li>
               <li>Compare the edited scenario against its captured baseline data side by side.</li>
               <li>If the alternative is better, <span class="font-medium text-slate-100">promote it back to a named schedule baseline</span> from the editor; otherwise delete the scenario and nothing else changed.</li>

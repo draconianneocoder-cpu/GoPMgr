@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session, goto } from '../../session.svelte';
   import { t, tParts } from '../../i18n/i18n.svelte';
   import { autosave, STILL_SAVING } from '../../autosave.svelte';
+  import { baselineLabel } from '../../baseline-label';
   import { explainTooLarge } from '../../chart-conflict.svelte';
   import { compactJSON } from '../../json-text';
   import { METHODOLOGIES } from '../../methodologies';
@@ -252,7 +253,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let scenarios = $state<Scenario[]>([]);
   let scenarioDraft = $state<ScenarioDraft>(emptyScenarioDraft());
   let scenarioSourceCharts = $state<ChartSummary[]>([]);
-  let scenarioBaselines = $state<BaselineSummary[]>([]);
+  // The baselines of each schedule chart, newest first, by the chart's ID.
+  let baselinesByChart = $state.raw<Record<string, BaselineSummary[]>>({});
   // The names of chart kinds. Without them the stored kind is shown.
   let chartKindNames = $state.raw(new Map<string, string>());
   let scenarioChartCopies = $state<Record<string, ScenarioChartSummary[]>>({});
@@ -889,32 +891,58 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const loaded = (await desktopApi.ListChartSummaries('')) ?? [];
       scenarioSourceCharts = loaded;
       normalizeScenarioCopyDraft(scenarios, loaded);
-      await loadScenarioBaselines(scenarioCopyDraft.chart_id);
+      await Promise.all(loaded.filter((c) => scheduleKinds.has(c.kind)).map((c) => loadBaselines(c.id)));
     } catch (err: any) {
       scenarioCopyError = `Could not load source charts: ${err}`;
     }
   }
 
-  async function loadScenarioBaselines(chartID: string) {
-    if (!chartID) {
-      scenarioBaselines = [];
-      scenarioCopyDraft = { ...scenarioCopyDraft, baseline_id: '' };
-      return;
-    }
+  // Only these charts can have a baseline (isScheduleKind in the backend).
+  const scheduleKinds = new Set(['cpm', 'gantt']);
+
+  async function loadBaselines(chartID: string) {
     try {
       const loaded = (await desktopApi.ListScheduleBaselineSummaries(chartID)) ?? [];
-      scenarioBaselines = loaded;
-      if (scenarioCopyDraft.baseline_id && !loaded.some((b) => b.id === scenarioCopyDraft.baseline_id)) {
-        scenarioCopyDraft = { ...scenarioCopyDraft, baseline_id: '' };
-      }
+      baselinesByChart = { ...baselinesByChart, [chartID]: loaded };
     } catch (err: any) {
-      scenarioBaselines = [];
-      scenarioCopyDraft = { ...scenarioCopyDraft, baseline_id: '' };
-      scenarioCopyError = `Could not load baselines: ${err}`;
+      scenarioCopyError = `Could not load baselines: ${err?.message ?? err}`;
     }
   }
 
-  async function loadScenarioChartCopies(items: Scenario[] = scenarios) {
+  function sourceChartLabel(chart: ChartSummary): string {
+    return `${chart.title || chart.kind} (${chartKindNames.get(chart.kind) ?? chart.kind})`;
+  }
+
+  // Every baseline a scenario can start from, with its chart, by the
+  // baseline's ID.
+  const knownBaselines = $derived(
+    new Map(
+      scenarioSourceCharts.flatMap((chart) =>
+        (baselinesByChart[chart.id] ?? []).map((baseline) => [baseline.id, { baseline, chart }] as const),
+      ),
+    ),
+  );
+
+  // A stored ID may not be in the lists: older versions stored any text that
+  // was typed, and a list can fail to load.
+  function baselineText(id: string, withChart = false): string {
+    const known = knownBaselines.get(id);
+    if (!known) return t('scenario.baseline.notFound', { id });
+    const label = baselineLabel(known.baseline);
+    return withChart ? `${label} · ${known.chart.title || known.chart.kind}` : label;
+  }
+
+  // What a copy gets when no baseline is chosen for it: the scenario's own, if
+  // that belongs to the chart (BranchScenarioChart in the backend).
+  const defaultCopyBaseline = $derived.by(() => {
+    const id = scenarios.find((s) => s.id === scenarioCopyDraft.scenario_id)?.source_baseline_id;
+    if (!id) return t('scenario.baseline.none');
+    const known = knownBaselines.get(id);
+    if (known && known.chart.id !== scenarioCopyDraft.chart_id) return t('scenario.baseline.none');
+    return t('scenario.baseline.fromScenario', { baseline: baselineText(id) });
+  });
+
+  async function loadScenarioChartCopies(items: Scenario[]) {
     const next: Record<string, ScenarioChartSummary[]> = {};
     for (const scenario of items) {
       next[scenario.id] = (await desktopApi.ListScenarioCharts(scenario.id)) ?? [];
@@ -943,11 +971,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return scenarioChartCopies[id] ?? [];
   }
 
-  async function handleScenarioSourceChartChange() {
+  function handleScenarioSourceChartChange() {
     scenarioCopyDraft = { ...scenarioCopyDraft, baseline_id: '' };
     scenarioCopyStatus = '';
     scenarioCopyError = '';
-    await loadScenarioBaselines(scenarioCopyDraft.chart_id);
   }
 
   function editScenario(s: Scenario) {
@@ -979,7 +1006,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         id: scenarioDraft.id,
         project_id: '',
         name,
-        source_baseline_id: scenarioDraft.source_baseline_id.trim(),
+        source_baseline_id: scenarioDraft.source_baseline_id,
         description: scenarioDraft.description.trim(),
         is_active: scenarioDraft.is_active,
         created_at: '',
@@ -996,7 +1023,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (!scenarioCopyDraft.scenario_id) {
         scenarioCopyDraft = { ...scenarioCopyDraft, scenario_id: saved.id };
       }
-      await loadScenarioChartCopies(next);
       scenarioDraft = emptyScenarioDraft();
       scenarioStatus = 'Saved.';
     } catch (err: any) {
@@ -1115,9 +1141,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const promoted = await desktopApi.PromoteScenarioChartToBaseline(chart.id, name);
       scenarioPromotionName = '';
       scenarioPromotionStatus = `Promoted ${promoted.name}.`;
-      if (scenarioCopyDraft.chart_id === promoted.chart_id) {
-        await loadScenarioBaselines(promoted.chart_id);
-      }
+      await loadBaselines(promoted.chart_id);
     } catch (err: any) {
       scenarioPromotionError = `Promotion failed: ${err?.message ?? err}`;
     } finally {
@@ -1391,8 +1415,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <p class="text-xs text-slate-400 mt-1">{scenario.description}</p>
                     {/if}
                     {#if scenario.source_baseline_id}
-                      <p class="text-[10px] text-slate-500 uppercase mt-1">
-                        Source baseline: {scenario.source_baseline_id}
+                      <p class="text-xs text-slate-500 mt-1">
+                        {t('scenario.baseline.source', { baseline: baselineText(scenario.source_baseline_id, true) })}
                       </p>
                     {/if}
                     {#if scenarioCopiesFor(scenario.id).length > 0}
@@ -1435,15 +1459,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
               />
             </label>
             <label class="block">
-              <span class="text-xs text-slate-500 uppercase">Source baseline ID</span>
-              <input
+              <span class="text-xs text-slate-500 uppercase">Source baseline</span>
+              <select
                 bind:value={scenarioDraft.source_baseline_id}
-                autocapitalize="none"
-                autocorrect="off"
-                spellcheck="false"
-                placeholder="optional"
                 class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none"
-              />
+              >
+                <option value="">{t('scenario.baseline.none')}</option>
+                {#if scenarioDraft.source_baseline_id && !knownBaselines.has(scenarioDraft.source_baseline_id)}
+                  <option value={scenarioDraft.source_baseline_id}>{baselineText(scenarioDraft.source_baseline_id)}</option>
+                {/if}
+                {#each scenarioSourceCharts.filter((c) => baselinesByChart[c.id]?.length) as chart (chart.id)}
+                  <optgroup label={sourceChartLabel(chart)}>
+                    {#each baselinesByChart[chart.id] as baseline (baseline.id)}
+                      <option value={baseline.id}>{baselineLabel(baseline)}</option>
+                    {/each}
+                  </optgroup>
+                {/each}
+              </select>
             </label>
             <label class="block md:col-span-2">
               <span class="text-xs text-slate-500 uppercase">Description</span>
@@ -1512,7 +1544,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     <option value="">No charts</option>
                   {/if}
                   {#each scenarioSourceCharts as chart (chart.id)}
-                    <option value={chart.id}>{chart.title || chart.kind} ({chartKindNames.get(chart.kind) ?? chart.kind})</option>
+                    <option value={chart.id}>{sourceChartLabel(chart)}</option>
                   {/each}
                 </select>
               </label>
@@ -1523,13 +1555,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   disabled={scenarioCopyBusy || !scenarioCopyDraft.chart_id}
                   class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none disabled:opacity-50"
                 >
-                  <option value="">Current chart data</option>
-                  {#each scenarioBaselines as baseline (baseline.id)}
-                    <option value={baseline.id}>{baseline.name}</option>
+                  <option value="">{defaultCopyBaseline}</option>
+                  {#each baselinesByChart[scenarioCopyDraft.chart_id] ?? [] as baseline (baseline.id)}
+                    <option value={baseline.id}>{baselineLabel(baseline)}</option>
                   {/each}
                 </select>
               </label>
             </div>
+            <p class="text-xs text-slate-500">{t('scenario.baseline.copyHelp')}</p>
 
             <div class="flex flex-wrap items-center gap-2">
               <button
@@ -1585,8 +1618,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2">
                         <div>
                           <span class="text-xs text-slate-200">{chart.title || chart.kind}</span>
-                          <span class="block text-[10px] uppercase tracking-widest text-slate-500" title={chart.source_baseline_id || undefined}>
-                            {chartKindNames.get(chart.kind) ?? chart.kind}{chart.source_baseline_id ? ` · ${t('projectSettings.scenario.fromBaseline')}` : ''}
+                          <span class="block text-xs text-slate-500">
+                            {chartKindNames.get(chart.kind) ?? chart.kind}{chart.source_baseline_id ? ` · ${t('scenario.baseline.ofCopy', { baseline: baselineText(chart.source_baseline_id) })}` : ''}
                           </span>
                         </div>
                         <div class="flex flex-wrap gap-2 md:justify-end">
@@ -1682,8 +1715,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             {/each}
                           </div>
                         {:else}
-                          <p class="mt-2 text-[10px] text-slate-500 uppercase tracking-widest">
-                            No baseline variance
+                          <p class="mt-2 text-xs text-slate-500">
+                            {chart.source_baseline_id ? 'No baseline variance' : t('scenario.baseline.nothingToCompare')}
                           </p>
                         {/if}
                       {/if}
