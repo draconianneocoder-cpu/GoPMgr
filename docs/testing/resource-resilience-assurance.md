@@ -635,6 +635,33 @@ decoding cost or typical user input sizes. Future byte accounting needs to
 cover section storage as well as strings. Byte limits and expiry still need
 owner decisions. MEM-T04 remains partial.
 
+### Inputs held across a wait (MEM-04)
+
+On 2026-12-30 the 15 call paths in `heavyCalls` had the following inputs to
+consider for byte accounting. This inventory comes from the Go callers.
+Only the audit and preflight samples above have measured heap deltas.
+
+| Paths | Variable inputs to consider |
+| --- | --- |
+| Monte Carlo, risk report, levelling, split preview, histogram, schedule audit | Chart ID. Levelling also takes a strategy and audit takes a reporting date and profile. Both simulation paths enter the queue directly. |
+| Table and schedule imports | Selected path and, for schedule import, the target data directory. Import flags have fixed size. |
+| Calendar export, schedule report export, capacity measurement | No variable user text in the public arguments. Account separately for application state and paths. |
+| Combined preflight, draft export, PAdES export, GnuPG export | Section backing array, document IDs, titles, descriptions and optional audit objects with chart ID, date and profile. Include applicable profile and mode strings, report title, subtitle, destinations, certificate path and password or key ID. Never log credentials or input contents. |
+
+Both signed exports used to copy and JSON-encode all sections for the
+checkpoint ID before waiting. They now do so after `startHeavy` grants
+the turn and accepts the estimate. The ID format and signing order are
+unchanged. With a disposable Go overlay tracing `combinedReportCheckpointID`,
+`TestHeavyTasksWaitForTheirTurn` reached it for both signed calls before
+the fix. Replacing that function body with a panic at entry failed the
+blocked-call test before the fix and passed after it.
+
+This avoids checkpoint work for cancelled waits and refused requests.
+Argument decoding, project lookup and destination selection can still
+precede admission. No maximum legitimate report size follows from these
+samples. A byte policy must account for both retained arguments and
+pre-admission work without silently shortening reports.
+
 ### Open copies of GoPMgr take turns (MEM-01)
 
 Each open copy ran one large task at a time and gave it 25% of the memory, so two copies could
