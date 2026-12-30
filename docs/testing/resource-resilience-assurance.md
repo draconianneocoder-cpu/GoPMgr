@@ -572,6 +572,23 @@ use twice the share. The owner [decided](../review/shared-memory-owner-decisions
   each copy, and the log says so. A turn that never comes would stop the work. The owner
   [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) this choice on 2026-12-29.
 
+**Stopping a batch (MR-1, 2026-12-30).** A single stop used to send the window
+one waiting list per cancelled caller, still listing other stopped tasks.
+The first caller to leave now removes cancelled followers together. Each caller
+cleans up its own context. Only the head can release its turn.
+`TestStopWaitingPublishesSurvivorsTogether` stopped three audits behind a running
+report. It caught two stale updates before the fix. The single update now lists
+the histogram and levelling in order. Concurrent arrivals or a change of head
+can produce separate updates.
+
+In a macOS arm64 diagnostic, hold a report turn, enqueue 256 schedule audits
+one by one, then call `StopWaitingWork("")` before releasing the report.
+Sum the lengths of JSON-encoded `HeavyWorkWire` callbacks during cancellation
+only. At `218f6717` the queue sent 256 updates (566,913 bytes). After the fix
+it sent one (48 bytes), also in three runs through `App.AuditSchedule`.
+The 256 enqueue updates still totalled 571,158 bytes. These are Go payloads.
+Native delivery, queue bounds and expiry remain open (MEM-04, MEM-07, MEM-11).
+
 **Stopping during handoff (MR-1, 2026-12-29).** The first local caller used to count
 as running before it checked the shared lock. A stop could miss it. Now the queue
 keeps that caller cancellable until it grants the turn. The grant and **Stop waiting**

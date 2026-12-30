@@ -384,6 +384,59 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 	})
 }
 
+// One stop must not send the window a succession of waiting lists that
+// still include tasks the user just stopped.
+func TestStopWaitingPublishesSurvivorsTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var app App
+		first, err := app.heavy.enter(heavyReport, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := []heavyKind{heavyScheduleAudit, heavyHistogram, heavyScheduleAudit, heavyLevelling, heavyScheduleAudit}
+		done := make(chan error, len(kinds))
+		for _, kind := range kinds {
+			go func() {
+				task, err := app.heavy.enter(kind, nil, nil)
+				if task != nil {
+					task.leave()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+		}
+
+		events := make(chan HeavyWorkWire, len(kinds)+1)
+		app.heavy.changed = func(s HeavyWorkWire) { events <- s }
+		app.StopWaitingWork(string(heavyScheduleAudit))
+		synctest.Wait()
+		app.heavy.changed = nil
+		if len(events) != 1 {
+			t.Errorf("one stop published %d updates, want one", len(events))
+		}
+		close(events)
+		for s := range events {
+			if s.Running != heavyReport || !slices.Equal(s.Waiting, []heavyKind{heavyHistogram, heavyLevelling}) {
+				t.Errorf("after stopping audits: %+v", s)
+			}
+		}
+		if len(done) != 3 || first.ctx.Err() != nil {
+			t.Fatalf("finished %d calls, running report error %v", len(done), first.ctx.Err())
+		}
+		for range 3 {
+			if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+				t.Errorf("audit returned %v", err)
+			}
+		}
+		first.leave()
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Errorf("surviving caller returned %v", err)
+			}
+		}
+	})
+}
+
 // GnuPG can ask for a passphrase, which takes as long as the user does. No
 // other task may wait for that: the report is laid out and saved by then.
 func TestGnuPGSigningHoldsNoTurn(t *testing.T) {

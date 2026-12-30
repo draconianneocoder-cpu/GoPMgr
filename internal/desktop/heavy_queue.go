@@ -89,13 +89,14 @@ const (
 // heavyTask is one task's turn. ctx ends when the task is to stop, with the
 // reason as its cause; leave gives up the turn and may be called again.
 type heavyTask struct {
-	kind   heavyKind
-	ctx    context.Context
-	cancel context.CancelCauseFunc
-	turn   chan struct{} // closed when first in the local queue
-	leave  func()
-	phase  heavyPhase // guarded by the queue's mu
-	unlock func()     // gives the turn on to other copies; nil if not taken
+	kind     heavyKind
+	ctx      context.Context
+	cancel   context.CancelCauseFunc
+	turn     chan struct{} // closed when first in the local queue
+	leave    func()
+	phase    heavyPhase // guarded by the queue's mu
+	detached bool       // removed with other cancelled waiters, also guarded by mu
+	unlock   func()     // gives the turn on to other copies; nil if not taken
 }
 
 // sharedRetry is how often a task asks again for a turn that another copy
@@ -202,9 +203,25 @@ func (q *heavyQueue) add(t *heavyTask) {
 // remove takes t out, whether it runs or waits, and gives the turn on.
 func (q *heavyQueue) remove(t *heavyTask) {
 	q.mu.Lock()
-	i := slices.Index(q.tasks, t)
-	q.tasks = slices.Delete(q.tasks, i, i+1)
-	if i == 0 && len(q.tasks) > 0 {
+	if t.detached {
+		q.mu.Unlock()
+		return
+	}
+	// A single stop can cancel many callers. Remove them in one pass so
+	// the window never gets a shrinking list of already stopped tasks.
+	// Only the head's own leave can release its turn and shared lock.
+	head := q.tasks[0]
+	q.tasks = slices.DeleteFunc(q.tasks, func(other *heavyTask) bool {
+		if other == t {
+			return true
+		}
+		if other != head && other.ctx.Err() != nil {
+			other.detached = true
+			return true
+		}
+		return false
+	})
+	if t == head && len(q.tasks) > 0 {
 		close(q.tasks[0].turn)
 	}
 	q.publishAndUnlock()
@@ -224,7 +241,7 @@ func (q *heavyQueue) publishAndUnlock() {
 	for i, t := range q.tasks {
 		if i == 0 && t.phase == heavyRunning {
 			state.Running = t.kind
-		} else {
+		} else if t.ctx.Err() == nil {
 			state.Waiting = append(state.Waiting, t.kind)
 		}
 	}

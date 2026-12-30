@@ -2048,7 +2048,7 @@
     {
       "method": "StopSimulations",
       "file": "internal/desktop/heavy_queue.go",
-      "line": 273,
+      "line": 290,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -2056,7 +2056,7 @@
     {
       "method": "StopWaitingWork",
       "file": "internal/desktop/heavy_queue.go",
-      "line": 284,
+      "line": 301,
       "params": "kind string",
       "returns": "",
       "uses_internal_packages": []
