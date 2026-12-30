@@ -35,6 +35,14 @@ of the supplied dark lockup: a 704 × 704 square at `(x=64, y=220)`, scaled to
 masters are retained so those choices can be revised without reconstructing
 the originals.
 
+The light frontend lockup has a transparent background since 2026-12-29. The
+master has a flat gray one (243, 243, 243), which showed as a box on the
+sign-in page. The gray was turned into transparency: the square picture with
+Bobby stays opaque up to its rounded corners, and the shadow and the letters
+keep the colors that, laid over that gray, give the master again (mean
+difference 0.5 of 255). The result was then scaled to 343 × 512. The master is
+unchanged.
+
 macOS, Windows, and Linux each expose one installed application icon per
 package. They cannot switch when GoPMgr's frontend theme changes. Wails v3.2
 icon generation in `scripts/wails-build.sh` consumes `build/appicon.png` and
@@ -52,7 +60,8 @@ reviewed v3 task wrapper; do not reuse v2 CLI packaging assumptions.
 ## Maintenance
 
 Run `make brand-assets` after changing branding. It validates all required
-raster dimensions, ICNS signatures, the native source copy, and the rule that
+raster dimensions, the transparent background of the two frontend lockups,
+ICNS signatures, the native source copy, and the rule that
 `make clean` must retain `build/appicon.png`. On macOS, additionally inspect a
 fresh Wails bundle to validate the generated `iconfile.icns` at small sizes.
 
