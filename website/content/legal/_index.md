@@ -13,7 +13,7 @@ label = "LICENSE.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/6090c342c049eb1175b4ef06c7bebe490079f744/LICENSE.md"
 [[params.sources]]
 label = "docs/branding.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/4368a4747b2cbf665496086ed5e8bd510dbdea31/docs/branding.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/7e747b019b8f0c2107daa228ad3ce34022d7bfa7/docs/branding.md"
 +++
 
 <!--
