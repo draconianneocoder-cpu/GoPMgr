@@ -14,6 +14,21 @@ func TestForCountriesWeekendsAndFallback(t *testing.T) {
 	sat := time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC)
 	sun := time.Date(2026, 1, 4, 12, 0, 0, 0, time.UTC)
 
+	// The fallback also has New Year's Day, so each country needs a weekday
+	// holiday of its own to show that its pack is loaded.
+	ownHolidays := map[string]time.Time{
+		"US": time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC), // Thanksgiving
+		"GB": time.Date(2026, 8, 31, 12, 0, 0, 0, time.UTC),  // Summer bank holiday
+		"UK": time.Date(2026, 8, 31, 12, 0, 0, 0, time.UTC),
+		"CA": time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC),  // Canada Day
+		"DE": time.Date(2025, 10, 3, 12, 0, 0, 0, time.UTC), // German Unity Day
+		"FR": time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC), // Bastille Day
+		"AU": time.Date(2026, 1, 26, 12, 0, 0, 0, time.UTC), // Australia Day
+		"BE": time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC), // Belgian National Day
+		"NL": time.Date(2026, 4, 27, 12, 0, 0, 0, time.UTC), // King's Day
+		"JP": time.Date(2026, 2, 11, 12, 0, 0, 0, time.UTC), // National Foundation Day
+	}
+
 	for _, code := range []string{"US", "GB", "UK", "CA", "DE", "FR", "AU", "BE", "NL", "JP", "XX"} {
 		t.Run(code, func(t *testing.T) {
 			c := For(code)
@@ -28,6 +43,14 @@ func TestForCountriesWeekendsAndFallback(t *testing.T) {
 			}
 			if !c.IsWorkday(weekday) {
 				t.Errorf("For(%q): 2026-01-06 should be a workday", code)
+			}
+			for country, day := range ownHolidays {
+				if country == code && c.IsWorkday(day) {
+					t.Errorf("For(%q): its own holiday %s should not be a workday", code, day.Format(time.DateOnly))
+				}
+				if code == "XX" && !c.IsWorkday(day) {
+					t.Errorf("fallback: %s is a holiday of %s only", day.Format(time.DateOnly), country)
+				}
 			}
 		})
 	}

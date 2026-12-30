@@ -37,6 +37,9 @@ func TestComputeVendorAndLabourRollups(t *testing.T) {
 		got.CommittedMinorUnits != 6_500_000 || got.RemainingMinorUnits != 3_500_000 ||
 		got.ByCategoryMinorUnits["vendor"] != 6_500_000 || len(got.ByCategoryMinorUnits) != 1 {
 		t.Fatalf("vendor rollup = %+v", got)
+	} else if got.Budget != 100_000 || got.ContractValue != 65_000 || got.Committed != 65_000 ||
+		got.Remaining != 35_000 || got.ByCategory["vendor"] != 65_000 {
+		t.Fatalf("vendor rollup in major units = %+v", got)
 	}
 
 	// Case-insensitive assignee match, unmatched assignee ignored, zero rate and zero points excluded.

@@ -63,6 +63,13 @@ func TestBuildOrdersAndAnnotatesAllEntryKinds(t *testing.T) {
 	if got[1].Editable || got[1].MilestoneSource != "charter" || got[7].Editable || got[7].MilestoneSource != "chart" {
 		t.Errorf("milestones must stay non-editable and preserve source: [1]=%+v [7]=%+v", got[1], got[7])
 	}
+	if !got[2].Editable || got[2].EditField != "start_date" || got[2].SourceID != "s1" ||
+		!got[4].Editable || got[4].EditField != "end_date" || got[4].SourceID != "s1" {
+		t.Errorf("sprint boundaries must be editable and name their sprint: start=%+v end=%+v", got[2], got[4])
+	}
+	if got[1].Title != "Kickoff" || got[1].SourceID != "doc1-0" {
+		t.Errorf("milestone title and source ID = %q, %q", got[1].Title, got[1].SourceID)
+	}
 	if got[2].EndDate == nil || got[5].EndDate != nil {
 		t.Errorf("sprint EndDate presence mismatch: s1=%v s2=%v", got[2].EndDate, got[5].EndDate)
 	}

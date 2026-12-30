@@ -260,7 +260,7 @@ terminating the test binary.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `applog_test.go` | 5 | `Init` (success, append-across-calls, unresolvable-dir, `MkdirAll`-fails, `OpenFile`-fails, prune-on-startup), `LogDir` (explicit dir, home fallback, temp fallback, fully-unresolvable), `Fatal`, `dialogMessage` empty fallback | fixture, fault-injection (real filesystem obstacles), injectable-seam (`userHomeDir`/`tempDir`/`showError`/`osExit` func vars) | Logs must append across process restarts (not truncate), old logs must be pruned without touching recent or non-GoPMgr files, a fatal error's dialog and log output must include diagnostic context without a debugger, and every one of `Init`'s "never fail outright" fallback paths must degrade to stderr-only logging rather than panicking or crashing a GUI launch with no window and no trace. |
+| `applog_test.go` | 5 | `Init` (success, append-across-calls, unresolvable-dir, `MkdirAll`-fails, `OpenFile`-fails, prune-on-startup), `LogDir` (explicit dir, home fallback, temp fallback, fully-unresolvable), `Fatal`, `dialogMessage` empty fallback | fixture, fault-injection (real filesystem obstacles), injectable-seam (`userHomeDir`/`tempDir`/`showError`/`osExit` func vars) | Logs must append across process restarts (not truncate), old logs must be pruned without touching recent files or files whose names match only half of `gopmgr-*.log`, a fatal error's dialog and log output must include diagnostic context without a debugger, and every one of `Init`'s "never fail outright" fallback paths must degrade to stderr-only logging rather than panicking or crashing a GUI launch with no window and no trace. |
 
 The `OpenFile` failure subtest blocks both the current and next calendar date with `AddDate(0, 0, 1)`, so a local-midnight rollover or DST transition cannot make it miss the filename `Init` chooses.
 
@@ -286,7 +286,7 @@ Working-day/holiday calendars per country, used by scheduling.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `calendar_test.go` | 3 | `For` (all supported country codes + fallback), `IsWorkday` (weekdays, weekends, New Year's Day), `DefaultTimeZone`/`ValidTimeZone`/`SupportedPolicies` defensive copy, `HolidaysIn` (window, reversed bounds, 200-year span limit) | table-driven | Every supported country's policy must validate its declared time zones (including empty unset values and the `"UK"` alias) while rejecting cross-country zones, each country's holiday pack must be loaded, `SupportedPolicies` must copy slice backing arrays, and a holiday range over 200 years must be refused. |
+| `calendar_test.go` | 3 | `For` (all supported country codes + fallback), `IsWorkday` (weekdays, weekends, New Year's Day), `DefaultTimeZone`/`ValidTimeZone`/`SupportedPolicies` defensive copy, `HolidaysIn` (window, reversed bounds, 200-year span limit) | table-driven | Every supported country's policy must validate its declared time zones (including empty unset values and the `"UK"` alias) while rejecting cross-country zones, each country's holiday pack must be loaded (shown by a holiday that the fallback calendar does not have), `SupportedPolicies` must copy slice backing arrays, and a holiday range over 200 years must be refused. |
 
 ## `internal/charts` — 96.2%
 
@@ -396,7 +396,7 @@ GNU-style CLI flag parsing (`--version`, `--export`, `--repair`, etc.).
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `parser_test.go` | 4 | `ParseFlags` (defaults, all bool/string flags, positional project-path selection), `PrintVersion` | table-driven | Asserts exact `Config` struct defaults (`ExportFormat: "pdf"`), every parsed flag, first-positional-arg selection, and GPL version banner output using `flag.CommandLine` isolation. |
+| `parser_test.go` | 5 | `ParseFlags` (defaults, each bool flag on its own, string flags, positional project-path selection), `PrintVersion` | table-driven | Asserts exact `Config` struct defaults (`ExportFormat: "pdf"`), every parsed flag (one bool flag at a time, so `-check` cannot be bound to the repair field unnoticed), first-positional-arg selection, and GPL version banner output using `flag.CommandLine` isolation. |
 
 ## `internal/crypto` — 89.8%
 
@@ -1171,7 +1171,7 @@ PS-02 slice 1 schedule-quality audit: rules SQ-01 to SQ-18, two profiles, findin
 | --- | --- | --- | --- | --- |
 | `audit_test.go` (added 2026-11-13, extended 2026-11-13, 2026-11-18) | 32 | SQA-001 to 019, 021 to 023 and 025 to 028 of the [PS-02 spec](testing/PS-02-schedule-quality-audit-spec.md): each rule on its own defective fixture, a clean schedule with zero findings, designated anchors only (two chains), armed SNET/FNLT/MFO with hand-computed negative float, an unapplied constraint date, out-of-range and contradictory actuals read before scheduling, a Saturday reporting date, the capacity plan rather than a stored flag, cycle and too-long refusals marking CPM rules not evaluated, profiles, input errors, ordering and source fields, byte-identical output across task order and concurrent calls, cancellation, no certification wording, a 50,000-task cycle, a second cycle that feeds a finished one, cancellation at every check point, a capacity plan shared by concurrent calls, values rounded for display, a constraint type the scheduler does not support (KRN-01) reported under SQ-09 while ASAP and ALAP are not, SQ-15 counting the reporting date through its end ([decision](review/evm-status-date-owner-decision.md)); plus `cloneTask` sharing nothing and a reflection check that every reference field of `kernel.Task` is copied; SQ-09 names levelling only when the levelled start binds (2026-11-21) | hand-computed fixtures (no expectation is produced by the audit or the scheduler), JSON snapshots, reflection, `-race` | A false finding erodes trust and a missed one hides a real defect. Sixteen seeded faults (an ES-based anchor exemption, unarmed constraints, actuals read after the scheduler's clamp, a shallow copy, CPM rules run after a refusal, a dangling link counted as logic, an unknown link type counted as FS, a self-loop missed, a stored overallocation flag trusted, an off-by-one reporting day, a zero-duration exemption, an ignored unapplied date, Tarjan lowering through a finished task, loops that never check for cancellation, SQ-08 pointing at a rule that did not run, unrounded values) each fail a test, as do treating every constraint type as supported and treating ASAP and ALAP as unsupported. SQA-020's stored chart and SQA-029 are covered by `internal/desktop/app_schedule_audit_test.go`; SQA-024 is not covered. 2026-11-18 (KRN-01): MSO and SNLT count as hard in SQ-08, FNET does not, a missed SNLT is SQ-09; the unsupported-type case now uses an unknown type; the old hard set fails the new test. A link finding carries both titles, and none for a task that is missing (REL-45). |
 
-## `internal/money` — 96.9%
+## `internal/money` — 97.9%
 
 Exact monetary arithmetic (minor units, avoiding floating-point currency bugs). `ScaleByRatioChecked` computes EAC from a ratio, while `MajorFloat` is a display-only compatibility conversion. `FromMajorFloat` and `RateTimesQuantity` preserve their established sign-preserving saturation contracts when an individually rounded value is outside the stored range.
 
@@ -1179,7 +1179,7 @@ Exact monetary arithmetic (minor units, avoiding floating-point currency bugs). 
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `money_test.go` | 5 | `ParseDecimal`/`Decimal`/`DecimalFor`/`WholeUnitCurrency`, `FromMajorFloat`/`MajorFloat` (NaN/Inf, sign-preserving saturation, round-trip), checked `Add`/`Sub`/`Positive`/`Accumulator`, `RateTimesQuantity`/`roundRat` half-unit bounds, `ScaleByRatioChecked` (exact ratios, zero guards, int64 bounds and `ErrOverflow`) | unit, table-driven, boundary, round-trip | Monetary parsing, formatting (including whole-yen ADR-009 wire round-trips), rational rate×quantity multiplication, order-independent `big.Int` accumulation, and checked EAC ratio scaling must preserve exact minor-unit results, round half away from zero before range checks, and reject or saturate overflows per contract without division-by-zero panics or int64 wraparound. |
+| `money_test.go` | 5 | `ParseDecimal` (one and two fractional digits)/`Decimal`/`DecimalFor`/`WholeUnitCurrency`, `FromMajorFloat`/`MajorFloat` (NaN/Inf, sign-preserving saturation, round-trip), checked `Add`/`Sub`/`Positive`/`Accumulator`, `RateTimesQuantity`/`roundRat` half-unit bounds, `ScaleByRatioChecked` (exact ratios, zero guards, int64 bounds and `ErrOverflow`) | unit, table-driven, boundary, round-trip | Monetary parsing, formatting (including whole-yen ADR-009 wire round-trips), rational rate×quantity multiplication, order-independent `big.Int` accumulation, and checked EAC ratio scaling must preserve exact minor-unit results, round half away from zero before range checks, and reject or saturate overflows per contract without division-by-zero panics or int64 wraparound. |
 
 ## `internal/pdfdoc` — 100.0%
 
@@ -1312,7 +1312,7 @@ Assembles every dated entity in a project (tasks, sprints, deployments) into one
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `timeline_test.go` | 3 | `Build` (chronological ordering, date formats, missing/invalid date skipping, editability and milestone sources), `Entry` JSON `end_date` omission | unit, table-driven | Entries with empty, zero, or invalid dates must be skipped; date-only, RFC3339, and RFC3339Nano inputs must sort chronologically; milestones must remain non-editable with preserved sources; failed deployments must carry `" (failed)"`; and point events must omit `end_date` on the JSON wire. |
+| `timeline_test.go` | 3 | `Build` (chronological ordering, date formats, missing/invalid date skipping, editability and milestone sources), `Entry` JSON `end_date` omission | unit, table-driven | Entries with empty, zero, or invalid dates must be skipped; date-only, RFC3339, and RFC3339Nano inputs must sort chronologically; project and sprint boundaries must be editable; milestones must remain non-editable with preserved titles and sources; failed deployments must carry `" (failed)"`; and point events must omit `end_date` on the JSON wire. |
 
 ## `internal/update` — 91.4%
 

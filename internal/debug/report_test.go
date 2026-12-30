@@ -111,6 +111,7 @@ func TestCaptureRingBufferBoundsOrderAndDefensiveCopy(t *testing.T) {
 	}
 }
 
+// Only a run with -race can fail for a missing lock: the buffer ends full either way.
 func TestCaptureConcurrentAccessRaceFree(t *testing.T) {
 	resetRecentReports(t)
 

@@ -58,10 +58,31 @@ func TestParseFlags_Defaults(t *testing.T) {
 	}
 }
 
-func TestParseFlags_BoolAndStringFlags(t *testing.T) {
+// One flag at a time, so that two flags bound to each other's field (-check
+// running a repair, for example) are caught.
+func TestParseFlags_BoolFlags(t *testing.T) {
+	for arg, want := range map[string]Config{
+		"-version":     {ShowVersion: true},
+		"-check":       {CheckOnly: true},
+		"-repair":      {Repair: true},
+		"-update":      {UpdateCheck: true},
+		"-schema-dump": {SchemaDump: true},
+		"-stats":       {ShowStats: true},
+		"-vacuum":      {Vacuum: true},
+		"-encrypt":     {EncryptExport: true},
+		"-debug":       {DebugMode: true},
+	} {
+		t.Run(arg, func(t *testing.T) {
+			want.ExportFormat = "pdf"
+			if got := *parseArgs(t, arg); got != want {
+				t.Fatalf("ParseFlags(%s) = %+v, want %+v", arg, got, want)
+			}
+		})
+	}
+}
+
+func TestParseFlags_StringFlags(t *testing.T) {
 	cfg := parseArgs(t,
-		"-version", "-check", "-repair", "-update",
-		"-schema-dump", "-stats", "-vacuum", "-encrypt", "-debug",
 		"-export-audit", "/tmp/audit.csv",
 		"-username", "alice",
 		"-password-env", "GOPMGR_PW",
@@ -69,20 +90,11 @@ func TestParseFlags_BoolAndStringFlags(t *testing.T) {
 		"-export", "/tmp/out.docx",
 	)
 	want := Config{
-		ShowVersion:     true,
-		CheckOnly:       true,
-		Repair:          true,
-		UpdateCheck:     true,
 		ExportAuditPath: "/tmp/audit.csv",
-		SchemaDump:      true,
-		ShowStats:       true,
-		Vacuum:          true,
 		Username:        "alice",
 		PasswordEnv:     "GOPMGR_PW",
 		ExportFormat:    "docx",
 		ExportPath:      "/tmp/out.docx",
-		EncryptExport:   true,
-		DebugMode:       true,
 	}
 	if *cfg != want {
 		t.Fatalf("ParseFlags() = %+v, want %+v", *cfg, want)

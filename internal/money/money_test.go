@@ -21,6 +21,12 @@ func TestParseAndFormatDecimal(t *testing.T) {
 		}
 	}
 
+	for input, want := range map[string]int64{"7": 700, "12.5": 1_250, "-12.5": -1_250, "12.05": 1_205} {
+		if got, err := ParseDecimal(input); err != nil || got.MinorUnits != want {
+			t.Errorf("ParseDecimal(%q) = %d, %v; want %d, nil", input, got.MinorUnits, err, want)
+		}
+	}
+
 	for _, input := range []string{
 		"", " 1", "1 ", "+1", "01", "01.00", "1.", ".1", "1.234",
 		"1e2", "1,000", "-0", "-0.00", "92233720368547758.08",

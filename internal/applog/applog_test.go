@@ -27,6 +27,8 @@ func restoreLogger(t *testing.T) {
 	})
 }
 
+// captureStderr replaces os.Stderr itself, because Init's failure branches call
+// log.SetOutput(os.Stderr). The cleanup restores it even if a test stops early.
 func captureStderr(t *testing.T) func() string {
 	t.Helper()
 	orig := os.Stderr
@@ -215,14 +217,15 @@ func TestInitPrunesOldLogsOnly(t *testing.T) {
 
 	old := filepath.Join(logDir, "gopmgr-2020-01-01.log")
 	recent := filepath.Join(logDir, "gopmgr-recent.log")
-	foreign := filepath.Join(logDir, "keepme.txt")
-	for _, p := range []string{old, recent, foreign} {
+	// Each foreign name matches one half of gopmgr-*.log, so neither half alone may delete it.
+	foreign := []string{filepath.Join(logDir, "notes.log"), filepath.Join(logDir, "gopmgr-notes.txt")}
+	for _, p := range append([]string{old, recent}, foreign...) {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	ancient := time.Now().AddDate(0, 0, -(retentionDays + 10))
-	for _, p := range []string{old, foreign} {
+	for _, p := range append([]string{old}, foreign...) {
 		if err := os.Chtimes(p, ancient, ancient); err != nil {
 			t.Fatal(err)
 		}
@@ -237,7 +240,9 @@ func TestInitPrunesOldLogsOnly(t *testing.T) {
 	if _, err := os.Stat(recent); err != nil {
 		t.Fatalf("recent log was pruned: %v", err)
 	}
-	if _, err := os.Stat(foreign); err != nil {
-		t.Fatalf("non-GoPMgr file was pruned: %v", err)
+	for _, p := range foreign {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("non-GoPMgr file was pruned: %v", err)
+		}
 	}
 }
