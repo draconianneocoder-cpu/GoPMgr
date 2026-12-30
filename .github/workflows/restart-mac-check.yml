@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Restarts CI's macOS check on main when GitHub canceled it because it had no
+# free Mac (owner decision 2026-12-29,
+# docs/review/mac-check-restart-owner-decision-2026-12-29.md).
+#
+# scripts/restart-mac-check.sh decides, and restarts one push's check at most
+# three times. The shortages last for hours, so the tries are hours apart.
+# It runs on a schedule and not after each CI run: zizmor rejects the
+# workflow_run trigger, and a restart right away meets the same shortage.
+# GitHub turns a schedule off after 60 days without activity in the repository.
+
+name: Restart the Mac check
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+
+concurrency:
+  group: restart-mac-check
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  restart:
+    name: Restart the macOS check if no Mac was free
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: write # Restart the job.
+      checks: read # Read why GitHub canceled it.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Restart the check of the newest push if GitHub had no Mac for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/restart-mac-check.sh

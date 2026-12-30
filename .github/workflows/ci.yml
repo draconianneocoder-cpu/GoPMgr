@@ -418,7 +418,9 @@ jobs:
     # GitHub often has no free macOS machine and then cancels this job
     # unstarted, so it runs after each merge and not on pull requests (CI-02 in
     # docs/STATUS.md). `make coverage-ledger-drift` runs on a local Mac before
-    # each pull request. A canceled run is no pass: rerun it.
+    # each pull request. A canceled run is no pass: restart-mac-check.yml
+    # restarts it up to three times, and after that someone must. That workflow
+    # finds this job by its name.
     if: github.event_name == 'push'
     # GitHub's image with macOS 27, the oldest macOS the app supports. It is
     # named after its Xcode version, so check its macOS version when it moves.

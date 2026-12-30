@@ -1,5 +1,5 @@
 {
-  "next_id": 299,
+  "next_id": 300,
   "naming_rule_from": 239,
   "entries": [
     {
@@ -2809,6 +2809,14 @@
       "status": "current",
       "status_evidence": "docs/testing/large-task-acceptance-run-2026-12-29.md",
       "summary": "Memory limits, refusals and waiting notices in the built application, run on 2026-12-29"
+    },
+    {
+      "id": "DOC-0299",
+      "path": "docs/review/mac-check-restart-owner-decision-2026-12-29.md",
+      "kind": "decision",
+      "status": "accepted",
+      "status_evidence": "docs/review/mac-check-restart-owner-decision-2026-12-29.md",
+      "summary": "The macOS check is restarted when GitHub had no free Mac, at most three times"
     }
   ],
   "planned": [
