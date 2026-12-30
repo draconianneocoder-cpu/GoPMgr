@@ -50,7 +50,20 @@ func TestAControlGroupLowersTheMemoryThatIsRead(t *testing.T) {
 		// The caller then allows a cautious fixed amount, or less where the
 		// computer has little.
 		{"a limit that is not a number", computer, []map[string]string{inScope, {scope + "memory.max": "lots\n"}}, computer, true},
-		{"a limit without what is used", computer, []map[string]string{inScope, {scope + "memory.max": "8000\n"}}, computer, true},
+		{"a limit without what is used", computer, []map[string]string{inScope, {scope + "memory.max": "8000\n"}},
+			Info{Total: 8000, Limited: true, Available: 8000, AvailableKnown: true}, true},
+		{"neither usage nor host availability", Info{Total: 32000}, []map[string]string{inScope, {scope + "memory.max": "8000"}},
+			Info{Total: 8000, Limited: true}, true},
+		{"bad high with readable max", computer, []map[string]string{inScope, {scope + "memory.high": "bad", scope + "memory.max": "8000", scope + "memory.current": "2000"}},
+			Info{Total: 8000, Limited: true, Available: 6000, AvailableKnown: true}, true},
+		{"bad child with tighter parent", computer, []map[string]string{inScope, {scope + "memory.max": "8000", slice + "memory.high": "5000", slice + "memory.current": "4000"}},
+			Info{Total: 5000, Limited: true, Available: 1000, AvailableKnown: true}, true},
+		{"bad parent with tighter child", computer, []map[string]string{inScope, {scope + "memory.max": "5000", scope + "memory.current": "4000", slice + "memory.high": "bad"}},
+			Info{Total: 5000, Limited: true, Available: 1000, AvailableKnown: true}, true},
+		{"parent pressure without host availability", Info{Total: 32000}, []map[string]string{inScope, {scope + "memory.high": "bad", slice + "memory.max": "64000", slice + "memory.current": "63000"}},
+			Info{Total: 32000, Available: 1000, AvailableKnown: true}, true},
+		{"bad cache figures", computer, []map[string]string{inScope, {scope + "memory.high": "8000", scope + "memory.current": "3000", scope + "memory.stat": "active_file 500\ninactive_file bad\n"}},
+			Info{Total: 8000, Limited: true, Available: 5000, AvailableKnown: true}, true},
 		{"a group outside the container", computer, []map[string]string{{"proc/self/cgroup": "0::/../other\n"}}, computer, true},
 	} {
 		fsys := fstest.MapFS{}

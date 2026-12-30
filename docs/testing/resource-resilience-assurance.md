@@ -507,7 +507,17 @@ kernel's own figure for the computer. Every large task and the import measuremen
 The owner's 25%, 50% and 1 GB are unchanged; that they apply to such a limit in place of installed memory
 was the author's reading of the [decision](../review/heavy-work-memory-owner-decision-2026-12-28.md) and of
 MEM-01, which the owner [confirmed](../review/memory-readings-owner-confirmation-2026-12-29.md) on 2026-12-29. It never allows more than before. Where a limit is there but cannot be read, a task may use at most
-1 GiB, or less if the computer's own memory allows less.
+1 GiB, or less if any readable bound requires it.
+
+**Partial readings (MR-1, 2026-12-29).** A failed read used to discard even a known limit.
+For example, a 2 GB group with unreadable usage on a 32 GB host could allow 1 GiB
+instead of at most 500 MB. `Info.within` now keeps the lowest readable ceiling and
+free space across groups and returns the error. Without usage, the ceiling alone
+does not establish free space. Invalid cache figures earn no credit for reclaimable pages.
+`TestAControlGroupLowersTheMemoryThatIsRead` uses synthetic files for these failures,
+including both parent and child errors. These checks cover MEM-01 inputs to MEM-02.
+They do not measure memory pressure or qualify MEM-T01. No job, queue, save or
+recovery behavior changes beyond the admission inputs.
 
 **What the user sees.** "the schedule was not levelled: it needs about 443 MB of memory, more than the 131 MB
 allowed. This computer limits GoPMgr to 524 MB. Split it into smaller charts, or raise that memory limit". The
