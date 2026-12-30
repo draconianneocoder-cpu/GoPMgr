@@ -36,8 +36,9 @@ masters are retained so those choices can be revised without reconstructing
 the originals.
 
 The light frontend lockup has a transparent background since 2026-12-29. The
-master has a flat gray one (243, 243, 243), which showed as a box on the
-sign-in page. The gray was turned into transparency: the square picture with
+master has a flat gray one (243, 243, 243), which showed as a box. The sign-in
+page is always dark, so the app shows the light lockup only for a moment, while
+an account with the light theme signs in. The gray was turned into transparency: the square picture with
 Bobby stays opaque up to its rounded corners, and the shadow and the letters
 keep the colors that, laid over that gray, give the master again (mean
 difference 0.5 of 255). The result was then scaled to 343 × 512. The master is
