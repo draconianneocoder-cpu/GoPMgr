@@ -386,6 +386,9 @@
 
 html {
   background-color: rgb(var(--slate-950));
+  /* A page that scrolls and one that does not keep the same width, where scroll
+     bars take room (macOS with a mouse, Windows). */
+  scrollbar-gutter: stable;
   /* Crisper text on the dark background. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
