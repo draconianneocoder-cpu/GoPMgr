@@ -35,8 +35,8 @@ and golangci-lint-action. Actions are not downloaded or executed by this check.
 | [Release](../../.github/workflows/release.yml) | Push tags `v*`; `preflight`, `build`, `publish` | `preflight` then `build` then `publish`; contents read by default and write only for publishing. Package matrix remains Ubuntu 24.04, macos-latest and windows-latest; preflight remains Ubuntu 26.04. |
 | [G0 spike](../../.github/workflows/adr010-g0-spike.yml) | PR path filter for isolated spike and its workflow; `evidence` | contents read; matrix now six rows: Ubuntu 26.04/x64, Ubuntu 24.04/arm64, macOS 15/arm64, Windows 2025/x64, Windows 2022/x64 and Windows 11/arm64. This remains evidence, not a production gate. |
 
-Since that baseline: `pages.yml` was added on 2026-12-04, so there are four
-tracked workflows; CI gained the `website` and `shell-workflow` jobs; CI's
+Since that baseline: `pages.yml` was added on 2026-12-04, and `restart-mac-check.yml` on
+2026-12-29, so there are five tracked workflows; CI gained the `website` and `shell-workflow` jobs; CI's
 `assurance` job and the release package matrix moved to `macos-26`, and the
 release Linux package row to `ubuntu-26.04`. The `assurance` job moved on to
 `xcode-27` on 2026-12-22 and runs on pushes only; its license check became the

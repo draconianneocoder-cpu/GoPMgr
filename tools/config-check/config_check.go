@@ -54,6 +54,7 @@ var supportedConfigs = []configSpec{
 	{path: ".github/workflows/release.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
 	{path: ".github/workflows/adr010-g0-spike.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
 	{path: ".github/workflows/pages.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
+	{path: ".github/workflows/restart-mac-check.yml", format: formatYAML, validate: validateWorkflowWithoutToolsToken},
 	{path: ".golangci.yml", format: formatYAML, validate: validateGolangCI},
 	{path: "build/linux/nfpm.yaml", format: formatYAML, validate: validateNFPM},
 	{path: ".gitleaks.toml", format: formatTOML, validate: validateGitleaks},

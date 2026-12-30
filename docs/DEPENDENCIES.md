@@ -503,6 +503,8 @@ Some gates use optional or required tools outside Go/npm:
   veraPDF 1.30.4 installer the gate downloads: strict PDF/A-2u validation.
   The selected CLI or Docker command must report that exact version and return
   success for each sample. See [version checks and recovery](engineering/verapdf-provenance.md).
+- `jq`: required by `make verify` for the tests of
+  `scripts/restart-mac-check.sh`. macOS and GitHub's Ubuntu images include it.
 - `qpdf`: PDF syntax validation in external PAdES checks.
 - `pdfsig`: Poppler signature validation in external PAdES checks.
 - `openssl`: CMS ASN.1 and detached signature verification.

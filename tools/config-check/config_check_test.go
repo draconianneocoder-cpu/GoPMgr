@@ -479,6 +479,15 @@ jobs:
     runs-on: ubuntu-latest
     steps: []
 `),
+		".github/workflows/restart-mac-check.yml": []byte(`
+name: Restart the Mac check
+on:
+  schedule: [{cron: "17 */3 * * *"}]
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    steps: []
+`),
 		".golangci.yml": []byte(`
 version: "2"
 linters: {}

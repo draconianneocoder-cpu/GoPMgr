@@ -114,11 +114,11 @@ exceptions. P3's [shfmt style and read-only check](engineering/adr-013-shfmt.md)
 is implemented; 48 scripts were normalized separately, with all 90 then clean
 (97 tracked scripts, all clean, on `main` at `8ee6b66f` on 2026-12-23, CI run 51230719784).
 P4's [local actionlint inventory and adjudication](engineering/adr-013-actionlint.md)
-is implemented for all tracked workflows (four since `pages.yml` was added on
-2026-12-04). Eight stale-label findings are resolved
+is implemented for all tracked workflows (five since `restart-mac-check.yml` was
+added on 2026-12-29). Eight stale-label findings are resolved
 by an exact verified label entry; the owner-approved retired G0 macOS 14 row is
 removed. P5's [local zizmor policy and mitigations](engineering/adr-013-zizmor.md) are
-implemented: all tracked workflows, four on 2026-12-16, have zero reported
+implemented: all tracked workflows, five on 2026-12-29, have zero reported
 regular-persona findings.
 P6's separately approved [checkout guard](engineering/adr-013-checkout-guard-plan.md)
 closes the explicit-true detection gap through the existing configuration gate.
