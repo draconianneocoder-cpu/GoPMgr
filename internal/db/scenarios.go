@@ -267,7 +267,8 @@ func (db *Database) DeleteScenario(id string) error {
 
 // BranchScenarioChart copies a live chart and optional baseline into an
 // isolated scenario partition. If baselineID is empty, the scenario's
-// SourceBaselineID is used.
+// SourceBaselineID is used, unless that baseline belongs to another chart: it
+// was not chosen for this copy, which then has no baseline.
 func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) (ScenarioChart, error) {
 	scenario, err := db.GetScenario(scenarioID)
 	if err != nil {
@@ -280,22 +281,30 @@ func (db *Database) BranchScenarioChart(scenarioID, chartID, baselineID string) 
 	if chart.ProjectID != scenario.ProjectID {
 		return ScenarioChart{}, errors.New("scenario chart: source chart is outside scenario project")
 	}
-	if baselineID == "" {
+	inherited := baselineID == ""
+	if inherited {
 		baselineID = scenario.SourceBaselineID
 	}
 	baselineData := "{}"
 	if baselineID != "" {
 		baseline, err := db.GetBaseline(baselineID)
+		if inherited && errors.Is(err, ErrNoBaseline) {
+			return ScenarioChart{}, fmt.Errorf("scenario chart: %w; choose another source baseline, or none, for the scenario first", err)
+		}
 		if err != nil {
 			return ScenarioChart{}, err
 		}
 		if baseline.ProjectID != scenario.ProjectID {
 			return ScenarioChart{}, errors.New("scenario chart: source baseline is outside scenario project")
 		}
-		if baseline.ChartID != chart.ID {
+		switch {
+		case baseline.ChartID == chart.ID:
+			baselineData = baseline.Data
+		case inherited:
+			baselineID = ""
+		default:
 			return ScenarioChart{}, errors.New("scenario chart: source baseline does not match chart")
 		}
-		baselineData = baseline.Data
 	}
 	id, err := recordid.New("schart")
 	if err != nil {

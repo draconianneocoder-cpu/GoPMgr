@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi, type BaselineSummary } from '../../desktop-api';
+  import { baselineLabel } from '../../baseline-label';
   import ConfirmDialog from '../ConfirmDialog.svelte';
 
   // Lists a schedule chart's baselines, newest first, and deletes one after
@@ -20,11 +21,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let pending = $state<BaselineSummary | null>(null);
   let deleting = $state(false);
-
-  function label(b: BaselineSummary): string {
-    const when = new Date(b.created_at).toLocaleString();
-    return b.name ? `${b.name} · ${when}` : when;
-  }
 
   async function load() {
     loading = true;
@@ -94,13 +90,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <ul class="space-y-1">
           {#each baselines as b, i (b.id)}
             <li class="flex items-center justify-between gap-2 text-xs">
-              <span class="min-w-0 truncate text-slate-200" title={label(b)}>
-                {label(b)}{#if i === 0 && !problem}<span class="ml-1 text-cyan-400">(compared)</span>{/if}
+              <span class="min-w-0 truncate text-slate-200" title={baselineLabel(b)}>
+                {baselineLabel(b)}{#if i === 0 && !problem}<span class="ml-1 text-cyan-400">(compared)</span>{/if}
               </span>
               <button
                 type="button"
                 onclick={() => (pending = b)}
-                aria-label={`Delete baseline ${label(b)}`}
+                aria-label={`Delete baseline ${baselineLabel(b)}`}
                 class="shrink-0 text-red-400 hover:text-red-300 underline"
               >Delete</button>
             </li>
@@ -118,7 +114,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   open={pending !== null}
   title="Delete this baseline?"
   message={pending
-    ? `The baseline from ${label(pending)} will be removed. Variances will compare against the next newest baseline. This can't be undone.`
+    ? `The baseline from ${baselineLabel(pending)} will be removed. Variances will compare against the next newest baseline. This can't be undone.`
     : ''}
   confirmLabel="Delete baseline"
   cancelLabel="Keep baseline"

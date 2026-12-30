@@ -37,7 +37,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if chartConflict.chartId && !navigation.pending}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="presentation">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="presentation">
     <div
       class="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 p-5 shadow-2xl outline-none"
       role="alertdialog"

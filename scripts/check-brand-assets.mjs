@@ -30,7 +30,9 @@ function fail(message) {
   process.exitCode = 1;
 }
 
-function pngDimensions(bytes, relativePath) {
+// readPNG decodes the image data and returns the size and how opaque the top
+// left pixel is. No PNG filter changes that pixel's bytes.
+function readPNG(bytes, relativePath) {
   const signature = '89504e470d0a1a0a';
   if (bytes.subarray(0, 8).toString('hex') !== signature || bytes.toString('ascii', 12, 16) !== 'IHDR') {
     throw new Error(`${relativePath} is not a PNG with an IHDR header`);
@@ -53,15 +55,19 @@ function pngDimensions(bytes, relativePath) {
     offset = chunkEnd;
   }
   if (!foundIEND || idat.length === 0) throw new Error(`${relativePath} has no complete PNG image data`);
-  inflateSync(Buffer.concat(idat));
-  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  const pixels = inflateSync(Buffer.concat(idat));
+  const hasAlpha = bytes[24] === 8 && bytes[25] === 6;
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), cornerAlpha: hasAlpha ? pixels[4] : 255 };
 }
 
 for (const [relativePath, expected] of requiredPNGs) {
   try {
-    const actual = pngDimensions(readFileSync(resolve(root, relativePath)), relativePath);
-    if (actual[0] !== expected[0] || actual[1] !== expected[1]) {
-      fail(`${relativePath} dimensions are ${actual.join('x')}, expected ${expected.join('x')}`);
+    const { width, height, cornerAlpha } = readPNG(readFileSync(resolve(root, relativePath)), relativePath);
+    if (width !== expected[0] || height !== expected[1]) {
+      fail(`${relativePath} dimensions are ${width}x${height}, expected ${expected.join('x')}`);
+    }
+    if (relativePath.startsWith('frontend/public/branding/gopmgr-logo-lockup-') && cornerAlpha !== 0) {
+      fail(`${relativePath} must have a transparent background, or it shows as a box`);
     }
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
@@ -88,7 +94,7 @@ for (const relativePath of [
       if (length < 8 || offset + length > bytes.length) throw new Error(`${relativePath} has an invalid ICNS element length`);
       const payload = bytes.subarray(offset + 8, offset + length);
       if (payload.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') {
-        pngDimensions(payload, `${relativePath} embedded image`);
+        readPNG(payload, `${relativePath} embedded image`);
         decodedImage = true;
       }
       offset += length;

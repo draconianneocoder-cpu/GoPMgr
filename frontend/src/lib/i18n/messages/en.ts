@@ -858,7 +858,14 @@ export const en = {
   'projectSettings.backup.includeCert': 'Include my signing certificate file in this backup',
   'projectSettings.backup.includeCertHelp':
     'The file holds your private signing key, so anyone who gets the backup gets the key. Restoring a backup never needs it. Leave this off unless you want this backup to carry a spare copy.',
-  'projectSettings.scenario.fromBaseline': 'from a baseline',
+  'scenario.baseline.none': 'None',
+  'scenario.baseline.notFound': 'Not found ({id})',
+  'scenario.baseline.fromScenario': 'From the scenario: {baseline}',
+  'scenario.baseline.ofCopy': 'baseline: {baseline}',
+  'scenario.baseline.source': 'Source baseline: {baseline}',
+  'scenario.baseline.copyHelp':
+    "A copy starts with the chart's current data. The baseline is what Compare to baseline measures it against.",
+  'scenario.baseline.nothingToCompare': 'This copy has no baseline to compare with.',
   'projectSettings.encryption.plaintextCopyKept':
     'An unencrypted copy of this project is at {path}. Anyone who can read that file can read the project. Delete the copy once you no longer need a way back to the unencrypted project.',
   'projectSettings.encryption.deleteCopy': 'Delete the unencrypted copy…',
