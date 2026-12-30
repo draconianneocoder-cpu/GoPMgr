@@ -185,11 +185,9 @@ describe('values that must stay exactly as typed', () => {
   });
 
   // The scheduler matches these letter for letter: "ana" and "Ana" are two people.
-  it('leaves resource names, skill tags and baseline IDs alone', async () => {
+  it('leaves resource names and skill tags alone', async () => {
     const { container, findByLabelText, getByLabelText } = render(ProjectSettings);
     await findByLabelText(/project name/i);
-    await switchTab(container, /^scenarios$/i);
-    expectExactText(await findByLabelText('Source baseline ID'));
     await switchTab(container, /^resources$/i);
     expectExactText(await findByLabelText('Resource'), getByLabelText('Skill tags'));
   });
@@ -1120,11 +1118,18 @@ describe('what-if scenarios', () => {
   it('adds a scenario, copies a chart into it, compares the copy and promotes it', async () => {
     const chart = { id: 'chart-1', kind: 'cpm', title: 'Plan', updated_at: '' };
     const copy = { ...chart, project_id: 'project-1', data: '{}', id: 'copy-1', scenario_id: 'scenario-1', source_chart_id: 'chart-1', source_baseline_id: 'base-1' };
+    const scenarios: Record<string, unknown>[] = [];
     Object.assign(app, {
       ListChartKinds: vi.fn(async () => [{ kind: 'cpm', name: 'Critical Path Method' }]),
       ListChartSummaries: vi.fn(async () => [chart]),
-      ListScheduleBaselineSummaries: vi.fn(async () => [{ id: 'base-1', chart_id: 'chart-1', name: 'Approved' }]),
-      SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: 'scenario-1' })),
+      ListScheduleBaselineSummaries: vi.fn(async () => [{ id: 'base-1', name: 'Approved', created_at: '2026-09-02T10:00:00Z' }]),
+      // The page may read the stored scenarios after the first one is saved.
+      ListScenarios: vi.fn(async () => scenarios),
+      ListScenarioCharts: vi.fn(async () => []),
+      SaveScenario: vi.fn(async (s: Record<string, unknown>) => {
+        scenarios.push({ ...s, id: 'scenario-1' });
+        return scenarios[0];
+      }),
       BranchScenarioChart: vi.fn(async () => copy),
       CompareScenarioChart: vi.fn(async () => ({ n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 } })),
       PromoteScenarioChartToBaseline: vi.fn(async () => ({ id: 'base-2', chart_id: 'chart-1', name: 'Recovery plan' })),
@@ -1136,13 +1141,14 @@ describe('what-if scenarios', () => {
     await fireEvent.input(await findByLabelText('Scenario name'), { target: { value: ' Aggressive ' } });
     await fireEvent.click(getByRole('button', { name: 'Add scenario' }));
     await waitFor(() => expect(app.SaveScenario).toHaveBeenCalledWith(expect.objectContaining({ id: '', name: 'Aggressive' })));
+    await findByText('Saved.');
 
     await waitFor(() => expect(getByLabelText('Baseline')).toHaveTextContent('Approved'));
     await fireEvent.change(getByLabelText('Baseline'), { target: { value: 'base-1' } });
     await fireEvent.click(getByRole('button', { name: 'Copy chart into scenario' }));
     await findByText('Copied chart into scenario.');
     expect(app.BranchScenarioChart).toHaveBeenCalledWith('scenario-1', 'chart-1', 'base-1');
-    expect(getByRole('button', { name: 'Compare to baseline' }).closest('div')!.parentElement).toHaveTextContent('Critical Path Method · from a baseline');
+    expect(getByRole('button', { name: 'Compare to baseline' }).closest('div')!.parentElement).toHaveTextContent('Critical Path Method · baseline: Approved');
 
     await fireEvent.click(getByRole('button', { name: 'Compare to baseline' }));
     expect(await findByText('Pour slab')).toBeInTheDocument();
@@ -1184,5 +1190,147 @@ describe('what-if scenarios', () => {
       expect.objectContaining({ id: 'copy-1', title: 'Faster', data: '{"nodes":[1]}', config: '{}', baseline_data: '' }),
     );
     expect(await findByText('Faster')).toBeInTheDocument();
+  });
+
+  describe('source baseline', () => {
+    const charts = [
+      { id: 'chart-1', kind: 'cpm', title: 'Plan', updated_at: '' },
+      { id: 'chart-2', kind: 'gantt', title: 'Fit-out', updated_at: '' },
+      { id: 'chart-3', kind: 'wbs', title: 'Breakdown', updated_at: '' },
+    ];
+    const baselines: Record<string, { id: string; name: string; created_at: string }[] | null> = {
+      'chart-1': [{ id: 'base-1', name: 'Approved', created_at: '2026-09-02T10:00:00Z' }],
+      'chart-2': [
+        { id: 'base-2', name: 'Approved', created_at: '2026-08-01T10:00:00Z' },
+        { id: 'base-3', name: '', created_at: '2026-07-01T10:00:00Z' },
+      ],
+      'chart-3': null,
+    };
+    const scenario = (over = {}) => ({
+      id: 'scenario-1', project_id: 'project-1', name: 'Late vendor', source_baseline_id: '', description: '',
+      is_active: false, created_at: '', updated_at: '', ...over,
+    });
+
+    async function openScenarios(stored: ReturnType<typeof scenario>[], over = {}) {
+      Object.assign(app, {
+        ListChartKinds: vi.fn(async () => [{ kind: 'cpm', name: 'Critical Path Method' }, { kind: 'gantt', name: 'Gantt Chart' }]),
+        ListChartSummaries: vi.fn(async () => charts),
+        ListScheduleBaselineSummaries: vi.fn(async (id: string) => baselines[id]),
+        ListScenarios: vi.fn(async () => stored),
+        ListScenarioCharts: vi.fn(async () => []),
+        SaveScenario: vi.fn(async (s: Record<string, unknown>) => ({ ...s, id: s.id || 'scenario-9' })),
+        ...over,
+      });
+      const utils = render(ProjectSettings);
+      await utils.findByRole('tab', { name: /general/i });
+      await switchTab(utils.container, /^scenarios$/i);
+      const source = (await utils.findByLabelText('Source baseline')) as HTMLSelectElement;
+      return { ...utils, source };
+    }
+
+    const options = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent?.trim());
+
+    it('is chosen by name from the baselines of every schedule chart', async () => {
+      const { source, getByLabelText, getByRole } = await openScenarios([]);
+      await waitFor(() => expect(within(source).getAllByRole('group').map((g) => g.getAttribute('label'))).toEqual([
+        'Plan (Critical Path Method)', 'Fit-out (Gantt Chart)',
+      ]));
+      const [none, first, second, unnamed] = options(source);
+      expect(none).toBe('None');
+      expect(first).toMatch(/^Approved · .*2026/);
+      expect(second).toMatch(/^Approved · .*2026/);
+      expect(unnamed).toMatch(/2026/); // A baseline without a name is known by its time.
+      expect(second).not.toBe(first);
+
+      await fireEvent.input(getByLabelText('Scenario name'), { target: { value: 'Second crew' } });
+      await fireEvent.change(source, { target: { value: 'base-2' } });
+      await fireEvent.click(getByRole('button', { name: 'Add scenario' }));
+      await waitFor(() => expect(app.SaveScenario).toHaveBeenCalledWith(expect.objectContaining({ source_baseline_id: 'base-2' })));
+    });
+
+    // A failure to list copies was once reported as a failed save, and the form
+    // kept its text, so a second try added the scenario twice.
+    it('reports a stored scenario as saved even if its copies cannot be read', async () => {
+      const { findByText, getByLabelText, getByRole } = await openScenarios([], {
+        ListScenarioCharts: vi.fn(async () => { throw new Error('disk'); }),
+      });
+      await fireEvent.input(getByLabelText('Scenario name'), { target: { value: 'Second crew' } });
+      await fireEvent.click(getByRole('button', { name: 'Add scenario' }));
+      expect(await findByText('Saved.')).toBeInTheDocument();
+      expect(getByLabelText('Scenario name')).toHaveValue('');
+    });
+
+    it('is named in the list of scenarios, with its chart', async () => {
+      const { findByText, queryByText } = await openScenarios([scenario({ source_baseline_id: 'base-2' })]);
+      expect(await findByText(/^Source baseline: Approved · .*2026.* · Fit-out$/)).toBeInTheDocument();
+      expect(queryByText(/base-2/)).not.toBeInTheDocument();
+    });
+
+    // Older versions stored whatever was typed. A list also fails to load now
+    // and then. Editing the name must not take the stored baseline away.
+    it('keeps a stored baseline that is not in the list', async () => {
+      const { source, findByRole, getByLabelText, getByRole } = await openScenarios([scenario({ source_baseline_id: 'BL-Old 7' })]);
+      await fireEvent.click(await findByRole('button', { name: 'Edit' }));
+      expect(source).toHaveValue('BL-Old 7');
+      expect(source.selectedOptions[0]).toHaveTextContent('Not found (BL-Old 7)');
+      await fireEvent.input(getByLabelText('Scenario name'), { target: { value: 'Late supplier' } });
+      await fireEvent.click(getByRole('button', { name: 'Update scenario' }));
+      await waitFor(() => expect(app.SaveScenario).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'scenario-1', name: 'Late supplier', source_baseline_id: 'BL-Old 7' }),
+      ));
+    });
+
+    it('loads the other lists when one of them fails', async () => {
+      const { source, findByText } = await openScenarios([], {
+        ListScheduleBaselineSummaries: vi.fn(async (id: string) => {
+          if (id === 'chart-1') throw new Error('disk');
+          return baselines[id];
+        }),
+      });
+      await waitFor(() => expect(options(source)).toHaveLength(3));
+      expect(await findByText('Could not load baselines: disk')).toHaveAttribute('role', 'alert');
+    });
+
+    // An empty choice means the scenario's own baseline, which counts only for
+    // its own chart (db.BranchScenarioChart).
+    it('says which baseline a copy gets when none is chosen', async () => {
+      const { findByLabelText, getByLabelText } = await openScenarios([
+        scenario({ source_baseline_id: 'base-1' }), scenario({ id: 'scenario-2', name: 'Plain' }),
+      ]);
+      const baseline = await findByLabelText('Baseline');
+      await waitFor(() => expect(options(baseline)[0]).toMatch(/^From the scenario: Approved · .*2026/));
+      await fireEvent.change(getByLabelText('Source chart'), { target: { value: 'chart-2' } });
+      await waitFor(() => expect(options(baseline)[0]).toBe('None'));
+      expect(options(baseline)).toHaveLength(3);
+      await fireEvent.change(getByLabelText('Source chart'), { target: { value: 'chart-1' } });
+      await fireEvent.change(getByLabelText('Scenario'), { target: { value: 'scenario-2' } });
+      await waitFor(() => expect(options(baseline)[0]).toBe('None'));
+    });
+
+    it('says that a copy without a baseline cannot be compared', async () => {
+      const { findByRole, findByText, queryByText } = await openScenarios([scenario()], {
+        ListScenarioCharts: vi.fn(async () => [{ id: 'copy-1', scenario_id: 'scenario-1', source_baseline_id: '', kind: 'cpm', title: 'Plan' }]),
+        CompareScenarioChart: vi.fn(async () => ({})),
+      });
+      await fireEvent.click(await findByRole('button', { name: 'Compare to baseline' }));
+      expect(await findByText('This copy has no baseline to compare with.')).toBeInTheDocument();
+      expect(queryByText('No baseline variance')).not.toBeInTheDocument();
+    });
+
+    it('offers a baseline that was just promoted', async () => {
+      const lists = structuredClone(baselines);
+      const { source, findByRole, getByLabelText, getByRole } = await openScenarios([scenario()], {
+        ListScheduleBaselineSummaries: vi.fn(async (id: string) => lists[id]),
+        ListScenarioCharts: vi.fn(async () => [{ id: 'copy-1', scenario_id: 'scenario-1', source_baseline_id: '', kind: 'gantt', title: 'Fit-out' }]),
+        PromoteScenarioChartToBaseline: vi.fn(async (_id: string, name: string) => {
+          lists['chart-2'] = [{ id: 'base-4', name, created_at: '2026-10-01T10:00:00Z' }, ...lists['chart-2']!];
+          return { id: 'base-4', chart_id: 'chart-2', name };
+        }),
+      });
+      await findByRole('button', { name: 'Promote to baseline' });
+      await fireEvent.input(getByLabelText('Promoted baseline name'), { target: { value: 'Recovery' } });
+      await fireEvent.click(getByRole('button', { name: 'Promote to baseline' }));
+      await waitFor(() => expect(options(source).some((o) => o?.startsWith('Recovery · '))).toBe(true));
+    });
   });
 });

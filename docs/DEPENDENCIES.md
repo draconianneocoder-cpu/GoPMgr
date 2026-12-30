@@ -476,6 +476,18 @@ and `make frontend-audit` reported zero vulnerabilities (macOS 27.3, npm
   range that the parser declares. This version no longer needs `cssesc`. The
   copy inside Vite's own bundle, described above, is not changed by this.
 
+### Advisory review, 2026-12-29
+
+minimatch moved from 11.0.10 to 11.0.31 for
+[GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+(medium, fixed in 11.0.25): comparing patterns could take very long. Only the
+lint and TypeScript tooling uses it, with patterns from this repository, and it
+is not in the application. With it came brace-expansion 5.1.6 and
+`@isaacs/nonrecursive-glob-match` 1.1.14. The licenses are unchanged, none of
+the three has an install script, `npm audit` reports nothing, and the registry
+signatures of all packages verify. ESLint checks the same files as before and
+reports nothing.
+
 ### TypeScript 7 beside TypeScript 6, 2026-12-21
 
 TypeScript 7.1.2 is installed as `@typescript/native`, an npm alias of

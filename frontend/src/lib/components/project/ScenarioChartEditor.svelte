@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { definedEntries } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   import { onDestroy, onMount } from 'svelte';
+  import { baselineLabel } from '../../baseline-label';
   import { autosave } from '../../autosave.svelte';
   import { explainTooLarge } from '../../chart-conflict.svelte';
   import { t } from '../../i18n/i18n.svelte';
@@ -140,9 +141,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         (name) => (sourceTitle = name),
       ),
       lookup(
-        async () => copy.source_baseline_id
-          ? (await desktopApi.ListScheduleBaselineSummaries(copy.source_chart_id))?.find((b) => b.id === copy.source_baseline_id)?.name
-          : undefined,
+        async () => {
+          if (!copy.source_baseline_id) return undefined;
+          const found = (await desktopApi.ListScheduleBaselineSummaries(copy.source_chart_id))?.find((b) => b.id === copy.source_baseline_id);
+          return found && baselineLabel(found);
+        },
         (name) => (baselineTitle = name),
       ),
     ]);
@@ -272,7 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </div>
           <div>
             <p class="uppercase tracking-widest text-slate-500">Source baseline</p>
-            <p class="text-slate-200 break-words" title={chart.source_baseline_id || undefined}>{baselineTitle || chart.source_baseline_id || 'Current chart data'}</p>
+            <p class="text-slate-200 break-words" title={chart.source_baseline_id || undefined}>{baselineTitle || (chart.source_baseline_id ? t('scenario.baseline.notFound', { id: chart.source_baseline_id }) : t('scenario.baseline.none'))}</p>
           </div>
         </div>
 
@@ -363,7 +366,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {/each}
             </div>
           {:else}
-            <p class="text-xs uppercase tracking-widest text-slate-500">No baseline variance</p>
+            <p class="text-xs text-slate-500">
+              {chart?.source_baseline_id ? 'No baseline variance' : t('scenario.baseline.nothingToCompare')}
+            </p>
           {/if}
         {/if}
       </section>

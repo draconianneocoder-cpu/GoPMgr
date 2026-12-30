@@ -160,10 +160,12 @@ Every open project has a Project Settings view. Use it to edit:
   country code, lifecycle status, phase, dates, and budget.
 - Export and signature settings.
 - What-if scenarios: create, edit, delete, select the active scenario, and
-  copy a source chart with current data or a saved schedule baseline into an
-  isolated scenario partition. Copied scenario charts can be opened in a
-  dedicated scenario editor, edited, compared against their captured baseline
-  data, and promoted back to named schedule baselines from the editor. Only a
+  copy a source chart into an isolated scenario partition. A copy starts with
+  the chart's current data. Choose a schedule baseline to compare it with.
+  Without a choice it gets the scenario's **Source baseline**, if that is one
+  of the same chart, and otherwise none. Copied scenario charts can be opened
+  in a dedicated scenario editor, edited, compared against their captured
+  baseline data, and promoted back to named schedule baselines from the editor. Only a
   copy of a CPM or Gantt chart with tasks can be promoted. A baseline that an
   earlier version made this way cannot be compared: delete it and promote the
   copy again.

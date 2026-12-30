@@ -382,7 +382,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       value={v}
                       onchange={(e) => setCell(task.id, role, (e.target as HTMLSelectElement).value)}
                       aria-label={t('raci.cell', { task: task.title || t('chart.task'), role })}
-                      class="w-full text-center font-bold rounded p-1 cursor-pointer border-none {valueTone(v)}"
+                      class="w-full text-center font-bold rounded p-1 pl-6 cursor-pointer border-none {valueTone(v)}"
                     >
                       {#each VALUES as opt (opt.value)}
                         <option value={opt.value}>{opt.label}</option>

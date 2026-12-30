@@ -24,13 +24,13 @@
         },
         {
           "path": "docs/branding.md",
-          "sha256": "01f472e54e92736d02248aad87d3b78b401c26e38d9dfddec197c38ce4bc06bb",
-          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
+          "sha256": "aa59a7d50563be65f7142b6604efb28b58c9c1a036d75a4a6cb7112bcc32632b",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         }
       ]
     },
@@ -47,12 +47,12 @@
         {
           "path": "docs/ROADMAP.md",
           "sha256": "0ef04859700e3a4a0431c579038169113978c12b72ea3b1ad445c2d518c7a873",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         }
       ]
     },
@@ -68,8 +68,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         },
         {
           "path": "docs/INSTALL.md",
@@ -95,8 +95,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         }
       ]
     },
@@ -112,8 +112,8 @@
       "dependencies": [
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         },
         {
           "path": "docs/INSTALL.md",
@@ -162,7 +162,7 @@
         {
           "path": "docs/ROADMAP.md",
           "sha256": "0ef04859700e3a4a0431c579038169113978c12b72ea3b1ad445c2d518c7a873",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         },
         {
           "path": "docs/review/ADR-012-DUCKDB-RETIREMENT-OWNER-DECISION.md",
@@ -233,8 +233,8 @@
         },
         {
           "path": "docs/user-guide.md",
-          "sha256": "2b043a075019c0d7cca79b53b3274422ce16b6be983d572717bacb2a780f416c",
-          "reviewed_commit": "8dee27f9ab2143c9eace2e7435f9296640959571"
+          "sha256": "0ed18e30bdf6be54eb66fa53cb7c91b11496c520fb32fb47459c4e06f920e048",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         }
       ]
     },
@@ -255,8 +255,8 @@
         },
         {
           "path": "docs/branding.md",
-          "sha256": "01f472e54e92736d02248aad87d3b78b401c26e38d9dfddec197c38ce4bc06bb",
-          "reviewed_commit": "cbff0290b7a7dac003e12a937acd79f64753c48a"
+          "sha256": "aa59a7d50563be65f7142b6604efb28b58c9c1a036d75a4a6cb7112bcc32632b",
+          "reviewed_commit": "2272ac482a21db449818fb257badfd950497bb89"
         }
       ]
     }
