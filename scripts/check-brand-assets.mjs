@@ -67,7 +67,7 @@ for (const [relativePath, expected] of requiredPNGs) {
       fail(`${relativePath} dimensions are ${width}x${height}, expected ${expected.join('x')}`);
     }
     if (relativePath.startsWith('frontend/public/branding/gopmgr-logo-lockup-') && cornerAlpha !== 0) {
-      fail(`${relativePath} must have a transparent background, or it shows as a box on the sign-in page`);
+      fail(`${relativePath} must have a transparent background, or it shows as a box`);
     }
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
