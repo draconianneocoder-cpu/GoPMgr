@@ -66,7 +66,7 @@ into a known package-coverage, non-package-prose, or externally-tracked
 (Frontend, checked by `coverage-frontend.sh` instead) bucket is a hard
 failure, not a silent skip. It does not check anything else in this
 document: a row's test count, its "How"/"Why" prose, or
-`internal/applog`'s per-file claim ("100% of `applog.go`") are still
+`internal/applog`'s per-file claim ("98.5% of `applog.go`") are still
 unverified by any automation and rely on the methodology note above.
 
 `scripts/check-coverage-ledger-current.sh` (widened 2026-08-12, run
@@ -244,29 +244,25 @@ error returns that have no realistic trigger.
 | `delimited_test.go` (extended 2026-11-03) | 3 | 128 mixed-number import cases preserve signed unsafe integers as exact strings before and after JSON decoding, safe integers as floats, and empty cells as null across four delimiters, decimal/exponent companions and both row orders; a delimiter candidate that fails to parse the sample loses even when it splits the header into more fields, except where the failure is the cut of a truncated sample; one CSV record spread over many lines, and one JSON value over many lines, are refused after reading little more than the 16 MiB cap | unit, real-file import and JSON round-trip, counting reader over generated input, fault-seeded | The mixed-column regression failed before the fix: column-wide float promotion bypassed the per-integer exactness guard. Compiling overlay faults removing the negative guard, moving the boundary inward, or changing safe integer types each fail the intended dataset assertion. Earlier findings from PR #181 review: the cap counted from a moving offset (CSV) and allowed one read far past it (JSON, whose decoder doubles its buffer), so a single huge row could exhaust memory. A seed restoring the moving CSV offset, and one removing the parse-error disqualification, each fail. |
 | `fifo_unix_test.go`, `fifo_other_test.go` | 0 | The FIFO helper for `import_paths_test.go`, and its skip on platforms without FIFOs | helper | — |
 
-## `internal/applog` — 100% of `applog.go` (93.0% of package; `dialog_darwin.go`/`opendir_darwin.go` are platform-narrow and excluded from the ratchet, see `coverage-exclude-go.txt`)
+## `internal/applog` — 98.5% of `applog.go` (91.5% of package; `dialog_darwin.go`/`opendir_darwin.go` are platform-narrow and excluded from the ratchet, see `coverage-exclude-go.txt`)
 
 Process-level diagnostic logging (dated log files, log pruning, fatal-error dialogs).
 
 `Init`'s three failure branches (unresolvable log dir, `MkdirAll` failure,
-`OpenFile` failure) and `Fatal`'s dialog/exit sequence were previously
-untested because they depend on filesystem failure conditions or on a
-real OS dialog + `os.Exit`. This was closed by (a) forcing filesystem
-failures with real-but-controlled obstacles (a blocker file/directory
-sitting where `Init` needs to create one) instead of relying on
-permission bits, which behave inconsistently when tests run as root in
-CI containers, and (b) adding `userHomeDir`/`tempDir`/`showError`/`osExit`
-as package-level func vars — the same injectable-seam pattern used for
-`runtime.GOOS` elsewhere in this package — so tests can force the
-"nothing is writable" path and observe `Fatal`'s behavior without
-touching the real filesystem, popping a native dialog, or terminating
-the test binary.
+`OpenFile` failure) and `Fatal`'s dialog/exit sequence are verified by (a)
+forcing filesystem failures with real-but-controlled obstacles (a blocker
+file/directory sitting where `Init` needs to create one) instead of relying on
+permission bits, which behave inconsistently when tests run as root in CI
+containers, and (b) `userHomeDir`/`tempDir`/`showError`/`osExit` package-level
+func vars so tests can force the "nothing is writable" path and observe `Fatal`'s
+behavior without touching the real filesystem, popping a native dialog, or
+terminating the test binary.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `applog_test.go` | 14 | `Init` (success, append-across-calls, unresolvable-dir, `MkdirAll`-fails, `OpenFile`-fails, prune-on-startup), `resolveLogDir`/`LogDir` (explicit dir, home fallback, temp fallback, fully-unresolvable), `pruneOldLogs` (normal sweep, unreadable-dir no-op — this one is coverage-only, see `git log --all -p -- DEVELOPER_HANDBOOK.md`, trimmed from the public handbook in commit `ebfd971`), `Fatal`, `formatFatal`, `dialogMessage` | fixture, fault-injection (real filesystem obstacles), injectable-seam (`userHomeDir`/`tempDir`/`showError`/`osExit` func vars) | Logs must append across process restarts (not truncate), old logs must be pruned (unbounded disk growth otherwise), a fatal error's dialog text must include enough context to be useful without a debugger, and every one of `Init`'s "never fail outright" fallback paths must actually degrade to stderr-only logging rather than panicking or crashing a GUI launch with no window and no trace — the exact failure mode this package exists to prevent. |
+| `applog_test.go` | 5 | `Init` (success, append-across-calls, unresolvable-dir, `MkdirAll`-fails, `OpenFile`-fails, prune-on-startup), `LogDir` (explicit dir, home fallback, temp fallback, fully-unresolvable), `Fatal`, `dialogMessage` empty fallback | fixture, fault-injection (real filesystem obstacles), injectable-seam (`userHomeDir`/`tempDir`/`showError`/`osExit` func vars) | Logs must append across process restarts (not truncate), old logs must be pruned without touching recent files or files whose names match only half of `gopmgr-*.log`, a fatal error's dialog and log output must include diagnostic context without a debugger, and every one of `Init`'s "never fail outright" fallback paths must degrade to stderr-only logging rather than panicking or crashing a GUI launch with no window and no trace. |
 
-The `TestInit_OpenFileFails` fixture blocks both the current and next calendar date with `AddDate(0, 0, 1)`, so a local-midnight rollover or DST transition cannot make it miss the filename `Init` chooses.
+The `OpenFile` failure subtest blocks both the current and next calendar date with `AddDate(0, 0, 1)`, so a local-midnight rollover or DST transition cannot make it miss the filename `Init` chooses.
 
 ## `internal/auth` — 97.7%
 
@@ -282,15 +278,15 @@ Cost-rollup engine (vendor contracts + labour estimates).
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `budget_test.go` | 7 | `Compute` | unit, table-driven, boundary | Vendor and labour costs must sum correctly including fractional story-point rates (via minor-units arithmetic) and a negative remaining budget (over-budget) must be representable, not clamped to zero. Contract, labour, subtotal, and remaining-overflow cases must return the monetary overflow sentinel rather than a wrapped total. `Compute`'s per-category overflow branch is untested by design, not a gap: every category accumulator is a non-negative subset of the same contributions already summed into `committed` (contract values gated `.Positive()`, labour costs gated by a positive rate/points before `RateTimesQuantity`), so if `committed` doesn't overflow no category subtotal can either — documented inline at the branch (`internal/budget/budget.go`) rather than chased with an unreachable test case. |
+| `budget_test.go` | 3 | `Compute` | unit, table-driven, boundary | Vendor and labour costs must sum correctly including fractional story-point rates (via minor-units arithmetic) and a negative remaining budget (over-budget) must be representable, not clamped to zero. Contract, labour, subtotal, and remaining-overflow cases must return the monetary overflow sentinel rather than a wrapped total. `Compute`'s per-category overflow branch is untested by design, not a gap: every category accumulator is a non-negative subset of the same contributions already summed into `committed`, so if `committed` doesn't overflow no category subtotal can either. |
 
-## `internal/calendar` — 97.8%
+## `internal/calendar` — 100.0%
 
 Working-day/holiday calendars per country, used by scheduling.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `calendar_test.go` (updated 2026-12-23) | 9 | `For` (country lookup + fallback), `IsWorkday` (weekends, and New Year's Day as a non-workday in every supported country), `HolidaysIn`, supported policies | table-driven | Every supported country's policy must actually validate against its declared regions (not silently accept garbage), and each country's holiday pack must be loaded, since scheduling skips non-workdays. The `IsHoliday`/`WorkdaysFrom` tests went with those unused functions (2026-09-29); fault-seeded by dropping the DE holiday pack. 2026-12-23 (REL-31): the default time zone is accepted for every country, including "UK" and one without a policy, and a holiday range over 200 years is refused. |
+| `calendar_test.go` | 3 | `For` (all supported country codes + fallback), `IsWorkday` (weekdays, weekends, New Year's Day), `DefaultTimeZone`/`ValidTimeZone`/`SupportedPolicies` defensive copy, `HolidaysIn` (window, reversed bounds, 200-year span limit) | table-driven | Every supported country's policy must validate its declared time zones (including empty unset values and the `"UK"` alias) while rejecting cross-country zones, each country's holiday pack must be loaded (shown by a holiday that the fallback calendar does not have), `SupportedPolicies` must copy slice backing arrays, and a holiday range over 200 years must be refused. |
 
 ## `internal/charts` — 96.2%
 
@@ -400,7 +396,7 @@ GNU-style CLI flag parsing (`--version`, `--export`, `--repair`, etc.).
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `parser_test.go` | 9 | `ParseFlags` (all 18 flags + positional project-path arg), `PrintVersion` | table-driven | Added 2026-08-04 (`dd9bf01`) — `ParseFlags` itself had zero tests despite `Config`/`PrintVersion` being tested in the same file. Uses the standard `flag.CommandLine`-reset technique to test code built on Go's package-level `flag` state without any production code changes. |
+| `parser_test.go` | 5 | `ParseFlags` (defaults, each bool flag on its own, string flags, positional project-path selection), `PrintVersion` | table-driven | Asserts exact `Config` struct defaults (`ExportFormat: "pdf"`), every parsed flag (one bool flag at a time, so `-check` cannot be bound to the repair field unnoticed), first-positional-arg selection, and GPL version banner output using `flag.CommandLine` isolation. |
 
 ## `internal/crypto` — 89.8%
 
@@ -751,7 +747,7 @@ Structured error-report wrapping (file/line/stack capture) for diagnostics.
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `report_test.go` | 17 | `Wrap`, `ToError`, `Report` extraction, `Capture`/`RecentReports` ring buffer | unit, table-driven, concurrency/race | A wrapped error must capture the real call site (file/line/stack) at wrap time, not at some later unwrap time; wrapping `nil` must be a safe no-op, not panic. **2026-09-01**: `Capture`/`RecentReports` (added to wire `debug.Report`'s previously-dead consumer path into `App.GenerateBugReport`, app_projects.go) must extract only Wrap-produced errors, no-op safely on `nil` and unrelated errors, always return `err` unchanged, and keep the ring buffer's oldest-first order under eviction once it exceeds `maxRecentReports`. `TestCapture_ConcurrentAccessRaceFree` runs 50 goroutines concurrently against the shared buffer under `-race`, matching how `App.SecureArchive` is actually reached (one goroutine per Wails frontend call); confirmed load-bearing, not just coverage, the same way `main_test.go`'s native-close row does it — temporarily removing `Capture`'s `recentMu.Lock()`/`Unlock()` reproduced two distinct data races (a read/write and a `runtime.slicecopy` write/write, both on `recentReports`) under this same test, which disappeared once the lock was restored. The fixed 5-entry cap means a clean run's final count alone doesn't prove every write landed (45 lost writes among 50 would look identical to zero lost); the mutex-removal reproduction is what actually establishes that. `RecentReports`'s defensive copy is proven by mutating a returned slice and confirming internal state is unaffected. |
+| `report_test.go` | 4 | `Wrap`, `ToError`, `Report` extraction (including `%w`-wrapped errors), `Capture`/`RecentReports` ring buffer and concurrency | unit, table-driven, concurrency/race | A wrapped error must capture the real call site (file/line/stack) at wrap time and log only non-nil causes; `Capture`/`RecentReports` must extract only `Wrap`-produced errors, return `err` unchanged, evict oldest-first past `maxRecentReports`, return a defensive slice copy, and stay race-free under 50 concurrent goroutines. |
 ## `internal/deletionlog` — 81.7%
 
 Encrypted, append-only per-user log of project deletions (`<data dir>/deletions.gopmgr`).
@@ -1175,7 +1171,7 @@ PS-02 slice 1 schedule-quality audit: rules SQ-01 to SQ-18, two profiles, findin
 | --- | --- | --- | --- | --- |
 | `audit_test.go` (added 2026-11-13, extended 2026-11-13, 2026-11-18) | 32 | SQA-001 to 019, 021 to 023 and 025 to 028 of the [PS-02 spec](testing/PS-02-schedule-quality-audit-spec.md): each rule on its own defective fixture, a clean schedule with zero findings, designated anchors only (two chains), armed SNET/FNLT/MFO with hand-computed negative float, an unapplied constraint date, out-of-range and contradictory actuals read before scheduling, a Saturday reporting date, the capacity plan rather than a stored flag, cycle and too-long refusals marking CPM rules not evaluated, profiles, input errors, ordering and source fields, byte-identical output across task order and concurrent calls, cancellation, no certification wording, a 50,000-task cycle, a second cycle that feeds a finished one, cancellation at every check point, a capacity plan shared by concurrent calls, values rounded for display, a constraint type the scheduler does not support (KRN-01) reported under SQ-09 while ASAP and ALAP are not, SQ-15 counting the reporting date through its end ([decision](review/evm-status-date-owner-decision.md)); plus `cloneTask` sharing nothing and a reflection check that every reference field of `kernel.Task` is copied; SQ-09 names levelling only when the levelled start binds (2026-11-21) | hand-computed fixtures (no expectation is produced by the audit or the scheduler), JSON snapshots, reflection, `-race` | A false finding erodes trust and a missed one hides a real defect. Sixteen seeded faults (an ES-based anchor exemption, unarmed constraints, actuals read after the scheduler's clamp, a shallow copy, CPM rules run after a refusal, a dangling link counted as logic, an unknown link type counted as FS, a self-loop missed, a stored overallocation flag trusted, an off-by-one reporting day, a zero-duration exemption, an ignored unapplied date, Tarjan lowering through a finished task, loops that never check for cancellation, SQ-08 pointing at a rule that did not run, unrounded values) each fail a test, as do treating every constraint type as supported and treating ASAP and ALAP as unsupported. SQA-020's stored chart and SQA-029 are covered by `internal/desktop/app_schedule_audit_test.go`; SQA-024 is not covered. 2026-11-18 (KRN-01): MSO and SNLT count as hard in SQ-08, FNET does not, a missed SNLT is SQ-09; the unsupported-type case now uses an unknown type; the old hard set fails the new test. A link finding carries both titles, and none for a task that is missing (REL-45). |
 
-## `internal/money` — 96.9%
+## `internal/money` — 97.9%
 
 Exact monetary arithmetic (minor units, avoiding floating-point currency bugs). `ScaleByRatioChecked` computes EAC from a ratio, while `MajorFloat` is a display-only compatibility conversion. `FromMajorFloat` and `RateTimesQuantity` preserve their established sign-preserving saturation contracts when an individually rounded value is outside the stored range.
 
@@ -1183,8 +1179,7 @@ Exact monetary arithmetic (minor units, avoiding floating-point currency bugs). 
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `money_test.go` | 7 | `FromMajorFloat`, `RateTimesQuantity` (exact rational rounding), checked `Add`/`Sub`, `Accumulator`, and `DecimalFor` (yen whole, a stored fraction kept, minimum int64, other currencies two decimals, round trip through `ParseDecimal`; ADR-009) | unit, table-driven, boundary | Rate×quantity must use exact rational arithmetic, not float multiplication. Checked binary arithmetic and exact aggregation must reject unrepresentable final amounts while preserving cancellation regardless of term order. |
-| `scale_test.go` (updated 2026-09-29) | 14 (several carry subtests) | `ScaleByRatioChecked` (exact ratios, zero guards, both int64 bounds), `MajorFloat`, `Positive`, `FromMajorFloat`'s NaN/Inf and overflow behavior, `RateTimesQuantity` guards/rounding, `roundRat` range handling | unit, table-driven, round-trip | `ScaleByRatioChecked` returns `ErrOverflow` for EVM's final EAC calculation rather than a saturated figure. Its zero-denominator guard prevents a `big.Rat` division-by-zero panic. `roundRat` is tested at both exact int64 limits, one half-unit inside and outside each limit, and through `RateTimesQuantity` with integral overflow. This proves that rounding occurs before range handling, so an oversized financial value cannot become a plausible wrapped negative or zero amount. `Positive`'s exact-zero boundary and `MajorFloat`'s minor-unit round trip remain directly protected. `RateTimesQuantity`'s `q == nil` branch remains unreachable after its NaN/Inf guards and is intentionally not forced through a contrived seam. |
+| `money_test.go` | 5 | `ParseDecimal` (one and two fractional digits)/`Decimal`/`DecimalFor`/`WholeUnitCurrency`, `FromMajorFloat`/`MajorFloat` (NaN/Inf, sign-preserving saturation, round-trip), checked `Add`/`Sub`/`Positive`/`Accumulator`, `RateTimesQuantity`/`roundRat` half-unit bounds, `ScaleByRatioChecked` (exact ratios, zero guards, int64 bounds and `ErrOverflow`) | unit, table-driven, boundary, round-trip | Monetary parsing, formatting (including whole-yen ADR-009 wire round-trips), rational rate×quantity multiplication, order-independent `big.Int` accumulation, and checked EAC ratio scaling must preserve exact minor-unit results, round half away from zero before range checks, and reject or saturate overflows per contract without division-by-zero panics or int64 wraparound. |
 
 ## `internal/pdfdoc` — 100.0%
 
@@ -1317,7 +1312,7 @@ Assembles every dated entity in a project (tasks, sprints, deployments) into one
 
 | File | Tests | Covers | How | Why |
 | --- | --- | --- | --- | --- |
-| `timeline_test.go` | 8 | `Build`, `parseDate` | table-driven | Entries with empty or zero-value dates must be skipped from the timeline (not rendered as bogus 1970-01-01 entries); a failed deployment's title must be visually distinguishable. |
+| `timeline_test.go` | 3 | `Build` (chronological ordering, date formats, missing/invalid date skipping, editability and milestone sources), `Entry` JSON `end_date` omission | unit, table-driven | Entries with empty, zero, or invalid dates must be skipped; date-only, RFC3339, and RFC3339Nano inputs must sort chronologically; project and sprint boundaries must be editable; milestones must remain non-editable with preserved titles and sources; failed deployments must carry `" (failed)"`; and point events must omit `end_date` on the JSON wire. |
 
 ## `internal/update` — 91.4%
 

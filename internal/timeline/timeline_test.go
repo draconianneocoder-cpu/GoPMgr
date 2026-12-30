@@ -13,245 +13,110 @@ import (
 	"gopmgr/internal/db"
 )
 
-// TestBuildEmpty: a project with no dates and no sprints/deploys
-// yields an empty timeline rather than failing.
-func TestBuildEmpty(t *testing.T) {
-	got := Build(db.Project{}, nil, nil, nil)
-	if len(got) != 0 {
-		t.Errorf("empty inputs: want 0 entries, got %d", len(got))
-	}
-}
-
-// TestBuildProjectDates: start_date and end_date on the project
-// itself produce two entries, ordered chronologically.
-func TestBuildProjectDates(t *testing.T) {
-	p := db.Project{
+func TestBuildOrdersAndAnnotatesAllEntryKinds(t *testing.T) {
+	project := db.Project{
 		ID:        "p1",
-		Name:      "Test",
-		StartDate: "2026-01-15",
+		Name:      "Apollo",
+		StartDate: "2026-01-01",
 		EndDate:   "2026-06-30",
 	}
-	got := Build(p, nil, nil, nil)
-	if len(got) != 2 {
-		t.Fatalf("want 2 entries (start + end), got %d", len(got))
-	}
-	if got[0].Kind != KindProjectStart {
-		t.Errorf("[0]: want project_start, got %v", got[0].Kind)
-	}
-	if got[1].Kind != KindProjectEnd {
-		t.Errorf("[1]: want project_end, got %v", got[1].Kind)
-	}
-	if !got[0].Date.Before(got[1].Date) {
-		t.Errorf("start (%v) should be before end (%v)", got[0].Date, got[1].Date)
-	}
-}
-
-// TestBuildSkipsEmptyDates: empty-string dates do not produce
-// entries (we don't emit a "today" placeholder for missing data).
-func TestBuildSkipsEmptyDates(t *testing.T) {
-	p := db.Project{StartDate: "", EndDate: "2026-12-31"}
-	got := Build(p, nil, nil, nil)
-	if len(got) != 1 {
-		t.Errorf("want 1 entry (end only), got %d", len(got))
-	}
-}
-
-// TestBuildSprintRangeAndDeployment: a planned sprint contributes
-// two entries (start + end); a deployment contributes one. All four
-// land in chronological order.
-func TestBuildSprintRangeAndDeployment(t *testing.T) {
 	sprints := []agile.Sprint{
-		{ID: "s1", Name: "Sprint 1", StartDate: "2026-02-01", EndDate: "2026-02-14", Goal: "g"},
+		{ID: "s1", Name: "Sprint 1", StartDate: "2026-02-01", EndDate: "2026-02-14", Goal: "foundation"},
+		{ID: "s2", Name: "Sprint 2", StartDate: "2026-03-01T09:00:00Z", EndDate: ""},
 	}
 	deploys := []agile.Deployment{
-		{ID: "d1", Version: "v1.0", TS: time.Date(2026, 2, 10, 12, 0, 0, 0, time.UTC), Successful: true},
+		{ID: "d1", Version: "v1.0", TS: time.Date(2026, 2, 10, 12, 0, 0, 0, time.UTC), Successful: true, Notes: "ok"},
+		{ID: "d2", Version: "v2.0", TS: time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC), Successful: false},
 	}
-	got := Build(db.Project{ID: "p", StartDate: "2026-01-01"}, sprints, deploys, nil)
-	// project_start + sprint_start + deployment + sprint_end = 4
-	if len(got) != 4 {
-		t.Fatalf("want 4 entries, got %d", len(got))
-	}
-	// Order: project_start (Jan 1) → sprint_start (Feb 1) →
-	// deployment (Feb 10) → sprint_end (Feb 14)
-	wantKinds := []EntryKind{
-		KindProjectStart,
-		KindSprintStart,
-		KindDeployment,
-		KindSprintEnd,
-	}
-	for i, k := range wantKinds {
-		if got[i].Kind != k {
-			t.Errorf("[%d]: want %v, got %v", i, k, got[i].Kind)
-		}
-	}
-}
-
-// TestBuildAcceptsRFC3339: parseDate accepts both date-only and
-// RFC3339 timestamps. (Useful when sprint dates come from anywhere.)
-func TestBuildAcceptsRFC3339(t *testing.T) {
-	sprints := []agile.Sprint{
-		{ID: "s1", Name: "S", StartDate: "2026-03-01T09:00:00Z", EndDate: ""},
-	}
-	got := Build(db.Project{}, sprints, nil, nil)
-	if len(got) != 1 {
-		t.Fatalf("want 1 entry, got %d", len(got))
-	}
-	if got[0].Date.Year() != 2026 || got[0].Date.Month() != 3 {
-		t.Errorf("parseDate dropped RFC3339 timestamp: got %v", got[0].Date)
-	}
-	// The sprint's own EndDate is empty, so the sprint_start entry must
-	// get a nil EndDate pointer (not a &time.Time{} zero value) -- this
-	// is the other branch of the `if e, ok := parseDate(s.EndDate); ok`
-	// conditional in Build(); TestMarshalIncludesRealEndDate only
-	// exercises the ok=true branch.
-	if got[0].EndDate != nil {
-		t.Errorf("sprint with no end date must produce a nil Entry.EndDate, got %v", *got[0].EndDate)
-	}
-}
-
-// TestBuildSkipsZeroDeployTS: a deployment with a zero TS is skipped
-// (defensive: Go's time.Time zero value would otherwise sort first
-// and corrupt the timeline).
-func TestBuildSkipsZeroDeployTS(t *testing.T) {
-	deploys := []agile.Deployment{
-		{ID: "d1", Version: "v1.0"}, // TS not set
-	}
-	got := Build(db.Project{}, nil, deploys, nil)
-	if len(got) != 0 {
-		t.Errorf("zero-TS deployment should be skipped; got %d entries", len(got))
-	}
-}
-
-// TestBuildFailedDeploymentTitle: an unsuccessful deployment is labelled
-// "(failed)" so the timeline distinguishes good releases from rollbacks.
-func TestBuildFailedDeploymentTitle(t *testing.T) {
-	deploys := []agile.Deployment{
-		{ID: "d1", Version: "v2.0", TS: time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC), Successful: false},
-	}
-	got := Build(db.Project{}, nil, deploys, nil)
-	if len(got) != 1 {
-		t.Fatalf("want 1 entry, got %d", len(got))
-	}
-	if got[0].Title != "Deploy v2.0 (failed)" {
-		t.Errorf("failed deploy title: got %q, want %q", got[0].Title, "Deploy v2.0 (failed)")
-	}
-}
-
-// TestBuildMilestones: Charter milestones become KindMilestone entries,
-// sorted alongside everything else, and are never Editable — unlike
-// sprint/project boundaries, a milestone has no dedicated MoveTimelineEntry
-// case; it can only be changed by editing the source Charter document.
-func TestBuildMilestones(t *testing.T) {
 	milestones := []Milestone{
 		{ID: "doc1-0", Name: "Kickoff", Date: "2026-01-10", Source: "charter"},
-		{ID: "doc1-1", Name: "Beta", Date: "2026-05-01", Source: "chart"},
+		{ID: "chart1-0", Name: "Beta", Date: "2026-05-01T08:30:00.123456789Z", Source: "chart"},
 	}
-	got := Build(db.Project{ID: "p", StartDate: "2026-01-01"}, nil, nil, milestones)
-	if len(got) != 3 {
-		t.Fatalf("want 3 entries (project_start + 2 milestones), got %d", len(got))
+
+	got := Build(project, sprints, deploys, milestones)
+	wantKinds := []EntryKind{
+		KindProjectStart, // 2026-01-01
+		KindMilestone,    // 2026-01-10 (charter)
+		KindSprintStart,  // 2026-02-01 (with EndDate)
+		KindDeployment,   // 2026-02-10 (v1.0)
+		KindSprintEnd,    // 2026-02-14
+		KindSprintStart,  // 2026-03-01T09:00:00Z (no EndDate)
+		KindDeployment,   // 2026-04-01 (v2.0 failed)
+		KindMilestone,    // 2026-05-01T... (chart, RFC3339Nano)
+		KindProjectEnd,   // 2026-06-30
 	}
-	wantKinds := []EntryKind{KindProjectStart, KindMilestone, KindMilestone}
-	for i, k := range wantKinds {
-		if got[i].Kind != k {
-			t.Errorf("[%d]: want %v, got %v", i, k, got[i].Kind)
+	if len(got) != len(wantKinds) {
+		t.Fatalf("len(Build) = %d, want %d: %+v", len(got), len(wantKinds), got)
+	}
+	for i, wantKind := range wantKinds {
+		if got[i].Kind != wantKind {
+			t.Fatalf("entry[%d].Kind = %q, want %q", i, got[i].Kind, wantKind)
+		}
+		if i > 0 && got[i].Date.Before(got[i-1].Date) {
+			t.Fatalf("entry[%d] (%v) sorted before entry[%d] (%v)", i, got[i].Date, i-1, got[i-1].Date)
 		}
 	}
+
+	if !got[0].Editable || got[0].EditField != "start_date" || !got[8].Editable || got[8].EditField != "end_date" {
+		t.Errorf("project boundaries must be editable: start=%+v end=%+v", got[0], got[8])
+	}
+	if got[1].Editable || got[1].MilestoneSource != "charter" || got[7].Editable || got[7].MilestoneSource != "chart" {
+		t.Errorf("milestones must stay non-editable and preserve source: [1]=%+v [7]=%+v", got[1], got[7])
+	}
+	if !got[2].Editable || got[2].EditField != "start_date" || got[2].SourceID != "s1" ||
+		!got[4].Editable || got[4].EditField != "end_date" || got[4].SourceID != "s1" {
+		t.Errorf("sprint boundaries must be editable and name their sprint: start=%+v end=%+v", got[2], got[4])
+	}
 	if got[1].Title != "Kickoff" || got[1].SourceID != "doc1-0" {
-		t.Errorf("[1]: want title %q sourceID %q, got %q %q", "Kickoff", "doc1-0", got[1].Title, got[1].SourceID)
+		t.Errorf("milestone title and source ID = %q, %q", got[1].Title, got[1].SourceID)
 	}
-	if got[1].Editable {
-		t.Error("milestone entries must not be Editable: there is no MoveTimelineEntry case for them")
+	if got[2].EndDate == nil || got[5].EndDate != nil {
+		t.Errorf("sprint EndDate presence mismatch: s1=%v s2=%v", got[2].EndDate, got[5].EndDate)
 	}
-	if got[1].MilestoneSource != "charter" || got[2].MilestoneSource != "chart" {
-		t.Errorf("MilestoneSource not carried through: got[1]=%q, got[2]=%q, want %q, %q",
-			got[1].MilestoneSource, got[2].MilestoneSource, "charter", "chart")
+	if got[3].Title != "Deploy v1.0" || got[6].Title != "Deploy v2.0 (failed)" {
+		t.Errorf("deployment titles = %q, %q", got[3].Title, got[6].Title)
 	}
 }
 
-// TestBuildSkipsMilestonesWithEmptyDate: a milestone with an unparseable
-// or empty date is skipped, mirroring how project/sprint dates behave.
-func TestBuildSkipsMilestonesWithEmptyDate(t *testing.T) {
-	milestones := []Milestone{
-		{ID: "doc1-0", Name: "No date", Date: ""},
-		{ID: "doc1-1", Name: "Bad date", Date: "not-a-date"},
-	}
-	got := Build(db.Project{}, nil, nil, milestones)
+func TestBuildSkipsMissingAndInvalidDates(t *testing.T) {
+	got := Build(
+		db.Project{ID: "p1", StartDate: "", EndDate: "not-a-date"},
+		[]agile.Sprint{{ID: "s1", StartDate: "", EndDate: "garbage"}},
+		[]agile.Deployment{{ID: "d1", Version: "v0.1"}}, // zero TS
+		[]Milestone{
+			{ID: "m1", Name: "Empty", Date: ""},
+			{ID: "m2", Name: "Invalid", Date: "not-a-date"},
+		},
+	)
 	if len(got) != 0 {
-		t.Errorf("want 0 entries, got %d", len(got))
+		t.Fatalf("expected 0 entries for empty/invalid/zero dates, got %+v", got)
 	}
 }
 
-// TestMarshalOmitsUnsetEndDate: a point-in-time entry (no natural end
-// date, e.g. project_end) must not serialize an end_date at all. Before
-// EndDate became *time.Time, json's `omitempty` was a documented no-op
-// on the non-pointer time.Time field, so the zero value always
-// serialized as "0001-01-01T00:00:00Z" -- silently corrupting any
-// consumer that treats a present end_date as meaningful (the frontend's
-// holiday-range lookup did exactly that, producing a query spanning
-// ~2000 years instead of the intended date window).
-func TestMarshalOmitsUnsetEndDate(t *testing.T) {
-	p := db.Project{ID: "p1", Name: "Testing", EndDate: "2026-08-31"}
-	got := Build(p, nil, nil, nil)
-	if len(got) != 1 || got[0].Kind != KindProjectEnd {
-		t.Fatalf("want 1 project_end entry, got %+v", got)
+func TestEntryJSONEndDateOmission(t *testing.T) {
+	entries := Build(
+		db.Project{ID: "p1", Name: "Testing", EndDate: "2026-08-31"},
+		[]agile.Sprint{{ID: "s1", Name: "Sprint 1", StartDate: "2026-02-01", EndDate: "2026-02-14"}},
+		nil,
+		nil,
+	)
+	if len(entries) != 3 {
+		t.Fatalf("want 3 entries (sprint_start, sprint_end, project_end), got %+v", entries)
 	}
-	b, err := json.Marshal(got[0])
+
+	sprintStartJSON, err := json.Marshal(entries[0])
 	if err != nil {
-		t.Fatalf("marshal: %v", err)
+		t.Fatalf("marshal sprint_start: %v", err)
 	}
-	if strings.Contains(string(b), `"end_date":`) {
-		t.Errorf("point-event entry must omit the end_date key entirely, got %s", b)
+	if !strings.Contains(string(sprintStartJSON), `"end_date":"2026-02-14`) {
+		t.Errorf("sprint_start with real EndDate must serialize end_date, got %s", sprintStartJSON)
 	}
-}
 
-// TestMarshalIncludesRealEndDate: a sprint_start entry with a genuine
-// end date must still serialize it -- the pointer conversion must not
-// regress the case omitempty was never broken for.
-func TestMarshalIncludesRealEndDate(t *testing.T) {
-	sprints := []agile.Sprint{
-		{ID: "s1", Name: "Sprint 1", StartDate: "2026-02-01", EndDate: "2026-02-14"},
-	}
-	got := Build(db.Project{}, sprints, nil, nil)
-	if len(got) != 2 || got[0].Kind != KindSprintStart {
-		t.Fatalf("want sprint_start first, got %+v", got)
-	}
-	if got[0].EndDate == nil {
-		t.Fatal("sprint_start with a real end date must carry a non-nil EndDate")
-	}
-	b, err := json.Marshal(got[0])
+	pointEventJSON, err := json.Marshal(entries[2])
 	if err != nil {
-		t.Fatalf("marshal: %v", err)
+		t.Fatalf("marshal project_end: %v", err)
 	}
-	if !strings.Contains(string(b), `"end_date":"2026-02-14`) {
-		t.Errorf("want end_date present with the real value, got %s", b)
-	}
-}
-
-// TestParseDate exercises parseDate directly across its accepted formats
-// and rejection paths. The RFC3339Nano layout is a superset of RFC3339,
-// so a non-empty unparseable string is the only way to reach the final
-// false return.
-func TestParseDate(t *testing.T) {
-	tests := []struct {
-		name string
-		in   string
-		want bool
-	}{
-		{"empty", "", false},
-		{"iso date", "2026-05-15", true},
-		{"rfc3339", "2026-05-15T08:30:00Z", true},
-		{"rfc3339 nano", "2026-05-15T08:30:00.123456789Z", true},
-		{"garbage", "not-a-date", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := parseDate(tt.in)
-			if ok != tt.want {
-				t.Errorf("parseDate(%q) ok = %v, want %v", tt.in, ok, tt.want)
-			}
-			if ok && got.IsZero() {
-				t.Errorf("parseDate(%q) returned ok but zero time", tt.in)
-			}
-		})
+	if strings.Contains(string(pointEventJSON), `"end_date":`) {
+		t.Errorf("point event must omit end_date, got %s", pointEventJSON)
 	}
 }

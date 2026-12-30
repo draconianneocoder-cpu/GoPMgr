@@ -457,7 +457,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               >
                 <!-- No diamond-vs-circle branch here (unlike the non-editable
                      branch below): milestones are never Editable
-                     (internal/timeline's TestBuildMilestones pins this), so
+                     (internal/timeline's tests pin this), so
                      this branch never actually renders one. If that ever
                      changes, a chart-sourced milestone would silently render
                      as a circle here -- add the same shape branch then. -->
