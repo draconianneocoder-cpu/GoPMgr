@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -542,6 +543,87 @@ func TestSupervisorSharesDeadlineAndQuarantinesUntilReaped(t *testing.T) {
 		}
 		fresh.finish(false)
 	})
+}
+
+// slowProcess takes the given time for each thing that its owner waits for.
+type slowProcess struct {
+	measure, end, exit, collect time.Duration
+	ended                       chan struct{}
+}
+
+func (p *slowProcess) memoryUse() (int64, error) {
+	time.Sleep(p.measure)
+	return 0, nil
+}
+
+func (p *slowProcess) terminate() error {
+	time.Sleep(p.end)
+	close(p.ended)
+	return nil
+}
+
+func (p *slowProcess) observeExit() error {
+	<-p.ended
+	time.Sleep(p.exit)
+	return nil
+}
+
+func (p *slowProcess) reap() (*os.ProcessState, error) {
+	time.Sleep(p.collect)
+	return nil, nil
+}
+
+// Several slow steps can use up the time together, so the last one alone could
+// accuse the wrong step.
+func TestUnfinishedShutdownStatesWhereTheTimeWent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		process slowProcess
+		closing time.Duration
+		want    string
+	}{
+		"measuring": {process: slowProcess{measure: 5 * time.Second},
+			want: "measuring its use 2s so far"},
+		"measured before": {process: slowProcess{measure: 30 * time.Millisecond, collect: 5 * time.Second},
+			want: "grace period 1s, reaping the process 1s so far"},
+		"ending": {process: slowProcess{end: 5 * time.Second},
+			want: "grace period 1s, ending the process 1s so far"},
+		"closing": {closing: 5 * time.Second,
+			want: "grace period 1s, closing the connection 1s so far"},
+		"exit": {process: slowProcess{exit: 5 * time.Second},
+			want: "grace period 1s, waiting for its exit 1s so far"},
+		"reaping": {process: slowProcess{collect: 5 * time.Second},
+			want: "grace period 1s, reaping the process 1s so far"},
+		"several": {process: slowProcess{end: 50 * time.Millisecond, collect: 5 * time.Second}, closing: 900 * time.Millisecond,
+			want: "grace period 1s, ending the process 50ms, closing the connection 900ms, reaping the process 50ms so far"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				owner := supervisor{maxWorkers: 1}
+				run, err := owner.reserve("fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				closing := make(chan struct{})
+				time.AfterFunc(1150*time.Millisecond+tc.process.end+tc.closing, func() { close(closing) })
+				run.endpoint = &observedEndpoint{permit: closing}
+				run.scratch, run.limits = t.TempDir(), fixtureLimits
+				tc.process.ended = make(chan struct{})
+				go run.own(&tc.process, false)
+
+				time.Sleep(150 * time.Millisecond) // The first measurement starts after 100 ms.
+				err = run.shutdown()
+				want := "worker plugin unhealthy: cleanup unfinished: " + tc.want
+				if !errors.Is(err, errWorkerUnhealthy) || err.Error() != want {
+					t.Errorf("shutdown = %q, want %q", err, want)
+				}
+				<-run.done
+				// A caller can also time out just as the owner finishes.
+				if err := run.unfinishedCleanup(); !strings.HasPrefix(err.Error(), "worker plugin unhealthy: cleanup finished as the time ran out: ") {
+					t.Errorf("after the owner finished: %v", err)
+				}
+			})
+		})
+	}
 }
 
 // One timer runs from the cancel command. What happens next neither restarts it
