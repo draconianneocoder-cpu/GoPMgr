@@ -118,6 +118,18 @@ func TestExportScheduleReportPrintsEarnedValueInTheProjectCurrency(t *testing.T)
 			t.Errorf("schedule report is missing %q", strings.TrimSuffix(want, "<"))
 		}
 	}
+
+	// The Microsoft Project file of the same schedule names the project start.
+	path, err = app.ExportScheduleReportMSPDI()
+	if err != nil {
+		t.Fatalf("ExportScheduleReportMSPDI: %v", err)
+	}
+	if raw, err = os.ReadFile(path); err != nil {
+		t.Fatalf("read the export: %v", err)
+	}
+	if !strings.Contains(string(raw), "<StartDate>2026-06-01T08:00:00</StartDate>") {
+		t.Errorf("the MSPDI export lacks the project's start date:\n%s", raw)
+	}
 }
 
 // TestExportDocumentAllFormats drives ExportDocumentDOCX/ODT — the two

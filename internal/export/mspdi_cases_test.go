@@ -23,7 +23,7 @@ func TestMSPDIRoundTripKeepsEveryLinkTypeAndLead(t *testing.T) {
 		"D": {ID: "D", Title: "Order", Duration: 1, Links: []kernel.Link{{Pred: "B", Type: kernel.StartToStart, Lag: 1.5}}},
 		"E": {ID: "E", Title: "Build", Duration: 4, Links: []kernel.Link{{Pred: "D", Type: kernel.FinishToStart, Lag: -0.5}}},
 	}
-	raw, err := ToMSPDI("Links", tasks, nil)
+	raw, err := ToMSPDI("Links", "", tasks, nil)
 	if err != nil {
 		t.Fatalf("ToMSPDI: %v", err)
 	}
@@ -42,19 +42,20 @@ func TestMSPDIRoundTripKeepsEveryLinkTypeAndLead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fromMSPDI: %v", err)
 	}
+	// By name: the file numbers the tasks 1 to 5 in the order of their IDs.
 	want := map[string]kernel.Link{
-		"B": {Pred: "A", Type: kernel.FinishToFinish},
-		"C": {Pred: "A", Type: kernel.StartToFinish},
-		"D": {Pred: "B", Type: kernel.StartToStart, Lag: 1.5},
-		"E": {Pred: "D", Type: kernel.FinishToStart, Lag: -0.5},
+		"Design": {Pred: "1", Type: kernel.FinishToFinish},
+		"Permit": {Pred: "1", Type: kernel.StartToFinish},
+		"Order":  {Pred: "2", Type: kernel.StartToStart, Lag: 1.5},
+		"Build":  {Pred: "4", Type: kernel.FinishToStart, Lag: -0.5},
 	}
 	for _, task := range back.Tasks {
-		w, ok := want[task.UID]
+		w, ok := want[task.Name]
 		if !ok {
 			continue
 		}
 		if len(task.Links) != 1 || task.Links[0] != w {
-			t.Errorf("task %s links = %+v, want [%+v]", task.UID, task.Links, w)
+			t.Errorf("task %s links = %+v, want [%+v]", task.Name, task.Links, w)
 		}
 	}
 }
@@ -155,7 +156,14 @@ func TestMSPDINumberHelpers(t *testing.T) {
 	if got := isoDurationDays(-2); got != "PT0H0M0S" {
 		t.Errorf("isoDurationDays(-2) = %q, want PT0H0M0S", got)
 	}
-	if got := isoDurationDays(1.25); got != "PT10H0M0S" {
-		t.Errorf("isoDurationDays(1.25) = %q, want PT10H0M0S", got)
+	// Tenths of a minute, the finest step Microsoft Project stores; an hour
+	// was the finest written until 2026-12-31.
+	for days, want := range map[float64]string{
+		0: "PT0H0M0S", 0.05: "PT0H24M0S", 1.0 / 3: "PT2H40M0S", 1.25: "PT10H0M0S",
+		1.3: "PT10H24M0S", 0.0003: "PT0H0M6S", 0.99999: "PT8H0M0S",
+	} {
+		if got := isoDurationDays(days); got != want {
+			t.Errorf("isoDurationDays(%v) = %q, want %q", days, got, want)
+		}
 	}
 }

@@ -21,7 +21,7 @@ func TestToMSPDIUsesAnchoredDates(t *testing.T) {
 		},
 	}
 
-	out, err := ToMSPDI("Demo", tasks, nil)
+	out, err := ToMSPDI("Demo", "", tasks, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestToMSPDIFallsBackWithoutAnchor(t *testing.T) {
 		"A": {ID: "A", Title: "Design", Duration: 2, ES: 0, EF: 2},
 	}
 
-	out, err := ToMSPDI("Demo", tasks, nil)
+	out, err := ToMSPDI("Demo", "", tasks, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,12 +67,12 @@ func TestToMSPDIDeterministicOrder(t *testing.T) {
 	// one fixed time. Comparing ToMSPDI calls failed whenever they crossed
 	// a second boundary (CI run 46808381577).
 	epoch := time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC)
-	first, err := toMSPDIAt(epoch, "Demo", mk(), nil)
+	first, err := toMSPDIAt(epoch, "Demo", "", mk(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
-		again, err := toMSPDIAt(epoch, "Demo", mk(), nil)
+		again, err := toMSPDIAt(epoch, "Demo", "", mk(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestToMSPDIDeterministicOrder(t *testing.T) {
 		}
 	}
 	// The dependence on the clock that made the old comparison flaky.
-	later, err := toMSPDIAt(epoch.Add(time.Second), "Demo", mk(), nil)
+	later, err := toMSPDIAt(epoch.Add(time.Second), "Demo", "", mk(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,16 +112,16 @@ func TestToMSPDIWritesLevelingDelaysAndWorkingTimes(t *testing.T) {
 		"D": {ID: "D", Duration: 0.5, ES: 0, EF: 0.5, StartDate: "2026-06-01", FinishDate: "2026-06-01"},
 		"M": {ID: "M", Milestone: true, ES: 0.5, EF: 0.5, StartDate: "2026-06-01", FinishDate: "2026-06-01"},
 	}
-	out, err := ToMSPDI("Levelled", tasks, map[string]int{"A": 2880, "B": 300})
+	out, err := ToMSPDI("Levelled", "", tasks, map[string]int{"A": 2880, "B": 300})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(out)
 	for _, want := range []string{
-		"<UID>A</UID><ID>A</ID><Name></Name><Start>2026-06-03T08:00:00</Start><Finish>2026-06-03T17:00:00</Finish>",
-		"<UID>D</UID><ID>D</ID><Name></Name><Start>2026-06-01T08:00:00</Start><Finish>2026-06-01T12:00:00</Finish>",
-		"<UID>B</UID><ID>B</ID><Name></Name><Start>2026-06-01T13:00:00</Start><Finish>2026-06-01T17:00:00</Finish>",
-		"<UID>M</UID><ID>M</ID><Name></Name><Start>2026-06-01T13:00:00</Start><Finish>2026-06-01T13:00:00</Finish>",
+		"<UID>1</UID><ID>4</ID><Name></Name><Start>2026-06-03T08:00:00</Start><Finish>2026-06-03T17:00:00</Finish>",
+		"<UID>3</UID><ID>1</ID><Name></Name><Start>2026-06-01T08:00:00</Start><Finish>2026-06-01T12:00:00</Finish>",
+		"<UID>2</UID><ID>2</ID><Name></Name><Start>2026-06-01T13:00:00</Start><Finish>2026-06-01T17:00:00</Finish>",
+		"<UID>4</UID><ID>3</ID><Name></Name><Start>2026-06-01T13:00:00</Start><Finish>2026-06-01T13:00:00</Finish>",
 		"<LevelingDelay>28800</LevelingDelay><LevelingDelayFormat>8</LevelingDelayFormat>",
 		"<ConstraintDate>2026-06-01T08:00:00</ConstraintDate><LevelingDelay>3000</LevelingDelay><LevelingDelayFormat>4</LevelingDelayFormat><PredecessorLink>",
 	} {

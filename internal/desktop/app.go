@@ -623,7 +623,7 @@ func runHeadlessExport(cfg *cli.Config, d *db.Database) error {
 	if err := scheduleProjectTasks(proj, tasks); err != nil {
 		return fmt.Errorf("schedule for export: %w", err)
 	}
-	payload := export.ReportPayload{Tasks: tasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, tasks)}
+	payload := export.ReportPayload{Tasks: tasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, tasks), StartDate: exportStartDate(proj)}
 	evm, err := reportEVM(proj, tasks, time.Now())
 	if err != nil {
 		return err

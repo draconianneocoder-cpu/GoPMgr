@@ -935,7 +935,7 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 		}
 	}
 
-	payload := export.ReportPayload{Tasks: kernelTasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, kernelTasks)}
+	payload := export.ReportPayload{Tasks: kernelTasks, Currency: proj.CurrencyCode, LevelingDelays: levelingDelays(format, proj, kernelTasks), StartDate: exportStartDate(proj)}
 
 	evm, err := reportEVM(proj, kernelTasks, time.Now())
 	if err != nil {
@@ -1132,6 +1132,16 @@ func levelingDelays(format export.ExportFormat, proj db.Project, tasks map[strin
 		return nil
 	}
 	return kernel.LevelingDelayMinutes(tasks, start, calendar.For(proj.CountryCode).IsWorkday)
+}
+
+// exportStartDate is the project's start date as YYYY-MM-DD, or "" when it
+// has none that can be read.
+func exportStartDate(proj db.Project) string {
+	start, ok := parseProjectDate(proj.StartDate)
+	if !ok {
+		return ""
+	}
+	return start.Format(kernel.DateLayout)
 }
 
 // errScheduleCycle is the scheduler's cycle refusal worded for the user.
