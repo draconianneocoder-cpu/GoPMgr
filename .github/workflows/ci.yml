@@ -150,7 +150,8 @@ jobs:
       # Build, Lint, Security and Vulnerability only restore it. With a key
       # shared by all, the first job to finish kept its small cache. The key
       # names the GTK packages, because Go does not notice changed C headers.
-      # Every test still runs: saved results are discarded.
+      # Every test still runs: saved results are discarded. Only runs on main
+      # save, so that pull requests leave the 10 GB of storage alone.
       - name: Restore the Go build cache
         id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -252,7 +253,7 @@ jobs:
           make docs-ledger-history BASE="$base"
 
       - name: Save the Go build cache
-        if: steps.go-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -446,7 +447,7 @@ jobs:
           include-hidden-files: true
 
       - name: Save the Go build cache
-        if: steps.go-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
