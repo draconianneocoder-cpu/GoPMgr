@@ -681,7 +681,17 @@ disposable build failed the visibility assertion. An Ubuntu Xvfb variant
 used eight Tab presses and Enter to activate the first check, requiring
 a trusted click on the focused button. The regular fixture uses DOM clicks.
 These runs do not qualify installed navigation, screen readers, successful
-report execution or the individual oversize message in the native composer.
+report execution or, at that point, individual oversize guidance.
+
+The follow-up native race runs on both hosts passed with six distinct
+section intros of 480,000 euro signs each plus short prefixes. Together
+they exceed 8 MiB in UTF-8. The test checks every field before submission
+and after visible reduction guidance. Shortening one intro clears the
+alert and permits queue admission. Cancellation preserves all six values.
+A disposable build that cleared descriptions on refusal failed this check.
+Use multiple fields because Ubuntu WebKit retained only 524,288 characters
+of a single 8 MiB ASCII intro. The single-field macOS run timed out at
+40 seconds and its cause remains unresolved.
 
 MEM-T04 remains partial. Expiry needs a separate decision. This budget
 excludes bridge decoding and buffers, allocator overhead, application state,
