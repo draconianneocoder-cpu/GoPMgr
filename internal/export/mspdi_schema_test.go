@@ -16,8 +16,9 @@ import (
 // Microsoft's schema: every UID, ID and reference to one is a whole number.
 // A text value fails to decode.
 type mspdiReader struct {
-	StartDate string `xml:"StartDate"`
-	Tasks     []struct {
+	ScheduleFromStart string `xml:"ScheduleFromStart"`
+	StartDate         string `xml:"StartDate"`
+	Tasks             []struct {
 		UID   int32  `xml:"UID"`
 		ID    int32  `xml:"ID"`
 		Name  string `xml:"Name"`
@@ -104,8 +105,10 @@ func TestMSPDINumbersTasksResourcesAndAssignments(t *testing.T) {
 	if want := [][3]int32{{1, 5, 1}, {2, 5, 2}, {3, 6, 1}}; !reflect.DeepEqual(assigned, want) {
 		t.Errorf("assignments (UID, task, resource) = %v, want %v", assigned, want)
 	}
-	if file.StartDate != "2026-06-01T08:00:00" {
-		t.Errorf("StartDate = %q, want 2026-06-01T08:00:00", file.StartDate)
+	// Without the flag, a reader takes the project as scheduled back from its
+	// finish.
+	if file.StartDate != "2026-06-01T08:00:00" || file.ScheduleFromStart != "1" {
+		t.Errorf("StartDate = %q, ScheduleFromStart = %q, want 2026-06-01T08:00:00 and 1", file.StartDate, file.ScheduleFromStart)
 	}
 }
 

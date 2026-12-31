@@ -17,13 +17,16 @@ import (
 
 // MSPDI Project root element.
 type mspdiProject struct {
-	XMLName     xml.Name          `xml:"Project"`
-	Xmlns       string            `xml:"xmlns,attr"`
-	Title       string            `xml:"Title"`
-	StartDate   string            `xml:"StartDate,omitempty"`
-	Tasks       []mspdiTask       `xml:"Tasks>Task"`
-	Resources   []mspdiResource   `xml:"Resources>Resource,omitempty"`
-	Assignments []mspdiAssignment `xml:"Assignments>Assignment,omitempty"`
+	XMLName xml.Name `xml:"Project"`
+	Xmlns   string   `xml:"xmlns,attr"`
+	Title   string   `xml:"Title"`
+	// ScheduleFromStart is "1" (dates are counted from StartDate) or left
+	// out; the schema requires StartDate with it.
+	ScheduleFromStart string            `xml:"ScheduleFromStart,omitempty"`
+	StartDate         string            `xml:"StartDate,omitempty"`
+	Tasks             []mspdiTask       `xml:"Tasks>Task"`
+	Resources         []mspdiResource   `xml:"Resources>Resource,omitempty"`
+	Assignments       []mspdiAssignment `xml:"Assignments>Assignment,omitempty"`
 }
 
 // UIDs, IDs and references to them are whole numbers in the schema; only a
@@ -87,8 +90,9 @@ func mspdiLinkType(t kernel.LinkType) int {
 }
 
 // ToMSPDI converts a CPM task map into a Microsoft Project Data
-// Interchange XML document. The output starts with `xml.Header` so
-// Microsoft Project 2016+ accepts the file as archival-quality.
+// Interchange XML document, starting with `xml.Header`. It follows
+// Microsoft's published element reference; no file has been opened in
+// Microsoft Project to check it.
 //
 // Durations are encoded in ISO 8601 (PT<h>H<m>M<s>S) — MSPDI's native
 // representation — to the tenth of a minute.
@@ -127,6 +131,7 @@ func toMSPDIAt(epoch time.Time, title, startDate string, tasks map[string]*kerne
 		Title: title,
 	}
 	if startDate != "" {
+		project.ScheduleFromStart = boolFlag(true)
 		project.StartDate = startDate + "T08:00:00"
 	}
 
