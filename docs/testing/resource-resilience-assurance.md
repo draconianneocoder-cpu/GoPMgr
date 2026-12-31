@@ -554,6 +554,25 @@ figures worked out by hand, on every system. 22 faults were planted in the readi
 and all were caught. That the Linux reader calls it is shown by the table above, not by an automatic test: the
 computers that run the tests set no limit.
 
+### Combined report admission (MEM-03)
+
+On 2026-12-30, `memoryLimit.admitReport` changed to check the remaining
+allowance before loading each document. Previously the estimate itself
+loaded and parsed oversized documents. For UTF-8 project databases a single
+query measures stored bytes and returns the body only if its estimated
+cost fits. Each occurrence counts. Linked chart IDs still count once.
+Chart inspection uses the remaining allowance too. A refusal now explains
+that the estimate stops at the first overrun. Missing documents still
+reach the existing report diagnostics.
+
+`TestReportChecksRemainingBytesBeforeLoading` uses a repeated small section
+and a 4 MiB multibyte document. Preflight and export accepted the exact
+budget. One byte short, each previously allocated about 12.6 MB in Go
+before refusing. Both now refuse below the 2 MiB test ceiling.
+`TestLargeTasksCountTheChartsTheyLoad` checks linked charts and audits.
+These checks cover part of MEM-T03. They do not bound native SQLite
+allocations, freeze later edits or qualify the entire rendering path.
+
 ### Native queue delivery (MEM-04)
 
 On 2026-12-30 the owner approved 16 waiting places per copy. In
