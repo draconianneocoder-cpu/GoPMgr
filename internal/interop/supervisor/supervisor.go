@@ -99,6 +99,8 @@ type worker struct {
 	deleteErr         error // Why the last attempt to delete scratch failed.
 	scratchErr        error // Set if scratch was still there at the deadline.
 
+	steps []startedStep // What the owner did last, under the same lock; see enter.
+
 	// Written by the owner, read after done is closed.
 	state     *os.ProcessState
 	err       error
@@ -351,7 +353,7 @@ func (w *worker) shutdown() error {
 	case <-w.done:
 		return w.err
 	case <-timer.C:
-		return errWorkerUnhealthy
+		return w.unfinishedCleanup()
 	}
 }
 
@@ -426,6 +428,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if observed && observeErr == nil {
 		// Windows refuses memory above its cap. A worker that fails over that
 		// has left, but the job still knows the most it asked for.
+		w.enter(stepLastUse)
 		used, err := process.memoryUse()
 		w.leftOverMemory = err == nil && used > w.limits.Memory
 	}
@@ -434,19 +437,23 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if errors.Is(observeErr, syscall.ECHILD) {
 		w.markUnhealthy()
 	} else {
+		w.enter(stepTerminate)
 		terminateErr = process.terminate()
 		if terminateErr != nil {
 			w.markUnhealthy()
 		}
 	}
+	w.enter(stepAdmission)
 	closeErr := closeAdmission(w.endpoint)
 	if !observed {
+		w.enter(stepExit)
 		observeErr = <-exited
 	}
 	// No other part of the host may reap this child. If ownership has
 	// nevertheless been lost, its numeric process ID is no longer ours.
 	var reapErr error
 	if !errors.Is(observeErr, syscall.ECHILD) {
+		w.enter(stepReap)
 		w.state, reapErr = process.reap()
 	}
 	deleted := w.deleteScratch()
@@ -462,6 +469,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	// start always attaches diagnostics; only tests that own a simulated
 	// process without pipes leave them nil.
 	if w.diagnostics != nil {
+		w.enter(stepOutput)
 		w.stdout, w.stderr, diagnosticErr = w.diagnostics.finish(deadline)
 	}
 	// Exit observation has revoked admission to the key and joined the
@@ -484,6 +492,7 @@ func (w *worker) own(process workerProcess, abortStartup bool) {
 	if soonest := time.Now().Add(diagnosticMargin / 2); deadline.Before(soonest) {
 		deadline = soonest
 	}
+	w.enter(stepScratch)
 	scratchHeld := !closedBy(deleted, deadline)
 	if scratchHeld {
 		w.noteScratchHeld()
@@ -520,6 +529,7 @@ func (w *worker) waitForGrace(process workerProcess, exited <-chan error) (bool,
 	measure := time.NewTimer(limitInterval)
 	defer measure.Stop()
 	var watch limitWatch
+	w.enter(stepRunning)
 	for running := true; running; {
 		select {
 		case err := <-exited:
@@ -527,13 +537,16 @@ func (w *worker) waitForGrace(process workerProcess, exited <-chan error) (bool,
 		case <-w.stop:
 			running = false
 		case <-measure.C:
+			w.enter(stepMeasure)
 			if w.overLimit(process, &watch) {
 				return false, nil
 			}
+			w.enter(stepRunning)
 			measure.Reset(limitInterval)
 		}
 	}
 	w.supervisor.mu.Lock()
+	w.enterLocked(stepGrace)
 	graceEnd := w.deadline.Add(shutdownGrace - shutdownBound)
 	w.supervisor.mu.Unlock()
 	timer := time.NewTimer(time.Until(graceEnd))
@@ -593,6 +606,7 @@ func (w *worker) finish(unhealthy bool) {
 	w.supervisor.mu.Lock()
 	defer w.supervisor.mu.Unlock()
 	w.unhealthy = unhealthy
+	w.enterLocked(stepFinished)
 	if !unhealthy {
 		w.releaseSlotLocked()
 	}
