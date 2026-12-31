@@ -654,6 +654,27 @@ decoding cost or typical user input sizes. Future byte accounting needs to
 cover section storage as well as strings. Byte limits and expiry still need
 owner decisions. MEM-T04 remains partial.
 
+### Exportable drafts (MEM-04)
+
+On 2026-12-30 we repeated the measurement with synthetic custom drafts
+using production code at `1b6385f1`. Run the command above with
+`-run '^TestWaitingPayloadMemory$/^draft-'`. Each fixture must pass
+preflight, produce a nonempty file and list exactly the requested charter
+documents in its manifest. Omitting one of 16 documents from the export
+made the check fail. The export happens before the baseline. Each of 16
+waiting preflight calls holds its own copy of the sections and strings.
+
+Go heap changes in bytes across three runs each on macOS arm64 and Ubuntu
+amd64 include process noise. These direct Go examples do not establish
+a typical or maximum report size, a Wails memory bound or a safe byte limit.
+
+| Sections per caller | Waiting | After cancellation and join |
+| --- | ---: | ---: |
+| 1 | 11,480 to 14,992 | -408 to 3,232 |
+| 16 | 61,400 to 65,136 | -160 to 3,584 |
+| 64 | 221,144 to 221,816 | -408 to 512 |
+| 256 | 860,368 to 862,496 | -408 to 1,968 |
+
 ### Inputs held across a wait (MEM-04)
 
 On 2026-12-30 the 15 call paths in `heavyCalls` had the following inputs to
