@@ -178,7 +178,7 @@ async function exercise() {
   }
   if (fileMode === null && !new URLSearchParams(window.location.search).has('about')) {
     await checkWaitingWork();
-    await Events.Emit('qualification:composer-queue-passed', file.path);
+    await Events.Emit('qualification:composer-oversize-passed', file.path);
   } else {
     await Events.Emit('qualification:passed', file.path);
   }
