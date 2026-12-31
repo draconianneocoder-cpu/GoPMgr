@@ -614,6 +614,11 @@ calendar. Each one is a test of the scheduler.
   to its constraint date even against its links; GoPMgr keeps the links and
   flags the constraint instead, so imported dates can differ. Export writes
   each constraint and its date.
+- **MSPDI task numbers.** The format has whole numbers for tasks, not text.
+  Export keeps the number of a task that was imported from such a file and
+  gives every other task a free one. The numbers stay the same when dates
+  change, but adding or deleting tasks can change them. If you import an
+  exported schedule again, its tasks have these numbers as their IDs.
 - **MSPDI levelling delays.** Export writes each levelled start as
   Microsoft Project's levelling delay (LevelingDelay): how long levelling
   held the task back from where its links and constraints put it, measured

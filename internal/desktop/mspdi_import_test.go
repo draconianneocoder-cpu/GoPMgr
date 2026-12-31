@@ -616,6 +616,10 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 		t.Fatalf("export should carry one delay, Y's 61800 tenths of elapsed minutes:\n%s", data)
 	}
 
+	if !strings.Contains(string(data), "<StartDate>2026-06-01T08:00:00</StartDate>") {
+		t.Errorf("the export lacks the project's start date:\n%s", data)
+	}
+
 	for _, withLinks := range []bool{true, false} {
 		options := allMSPDIFields
 		options.IncludeDependencies, options.IncludeLevelingDelay = withLinks, true
@@ -624,9 +628,10 @@ func TestMSPDIRoundTripKeepsLevelledStarts(t *testing.T) {
 			t.Fatalf("import (links %v): %v", withLinks, err)
 		}
 		got := storedLevelling(t, d, imported.ID)
-		for _, id := range []string{"X", "X2", "Y", "Z"} {
-			if got[id] != levelled[id] {
-				t.Errorf("links %v: imported %s = %+v, want %+v", withLinks, id, got[id], levelled[id])
+		// The file numbers the tasks in the order of their IDs.
+		for id, uid := range map[string]string{"X": "1", "X2": "2", "Y": "3", "Z": "4"} {
+			if n, ok := got[uid]; !ok || n != levelled[id] {
+				t.Errorf("links %v: imported %s = %+v (found %v), want %+v", withLinks, id, n, ok, levelled[id])
 			}
 		}
 		if !strings.HasPrefix(storedLevelledInputs(t, d, imported.ID), "v2:") {

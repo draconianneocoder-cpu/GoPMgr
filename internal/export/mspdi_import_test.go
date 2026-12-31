@@ -290,7 +290,7 @@ func TestMSPDIRoundTrip(t *testing.T) {
 		t.Fatal("CalculateCPM cycle")
 	}
 
-	xmlBytes, err := ToMSPDI("Round Trip", tasks, nil)
+	xmlBytes, err := ToMSPDI("Round Trip", "", tasks, nil)
 	if err != nil {
 		t.Fatalf("ToMSPDI: %v", err)
 	}
@@ -315,16 +315,19 @@ func TestMSPDIRoundTrip(t *testing.T) {
 	if strings.Contains(text, "soon") || strings.Count(text, "<ConstraintType>") != 3 {
 		t.Error("X's constraint has no valid date and must not be written")
 	}
-	if b := text[strings.Index(text, "<UID>B</UID>"):]; strings.Index(b, "<ConstraintType>") > strings.Index(b, "<PredecessorLink>") {
+	if b := text[strings.Index(text, "<Name>Build</Name>"):]; strings.Index(b, "<ConstraintType>") > strings.Index(b, "<PredecessorLink>") {
 		t.Error("ConstraintType must come before PredecessorLink")
 	}
 
 	if back.Title != "Round Trip" || len(back.Tasks) != 4 {
 		t.Fatalf("round trip lost tasks: %+v", back)
 	}
+	// Tasks are told apart by name: the file numbers them (UID 1 to 4, in
+	// the order of their GoPMgr IDs A, B, M, X).
+	id := map[string]string{"Design": "A", "Build": "B", "Ship": "M", "Loose": "X"}
 	byUID := map[string]ImportedTask{}
 	for _, task := range back.Tasks {
-		byUID[task.UID] = task
+		byUID[id[task.Name]] = task
 	}
 
 	if byUID["A"].DurationDays != 2 || byUID["A"].PercentComplete != 25 {
@@ -333,7 +336,7 @@ func TestMSPDIRoundTrip(t *testing.T) {
 	if a := byUID["A"].Assignments; len(a) != 1 || a[0].Resource != "alice" || a[0].Units != 0.5 {
 		t.Errorf("A assignments = %+v", a)
 	}
-	if l := byUID["B"].Links; len(l) != 1 || l[0].Pred != "A" ||
+	if l := byUID["B"].Links; len(l) != 1 || l[0].Pred != "1" ||
 		l[0].Type != kernel.StartToStart || l[0].Lag != 1 {
 		t.Errorf("B links = %+v, want SS+1 from A", l)
 	}
