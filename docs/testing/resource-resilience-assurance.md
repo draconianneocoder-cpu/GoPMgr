@@ -596,7 +596,7 @@ Build fresh assets from the repository root and run on macOS:
 
 ```sh
 assets=$(mktemp -d)
-(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --outDir "$assets")
+(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --config vite.native.config.ts --outDir "$assets")
 GOPMGR_NATIVE_WIRE_ASSETS="$assets" python3 scripts/native-go-env.py go -- go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v
 ```
 
@@ -668,10 +668,25 @@ and the revised retry payload. A disposable 900 × 720 headless Chrome
 fixture showed both messages without horizontal overflow and completed
 a retry. Both frontend checks simulated the desktop API.
 
+The native test now mounts ReportComposer against the real desktop API
+with a disposable charter. A waiting audit fills the 8 MiB allowance.
+The composer must display retry guidance in an alert with positive height
+and no horizontal overflow, retain the intro, and enqueue a report check
+once the audit stops. Stopping the check must leave the input and retry
+available. The parent holds the shared lock throughout.
+
+On 2026-12-31 the race runs above passed on macOS and Ubuntu. The old
+bundle failed the new completion event check. Hiding the alert in a
+disposable build failed the visibility assertion. An Ubuntu Xvfb variant
+used eight Tab presses and Enter to activate the first check, requiring
+a trusted click on the focused button. The regular fixture uses DOM clicks.
+These runs do not qualify installed navigation, screen readers, successful
+report execution or the individual oversize message in the native composer.
+
 MEM-T04 remains partial. Expiry needs a separate decision. This budget
 excludes bridge decoding and buffers, allocator overhead, application state,
-running work and work before enqueue. It cannot bound total memory. Native
-presentation of the new errors remains unverified.
+running work and work before enqueue. It cannot bound total memory. Installed
+application presentation remains unverified.
 
 ### Waiting request memory (MEM-04)
 

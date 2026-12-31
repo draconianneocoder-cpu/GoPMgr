@@ -218,7 +218,7 @@ export CGO_CFLAGS=-mmacosx-version-min=13.0
 export CGO_CXXFLAGS=-mmacosx-version-min=13.0
 export CGO_LDFLAGS=-mmacosx-version-min=13.0
 bash scripts/wails-v3-qualification.sh check
-(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --outDir "$PWD/../.tmp/wails-v3/native-wire-assets" --emptyOutDir)
+(cd frontend && node_modules/.bin/vite build ../internal/desktop/testdata --config vite.native.config.ts --outDir "$PWD/../.tmp/wails-v3/native-wire-assets" --emptyOutDir)
 GOPMGR_NATIVE_WIRE_ASSETS="$PWD/.tmp/wails-v3/native-wire-assets" go test -race ./internal/desktop -run '^TestNativeProductionBridge$' -count=1 -v
 ```
 
