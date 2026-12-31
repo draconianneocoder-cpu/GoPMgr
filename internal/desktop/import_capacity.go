@@ -386,7 +386,7 @@ func (a *App) MeasureImportCapacity() (CapacityReportWire, error) {
 		return CapacityReportWire{}, errors.New("an MSPDI import or capacity measurement is already running or waiting to run; wait for it to finish and retry the measurement")
 	}
 	defer a.mspdiActivity.Unlock()
-	task, err := a.startHeavy(heavyMeasurement, heavyScope{epoch: s.epoch}, nil, func(l memoryLimit) error {
+	task, err := a.startHeavy(heavyMeasurement, 0, heavyScope{epoch: s.epoch}, nil, func(l memoryLimit) error {
 		return l.admit(heavyMeasurement, workBase+uint64(float64(capacitySizes[0])*estimatedImportBytesPerTask()))
 	})
 	if err != nil {

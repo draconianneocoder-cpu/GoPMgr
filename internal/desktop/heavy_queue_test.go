@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,14 +28,14 @@ import (
 func TestSimulationsRunOneAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var q heavyQueue
-		first, err := q.enter(heavySimulation, context.Background(), nil)
+		first, err := q.enter(heavySimulation, 0, context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		next := make(chan *heavyTask, 2)
 		for range 2 {
 			go func() {
-				sim, err := q.enter(heavySimulation, context.Background(), nil)
+				sim, err := q.enter(heavySimulation, 0, context.Background(), nil)
 				if err != nil {
 					t.Errorf("a waiting simulation was refused: %v", err)
 				}
@@ -62,13 +63,13 @@ func TestSimulationsRunOneAtATime(t *testing.T) {
 func TestStoppingEndsRunningAndWaitingSimulations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var q heavyQueue
-		running, err := q.enter(heavySimulation, context.Background(), nil)
+		running, err := q.enter(heavySimulation, 0, context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		waiting := make(chan error, 1)
 		go func() {
-			_, err := q.enter(heavySimulation, context.Background(), nil)
+			_, err := q.enter(heavySimulation, 0, context.Background(), nil)
 			waiting <- err
 		}()
 		synctest.Wait()
@@ -83,7 +84,7 @@ func TestStoppingEndsRunningAndWaitingSimulations(t *testing.T) {
 		}
 		running.leave()
 
-		next, err := q.enter(heavySimulation, context.Background(), nil)
+		next, err := q.enter(heavySimulation, 0, context.Background(), nil)
 		if err != nil {
 			t.Fatalf("a simulation asked for after the stop was refused: %v", err)
 		}
@@ -129,7 +130,7 @@ func TestSimulationsStopWithTheirProjectSessionAndApplication(t *testing.T) {
 				t.Fatalf("OpenProject: %v", err)
 			}
 		}
-		sim, err := app.heavy.enter(heavySimulation, host, nil)
+		sim, err := app.heavy.enter(heavySimulation, 0, host, nil)
 		if err != nil {
 			t.Fatalf("%s: enter: %v", tc.name, err)
 		}
@@ -235,7 +236,7 @@ func heavyTestApp(t *testing.T) (*App, *db.Database, db.Chart, string) {
 func TestHeavyTasksWaitForTheirTurn(t *testing.T) {
 	t.Parallel()
 	app, d, chart, path := heavyTestApp(t)
-	running, err := app.heavy.enter(heavyReport, nil, nil)
+	running, err := app.heavy.enter(heavyReport, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +293,7 @@ func TestHeavyTasksDoNotStartForAnotherProject(t *testing.T) {
 				app, _, chart, path := heavyTestApp(t)
 				_, other, _ := newMonteCarloTestApp(t)
 				tc := heavyCalls(app, chart.ID, path)[call]
-				running, err := app.heavy.enter(heavyTableImport, nil, nil)
+				running, err := app.heavy.enter(heavyTableImport, 0, nil, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -330,7 +331,7 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 				last = s
 			}
 		}
-		running, err := app.heavy.enter(heavySimulation, nil, nil)
+		running, err := app.heavy.enter(heavySimulation, 0, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -344,7 +345,7 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 			done := make(chan error, 1)
 			results[tc.kind] = done
 			go func() {
-				task, err := app.heavy.enter(tc.kind, nil, tc.call)
+				task, err := app.heavy.enter(tc.kind, 0, nil, tc.call)
 				if err == nil {
 					order <- tc.kind
 					task.leave()
@@ -390,7 +391,7 @@ func TestStoppingOneTaskLeavesTheOthersInOrder(t *testing.T) {
 func TestHeavyWaitingLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var app App
-		first, err := app.heavy.enter(heavyReport, nil, nil)
+		first, err := app.heavy.enter(heavyReport, 0, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,7 +400,7 @@ func TestHeavyWaitingLimit(t *testing.T) {
 		done := make(chan error, 18)
 		enqueue := func(kind heavyKind) {
 			go func() {
-				task, err := app.heavy.enter(kind, nil, nil)
+				task, err := app.heavy.enter(kind, 0, nil, nil)
 				if task != nil {
 					task.leave()
 				}
@@ -412,6 +413,9 @@ func TestHeavyWaitingLimit(t *testing.T) {
 			enqueue(heavyScheduleAudit)
 		}
 		before := newest()
+		if _, err := app.heavy.enter(heavyReport, (8<<20)+1, nil, nil); !errors.Is(err, errWaitingInputTooLarge) || newest().Revision != before.Revision {
+			t.Errorf("oversized request at full count: %v", err)
+		}
 		if len(before.Waiting) != 16 || len(done) != 0 {
 			t.Fatal("could not fill all 16 waiting places")
 		}
@@ -446,7 +450,7 @@ func TestHeavyWaitingLimit(t *testing.T) {
 func TestStopWaitingPublishesSurvivorsTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var app App
-		first, err := app.heavy.enter(heavyReport, nil, nil)
+		first, err := app.heavy.enter(heavyReport, 0, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -454,7 +458,7 @@ func TestStopWaitingPublishesSurvivorsTogether(t *testing.T) {
 		done := make(chan error, len(kinds))
 		for _, kind := range kinds {
 			go func() {
-				task, err := app.heavy.enter(kind, nil, nil)
+				task, err := app.heavy.enter(kind, 0, nil, nil)
 				if task != nil {
 					task.leave()
 				}
@@ -545,7 +549,7 @@ func TestAHeavyTaskOfAnEarlierSessionDoesNotStart(t *testing.T) {
 	app.mu.Lock()
 	app.epoch++
 	app.mu.Unlock()
-	if _, err := app.startHeavy(heavyTableImport, scope, nil, nil); !errors.Is(err, errSessionChanged) {
+	if _, err := app.startHeavy(heavyTableImport, 0, scope, nil, nil); !errors.Is(err, errSessionChanged) {
 		t.Errorf("err = %v, want %v", err, errSessionChanged)
 	}
 	if held := len(app.heavy.tasks); held != 0 {
@@ -558,7 +562,7 @@ func TestAHeavyTaskOfAnEarlierSessionDoesNotStart(t *testing.T) {
 func TestACancelledAuditStopsWaiting(t *testing.T) {
 	t.Parallel()
 	app, _, chart := newMonteCarloTestApp(t)
-	running, err := app.heavy.enter(heavyReport, nil, nil)
+	running, err := app.heavy.enter(heavyReport, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,13 +627,17 @@ func TestWaitingPayloadMemory(t *testing.T) {
 				draft = acceptedReport(t, app, tc.sections, options)
 				runtime.GC() // Drop export buffers from the previous pool generation before the baseline GC.
 			}
+			count := 16
+			if tc.size == 1<<20 {
+				count = 7 // Eight such calls plus IDs exceed the byte limit.
+			}
 			full := make(chan struct{}, 1)
 			app.heavy.changed = func(s HeavyWorkWire) {
-				if s.Running == heavyReport && len(s.Waiting) == 16 {
+				if s.Running == heavyReport && len(s.Waiting) == count {
 					full <- struct{}{}
 				}
 			}
-			head, err := app.heavy.enter(heavyReport, nil, nil)
+			head, err := app.heavy.enter(heavyReport, 0, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -641,7 +649,7 @@ func TestWaitingPayloadMemory(t *testing.T) {
 			}()
 			done := make(chan error, 16)
 			before := heap()
-			for range 16 {
+			for range count {
 				callers.Go(func() {
 					if tc.sections == 0 {
 						_, err := app.AuditSchedule(context.Background(), chart.ID, "", strings.Repeat("a", tc.size))
@@ -671,14 +679,14 @@ func TestWaitingPayloadMemory(t *testing.T) {
 			waiting := heap()
 			app.StopWaitingWork("")
 			deadline := time.After(30 * time.Second)
-			for i := range 16 {
+			for i := range count {
 				select {
 				case err := <-done:
 					if !errors.Is(err, errHeavyWaitStopped) {
 						t.Fatalf("stop: %v", err)
 					}
 				case <-deadline:
-					t.Fatalf("only %d of 16 callers returned after stop", i)
+					t.Fatalf("only %d of %d callers returned after stop", i, count)
 				}
 			}
 			callers.Wait()
@@ -739,4 +747,61 @@ func acceptedReport(t *testing.T, app *App, count int, options CombinedReportOpt
 		t.Fatalf("manifest omitted %d documents", len(ids))
 	}
 	return sections
+}
+
+func TestWaitingInputBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := &App{db: new(db.Database)}
+		// Two section slots (seven words each), one audit (six words)
+		// and ten bytes of text besides the description.
+		sections := make([]documents.ReportSection, 1, 2)
+		sections[0] = documents.ReportSection{DocumentID: "a", Title: "é", ScheduleAudit: &documents.ScheduleAuditSection{ChartID: "b", ReportingDate: "c", Profile: "d"}}
+		options := CombinedReportOptions{ProfileID: "ef", Mode: "gh"}
+		sections[0].Description = strings.Repeat("x", (8<<20)-20*(strconv.IntSize/8)-10+1)
+		if _, err := app.PreflightCombinedReport(sections, options); !errors.Is(err, errWaitingInputTooLarge) {
+			t.Fatalf("oversized idle draft: %v", err)
+		}
+		head, err := app.heavy.enter(heavyReport, 8<<20, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer head.leave()
+		defer app.StopWaitingWork("")
+		newest, _ := shownStates(&app.heavy)
+		done := make(chan error, 4)
+		audit := func(profile string) {
+			go func() { _, err := app.AuditSchedule(context.Background(), "a", "b", profile); done <- err }()
+			synctest.Wait()
+		}
+		audit(strings.Repeat("x", (8<<20)-5))
+		audit("y")
+		before := newest()
+		if len(before.Waiting) != 2 {
+			t.Fatal("exact fit refused")
+		}
+		go func() { _, err := app.RunChartMonteCarlo("z", 1, 1); done <- err }()
+		synctest.Wait()
+		if len(done) != 1 || newest().Revision != before.Revision {
+			t.Fatal("one extra byte must fail without publishing")
+		}
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "Try again") {
+			t.Fatal(err)
+		}
+		app.StopWaitingWork("")
+		for range 2 {
+			if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+				t.Fatal(err)
+			}
+		}
+		sections[0].Description = sections[0].Description[1:]
+		go func() { _, err := app.PreflightCombinedReport(sections, options); done <- err }()
+		synctest.Wait()
+		if len(newest().Waiting) != 1 {
+			t.Fatal("cancelled bytes not available for retry")
+		}
+		app.StopWaitingWork("")
+		if err := <-done; !errors.Is(err, errHeavyWaitStopped) {
+			t.Fatal(err)
+		}
+	})
 }

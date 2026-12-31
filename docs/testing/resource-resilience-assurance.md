@@ -619,7 +619,33 @@ from the pre-queue sample, rounded to decimal kB across both hosts.
 These figures include runtime noise and exclude webview memory, transport
 overhead and large input payloads. They establish neither peak RSS nor a safe
 queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. Installed UI,
-Windows, byte limits, expiry and upstream payload retention remain open.
+At that point Windows, byte limits, expiry and upstream payload retention remained open.
+
+### Waiting input budget (MEM-04)
+
+On 2026-12-31 the owner approved 8 MiB in aggregate per copy alongside
+the 16 waiting places. All 15 entry paths supply a byte count to the queue.
+It counts decoded UTF-8 fields in the inventory below, including selected
+destinations and signing arguments, plus section array capacity and each
+present audit struct. Only the count enters the queue metadata.
+
+Under the queue lock, `heavyQueue.add` subtracts existing waiting charges
+from the remaining allowance. A head awaiting a shared turn counts until
+it runs. Cancellation releases capacity on removal. An exact fit is allowed.
+A single request over 8 MiB must be reduced even at an idle queue because
+it must enter before taking the turn. Other callers exceeding the remaining
+space can retry once work starts or leaves. Neither refusal publishes a
+revision or truncates inputs.
+
+`TestWaitingInputBudget` caught an extra simulation byte admitted after
+two audits filled the allowance. `TestHeavyWaitingLimit` caught temporary
+retry advice for an impossible request at full count.
+`TestAWaitForAnotherCopyCanBeEnded` checks the shared head.
+
+MEM-T04 remains partial. Expiry needs a separate decision. This budget
+excludes bridge decoding and buffers, allocator overhead, application state,
+running work and work before enqueue. It cannot bound total memory. Native
+presentation of the new errors remains unverified.
 
 ### Waiting request memory (MEM-04)
 
@@ -629,6 +655,8 @@ callers keep their arguments live. `App.startHeavy` waits before running
 the admission checks. The count limit alone cannot bound these bytes.
 
 Run the opt-in diagnostic alone with Go 1.27.5 on the host under test.
+The two 1 MiB cases now use seven waiting calls because an eighth with
+metadata exceeds the allowance. The table preserves the original 16-call runs.
 
 ```sh
 GOPMGR_MEASURE_WAITING=1 python3 scripts/native-go-env.py go -- go test ./internal/desktop -run '^TestWaitingPayloadMemory$' -count=3 -v
@@ -651,8 +679,8 @@ The synthetic profile keys and missing document IDs exercise waiting before
 validation. These are direct Go calls. Negative deltas reflect other heap
 changes. The results do not establish exact reclamation, peak RSS, Wails
 decoding cost or typical user input sizes. Future byte accounting needs to
-cover section storage as well as strings. Byte limits and expiry still need
-owner decisions. MEM-T04 remains partial.
+cover section storage as well as strings. Byte limits and expiry still needed
+owner decisions at the time. MEM-T04 remains partial.
 
 ### Exportable drafts (MEM-04)
 

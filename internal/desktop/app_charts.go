@@ -487,7 +487,7 @@ func (a *App) RunChartMonteCarlo(chartID string, iterations int, workers int) (k
 	if a.requireDB() == nil {
 		return kernel.SimResult{}, errors.New("no project open")
 	}
-	sim, err := a.heavy.enter(heavySimulation, a.ctx, nil)
+	sim, err := a.heavy.enter(heavySimulation, len(chartID), a.ctx, nil)
 	if err != nil {
 		return kernel.SimResult{}, err
 	}
@@ -586,7 +586,7 @@ func (a *App) ExportChartMonteCarloRiskReport(chartID string, iterations int, wo
 	if u == nil || a.requireDB() == nil {
 		return "", errors.New("not signed in or no project open")
 	}
-	sim, err := a.heavy.enter(heavyRiskReport, a.ctx, nil)
+	sim, err := a.heavy.enter(heavyRiskReport, len(chartID), a.ctx, nil)
 	if err != nil {
 		return "", err
 	}
@@ -695,7 +695,7 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 	if d == nil {
 		return LevelResult{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavyLevelling, scope, nil, func(l memoryLimit) error {
+	task, err := a.startHeavy(heavyLevelling, inputBytes(chartID, strategy), scope, nil, func(l memoryLimit) error {
 		return l.admitChart(d, heavyLevelling, levelCost, chartID)
 	})
 	if err != nil {
@@ -887,7 +887,7 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 	if d == nil {
 		return SplitLevelingPreview{}, errors.New("no project open")
 	}
-	task, err := a.startHeavy(heavySplitPreview, scope, nil, func(l memoryLimit) error {
+	task, err := a.startHeavy(heavySplitPreview, len(chartID), scope, nil, func(l memoryLimit) error {
 		return l.admitChart(d, heavySplitPreview, splitCost, chartID)
 	})
 	if err != nil {
@@ -971,7 +971,7 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	}
 	var memory memoryLimit
 	var scheduleMemory uint64
-	task, err := a.startHeavy(heavyHistogram, scope, nil, func(l memoryLimit) error {
+	task, err := a.startHeavy(heavyHistogram, len(chartID), scope, nil, func(l memoryLimit) error {
 		need, err := l.chartMemory(d, histogramCost, chartID)
 		if err != nil {
 			return err
@@ -1303,7 +1303,7 @@ func (a *App) importScheduleFileWithOptions(path string, options export.MSPDIImp
 			return db.Chart{}, mspdiImportTooLargeErr()
 		}
 		// What it needs is known once the file has been counted (limits.Admit).
-		task, err := a.startHeavy(heavyScheduleImport, heavyScope{db: target.db, epoch: target.epoch}, nil, nil)
+		task, err := a.startHeavy(heavyScheduleImport, inputBytes(path, target.dataDir), heavyScope{db: target.db, epoch: target.epoch}, nil, nil)
 		if err != nil {
 			return db.Chart{}, err
 		}

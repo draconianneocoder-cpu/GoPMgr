@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
 
 	"gopmgr/internal/db"
+	"gopmgr/internal/documents"
 	"gopmgr/internal/filelock"
 )
 
@@ -54,7 +56,43 @@ func (k heavyKind) stopped() error {
 // The owner approved 16 waiting places per copy on 2026-12-30.
 const maxHeavyWaiting = 16
 
+// Decoded waiting inputs per copy (MEM-04, 2026-12-31). One extra
+// byte represents any oversized request without overflowing the sum.
+const maxWaitingBytes = 8 << 20
+
+func inputBytes(fields ...string) int {
+	n := 0
+	for _, field := range fields {
+		if len(field) > maxWaitingBytes-n {
+			return maxWaitingBytes + 1
+		}
+		n += len(field)
+	}
+	return n
+}
+
+func reportInputBytes(sections []documents.ReportSection, fields ...string) int {
+	stride := int(reflect.TypeFor[documents.ReportSection]().Size())
+	if cap(sections) > maxWaitingBytes/stride {
+		return maxWaitingBytes + 1
+	}
+	n := cap(sections)*stride + inputBytes(fields...)
+	for i := range sections {
+		if n > maxWaitingBytes {
+			return maxWaitingBytes + 1
+		}
+		s := &sections[i]
+		n += inputBytes(s.DocumentID, s.Title, s.Description)
+		if a := s.ScheduleAudit; a != nil {
+			n += int(reflect.TypeFor[documents.ScheduleAuditSection]().Size()) + inputBytes(a.ChartID, a.ReportingDate, a.Profile)
+		}
+	}
+	return min(n, maxWaitingBytes+1)
+}
+
 var (
+	errWaitingInputTooLarge    = errors.New("This request exceeds the 8 MiB input limit. Reduce its size and try again.")
+	errWaitingBytesFull        = errors.New("Waiting tasks would exceed the 8 MiB input limit. Try again after another task starts or is cancelled.")
 	errHeavyQueueFull          = fmt.Errorf("%d large tasks are already waiting. Try again when a place is free.", maxHeavyWaiting)
 	errSimulationStopped       = errors.New("simulation stopped")
 	errSimulationProjectClosed = errors.New("the project was closed while the simulation was in progress, so it was stopped")
@@ -94,14 +132,15 @@ const (
 // heavyTask is one task's turn. ctx ends when the task is to stop, with the
 // reason as its cause; leave gives up the turn and may be called again.
 type heavyTask struct {
-	kind     heavyKind
-	ctx      context.Context
-	cancel   context.CancelCauseFunc
-	turn     chan struct{} // closed when first in the local queue
-	leave    func()
-	phase    heavyPhase // guarded by the queue's mu
-	detached bool       // removed with other cancelled waiters, also guarded by mu
-	unlock   func()     // gives the turn on to other copies; nil if not taken
+	inputBytes int
+	kind       heavyKind
+	ctx        context.Context
+	cancel     context.CancelCauseFunc
+	turn       chan struct{} // closed when first in the local queue
+	leave      func()
+	phase      heavyPhase // guarded by the queue's mu
+	detached   bool       // removed with other cancelled waiters, also guarded by mu
+	unlock     func()     // gives the turn on to other copies; nil if not taken
 }
 
 // sharedRetry is how often a task asks again for a turn that another copy
@@ -120,7 +159,7 @@ type HeavyWorkWire struct {
 // first. host is the application's context, which ends when the window
 // closes; nil outside the desktop application. call is the context of the
 // call itself; nil if it has none.
-func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTask, error) {
+func (q *heavyQueue) enter(kind heavyKind, bytes int, host, call context.Context) (*heavyTask, error) {
 	if host != nil && host.Err() != nil {
 		return nil, kind.stopped()
 	}
@@ -128,7 +167,7 @@ func (q *heavyQueue) enter(kind heavyKind, host, call context.Context) (*heavyTa
 		call = context.Background()
 	}
 	ctx, cancel := context.WithCancelCause(call)
-	t := &heavyTask{kind: kind, ctx: ctx, cancel: cancel, turn: make(chan struct{})}
+	t := &heavyTask{inputBytes: bytes, kind: kind, ctx: ctx, cancel: cancel, turn: make(chan struct{})}
 	unwatch := func() bool { return true }
 	if host != nil {
 		unwatch = context.AfterFunc(host, func() { cancel(kind.stopped()) })
@@ -206,15 +245,29 @@ func (q *heavyQueue) add(t *heavyTask) error {
 		q.mu.Unlock()
 		return err
 	}
+	if t.inputBytes > maxWaitingBytes {
+		q.mu.Unlock()
+		return errWaitingInputTooLarge
+	}
 	// A head checking or waiting for the shared lock still needs a place.
 	// Count cancelled entries until removal so the list itself stays bounded.
-	waiting := len(q.tasks)
-	if waiting > 0 && q.tasks[0].phase == heavyRunning {
-		waiting--
+	waiting := q.tasks
+	if len(waiting) > 0 && waiting[0].phase == heavyRunning {
+		waiting = waiting[1:]
 	}
-	if waiting >= maxHeavyWaiting {
+	if len(waiting) >= maxHeavyWaiting {
 		q.mu.Unlock()
 		return errHeavyQueueFull
+	}
+	// Derive the balance from the same locked snapshot as the place count.
+	// Promotion and cancellation need no separate accounting updates.
+	remaining := maxWaitingBytes - t.inputBytes
+	for _, other := range waiting {
+		if other.inputBytes > remaining {
+			q.mu.Unlock()
+			return errWaitingBytesFull
+		}
+		remaining -= other.inputBytes
 	}
 	q.tasks = append(q.tasks, t)
 	if len(q.tasks) == 1 {
@@ -350,8 +403,8 @@ func (a *App) heavyScope() heavyScope {
 // it asks the user for anything. call is as in enter. admit, if set, refuses
 // a task that needs too much memory: memory is read when the task has its
 // turn, because the one before it may have held most of it.
-func (a *App) startHeavy(kind heavyKind, scope heavyScope, call context.Context, admit func(memoryLimit) error) (*heavyTask, error) {
-	task, err := a.heavy.enter(kind, a.ctx, call)
+func (a *App) startHeavy(kind heavyKind, bytes int, scope heavyScope, call context.Context, admit func(memoryLimit) error) (*heavyTask, error) {
+	task, err := a.heavy.enter(kind, bytes, a.ctx, call)
 	if err != nil {
 		return nil, err
 	}

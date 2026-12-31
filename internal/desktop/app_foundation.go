@@ -1143,7 +1143,7 @@ func (a *App) ImportDatasetForAnalysis() (analytics.Dataset, error) {
 
 // importDataset reads the chosen file when it has its turn (heavyQueue).
 func (a *App) importDataset(ctx context.Context, path string, scope heavyScope) (analytics.Dataset, error) {
-	task, err := a.startHeavy(heavyTableImport, scope, nil, func(l memoryLimit) error {
+	task, err := a.startHeavy(heavyTableImport, len(path), scope, nil, func(l memoryLimit) error {
 		info, err := os.Stat(path)
 		if err != nil {
 			return nil // reading it gives the reason

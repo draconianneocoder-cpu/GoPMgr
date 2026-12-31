@@ -88,7 +88,11 @@ waiting for another. Do not shrink an active limit below usage and assume safety
 
 MR-1 progress (2026-12-30). MEM-04 now limits each copy to 16 waiting tasks.
 [Native checks and the owner decision](../testing/resource-resilience-assurance.md#native-queue-delivery-mem-04)
-cover count and refusal. Byte limits and expiry remain open.
+cover count and refusal. At that point byte limits and expiry remained open.
+
+MR-1 progress (2026-12-31). The owner approved [8 MiB of waiting inputs per
+copy](../testing/resource-resilience-assurance.md#waiting-input-budget-mem-04)
+alongside the 16 places. Expiry remains open.
 
 MR-0 definition precedes the affected implementation plan. MR-1 can proceed under
 its own bounded authorization without waiting for G1; MR-2 depends on G1, not the

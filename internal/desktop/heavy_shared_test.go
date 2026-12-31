@@ -50,7 +50,7 @@ func TestTwoOpenCopiesTakeTurns(t *testing.T) {
 		copies[i] = app
 	}
 	newest, _ := shownStates(&copies[1].heavy)
-	first, err := copies[0].heavy.enter(heavyReport, nil, nil)
+	first, err := copies[0].heavy.enter(heavyReport, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestTwoOpenCopiesTakeTurns(t *testing.T) {
 	}
 	second := make(chan result, 1)
 	go func() {
-		task, err := copies[1].heavy.enter(heavyLevelling, nil, nil)
+		task, err := copies[1].heavy.enter(heavyLevelling, 0, nil, nil)
 		second <- result{task, err}
 	}()
 	for deadline := time.Now().Add(30 * time.Second); len(newest().Waiting) == 0; time.Sleep(time.Millisecond) {
@@ -89,7 +89,7 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "turn")
 	synctest.Test(t, func(t *testing.T) {
 		elsewhere, app := heavyQueue{lockPath: path}, &App{heavy: heavyQueue{lockPath: path}}
-		other, err := elsewhere.enter(heavyReport, nil, nil)
+		other, err := elsewhere.enter(heavyReport, 0, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,11 +110,17 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 			{"the window closes", closeWindow, errHeavyWaitStopped},
 		} {
 			done := make(chan error, 1)
-			go func() { _, err := app.heavy.enter(heavyLevelling, host, nil); done <- err }()
+			go func() { _, err := app.heavy.enter(heavyLevelling, 8<<20, host, nil); done <- err }()
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if len(done) != 0 {
 				t.Fatalf("%s: the task did not wait: %v", tc.name, <-done)
+			}
+			probe := make(chan error, 1)
+			go func() { _, err := app.heavy.enter(heavyReport, 1, host, nil); probe <- err }()
+			synctest.Wait()
+			if len(probe) != 1 || !errors.Is(<-probe, errWaitingBytesFull) {
+				t.Fatal("shared-lock waiter did not reserve its inputs")
 			}
 			tc.end()
 			if err := <-done; !errors.Is(err, tc.want) {
@@ -123,7 +129,7 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 		}
 		other.leave()
 		for _, q := range []*heavyQueue{&app.heavy, &elsewhere} {
-			task, err := q.enter(heavyReport, nil, nil)
+			task, err := q.enter(heavyReport, 0, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -136,7 +142,7 @@ func TestAWaitForAnotherCopyCanBeEnded(t *testing.T) {
 // checks the file lock. Stop waiting must still reach that caller.
 func TestStopWaitingDuringSharedHandoff(t *testing.T) {
 	app := &App{heavy: heavyQueue{lockPath: filepath.Join(t.TempDir(), "turn")}}
-	first, err := app.heavy.enter(heavyReport, nil, nil)
+	first, err := app.heavy.enter(heavyReport, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +171,7 @@ func TestTasksOfOneCopyDoNotWaitForThemselves(t *testing.T) {
 	for range 8 {
 		tasks.Go(func() {
 			for range 50 {
-				task, err := q.enter(heavyReport, nil, nil)
+				task, err := q.enter(heavyReport, 0, nil, nil)
 				if err != nil {
 					t.Error(err)
 					return
@@ -189,7 +195,7 @@ func TestAFinishedTaskGivesItsMemoryBack(t *testing.T) {
 		return s[0].Value.Uint64() + s[1].Value.Uint64()
 	}
 	q := heavyQueue{lockPath: filepath.Join(t.TempDir(), "turn")}
-	task, err := q.enter(heavyReport, nil, nil)
+	task, err := q.enter(heavyReport, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +218,7 @@ func TestWorkGoesOnWhereCopiesCannotTakeTurns(t *testing.T) {
 	q := heavyQueue{lockPath: filepath.Join(t.TempDir(), "missing", "turn")}
 	call, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	task, err := q.enter(heavyReport, nil, call)
+	task, err := q.enter(heavyReport, 0, nil, call)
 	if err != nil {
 		t.Fatal(err)
 	}
