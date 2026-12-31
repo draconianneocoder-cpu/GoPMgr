@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -224,11 +225,27 @@ func (l memoryLimit) admitReport(d *db.Database, kind heavyKind, sections []docu
 	if kind == heavyReportCheck {
 		auditing, linked = auditCost, checkChartCost
 	}
-	need := uint64(workBase)
-	add := func(c workCost, chartID string) error {
-		n, err := l.chartMemory(d, c, chartID)
+	var need uint64
+	charge := func(n uint64) error {
+		if n > l.now-need {
+			// Stop at the first overrun without wrapping the displayed estimate.
+			estimate := need + min(n, ^uint64(0)-need)
+			return fmt.Errorf("%w. This estimate covers only the work checked so far", l.refuse(kind, estimate))
+		}
 		need += n
+		return nil
+	}
+	if err := charge(workBase); err != nil {
 		return err
+	}
+	add := func(c workCost, chartID string) error {
+		remaining := l
+		remaining.now -= need
+		n, err := remaining.chartMemory(d, c, chartID)
+		if err != nil {
+			return err
+		}
+		return charge(n)
 	}
 	seen := make(map[string]bool)
 	for _, s := range sections {
@@ -238,15 +255,25 @@ func (l memoryLimit) admitReport(d *db.Database, kind heavyKind, sections []docu
 			}
 			continue
 		}
-		document, err := d.GetDocument(s.DocumentID)
-		if errors.Is(err, db.ErrNoDocument) {
-			continue // the report says so itself
+		// Measure and select the same row. SQLite can read the byte count
+		// of stored UTF-8 text without fetching the document body.
+		var size uint64
+		var documentKind, content string
+		err := d.Conn.QueryRow(`
+			SELECT octet_length(content), kind,
+				CASE WHEN octet_length(content) <= ? THEN content ELSE '' END
+			FROM documents WHERE id = ?`, (l.now-need)/linked.perByte, s.DocumentID).Scan(&size, &documentKind, &content)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // the report diagnoses missing documents
 		}
 		if err != nil {
 			return err
 		}
-		need += uint64(len(document.Content)) * linked.perByte
-		for _, id := range reporting.ChartReferences(document.Content, documents.EffectiveFields(documents.Kind(document.Kind))) {
+		// One SQLite value is at most 2^31 bytes.
+		if err := charge(max(size, uint64(len(content))) * linked.perByte); err != nil {
+			return err
+		}
+		for _, id := range reporting.ChartReferences(content, documents.EffectiveFields(documents.Kind(documentKind))) {
 			if seen[id] {
 				continue
 			}
@@ -256,7 +283,7 @@ func (l memoryLimit) admitReport(d *db.Database, kind heavyKind, sections []docu
 			}
 		}
 	}
-	return l.admit(kind, need)
+	return nil
 }
 
 // importMemory estimates what importing an MSPDI file takes: for each task,

@@ -317,3 +317,44 @@ func TestLargeTasksLoadOnlyTheChartsTheyUse(t *testing.T) {
 		}
 	}
 }
+
+// A section may fit by itself but exceed what earlier sections left.
+func TestReportChecksRemainingBytesBeforeLoading(t *testing.T) {
+	_, d, chart := newMonteCarloTestApp(t)
+	section := func(content string) documents.ReportSection {
+		t.Helper()
+		doc, err := d.SaveDocument(db.Document{ProjectID: chart.ProjectID, Kind: "schedule", Title: "Schedule", Content: content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return documents.ReportSection{DocumentID: doc.ID}
+	}
+	small := section("{}")
+	content := `{"note":"` + strings.Repeat("é", 2<<20) + `"}`
+	sections := []documents.ReportSection{small, small, section(content)}
+	for _, tc := range []struct {
+		kind    heavyKind
+		perByte uint64
+		outcome string
+	}{
+		{heavyReportCheck, 3, "the report was not checked"},
+		{heavyReport, 16, "the report was not made"},
+	} {
+		fit := uint64(10_000_000) + (4+uint64(len(content)))*tc.perByte
+		l := memoryLimit{allowed: fit, now: fit}
+		if err := l.admitReport(d, tc.kind, sections); err != nil {
+			t.Errorf("%s exact fit: %v", tc.kind, err)
+		}
+		l.now--
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := l.admitReport(d, tc.kind, sections)
+		runtime.ReadMemStats(&after)
+		if err == nil || !strings.HasPrefix(err.Error(), tc.outcome) {
+			t.Errorf("%s one byte short: %v", tc.kind, err)
+		}
+		if n := after.TotalAlloc - before.TotalAlloc; n > 2<<20 {
+			t.Errorf("%s allocated %d bytes to refuse a 4 MiB document", tc.kind, n)
+		}
+	}
+}
