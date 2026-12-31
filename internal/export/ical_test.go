@@ -53,18 +53,14 @@ func withExportVersion(t *testing.T, v string) {
 
 func TestICalRenderWritesAPublishableCalendar(t *testing.T) {
 	withExportVersion(t, "9.9.9")
-	tokyo, err := time.LoadLocation("Asia/Tokyo")
-	if err != nil {
-		t.Fatal(err)
-	}
 	raw := ICalRender(ICalSpec{
 		CalendarName: "Line 3, Phase 2",
 		ProjectID:    "prj-1",
 		Events: []ICalEvent{
 			{
 				UID: "sprint-4", Summary: "Sprint 4; review", Description: "Demo\nRetro",
-				Start: time.Date(2026, 10, 24, 9, 0, 0, 0, tokyo), End: time.Date(2026, 10, 24, 17, 30, 0, 0, tokyo),
-				Category: "sprint_end",
+				Start: time.Date(2026, 10, 24, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC),
+				Category: "sprint_start",
 			},
 			{UID: "m1", Summary: "Go-live", Start: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Category: "milestone"},
 		},
@@ -82,14 +78,15 @@ func TestICalRenderWritesAPublishableCalendar(t *testing.T) {
 		`X-WR-CALNAME:Line 3\, Phase 2`,
 		"X-WR-RELCALID:prj-1",
 		"UID:sprint-4@gopmgr.local",
-		// Timed events are written in UTC: 09:00 in Tokyo is 00:00Z.
-		"DTSTART:20261024T000000Z",
-		"DTEND:20261024T083000Z",
+		// Whole days, whatever the reader's time zone. DTEND is the first day
+		// after the event (RFC 5545, section 3.6.1), so 31 October is in it.
+		"DTSTART;VALUE=DATE:20261024",
+		"DTEND;VALUE=DATE:20261101",
 		`SUMMARY:Sprint 4\; review`,
 		`DESCRIPTION:Demo\nRetro`,
-		"CATEGORIES:SPRINT_END",
+		"CATEGORIES:SPRINT_START",
 		"UID:m1@gopmgr.local",
-		// An event with no end is all-day, a date with no time.
+		// An event with no end is its start day.
 		"DTSTART;VALUE=DATE:20261101",
 		"CATEGORIES:MILESTONE",
 	} {
@@ -110,8 +107,36 @@ func TestICalRenderWritesAPublishableCalendar(t *testing.T) {
 	if stamps != 2 {
 		t.Errorf("%d events carry a UTC DTSTAMP, want 2", stamps)
 	}
-	if slices.Contains(lines, "DTEND:") || strings.Contains(string(raw), "DTEND:20261101") {
-		t.Error("the all-day event has a DTEND")
+	if n := strings.Count(string(raw), "DTEND"); n != 1 {
+		t.Errorf("%d events have a DTEND, want only the one with an end", n)
+	}
+}
+
+// DTEND must be later than DTSTART (RFC 5545, section 3.8.2.2). An event that
+// ends on its first day is one day long, and one stored with an end before its
+// start keeps its start day and has no DTEND.
+func TestICalRenderKeepsTheEndAfterTheStart(t *testing.T) {
+	// A stored date can carry a time of day; only its day counts.
+	start := time.Date(2028, 2, 29, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		end  time.Time
+		want string // the DTEND line, or none
+	}{
+		{"same day", time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC), "DTEND;VALUE=DATE:20280301"},
+		{"next year", time.Date(2028, 12, 31, 0, 0, 0, 0, time.UTC), "DTEND;VALUE=DATE:20290101"},
+		{"before the start", start.AddDate(0, 0, -1), ""},
+	} {
+		lines := icalLines(t, ICalRender(ICalSpec{Events: []ICalEvent{{UID: "s", Summary: "Sprint", Start: start, End: c.end}}}))
+		got := ""
+		for _, l := range lines {
+			if strings.HasPrefix(l, "DTEND") {
+				got = l
+			}
+		}
+		if got != c.want || !slices.Contains(lines, "DTSTART;VALUE=DATE:20280229") {
+			t.Errorf("%s: DTEND line %q, want %q, in %q", c.name, got, c.want, lines)
+		}
 	}
 }
 

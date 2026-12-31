@@ -15,13 +15,14 @@ import (
 
 // ICalEvent is one timeline entry that ICalRender turns into a
 // VEVENT. The fields map directly onto the iCal properties of the
-// same name.
+// same name. Every event covers whole days, so it falls on the same dates in
+// every time zone.
 type ICalEvent struct {
 	UID         string    // unique within the calendar; we use the source record's ID
 	Summary     string    // event title
 	Description string    // multi-line body (newlines are CRLF-escaped)
-	Start       time.Time // event start (UTC)
-	End         time.Time // event end; if zero, treated as all-day at Start
+	Start       time.Time // first day
+	End         time.Time // last day, included; if zero, the event is one day long
 	Category    string    // optional CATEGORIES value (sprint_start / sprint_end / deployment / milestone[_charter|_chart] / project_start / project_end / holiday)
 }
 
@@ -59,12 +60,14 @@ func ICalRender(spec ICalSpec) []byte {
 		w.line("BEGIN:VEVENT")
 		w.kv("UID", ev.UID+"@gopmgr.local")
 		w.kv("DTSTAMP", iCalDateTime(time.Now().UTC()))
-		if ev.End.IsZero() {
-			// All-day event: DTSTART;VALUE=DATE with no time.
-			w.line("DTSTART;VALUE=DATE:" + iCalDate(ev.Start))
-		} else {
-			w.line("DTSTART:" + iCalDateTime(ev.Start.UTC()))
-			w.line("DTEND:" + iCalDateTime(ev.End.UTC()))
+		start := iCalDate(ev.Start)
+		w.line("DTSTART;VALUE=DATE:" + start)
+		if !ev.End.IsZero() {
+			// DTEND is the first day after the event and must be later than
+			// DTSTART. An end stored before its start is left out.
+			if after := iCalDate(ev.End.AddDate(0, 0, 1)); after > start {
+				w.line("DTEND;VALUE=DATE:" + after)
+			}
 		}
 		w.kv("SUMMARY", ev.Summary)
 		if ev.Description != "" {
