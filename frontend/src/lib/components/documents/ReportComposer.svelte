@@ -75,9 +75,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 
+  // Only one check can be in flight. Edits invalidate its feedback but
+  // cannot release the busy state until the backend call settles.
+  let checkState: 'none' | 'current' | 'changed' = 'none';
+
+  function inputsChanged() {
+    preflight = null;
+    if (checkState === 'none') return;
+    checkState = included.length ? 'changed' : 'none';
+    failure = '';
+    status = included.length ? 'Report changed. Run preflight again.' : '';
+  }
+
   function include(d: DocumentSummary) {
     if (included.find((x) => x.id === d.id)) return;
     included = [...included, { id: d.id, title: d.title, kind: d.kind }];
+    inputsChanged();
   }
 
   function includeAudit(c: ChartSummary) {
@@ -89,11 +102,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       kind: t('composer.audit.kind'),
       audit: { chart_id: c.id, reporting_date: localDateString(), profile: 'default' },
     }];
+    inputsChanged();
   }
 
   function exclude(id: string) {
     included = included.filter((d) => d.id !== id);
     delete descriptions[id];
+    inputsChanged();
   }
 
   function move(id: string, delta: -1 | 1) {
@@ -103,6 +118,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const next = [...included];
     [next[i], next[j]] = [next[j], next[i]];
     included = next;
+    inputsChanged();
   }
 
   function onDragStart(e: DragEvent, i: number) {
@@ -123,6 +139,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const [moved] = next.splice(src, 1);
     next.splice(target, 0, moved);
     included = next;
+    inputsChanged();
   }
 
   function buildSections(): ReportSection[] {
@@ -150,15 +167,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     checking = true;
+    checkState = 'current';
     status = failure = '';
     preflight = null;
     try {
-      preflight = normaliseReportPreflight(await desktopApi.PreflightCombinedReport(buildSections(), reportOptions()));
+      const result = await desktopApi.PreflightCombinedReport(buildSections(), reportOptions());
+      if (checkState !== 'current') return;
+      preflight = normaliseReportPreflight(result);
       status = preflight.ready
         ? 'Preflight complete. No blocking findings for this report mode.'
         : 'Preflight found blocking findings. Review them before a certified export.';
     } catch (err: any) {
-      failure = `Preflight failed: ${err}`;
+      if (checkState === 'current') failure = `Preflight failed: ${err}`;
     } finally {
       checking = false;
     }
@@ -169,6 +189,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = 'Add at least one section before exporting.';
       return;
     }
+    checkState = 'none';
     exporting = true;
     status = failure = '';
     try {
@@ -210,6 +231,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function handleSignedConfirm(options: SignatureExportOptions) {
     showSignModal = false;
 
+    checkState = 'none';
     exporting = true;
     status = failure = '';
     try {
@@ -314,7 +336,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </label>
 	  <label class="block">
 		<span class="text-xs font-semibold text-slate-500 uppercase">Report profile</span>
-		<select bind:value={profileID} class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded">
+		<select bind:value={profileID} onchange={inputsChanged} class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded">
 		  <option value="">Use project industry baseline</option>
 		  {#each profiles as profile (profile.id)}
 			<option value={profile.id}>{profile.name}</option>
@@ -323,7 +345,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 	  </label>
 	  <label class="block">
 		<span class="text-xs font-semibold text-slate-500 uppercase">Release readiness</span>
-		<select bind:value={reportMode} class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded">
+		<select bind:value={reportMode} onchange={inputsChanged} class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded">
 		  <option value="draft">Draft (findings retained in report)</option>
 		  <option value="management">Management review</option>
 		  <option value="certified">Certified (block errors)</option>
@@ -436,14 +458,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       <div class="grid grid-cols-2 gap-2 mb-2">
                         <label class="text-xs text-slate-500">
                           {t('audit.profile')}
-                          <select bind:value={d.audit.profile} class="w-full mt-1 bg-slate-950 border border-slate-800 p-1 text-xs rounded">
+                          <select bind:value={d.audit.profile} onchange={inputsChanged} class="w-full mt-1 bg-slate-950 border border-slate-800 p-1 text-xs rounded">
                             <option value="default">{t('audit.profile.default')}</option>
                             <option value="dcma-style">{t('audit.profile.dcma')}</option>
                           </select>
                         </label>
                         <label class="text-xs text-slate-500">
                           {t('audit.statusDate')}
-                          <input type="date" bind:value={d.audit.reporting_date} title={t('audit.statusDate.hint')} class="w-full mt-1 bg-slate-950 border border-slate-800 p-1 text-xs rounded" />
+                          <input type="date" bind:value={d.audit.reporting_date} oninput={inputsChanged} title={t('audit.statusDate.hint')} class="w-full mt-1 bg-slate-950 border border-slate-800 p-1 text-xs rounded" />
                         </label>
                       </div>
                     {/if}
@@ -451,7 +473,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                       placeholder="Section intro (optional, one line)"
                       aria-label={t('report.sectionIntro', { section: d.title })}
                       value={descriptions[d.id] ?? ''}
-                      oninput={(e) => (descriptions[d.id] = (e.target as HTMLInputElement).value)}
+                      oninput={(e) => {
+                        descriptions[d.id] = e.currentTarget.value;
+                        inputsChanged();
+                      }}
                       class="w-full bg-slate-950 border border-slate-800 p-1 text-xs rounded focus:border-cyan-500 outline-none"
                     />
                   </div>
