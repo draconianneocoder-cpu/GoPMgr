@@ -57,7 +57,7 @@ func TestLargeTasksAreRefusedBeforeTheyLoad(t *testing.T) {
 	if charts, err := storedCharts(d, chart.ProjectID, ""); err != nil || len(charts) != 2 {
 		t.Errorf("refused tasks left %d charts, want the 2 before them (%v)", len(charts), err)
 	}
-	next, err := app.startHeavy(heavyReport, app.heavyScope(), nil, nil)
+	next, err := app.startHeavy(heavyReport, 0, app.heavyScope(), nil, nil)
 	if err != nil {
 		t.Fatalf("the next large task: %v", err)
 	}

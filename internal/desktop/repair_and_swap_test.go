@@ -314,7 +314,7 @@ func TestRepairAndSwapClosesTheProjectWhenItCannotBeReopened(t *testing.T) {
 		}
 		return errors.New("swap: rename snapshot → live: disk full; rollback live: disk full")
 	})
-	sim, err := app.heavy.enter(heavySimulation, context.Background(), nil)
+	sim, err := app.heavy.enter(heavySimulation, 0, context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
