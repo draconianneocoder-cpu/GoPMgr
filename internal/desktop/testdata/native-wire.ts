@@ -67,6 +67,9 @@ async function checkWaitingWork() {
   await rejoined;
   await stopAudit(retry);
 
+  const { checkComposer } = await import('../../../frontend/native-composer');
+  await checkComposer(nextState);
+
   const results = [];
   const expected: string[] = [];
   for (let i = 0; i < 16; i++) {
@@ -175,7 +178,7 @@ async function exercise() {
   }
   if (fileMode === null && !new URLSearchParams(window.location.search).has('about')) {
     await checkWaitingWork();
-    await Events.Emit('qualification:queue-bytes-passed', file.path);
+    await Events.Emit('qualification:composer-queue-passed', file.path);
   } else {
     await Events.Emit('qualification:passed', file.path);
   }
