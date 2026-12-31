@@ -618,8 +618,8 @@ from the pre-queue sample, rounded to decimal kB across both hosts.
 
 These figures include runtime noise and exclude webview memory, transport
 overhead and large input payloads. They establish neither peak RSS nor a safe
-queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. Installed UI,
-At that point Windows, byte limits, expiry and upstream payload retention remained open.
+queue limit. This exercises parts of MEM-04, MEM-07 and MEM-11. At that point installed UI,
+Windows, byte limits, expiry and upstream payload retention remained open.
 
 ### Waiting input budget (MEM-04)
 
@@ -641,6 +641,20 @@ revision or truncates inputs.
 two audits filled the allowance. `TestHeavyWaitingLimit` caught temporary
 retry advice for an impossible request at full count.
 `TestAWaitForAnotherCopyCanBeEnded` checks the shared head.
+
+On 2026-12-31 the [native bridge test](#native-queue-delivery-mem-04)
+passed with the race detector on macOS and Ubuntu using production code
+at `2280ed22`. Before filling the 16 places, it queues an audit with a
+4 MiB ASCII profile under another process's lock. A second identical call
+exceeds the aggregate allowance once chart IDs count. An 8 MiB profile
+plus its chart ID exceeds the individual allowance. The webview must
+receive retry and reduction guidance respectively. After cancellation
+and idle, the same 4 MiB request must queue again and stop cleanly.
+
+On macOS, substituting the count error for temporary pressure and the
+temporary error for individual oversize each failed its own assertion.
+The prior count-only bundle failed the new completion event check.
+The synthetic inputs never reach audit validation or execution.
 
 MEM-T04 remains partial. Expiry needs a separate decision. This budget
 excludes bridge decoding and buffers, allocator overhead, application state,
