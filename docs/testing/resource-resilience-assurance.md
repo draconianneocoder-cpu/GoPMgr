@@ -656,6 +656,18 @@ temporary error for individual oversize each failed its own assertion.
 The prior count-only bundle failed the new completion event check.
 The synthetic inputs never reach audit validation or execution.
 
+On 2026-12-31 a check that finished after a section edit still announced
+readiness for the earlier inputs. ReportComposer now clears findings on
+section or option changes and ignores late success and refusal. A second
+check stays disabled until the first settles. Removing the last section
+also clears the prompt to rerun. Title and subtitle do not enter preflight.
+
+`ReportComposer.test.ts` reproduced the stale success and the obsolete
+prompt. It checks both byte-limit alerts, preservation of section text
+and the revised retry payload. A disposable 900 × 720 headless Chrome
+fixture showed both messages without horizontal overflow and completed
+a retry. Both frontend checks simulated the desktop API.
+
 MEM-T04 remains partial. Expiry needs a separate decision. This budget
 excludes bridge decoding and buffers, allocator overhead, application state,
 running work and work before enqueue. It cannot bound total memory. Native

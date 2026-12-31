@@ -134,3 +134,53 @@ describe('ReportComposer refusals', () => {
     expect(queryByRole('alert')).toBeNull();
   });
 });
+
+it('keeps edited sections through queue refusals and only announces readiness for the current inputs', async () => {
+  app.ListDocumentSummaries = vi.fn(async () => [{ id: 'doc-1', title: 'Charter', kind: 'charter_word' }]);
+  const ready = { ready: true, profile: { name: 'Construction' }, issues: [] };
+  let finish!: (value: typeof ready) => void;
+  const busy = 'Waiting tasks would exceed the 8 MiB input limit. Try again after another task starts or is cancelled.';
+  const oversized = 'This request exceeds the 8 MiB input limit. Reduce its size and try again.';
+  app.PreflightCombinedReport = vi.fn()
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    .mockRejectedValueOnce(new Error(busy))
+    .mockRejectedValueOnce(new Error(oversized))
+    .mockResolvedValue(ready);
+  const { getByRole, findByRole, queryByRole, getByPlaceholderText, queryByText } = render(ReportComposer);
+  await fireEvent.click(await findByRole('button', { name: 'Add →' }));
+  const check = getByRole('button', { name: 'Run preflight' });
+  const intro = getByPlaceholderText(/Section intro/);
+  await fireEvent.click(check);
+  await fireEvent.input(intro, { target: { value: 'Updated scope' } });
+  finish(ready);
+  await waitFor(() => expect(check).toBeEnabled());
+  expect(queryByText(/Preflight complete/)).toBeNull();
+  expect(getByRole('status')).toHaveTextContent(/run preflight again/i);
+
+  for (const reason of [busy, oversized]) {
+    await fireEvent.click(check);
+    expect(await findByRole('alert')).toHaveTextContent(reason);
+    expect(intro).toHaveValue('Updated scope');
+    expect(check).toBeEnabled();
+  }
+  await fireEvent.input(intro, { target: { value: 'Scope' } });
+  await fireEvent.click(check);
+  expect(await findByRole('status')).toHaveTextContent(/Preflight complete/);
+  expect(queryByRole('alert')).toBeNull();
+  expect(app.PreflightCombinedReport.mock.lastCall?.[0]).toEqual([
+    { document_id: 'doc-1', title: 'Charter', description: 'Scope' },
+  ]);
+  await fireEvent.change(getByRole('combobox', { name: /Release readiness/ }), { target: { value: 'certified' } });
+  expect(queryByText(/Preflight complete/)).toBeNull();
+  expect(queryByText('Construction preflight')).toBeNull();
+  let refuse!: (error: Error) => void;
+  app.PreflightCombinedReport.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+  await fireEvent.click(check);
+  await fireEvent.input(intro, { target: { value: 'Revised' } });
+  expect(check).toBeDisabled();
+  refuse(new Error(busy));
+  await waitFor(() => expect(check).toBeEnabled());
+  expect(queryByRole('alert')).toBeNull();
+  await fireEvent.click(getByRole('button', { name: 'Remove' }));
+  expect(queryByRole('status')).toBeNull();
+});
