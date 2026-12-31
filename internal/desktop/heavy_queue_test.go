@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -611,9 +612,17 @@ func TestWaitingPayloadMemory(t *testing.T) {
 	}{
 		{"audit-small", 0, 16}, {"audit-large", 0, 1 << 20},
 		{"report-small", 1, 16}, {"report-large", 1, 1 << 20}, {"report-many", 4096, 16},
+		{"draft-1", 1, 0}, {"draft-16", 16, 0}, {"draft-64", 64, 0}, {"draft-256", 256, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, _, chart := newMonteCarloTestApp(t)
+			var draft []documents.ReportSection
+			var options CombinedReportOptions
+			if tc.size == 0 {
+				options = CombinedReportOptions{ProfileID: "custom", Mode: documents.ReportModeDraft}
+				draft = acceptedReport(t, app, tc.sections, options)
+				runtime.GC() // Drop export buffers from the previous pool generation before the baseline GC.
+			}
 			full := make(chan struct{}, 1)
 			app.heavy.changed = func(s HeavyWorkWire) {
 				if s.Running == heavyReport && len(s.Waiting) == 16 {
@@ -641,9 +650,14 @@ func TestWaitingPayloadMemory(t *testing.T) {
 					}
 					sections := make([]documents.ReportSection, tc.sections)
 					for i := range sections {
-						sections[i] = documents.ReportSection{DocumentID: "missing", Description: strings.Repeat("b", tc.size)}
+						if draft == nil {
+							sections[i] = documents.ReportSection{DocumentID: "missing", Description: strings.Repeat("b", tc.size)}
+							continue
+						}
+						src := draft[i]
+						sections[i] = documents.ReportSection{DocumentID: strings.Clone(src.DocumentID), Title: strings.Clone(src.Title), Description: strings.Clone(src.Description)}
 					}
-					_, err := app.PreflightCombinedReport(sections, CombinedReportOptions{})
+					_, err := app.PreflightCombinedReport(sections, options)
 					done <- err
 				})
 			}
@@ -669,6 +683,60 @@ func TestWaitingPayloadMemory(t *testing.T) {
 			}
 			callers.Wait()
 			t.Logf("heap bytes relative to baseline: waiting=%d stopped=%d", waiting-before, heap()-before)
+			runtime.KeepAlive(draft)
 		})
 	}
+}
+
+// Use only inputs that pass preflight and reach the exported manifest.
+func acceptedReport(t *testing.T, app *App, count int, options CombinedReportOptions) []documents.ReportSection {
+	t.Helper()
+	sections := make([]documents.ReportSection, count)
+	ids := make(map[string]bool, count)
+	for i := range sections {
+		title := fmt.Sprintf("Work package %03d", i+1)
+		doc, err := app.NewDocument("charter_word", title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.ID == "" || ids[doc.ID] {
+			t.Fatal("expected distinct document IDs")
+		}
+		ids[doc.ID] = true
+		sections[i] = documents.ReportSection{DocumentID: doc.ID, Title: title, Description: "Scope, milestones and accountable teams for the next reporting period."}
+	}
+	check, err := app.PreflightCombinedReport(sections, options)
+	if err != nil || !check.Ready {
+		t.Fatalf("draft preflight: %v, issues: %v", err, check.Issues)
+	}
+	path, err := app.ExportCombinedReportWithOptions("Work packages", "", sections, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || filepath.Dir(path) != filepath.Join(app.CurrentUser().DataDir, "exports") {
+		t.Fatalf("missing or unexpected report %q: %v", path, err)
+	}
+	data, err := os.ReadFile(path + ".manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Documents []struct {
+			ID string `json:"id"`
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, doc := range manifest.Documents {
+		if !ids[doc.ID] {
+			t.Fatal("unexpected or duplicate manifest entry")
+		}
+		delete(ids, doc.ID)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("manifest omitted %d documents", len(ids))
+	}
+	return sections
 }
