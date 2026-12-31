@@ -56,8 +56,8 @@ func runNativeBridgeFixture() error {
 	passEvent := "qualification:passed"
 	if os.Getenv("GOPMGR_NATIVE_ABOUT_MODE") == "" && os.Getenv("GOPMGR_NATIVE_FILE_MODE") == "" {
 		app.heavy.lockPath = filepath.Join(root, "large-task.lock")
-		// Older assets skipped queue assertions. Do not count their success.
-		passEvent = "qualification:bounded-queue-passed"
+		// Older assets skipped byte-limit assertions. Do not count their success.
+		passEvent = "qualification:queue-bytes-passed"
 	}
 	passed := make(chan string, 1)
 	failed := make(chan string, 1)

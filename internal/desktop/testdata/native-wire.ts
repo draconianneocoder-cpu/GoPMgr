@@ -38,6 +38,35 @@ async function checkWaitingWork() {
     });
   }
 
+  // ASCII keeps the decoded byte count predictable. Two half-budget
+  // profiles plus their chart IDs exceed the allowance by the IDs alone.
+  const half = 'a'.repeat(4 * 1024 * 1024);
+  function audit(profile: string) {
+    return App.AuditSchedule('missing', '', profile).then(
+      () => 'unexpected success', (error) => String(error),
+    );
+  }
+  const waiting = nextState(['schedule_audit']);
+  const first = audit(half);
+  await waiting;
+  const busy = await audit(half);
+  require(busy.includes('Waiting tasks would exceed the 8 MiB input limit. Try again after another task starts or is cancelled.'),
+    'missing temporary byte-limit guidance');
+  const oversized = await audit(half + half);
+  require(oversized.includes('This request exceeds the 8 MiB input limit. Reduce its size and try again.'),
+    'missing single-request size guidance');
+
+  async function stopAudit(result: Promise<string>) {
+    const idle = nextState([]);
+    await Promise.all([App.StopWaitingWork(''), idle]);
+    require((await result).includes('you stopped waiting'), 'expected cancelled audit');
+  }
+  await stopAudit(first);
+  const rejoined = nextState(['schedule_audit']);
+  const retry = audit(half);
+  await rejoined;
+  await stopAudit(retry);
+
   const results = [];
   const expected: string[] = [];
   for (let i = 0; i < 16; i++) {
@@ -146,7 +175,7 @@ async function exercise() {
   }
   if (fileMode === null && !new URLSearchParams(window.location.search).has('about')) {
     await checkWaitingWork();
-    await Events.Emit('qualification:bounded-queue-passed', file.path);
+    await Events.Emit('qualification:queue-bytes-passed', file.path);
   } else {
     await Events.Emit('qualification:passed', file.path);
   }
