@@ -78,6 +78,28 @@ describe('SigmaFishbone 5 Whys dialog', () => {
     expect(cause.five_whys).toEqual(['Rain', 'Flood', 'No dam']);
     expect(await open()).toHaveValue('Rain\nFlood\nNo dam');
   });
+
+  // The report prints both; no screen could enter them (REL-87).
+  it('marks a root cause with its evidence, and can take the mark back', async () => {
+    const cause: FishboneCause = { id: 'c1', description: 'Late delivery', is_root_cause: false, five_whys: [], evidence: '' };
+    const props = { data: { problem_statement: '', branches: [{ category: 'Man', causes: [cause] }] } };
+    let ui = render(SigmaFishbone, { props });
+    await fireEvent.keyDown(ui.getByRole('button', { name: 'Late delivery' }), { key: 'Enter' });
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'This is a root cause' }));
+    await fireEvent.input(ui.getByRole('textbox', { name: 'Evidence' }), { target: { value: 'Van log\nof March' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Save Drill-Down' }));
+    expect(cause).toMatchObject({ is_root_cause: true, evidence: 'Van log\nof March' });
+
+    // Opened again, the diagram shows the mark in red, so its name says it too.
+    ui.unmount();
+    ui = render(SigmaFishbone, { props });
+    await fireEvent.keyDown(ui.getByRole('button', { name: 'Late delivery (root cause)' }), { key: 'Enter' });
+    expect(ui.getByRole('checkbox', { name: 'This is a root cause' })).toBeChecked();
+    expect(ui.getByRole('textbox', { name: 'Evidence' })).toHaveValue('Van log\nof March');
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'This is a root cause' }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Save Drill-Down' }));
+    expect(cause.is_root_cause).toBe(false);
+  });
 });
 
 // window.prompt() returns null at once in the macOS app: Wails v3.2.0's
@@ -157,6 +179,24 @@ describe('SigmaFishbone unsaved text', () => {
     // Stored, but no longer wanted: the diagram without them is unsaved.
     await fireEvent.click(ui.getByRole('button', { name: 'Cancel' }));
     expect(autosave.hasDirty()).toBe(true);
+  });
+
+  it('includes the mark and evidence being entered, unless they are cancelled', async () => {
+    const ui = render(SigmaFishbone, { props: { projectId: 's1', data: stored() } });
+    const open = () => fireEvent.keyDown(ui.getByRole('button', { name: 'Late delivery' }), { key: 'Enter' });
+    await open();
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'This is a root cause' }));
+    await fireEvent.input(ui.getByRole('textbox', { name: 'Evidence' }), { target: { value: 'Van log' } });
+    expect(autosave.hasDirty()).toBe(true);
+    await fireEvent.click(ui.getByRole('button', { name: 'Cancel' }));
+    expect(autosave.hasDirty()).toBe(false);
+
+    await open();
+    expect(ui.getByRole('checkbox', { name: 'This is a root cause' })).not.toBeChecked();
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'This is a root cause' }));
+    await fireEvent.input(ui.getByRole('textbox', { name: 'Evidence' }), { target: { value: 'Van log' } });
+    expect(await autosave.saveAll()).toBe(true);
+    expect(saveFishbone.mock.calls[0][1].branches[0].causes[0]).toMatchObject({ is_root_cause: true, evidence: 'Van log', five_whys: ['No van'] });
   });
 
   it('includes the cause being typed', async () => {
