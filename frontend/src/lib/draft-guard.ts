@@ -36,12 +36,10 @@ export function createDraftGuard(
   busy: () => boolean,
 ): DraftGuard {
   let stop: (() => void) | null = null;
-  let armed = '';
   let closed = false;
   const guard: DraftGuard = {
     arm() {
       stop?.();
-      armed = snapshot();
       stop = closed ? null : autosave.register(snapshot, saveFromPrompt, false);
     },
     disarm() {
@@ -53,7 +51,7 @@ export function createDraftGuard(
       guard.disarm();
     },
     replace(work) {
-      if (!stop || snapshot() === armed) {
+      if (!stop || !autosave.isDirty(snapshot)) {
         void work();
         return;
       }

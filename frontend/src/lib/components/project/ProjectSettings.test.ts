@@ -1314,6 +1314,51 @@ describe('leaving the settings with unsaved text', () => {
     expect(session.view).toBe('project_settings');
   });
 
+  // Saving from the prompt changes the record that the form then shows.
+  it.each(['Early', 'Late'])('shows the scenario as just stored after Edit on %s and "Save and continue"', async (next) => {
+    const ui = await open(/^scenarios$/i);
+    let version = 'a';
+    const stored = [{ ...scenario('s1', 'Early'), is_active: true }, scenario('s2', 'Late')];
+    app.ListScenarios = vi.fn(async () => structuredClone(stored));
+    app.SaveScenario = vi.fn(async (s: (typeof stored)[number]) => {
+      version += 'x';
+      const at = stored.findIndex((known) => known.id === s.id);
+      // An active scenario replaces the one that was active.
+      if (s.is_active) for (const other of stored) if (other.id !== s.id && other.is_active) Object.assign(other, { is_active: false, updated_at: version });
+      stored[at] = { ...s, updated_at: version };
+      return structuredClone(stored[at]);
+    });
+    const edit = async (id: string) => {
+      const row = (await ui.findByText(id, { selector: 'p' })).closest('.grid') as HTMLElement;
+      await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    };
+    await edit('Late');
+    await type(ui.getByLabelText('Description'), 'Two crews');
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'Set as active scenario' }));
+    await edit(next);
+    await saveAndContinueNavigation();
+    const now = stored.find((s) => s.name === next)!;
+    await waitFor(() => expect(ui.getByLabelText('Scenario name')).toHaveValue(next));
+    expect(ui.getByLabelText('Description')).toHaveValue(now.description);
+    await fireEvent.click(ui.getByRole('button', { name: 'Update scenario' }));
+    await waitFor(() => expect(app.SaveScenario).toHaveBeenCalledTimes(2));
+    expect(app.SaveScenario).toHaveBeenLastCalledWith(expect.objectContaining({ id: now.id, is_active: now.is_active, updated_at: 'ax' }));
+  });
+
+  it('shows the resource calendar as just stored after Edit on it again and "Save and continue"', async () => {
+    const ui = await open(/^resources$/i);
+    app.SaveResourceCalendar = vi.fn(async (c: object) => ({ ...c, updated_at: 'b' }));
+    const row = (await ui.findByText('Ann', { selector: 'p' })).closest('.grid') as HTMLElement;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    await type(ui.getByLabelText('Calendar name'), 'Ann, nights');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    await saveAndContinueNavigation();
+    await waitFor(() => expect(ui.getByLabelText('Calendar name')).toHaveValue('Ann, nights'));
+    await fireEvent.click(ui.getByRole('button', { name: /update calendar/i }));
+    await waitFor(() => expect(app.SaveResourceCalendar).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'r1', updated_at: 'b' })));
+    expect(app.SaveResourceCalendar).toHaveBeenCalledTimes(2);
+  });
+
   it('asks before another scenario replaces the typed one, and only for that form', async () => {
     const ui = await open(/^scenarios$/i);
     const edit = async (name: string) => {

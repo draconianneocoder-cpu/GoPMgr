@@ -54,6 +54,8 @@ The table is as of 2026-12-26. Since then the large tasks of P3 to P10 [take tur
 imports included, and since 2026-12-29 each is refused if it is [estimated to need more than its
 share](resource-resilience-assurance.md#the-memory-share-for-every-large-task-mr-1). This does not
 hold for the timeline, reports of one document and opening a chart.
+Since 2027-01-01 the form in Project Settings that edits a copied chart also keeps the text it loaded,
+to tell whether it was changed, as the chart editors do. That is one more copy of it in the web view.
 
 | Path | What it holds at once | Where | Bound on input | Limit, turn or stop |
 | --- | --- | --- | --- | --- |

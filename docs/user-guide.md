@@ -850,9 +850,9 @@ this computer. To make new codes, open App Settings › Account and choose
 choose **Use the new codes**, so a file or sheet saved before that holds
 codes that won't work if you keep your current ones.
 
-After migrating an existing plaintext project database to encrypted
-storage, recovery codes must be reissued so active codes can unlock the
-DEK. If the password and all valid wrapped recovery codes are lost, you
+Before it creates a project or encrypts an older one, GoPMgr asks for
+working recovery codes, or for your agreement to go without. Codes from an
+older version cannot unlock encrypted projects and must be replaced first. If the password and all valid wrapped recovery codes are lost, you
 can't open your encrypted projects again. An administrator can view them
 read only through recorded access (below), but that doesn't give them back
 to you.

@@ -11,14 +11,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '../../i18n/i18n.svelte';
 
   // onrenewed runs after new codes are saved, once the panel has returned
-  // to its idle step (Project Settings uses it to allow encryption again).
-  // onpendingchange reports whether unsaved new codes are on screen, so a
-  // parent can hold back actions (such as encrypting) until they are saved
-  // or discarded.
-  let {
-    onrenewed,
-    onpendingchange,
-  }: { onrenewed?: () => void; onpendingchange?: (pending: boolean) => void } = $props();
+  // to its idle step.
+  let { onrenewed }: { onrenewed?: () => void } = $props();
 
   // New codes are made in two steps so the user never ends up without
   // working codes: PrepareRecoveryCodes returns them without storing
@@ -44,16 +38,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let unusedFiles = $state<string[]>([]);
 
   onMount(loadStatus);
-  $effect(() => {
-    onpendingchange?.(step === 'codes');
-  });
   onDestroy(() => {
     left = true;
     if (!confirming && (step === 'codes' || busy)) {
       void desktopApi.DiscardRecoveryCodes();
       warnUnusedByToast();
     }
-    onpendingchange?.(false);
   });
 
   function unusedFileWarning(files: string[]): string {

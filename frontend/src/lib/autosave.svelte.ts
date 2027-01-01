@@ -167,6 +167,10 @@ export const autosave = {
   async settle(): Promise<void> {
     await Promise.all([...entries].map((e) => e.inflight));
   },
+  /** Whether the editor registered with snapshot has unsaved changes. */
+  isDirty(snapshot: () => string): boolean {
+    return [...entries].some((e) => e.snapshot === snapshot && isDirty(e));
+  },
   /** Save every registered editor now, changed or not. */
   async saveAllNow(): Promise<boolean> {
     const results = await Promise.all([...entries].map(saveEntry));

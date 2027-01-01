@@ -35,12 +35,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     busy = true;
     error = '';
     gate = await recoveryGateNeeded();
-    if (left) return;
-    if (gate) {
-      busy = false;
-      return;
-    }
+    busy = false;
+    if (left || gate) return;
+    // Does nothing while something else holds the page.
     leaveProject('dashboard', async () => {
+      busy = true;
       try {
         return await encryptThenOpen();
       } finally {

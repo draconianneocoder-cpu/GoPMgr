@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 
 import EncryptProjectOffer from './EncryptProjectOffer.svelte';
-import { requestNavigation, session } from '../../session.svelte';
+import { holdPage, requestNavigation, session } from '../../session.svelte';
 import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -68,6 +68,20 @@ function offer(backend: ReturnType<typeof codesBackend>, extra: Record<string, R
 const encrypt = (ui: ReturnType<typeof offer>) => fireEvent.click(ui.getByRole('button', { name: 'Encrypt and open' }));
 
 describe('encrypting a project to open it', () => {
+  it('can be tried again when something else held the page just then', async () => {
+    const ui = offer(codesBackend({ unused: 8, legacy: false }));
+    let release!: () => void;
+    const held = holdPage(() => new Promise<void>((resolve) => { release = resolve; }));
+    await encrypt(ui);
+    await vi.waitFor(() => expect(app.RecoveryCodeStatus).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(app.EncryptProjectAtRest).not.toHaveBeenCalled();
+    release();
+    await held;
+    await encrypt(ui);
+    await vi.waitFor(() => expect(session.view).toBe('dashboard'));
+  });
+
   it('encrypts and opens it for a user with working codes, and says where the unencrypted copy is', async () => {
     const ui = offer(codesBackend({ unused: 8, legacy: false }));
     await encrypt(ui);
