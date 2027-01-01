@@ -30,6 +30,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let step = $state<'form' | 'codes'>('form');
   let codes = $state<string[]>([]);
   let codesError = $state('');
+  // The app counts as signed in only once the codes step ends: until then a
+  // menu item could open another page, and the codes are shown only once.
+  let account: Account | null = null;
 
   const usernameRule = /^[A-Za-z0-9_-]{3,32}$/;
 
@@ -73,8 +76,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // The first account on this machine is always the administrator; the
       // backend ignores the role argument for it and refuses anyone else
       // who is not signed in as an administrator.
-      const acc = await desktopApi.CreateAccount(username, displayName || username, password, false);
-      session.user = acc;
+      account = await desktopApi.CreateAccount(username, displayName || username, password, false);
       // Issue and show recovery codes before entering the app. A failure here
       // is non-fatal — the account exists and is signed in — so surface it and
       // let the user continue and create codes in App Settings, under Account.
@@ -95,6 +97,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function finish() {
+    session.user = account;
     goto('portfolio');
   }
 </script>
@@ -243,7 +246,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <button
       type="button"
       onclick={() => goto('login')}
-      class="w-full text-xs text-cyan-400 hover:text-cyan-300 underline"
+      disabled={busy}
+      class="w-full text-xs text-cyan-400 hover:text-cyan-300 disabled:opacity-50 underline"
     >
       {t('common.backToSignIn')}
     </button>

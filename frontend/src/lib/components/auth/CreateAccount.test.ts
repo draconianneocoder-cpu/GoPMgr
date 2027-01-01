@@ -90,8 +90,12 @@ describe('CreateAccount', () => {
 
     await waitFor(() => expect(app.CreateAccount).toHaveBeenCalledOnce());
     expect(app.CreateAccount).toHaveBeenCalledWith('alice', 'alice', 'correct horse battery', false);
-    expect(session.user).toEqual(account);
     expect(await utils.findByText('Save your recovery codes')).toBeInTheDocument();
+    // Signed in on screen only then, so that no menu item can leave the codes.
+    expect(session.user).toBeNull();
+    await fireEvent.click(utils.getByLabelText('I have saved my recovery codes somewhere safe.'));
+    await fireEvent.click(utils.getByRole('button', { name: 'CONTINUE TO GOPMGR' }));
+    expect(session.user).toEqual(account);
   });
 
   it('points to App Settings when recovery codes could not be made', async () => {
@@ -102,6 +106,17 @@ describe('CreateAccount', () => {
 
     expect(await utils.findByRole('alert')).toHaveTextContent(/Create your recovery codes in\s+App Settings, under Account/);
     expect(utils.getByRole('alert')).not.toHaveTextContent('Project Settings');
+    await fireEvent.click(utils.getByRole('button', { name: 'CONTINUE TO GOPMGR' }));
+    expect(session.user).toEqual(account);
+  });
+
+  // Leaving then would hide codes that are shown only once.
+  it('cannot be left while the account and its codes are being made', async () => {
+    installApp({ IssueRecoveryCodes: vi.fn(() => new Promise(() => {})) });
+    const utils = render(CreateAccount);
+    await fillForm(utils);
+    await fireEvent.submit(utils.container.querySelector('form')!);
+    expect(utils.getByRole('button', { name: 'Back to sign in' })).toBeDisabled();
   });
 
   it('explains a refused creation in plain language', async () => {

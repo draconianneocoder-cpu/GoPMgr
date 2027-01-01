@@ -117,6 +117,72 @@ describe('AdminUserDataViewer', () => {
     expect(app.AdminViewDocuments).toHaveBeenCalledTimes(1);
   });
 
+  it("never shows one project's schedule under another project's name", async () => {
+    app.AdminListUserProjects.mockResolvedValue([
+      { path: '/bridge', name: 'Bridge', modified: '' },
+      { path: '/tunnel', name: 'Tunnel', modified: '' },
+    ]);
+    app.AdminViewUserProject.mockImplementation(async (path: string) => (
+      { project: projectMeta(path === '/bridge' ? 'Bridge' : 'Tunnel'), audit_warning: '' }
+    ));
+    let bridgeSchedule!: (value: unknown) => void;
+    const delivery = await app.AdminViewSchedule();
+    app.AdminViewSchedule = vi.fn(() => new Promise((resolve) => { bridgeSchedule = resolve; }));
+    const utils = await openBridge();
+    await fireEvent.click(utils.getByRole('tab', { name: 'Schedule' }));
+    await fireEvent.click(utils.getByRole('button', { name: 'Tunnel' }));
+    await utils.findByRole('heading', { name: 'Tunnel' });
+    bridgeSchedule(delivery);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    app.AdminViewSchedule = vi.fn(async () => []);
+    await fireEvent.click(utils.getByRole('tab', { name: 'Schedule' }));
+    expect(await utils.findByText('This project has no schedule.')).toBeInTheDocument();
+    expect(utils.queryByRole('heading', { name: 'Delivery' })).not.toBeInTheDocument();
+  });
+
+  // The backend can switch projects before its answer to the switch arrives.
+  it('drops a schedule that arrives while another project opens, and can load it again', async () => {
+    app.AdminListUserProjects.mockResolvedValue([
+      { path: '/bridge', name: 'Bridge', modified: '' },
+      { path: '/tunnel', name: 'Tunnel', modified: '' },
+    ]);
+    const delivery = await app.AdminViewSchedule();
+    let schedule!: (value: unknown) => void;
+    app.AdminViewSchedule = vi.fn(() => new Promise((resolve) => { schedule = resolve; }));
+    const utils = await openBridge();
+    await fireEvent.click(utils.getByRole('tab', { name: 'Schedule' }));
+    let refuse!: (reason: Error) => void;
+    app.AdminViewUserProject.mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    await fireEvent.click(utils.getByRole('button', { name: 'Tunnel' }));
+    schedule(delivery);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(utils.queryByText('Delivery')).not.toBeInTheDocument();
+    expect(utils.getByRole('tab', { name: 'Costs' })).toBeDisabled();
+
+    refuse(new Error('file is damaged'));
+    expect(await utils.findByRole('alert')).toHaveTextContent('Could not open Tunnel');
+    app.AdminViewSchedule = vi.fn(async () => []);
+    await fireEvent.click(utils.getByRole('tab', { name: 'Schedule' }));
+    expect(await utils.findByText('This project has no schedule.')).toBeInTheDocument();
+  });
+
+  it('opens one project at a time', async () => {
+    app.AdminListUserProjects.mockResolvedValue([
+      { path: '/bridge', name: 'Bridge', modified: '' },
+      { path: '/tunnel', name: 'Tunnel', modified: '' },
+    ]);
+    let opened!: (value: unknown) => void;
+    app.AdminViewUserProject.mockImplementationOnce(() => new Promise((resolve) => { opened = resolve; }));
+    const utils = render(AdminUserDataViewer, { username: 'bob', onstop: vi.fn() });
+    await fireEvent.click(await utils.findByRole('button', { name: 'Bridge' }));
+    await fireEvent.click(utils.getByRole('button', { name: 'Tunnel' }));
+    expect(app.AdminViewUserProject).toHaveBeenCalledOnce();
+    opened({ project: projectMeta('Bridge'), audit_warning: '' });
+    expect(await utils.findByRole('heading', { name: 'Bridge' })).toBeInTheDocument();
+    expect(utils.getByRole('button', { name: 'Tunnel' })).toBeEnabled();
+  });
+
   it('stops access and tells the panel', async () => {
     const onstop = vi.fn();
     const utils = await openBridge(onstop);

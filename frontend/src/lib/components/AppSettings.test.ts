@@ -68,12 +68,25 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  session.user = null;
   window.localStorage.clear();
   document.documentElement.dataset.theme = 'dark';
   session.updateStatus = null;
 });
 
 describe('account settings', () => {
+  // App.svelte takes a new account object for another sign-in.
+  it('keeps the same sign-in when the user becomes the administrator', async () => {
+    app.HasAnyAdmin = vi.fn(async () => false);
+    app.BecomeAdmin = vi.fn(async () => undefined);
+    session.user = { username: 'tester', is_admin: false } as Account;
+    const signedIn = session.user;
+    const utils = render(AppSettings);
+    await fireEvent.click(await utils.findByRole('button', { name: 'Become administrator' }));
+    await waitFor(() => expect(session.user?.is_admin).toBe(true));
+    expect(session.user).toBe(signedIn);
+  });
+
   it('lists every administrator access to your data', async () => {
     app.MyDataAccessHistory = vi.fn(async () => [
       { id: 3, occurred_at: '2026-10-02T10:00:00Z', actor: 'alice', username: 'bob', action: 'admin_access', detail: 'Ticket 3' },

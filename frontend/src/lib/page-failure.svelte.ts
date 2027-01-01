@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { session } from './session.svelte';
+
 // pageFailure holds an error that nothing handled while the open page was
 // drawn or used. The page then keeps what it showed before and says nothing.
 //
@@ -23,6 +25,14 @@ class PageFailure {
 }
 
 export const pageFailure = new PageFailure();
+
+// pageExit names the page to go to instead of one that does not work, or null
+// when the user is already there.
+export function pageExit(): 'login' | 'dashboard' | 'portfolio' | null {
+  if (!session.user) return session.view === 'login' ? null : 'login';
+  if (session.project && session.view !== 'dashboard') return 'dashboard';
+  return session.view === 'portfolio' ? null : 'portfolio';
+}
 
 // isDrawingError reports whether Svelte itself raised the error. Drawing can
 // also run inside an awaited tick(), whose promise it then rejects. Svelte

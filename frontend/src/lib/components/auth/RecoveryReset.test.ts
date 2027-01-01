@@ -47,6 +47,12 @@ describe('RecoveryReset', () => {
     expect(session.signInUsername).toBe('alice');
   });
 
+  it('cannot be left while the password is being reset', async () => {
+    app.ResetWithRecoveryCode = vi.fn(() => new Promise(() => {}));
+    const utils = await submitReset();
+    expect(utils.getByRole('button', { name: 'Back to sign in' })).toBeDisabled();
+  });
+
   it('hands nothing over when the reset is refused', async () => {
     for (const failure of [new Error('invalid recovery code'), new Error(LEGACY_ERROR)]) {
       app.ResetWithRecoveryCode.mockRejectedValueOnce(failure);

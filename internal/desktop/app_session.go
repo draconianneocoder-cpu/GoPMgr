@@ -571,13 +571,19 @@ func (a *App) AcceptEncryptionWithoutRecoveryCodes() error {
 // PrepareRecoveryCodes makes a new set of recovery codes for the signed-in
 // user, after checking their current password, and returns them to show
 // once. Nothing is stored and the old codes keep working until
-// ConfirmRecoveryCodes; DiscardRecoveryCodes or signing out drops them.
+// ConfirmRecoveryCodes; DiscardRecoveryCodes or signing out drops them. If
+// they are discarded, or asked for again, while being made, it returns an
+// error: ConfirmRecoveryCodes must only store the codes the user last saw.
 func (a *App) PrepareRecoveryCodes(currentPassword string) ([]string, error) {
 	s := a.currentSession()
 	u := s.user
 	if u == nil {
 		return nil, errors.New("not signed in")
 	}
+	a.mu.Lock()
+	a.codesRequest++
+	request := a.codesRequest
+	a.mu.Unlock()
 	pending, err := a.store.PrepareRecoveryCodes(u.Username, currentPassword)
 	switch {
 	case errors.Is(err, auth.ErrMismatch):
@@ -592,6 +598,9 @@ func (a *App) PrepareRecoveryCodes(currentPassword string) ([]string, error) {
 	defer a.mu.Unlock()
 	if a.epoch != s.epoch {
 		return nil, errSessionChanged
+	}
+	if a.codesRequest != request {
+		return nil, errors.New("these codes were given up while they were being made; create them again")
 	}
 	a.pendingCodes = pending
 	return pending.Codes(), nil
@@ -618,10 +627,11 @@ func (a *App) ConfirmRecoveryCodes() error {
 	return err
 }
 
-// DiscardRecoveryCodes drops prepared codes without storing them; the old
-// codes keep working.
+// DiscardRecoveryCodes drops prepared codes, and any still being made,
+// without storing them; the old codes keep working.
 func (a *App) DiscardRecoveryCodes() {
 	a.mu.Lock()
+	a.codesRequest++
 	a.pendingCodes = nil
 	a.mu.Unlock()
 }

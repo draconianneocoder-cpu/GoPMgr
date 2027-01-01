@@ -459,3 +459,37 @@ func TestAViewFromAnEarlierSessionIsNotAttached(t *testing.T) {
 		t.Fatalf("the new access has a view attached: %v", err)
 	}
 }
+
+// ConfirmRecoveryCodes stores the prepared set, so that must be the set the
+// user last saw: not one discarded, or replaced, while it was being made.
+func TestOnlyTheLatestPreparedCodesCanBeConfirmed(t *testing.T) {
+	t.Run("discarded while being made", func(t *testing.T) {
+		app := aliceAndBob(t)
+		atGap(t, "prepare codes", app.DiscardRecoveryCodes)
+		if codes, err := app.PrepareRecoveryCodes(escrowTestPassword); err == nil {
+			t.Fatalf("PrepareRecoveryCodes returned %d codes after they were discarded", len(codes))
+		}
+		if err := app.ConfirmRecoveryCodes(); err == nil {
+			t.Fatal("discarded codes replaced the working ones")
+		}
+	})
+	t.Run("overtaken by a newer set", func(t *testing.T) {
+		app := aliceAndBob(t)
+		var shown []string
+		atGap(t, "prepare codes", func() {
+			var err error
+			if shown, err = app.PrepareRecoveryCodes(escrowTestPassword); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if _, err := app.PrepareRecoveryCodes(escrowTestPassword); err == nil {
+			t.Fatal("the older set was kept in place of the newer one")
+		}
+		if err := app.ConfirmRecoveryCodes(); err != nil {
+			t.Fatal(err)
+		}
+		if err := app.ResetWithRecoveryCode("alice", shown[0], "another-password"); err != nil {
+			t.Fatalf("a code the user was shown does not work: %v", err)
+		}
+	})
+}

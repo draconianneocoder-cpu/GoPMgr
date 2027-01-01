@@ -255,6 +255,66 @@ describe('RecoveryCodesPanel saving new codes', () => {
     expect(utils.queryByText(/never put in use/)).not.toBeInTheDocument();
   });
 
+  // The file holds the working codes from the moment they are stored, so no
+  // message may ask the user to delete it then.
+  it('calls no saved file unused while its codes are being put in use', async () => {
+    const toastSpy = vi.spyOn(toast, 'showToast');
+    let stored!: () => void;
+    app.ConfirmRecoveryCodes.mockImplementationOnce(() => new Promise<void>((resolve) => { stored = resolve; }));
+    const utils = render(RecoveryCodesPanel);
+    await saveNewCodes(utils);
+    await fireEvent.click(utils.getByLabelText('I have saved these codes somewhere safe.'));
+    await fireEvent.click(utils.getByRole('button', { name: 'Use the new codes' }));
+
+    expect(utils.getByRole('button', { name: 'Keep my current codes' })).toBeDisabled();
+    utils.unmount();
+    stored();
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith('New recovery codes are in use. Your old codes no longer work.', 'success'));
+    expect(toastSpy).not.toHaveBeenCalledWith(unusedWarning, 'error');
+  });
+
+  // onrenewed goes on to create or encrypt a project (RecoveryCodesGate).
+  it('continues nothing when the codes are stored after the user left', async () => {
+    const toastSpy = vi.spyOn(toast, 'showToast');
+    const onrenewed = vi.fn();
+    let stored!: () => void;
+    app.ConfirmRecoveryCodes.mockImplementationOnce(() => new Promise<void>((resolve) => { stored = resolve; }));
+    const utils = render(RecoveryCodesPanel, { onrenewed });
+    await openCodes(utils);
+    await fireEvent.click(utils.getByLabelText('I have saved these codes somewhere safe.'));
+    await fireEvent.click(utils.getByRole('button', { name: 'Use the new codes' }));
+    utils.unmount();
+    stored();
+    await waitFor(() => expect(toastSpy).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(onrenewed).not.toHaveBeenCalled();
+  });
+
+  it('discards codes still being made when the panel closes, and cannot cancel before they are', async () => {
+    app.PrepareRecoveryCodes.mockImplementationOnce(() => new Promise(() => {}));
+    const utils = render(RecoveryCodesPanel);
+    await fireEvent.click(await utils.findByRole('button', { name: 'Create new recovery codes' }));
+    await fireEvent.input(utils.getByLabelText('Current password'), { target: { value: 'current-password' } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Create codes' }));
+    expect(utils.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    utils.unmount();
+    expect(app.DiscardRecoveryCodes).toHaveBeenCalledOnce();
+  });
+
+  it('names a saved file when its codes are refused after the panel closed', async () => {
+    const toastSpy = vi.spyOn(toast, 'showToast');
+    let refuse!: (reason: Error) => void;
+    app.ConfirmRecoveryCodes.mockImplementationOnce(() => new Promise<void>((_, reject) => { refuse = reject; }));
+    const utils = render(RecoveryCodesPanel);
+    await saveNewCodes(utils);
+    await fireEvent.click(utils.getByLabelText('I have saved these codes somewhere safe.'));
+    await fireEvent.click(utils.getByRole('button', { name: 'Use the new codes' }));
+    utils.unmount();
+    expect(toastSpy).not.toHaveBeenCalled();
+    refuse(new Error('your recovery codes changed while these were on screen'));
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(unusedWarning, 'error'));
+  });
+
   it('still names the file when the panel closes with its codes unused', async () => {
     const toastSpy = vi.spyOn(toast, 'showToast');
     const utils = render(RecoveryCodesPanel);

@@ -7,15 +7,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // open it again or to leave it. Both go through the unsaved-changes prompt.
   // It is outside the views, so it still shows when the page cannot be drawn.
   import { t } from '../i18n/i18n.svelte';
-  import { isDrawingError, pageFailure } from '../page-failure.svelte';
+  import { isDrawingError, pageExit, pageFailure } from '../page-failure.svelte';
   import { goto, requestNavigation, session } from '../session.svelte';
   import Button from './Button.svelte';
 
-  const exit = $derived.by(() => {
-    if (!session.user) return null;
-    if (session.project && session.view !== 'dashboard') return 'dashboard';
-    return session.view === 'portfolio' ? null : 'portfolio';
-  });
+  const exit = $derived(pageExit());
 
   function onerror(event: Event) {
     // An event without an error, such as the browser's note about sizes that

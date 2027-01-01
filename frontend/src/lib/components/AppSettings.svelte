@@ -156,7 +156,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       await desktopApi.BecomeAdmin();
       hasAdmin = true;
-      if (session.user) session.user = { ...session.user, is_admin: true };
+      // The same object: a new one would count as another sign-in, which puts
+      // back the saved theme and the recovery-code reminder.
+      if (session.user) session.user.is_admin = true;
       showToast('You are now the administrator.', 'success');
     } catch (err: any) {
       showToast(`Could not claim administrator: ${err}`, 'error');

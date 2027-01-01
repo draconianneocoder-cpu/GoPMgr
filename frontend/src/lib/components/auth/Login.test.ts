@@ -244,11 +244,23 @@ describe('Login first sign-in', () => {
     await utils.findByText('AAAAAAAA-BBBBBBBB');
     expect(app.CompleteFirstSignIn).toHaveBeenCalledWith('alice', temporary, 'my own passphrase');
     expect(app.IssueRecoveryCodes).toHaveBeenCalledOnce();
-    expect(session.user).toEqual(account);
+    expect(session.user).toBeNull(); // no menu item can leave the codes
 
     await fireEvent.click(utils.getByLabelText('I have saved my recovery codes somewhere safe.'));
     await fireEvent.click(utils.getByRole('button', { name: 'CONTINUE TO GOPMGR' }));
     expect(session.view).toBe('portfolio');
+    expect(session.user).toEqual(account);
+  });
+
+  it('cannot be left while the password is set and the codes are made', async () => {
+    const app = installApp({
+      Login: vi.fn(async () => { throw mustSet; }),
+      CompleteFirstSignIn: vi.fn(async () => account),
+      IssueRecoveryCodes: vi.fn(() => new Promise(() => {})),
+    });
+    const utils = await reachSetPassword(app);
+    await choose(utils, 'my own passphrase');
+    expect(utils.getByRole('button', { name: 'Back to sign in' })).toBeDisabled();
   });
 
   it('checks the new password before sending it', async () => {

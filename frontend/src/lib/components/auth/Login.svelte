@@ -40,6 +40,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newPasswordEl = $state<HTMLInputElement>();
   let codes = $state<string[]>([]);
   let codesError = $state('');
+  // Set as the signed-in user only once the codes step ends: until then a
+  // menu item could open another page, and the codes are shown only once.
+  let firstSignedIn: Account | null = null;
   const newPasswordLongEnough = $derived(newPassword.length >= 8);
   const newPasswordsMatch = $derived(confirmPassword.length > 0 && newPassword === confirmPassword);
   let setup = $state<AccountSetup | null>(null);
@@ -105,7 +108,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     busy = true;
     try {
-      session.user = await desktopApi.CompleteFirstSignIn(username, password, newPassword);
+      firstSignedIn = await desktopApi.CompleteFirstSignIn(username, password, newPassword);
     } catch (err: any) {
       const message = String(err?.message ?? err);
       error = message === 'invalid credentials' ? t('login.error.invalid') : message;
@@ -126,6 +129,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     busy = false;
   }
 
+  function finishFirstSignIn() {
+    session.user = firstSignedIn;
+    goto('portfolio');
+  }
+
   function backToSignIn() {
     step = 'signin';
     password = '';
@@ -138,7 +146,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="min-h-screen flex items-center justify-center bg-slate-950 p-4">
   {#if step === 'codes'}
   <div class="w-full max-w-md p-8 bg-slate-900 border border-slate-800 rounded-xl shadow-xl">
-    <RecoveryCodesStep {username} {codes} {codesError} onfinish={() => goto('portfolio')} />
+    <RecoveryCodesStep {username} {codes} {codesError} onfinish={finishFirstSignIn} />
   </div>
   {:else if step === 'setPassword'}
   <form
@@ -205,7 +213,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {busy ? t('firstSignIn.submitting') : t('firstSignIn.submit')}
     </button>
 
-    <button type="button" onclick={backToSignIn} class="w-full text-xs text-cyan-400 hover:text-cyan-300 underline">
+    <button type="button" onclick={backToSignIn} disabled={busy} class="w-full text-xs text-cyan-400 hover:text-cyan-300 disabled:opacity-50 underline">
       {t('common.backToSignIn')}
     </button>
   </form>

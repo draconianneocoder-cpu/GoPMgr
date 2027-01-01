@@ -23,6 +23,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let view = $state<AdminViewProject | null>(null);
   let openPath = $state('');
+  let opening = $state(false);
+  // Counts projects asked for. The backend reads whichever project it has
+  // open, and may switch before it answers, so what a tab asked for before a
+  // switch is dropped.
+  let openings = 0;
   let tab = $state<Tab>('summary');
   let schedules = $state<AdminViewSchedule[] | null>(null);
   let costs = $state<AdminViewCosts | null>(null);
@@ -51,8 +56,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   async function openProject(p: ProjectFile) {
+    if (opening) return;
+    opening = true;
+    openings += 1;
     error = '';
     tabError = '';
+    tabLoading = false;
     try {
       view = await desktopApi.AdminViewUserProject(p.path);
       openPath = p.path;
@@ -62,26 +71,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
       documents = null;
     } catch (err: any) {
       error = `Could not open ${p.name}: ${err}`;
+      // The open tab may have lost its answer to this attempt.
+      tab = 'summary';
+    } finally {
+      opening = false;
     }
   }
 
   async function showTab(next: Tab) {
+    if (opening) return;
+    const asked = openings;
     tab = next;
     tabError = '';
     tabLoading = true;
     try {
       if (next === 'schedule' && schedules === null) {
-        schedules = ((await desktopApi.AdminViewSchedule()) ?? []).map((schedule) => ({ ...schedule, tasks: schedule.tasks ?? [] }));
+        const loaded = (await desktopApi.AdminViewSchedule()) ?? [];
+        if (asked === openings) schedules = loaded.map((schedule) => ({ ...schedule, tasks: schedule.tasks ?? [] }));
       } else if (next === 'costs' && costs === null) {
         const loaded = await desktopApi.AdminViewCosts();
-        costs = { ...loaded, entries: loaded.entries ?? [], baselines: loaded.baselines ?? [] };
+        if (asked === openings) costs = { ...loaded, entries: loaded.entries ?? [], baselines: loaded.baselines ?? [] };
       } else if (next === 'documents' && documents === null) {
-        documents = (await desktopApi.AdminViewDocuments()) ?? [];
+        const loaded = (await desktopApi.AdminViewDocuments()) ?? [];
+        if (asked === openings) documents = loaded;
       }
     } catch (err: any) {
-      tabError = `Could not load this view: ${err}`;
+      if (asked === openings && next === tab) tabError = `Could not load this view: ${err}`;
     } finally {
-      tabLoading = false;
+      if (asked === openings && next === tab) tabLoading = false;
     }
   }
 
@@ -152,8 +169,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <button
               type="button"
               onclick={() => openProject(p)}
+              disabled={opening}
               aria-pressed={openPath === p.path}
-              class="text-xs px-2 py-1 rounded border {openPath === p.path
+              class="text-xs px-2 py-1 rounded border disabled:opacity-50 {openPath === p.path
                 ? 'border-amber-500 text-amber-200 bg-amber-900/30'
                 : 'border-slate-700 text-slate-300 hover:border-slate-500'}"
             >
@@ -181,7 +199,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             role="tab"
             aria-selected={tab === t.id}
             onclick={() => showTab(t.id)}
-            class="text-xs px-3 py-1.5 -mb-px border-b-2 {tab === t.id
+            disabled={opening}
+            class="text-xs px-3 py-1.5 -mb-px border-b-2 disabled:opacity-50 {tab === t.id
               ? 'border-amber-500 text-amber-200'
               : 'border-transparent text-slate-400 hover:text-slate-200'}"
           >

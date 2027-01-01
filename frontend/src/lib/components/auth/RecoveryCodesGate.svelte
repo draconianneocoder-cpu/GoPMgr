@@ -73,5 +73,5 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if error}
     <p class="text-xs text-red-400" role="alert">{error}</p>
   {/if}
-  <button type="button" onclick={oncancel} class="text-xs text-slate-400 hover:text-slate-200 underline">{t('common.cancel')}</button>
+  <button type="button" onclick={oncancel} disabled={busy} class="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-50 underline">{t('common.cancel')}</button>
 </section>

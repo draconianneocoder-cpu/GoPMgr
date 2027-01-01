@@ -4,12 +4,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import AppHeader from '../AppHeader.svelte';
   import AdminUserDataViewer from './AdminUserDataViewer.svelte';
+  import Button from '../Button.svelte';
   import Spinner from '../Spinner.svelte';
   import { session } from '../../session.svelte';
   import { showToast } from '../../toast.svelte';
+  import { t } from '../../i18n/i18n.svelte';
 
   let allUsers = $state<Account[]>([]);
   let loading = $state(true);
@@ -50,6 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // administrators and opens users' data; every other one is a subordinate
   // who manages standard accounts.
   let superAdmin = $state('');
+  let rolesError = $state('');
   let pendingHandOver = $state<string | null>(null);
   let handingOver = $state(false);
 
@@ -110,7 +113,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const usernameRule = /^[A-Za-z0-9_-]{3,32}$/;
 
+  let left = false;
   onMount(load);
+  onDestroy(() => { left = true; });
 
   async function load() {
     loading = true;
@@ -122,6 +127,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       loading = false;
     }
+    // An unsaved choice outlives a reload for another change.
+    const keptStandby = standbyChoice !== standby ? standbyChoice : null;
+    const keptDays = daysChoice !== takeoverDays ? daysChoice : null;
+    rolesError = '';
     try {
       const roles = await desktopApi.AdminRoles();
       superAdmin = roles.super;
@@ -137,14 +146,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
       rotationPending = roles.rotation_pending ?? false;
       recoveryCodeExists = roles.recovery_code_exists ?? false;
       recoveryConfirmed = roles.recovery_code_confirmed ?? false;
-    } catch {
+    } catch (err: any) {
+      rolesError = t('adminPanel.rolesFailed', { error: String(err?.message ?? err) });
       superAdmin = '';
       standby = '';
       canTakeOver = false;
       protections = [];
     }
-    standbyChoice = standby;
-    daysChoice = takeoverDays;
+    standbyChoice = keptStandby !== null && standbyCandidates.some((u) => u.username === keptStandby) ? keptStandby : standby;
+    daysChoice = keptDays ?? takeoverDays;
     await loadEvents();
   }
 
@@ -159,6 +169,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     openingAccess = true;
     try {
       await desktopApi.AdminOpenUserData(username, accessReason);
+      if (left) {
+        // No viewer will open, so none will stop the access when it closes.
+        void desktopApi.AdminStopUserData().catch(() => {});
+        return;
+      }
       accessTarget = null;
       accessReason = '';
       viewing = username;
@@ -166,7 +181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       showToast(`Could not open ${username}'s data: ${err}`, 'error');
     } finally {
       openingAccess = false;
-      await loadEvents();
+      if (!left) await loadEvents();
     }
   }
 
@@ -648,6 +663,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     {#if error}
       <p class="text-sm text-red-400" role="alert">{error}</p>
+    {/if}
+    {#if rolesError}
+      <div class="flex flex-wrap items-center gap-3">
+        <p class="text-sm text-red-400" role="alert">{rolesError}</p>
+        <Button variant="secondary" size="compact" onclick={load}>{t('common.tryAgain')}</Button>
+      </div>
     {/if}
 
     {#if iAmSuper && standby && !standbyHoldsKey}

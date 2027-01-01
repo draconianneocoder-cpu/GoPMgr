@@ -223,7 +223,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         type="button"
         onclick={() => goto('login')}
-        class="w-full text-xs text-cyan-400 hover:text-cyan-300 underline"
+        disabled={busy}
+        class="w-full text-xs text-cyan-400 hover:text-cyan-300 disabled:opacity-50 underline"
       >
         {t('common.backToSignIn')}
       </button>
