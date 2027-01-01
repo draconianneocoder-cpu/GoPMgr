@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 
 	"github.com/gomutex/godocx"
 	"github.com/gomutex/godocx/docx"
@@ -203,7 +204,7 @@ func renderObjectArrayDOCX(doc *docx.RootDoc, f documents.Field, objs []map[stri
 			sort.Strings(keys)
 			buf := bytes.Buffer{}
 			for _, k := range keys {
-				fmt.Fprintf(&buf, "%s: %v; ", k, obj[k])
+				fmt.Fprintf(&buf, "%s: %s; ", k, plainValue(obj[k]))
 			}
 			doc.AddParagraph(fmt.Sprintf("(%d) %s", i+1, buf.String()))
 		}
@@ -229,11 +230,19 @@ func subFieldValue(sub documents.Field, v interface{}, currency string) string {
 	if n, ok := v.(float64); ok && sub.Money {
 		return documents.FormatNumberField(sub, n, currency)
 	}
-	val := fmt.Sprintf("%v", v)
-	if val == "<nil>" {
+	return plainValue(v)
+}
+
+// plainValue prints a stored value as it was entered: a number in full,
+// never with an exponent, and nothing for a missing value.
+func plainValue(v interface{}) string {
+	switch x := v.(type) {
+	case nil:
 		return ""
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
 	}
-	return val
+	return fmt.Sprintf("%v", v)
 }
 
 // ---- Local toString / toStringSlice / toObjectSlice helpers ----

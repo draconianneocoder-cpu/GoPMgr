@@ -270,7 +270,7 @@ func writeODTTable(buf *bytes.Buffer, f documents.Field, objs []map[string]inter
 			sort.Strings(keys)
 			var line strings.Builder
 			for _, k := range keys {
-				fmt.Fprintf(&line, "%s: %v; ", k, obj[k])
+				fmt.Fprintf(&line, "%s: %s; ", k, plainValue(obj[k]))
 			}
 			writeODTPara(buf, "Bullet", "• "+line.String())
 		}
