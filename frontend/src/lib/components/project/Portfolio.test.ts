@@ -93,6 +93,41 @@ describe('Portfolio', () => {
     expect(getByText(/Through the end of 2026-08-21 \(UTC\)/)).toBeTruthy();
   });
 
+	// REL-89. Also when nothing else is left to add up.
+	it.each([
+		[2, 1, '1 project could not be read, so no total here includes it.'],
+		[0, 3, '3 projects could not be read, so no total here includes them.'],
+		[2, 0, null],
+	])('with %i projects read and %i unreadable, the rollup says %s', async (read, unreadable, notice) => {
+		session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };
+		const app = setApp({
+			RunPortfolioAnalytics: vi.fn(async () => ({
+				project_count: read,
+				unreadable_project_count: unreadable,
+				evm_project_count: 0,
+				evm_unavailable_project_count: read,
+				as_of_date: '2026-08-21',
+				currency_code: read ? 'USD' : '',
+				total_budgeted_cost: '100.00',
+				total_committed_cost: '0.00',
+				total_actual_cost: '0.00',
+				total_earned_value: '0.00',
+				total_planned_value: '0.00',
+				remaining: '100.00',
+				schedule_performance_index: 0,
+				cost_performance_index: 0,
+				schedule_performance_index_defined: false,
+				cost_performance_index_defined: false,
+			})),
+		});
+		const { findByText, getByRole, queryByText } = render(Portfolio);
+		await waitFor(() => expect(app.ProjectsOverview).toHaveBeenCalled());
+		await fireEvent.click(getByRole('button', { name: 'Run rollup' }));
+		await findByText('Remaining');
+		if (notice) expect(queryByText(notice)).toBeTruthy();
+		else expect(queryByText(/could not be read/)).toBeNull();
+	});
+
 	it('uses the index flag, so a zero SPI with a positive plan is 0.00 and an undefined CPI is n/a', async () => {
 		session.user = { username: 'alice', display_name: 'Alice', data_dir: '', created_at: '', last_login: '', is_admin: false };
 		const app = setApp({

@@ -210,12 +210,7 @@ func (a *App) CreateProject(name, description, countryCode, timeZone string) (Pr
 		return ProjectFile{}, err
 	}
 
-	d, err := db.InitEncryptedDB(path, dek)
-	if err != nil {
-		removeUnusedProjectFolder(path)
-		return ProjectFile{}, err
-	}
-	if _, err := d.UpsertProject(db.Project{
+	d, _, err := createProjectDatabase(path, dek, db.Project{
 		Name:        name,
 		Description: description,
 		Status:      "planning",
@@ -223,8 +218,8 @@ func (a *App) CreateProject(name, description, countryCode, timeZone string) (Pr
 		Owner:       user.Username,
 		CountryCode: countryCode,
 		TimeZone:    timeZone,
-	}); err != nil {
-		_ = d.Close()
+	})
+	if err != nil {
 		return ProjectFile{}, err
 	}
 	a.applyGlobalDefaults(d)
@@ -967,11 +962,22 @@ func projectFolderSafe(name string) string {
 	return strings.NewReplacer("?", "_", "#", "_").Replace(name)
 }
 
-// removeUnusedProjectFolder removes the folder newProjectPath reserved for
-// path when the project could not be created in it. os.Remove deletes only an
-// empty folder, so nothing the database did manage to write is lost.
-func removeUnusedProjectFolder(path string) {
-	_ = os.Remove(filepath.Dir(path))
+// createProjectDatabase creates the project p at path, in the folder that
+// newProjectPath reserved for it, and returns it open. If that fails, the
+// database files it wrote and the folder are removed: a database without its
+// project record would be listed as a project that cannot be read.
+func createProjectDatabase(path string, dek []byte, p db.Project) (*db.Database, db.Project, error) {
+	d, err := db.InitEncryptedDB(path, dek)
+	if err == nil {
+		if p, err = d.UpsertProject(p); err == nil {
+			return d, p, nil
+		}
+		_ = d.Close()
+	}
+	if removeErr := removeProjectFiles(path, filepath.Dir(filepath.Dir(path))); removeErr != nil {
+		log.Printf("the files of a project that was not created were left: %v", removeErr)
+	}
+	return nil, db.Project{}, err
 }
 
 // reserveProjectFolder atomically creates one project folder under dir. The
@@ -1676,7 +1682,9 @@ func (a *App) GetProjectMeta() (ProjectMetaWire, error) {
 	return projectMetaWire(p), nil
 }
 
-// UpdateProjectMeta upserts the project metadata.
+// UpdateProjectMeta saves the open project's metadata. It refuses the ID of
+// any other project, or none: that would add a second project record to the
+// open file, which nothing shows.
 func (a *App) UpdateProjectMeta(wire ProjectMetaWire) (ProjectMetaWire, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -1685,6 +1693,13 @@ func (a *App) UpdateProjectMeta(wire ProjectMetaWire) (ProjectMetaWire, error) {
 	p, err := projectFromMetaWire(wire)
 	if err != nil {
 		return ProjectMetaWire{}, err
+	}
+	open, err := d.GetProject()
+	if err != nil {
+		return ProjectMetaWire{}, err
+	}
+	if p.ID != open.ID {
+		return ProjectMetaWire{}, errors.New("these settings belong to a project that is not open, so they were not saved")
 	}
 	if p.TimeZone == "" {
 		p.TimeZone = calendar.DefaultTimeZone(p.CountryCode)

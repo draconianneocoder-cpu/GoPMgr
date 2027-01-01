@@ -200,6 +200,28 @@ describe('_layered_editor_shell stale-levelling note', () => {
   });
 });
 
+// REL-90. Overbooking is then marked against full-time capacity, so the
+// editor says which marks cannot be relied on, until capacity reads again.
+// Only CPM and Gantt layouts report it; NetworkEditor only mounts the shell.
+describe('_layered_editor_shell unread capacity', () => {
+  it('says so until a layout reads the capacity', async () => {
+    let unread = true;
+    const app = installApp({
+      LayoutChart: vi.fn(async () => ({
+        ...(unread ? { capacity_unread: true } : {}),
+        body: { layout: { nodes: [], edges: [], width: 200, height: 80 }, doc: { nodes: [], edges: [] } },
+      })),
+    });
+    const { findByText, getByRole, queryByText } = render(NetworkEditor);
+    const notice = /^Resource capacity could not be read/;
+    expect(await findByText(notice)).toBeTruthy();
+    unread = false;
+    await fireEvent.click(getByRole('button', { name: '+ Node' }));
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(queryByText(notice)).toBeNull());
+  });
+});
+
 // REL-03. The shell replaces its document with the one a layout returns
 // (PERT and CPM annotate nodes). A layout requested before the user typed
 // came back after it and put the old label back on screen; auto-save then

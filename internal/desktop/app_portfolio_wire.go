@@ -14,7 +14,10 @@ import (
 // totals are canonical decimal strings, so the renderer cannot round a large
 // aggregate or derive a money value with JavaScript arithmetic.
 type PortfolioSummaryWire struct {
-	ProjectCount                    int     `json:"project_count"`
+	ProjectCount int `json:"project_count"`
+	// UnreadableProjectCount counts the projects no total includes, because
+	// they could not be opened.
+	UnreadableProjectCount          int     `json:"unreadable_project_count"`
 	EVMProjectCount                 int     `json:"evm_project_count"`
 	EVMUnavailableProjectCount      int     `json:"evm_unavailable_project_count"`
 	AsOfDate                        string  `json:"as_of_date"`

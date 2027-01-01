@@ -288,6 +288,10 @@ export const en = {
   'sigma.solutions.remove': 'Remove solution {number}',
   'sigma.voc.remove': 'Remove entry {number}',
 
+  'portfolio.unreadable': {
+    one: '{count} project could not be read, so no total here includes it.',
+    other: '{count} projects could not be read, so no total here includes them.',
+  },
   'portfolio.analyticsFailed': 'Analytics failed: {error}',
   'portfolio.importFailed': 'Import failed: {error}',
   'portfolio.importTruncated': 'The file has more rows than this. Only the first {count} were read.',
@@ -565,6 +569,8 @@ export const en = {
     'Levelling does not avoid constraint dates while it places tasks. Add capacity, change the constraint, or clear the levelled start of: {labels}.',
   'leveling.stale': 'The schedule changed since levelling. Level again to update the levelled starts.',
   'leveling.stale.dismiss': 'Dismiss',
+  'leveling.capacityUnread':
+    'Resource capacity could not be read. Overbooking is marked as if everyone had full-time capacity, and levelling is not possible.',
   'leveling.noneShifted': 'No tasks could be shifted into free capacity',
   'leveling.alreadyLevel': 'Already level: nothing moved',
   'leveling.stillOverallocated': {

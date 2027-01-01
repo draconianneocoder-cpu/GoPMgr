@@ -25,6 +25,10 @@ type LayoutResult struct {
 	Title    string          `json:"title"`
 	TimeZone string          `json:"time_zone,omitempty"`
 	Body     json.RawMessage `json:"body"`
+	// CapacityUnread is set by the caller when the project's resource capacity
+	// could not be read: the dates hold, but overbooking was checked against
+	// full-time capacity and levelling cannot run.
+	CapacityUnread bool `json:"capacity_unread,omitempty"`
 }
 
 // ErrEngineNotImplemented is the defensive default returned by Layout

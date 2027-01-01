@@ -55,6 +55,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The layout's annotated document says when the schedule changed since
   // levelling; the editor keeps its own stored document.
   let levellingStale = $state(false);
+  let capacityUnread = $state(false);
   let staleDismissed = $state(false);
   const baselineChartId = $derived(chart?.id ?? null);
   const baseline = createScheduleBaseline(() => baselineChartId);
@@ -123,6 +124,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const body = r.layout.body as { layout: GanttLayout; doc?: { levelling_stale?: boolean } };
       layout = body.layout;
       levellingStale = !!body.doc?.levelling_stale;
+      capacityUnread = !!r.layout.capacity_unread;
       if (!levellingStale) staleDismissed = false;
       void baseline.compare();
     }
@@ -416,6 +418,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <span class="text-xs text-amber-300" role="status">
         {#if withoutDuration > 0}{t('chart.noDuration.count', { count: withoutDuration })}{/if}
       </span>
+      {#if capacityUnread}<span class="text-xs text-amber-300" role="status">{t('leveling.capacityUnread')}</span>{/if}
       {#if levellingStale && !staleDismissed}
         <span class="flex items-center gap-2 text-xs text-amber-300" role="status">
           {t('leveling.stale')}

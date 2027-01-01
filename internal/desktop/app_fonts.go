@@ -193,17 +193,7 @@ func (a *App) ExportProjectICS(includeHolidays bool) (string, error) {
 	}
 	if includeHolidays {
 		cal := calendar.For(p.CountryCode)
-		// Span the calendar over the project's window, or a default
-		// of one year backward + one year forward when dates are
-		// blank.
-		from := time.Now().AddDate(-1, 0, 0)
-		to := time.Now().AddDate(1, 0, 0)
-		if t, ok := parseISODate(p.StartDate); ok {
-			from = t
-		}
-		if t, ok := parseISODate(p.EndDate); ok {
-			to = t
-		}
+		from, to := holidayWindow(p.StartDate, p.EndDate, time.Now())
 		if spec, err = export.AppendHolidayEvents(spec, cal, from, to); err != nil {
 			return "", err
 		}
@@ -236,13 +226,26 @@ func countryCodeOrDefault(c string) string {
 	return c
 }
 
-func parseISODate(s string) (time.Time, bool) {
-	if s == "" {
-		return time.Time{}, false
+// holidayWindow returns the days to list holidays for: the project's own.
+// A blank end is a year after today or after the start, whichever is later,
+// and a blank start a year before today or the end, whichever is earlier.
+func holidayWindow(start, end string, now time.Time) (from, to time.Time) {
+	now = calendarDay(now)
+	from, hasStart := projectCalendarDay(start)
+	to, hasEnd := projectCalendarDay(end)
+	if !hasStart {
+		from = now
+		if hasEnd && to.Before(now) {
+			from = to
+		}
+		from = from.AddDate(-1, 0, 0)
 	}
-	t, err := time.Parse("2006-01-02", s)
-	if err != nil {
-		return time.Time{}, false
+	if !hasEnd {
+		to = now
+		if hasStart && from.After(now) {
+			to = from
+		}
+		to = to.AddDate(1, 0, 0)
 	}
-	return t, true
+	return from, to
 }

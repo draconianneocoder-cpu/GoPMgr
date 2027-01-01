@@ -225,6 +225,7 @@ not routed directly.
   // The stale-levelling note can be dismissed; it returns the next time
   // the schedule goes stale after being current.
   let staleDismissed = $state(false);
+  let capacityUnread = $state(false);
   $effect(() => {
     if (!doc.levelling_stale) staleDismissed = false;
   });
@@ -339,6 +340,7 @@ not routed directly.
         void refreshLayout();
         return;
       }
+      capacityUnread = !!res.capacity_unread;
       // For layered kinds the body shape is {layout, doc}.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
@@ -606,6 +608,7 @@ not routed directly.
         </div>
       {/if}
       <div class="text-xs text-amber-300" role="status">
+        {#if capacityUnread}<p class="mb-2">{t('leveling.capacityUnread')}</p>{/if}
         {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
       </div>
       {#if !chart}

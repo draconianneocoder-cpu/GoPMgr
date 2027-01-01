@@ -4,6 +4,8 @@
 package desktop
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -321,5 +323,64 @@ func TestBuildTimelineOpenProject(t *testing.T) {
 
 	if _, err := app.BuildTimeline(); err != nil {
 		t.Fatalf("BuildTimeline: %v", err)
+	}
+}
+
+// A save that names another project, or none, is refused. Stored, it would be
+// a second project record in the open file, reported as saved and never shown.
+func TestUpdateProjectMetaRefusesAnotherProject(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Proj")
+	before, err := app.GetProjectMeta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(table string) (n int) {
+		t.Helper()
+		if err := app.requireDB().Conn.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	events := count("audit_events")
+	for _, id := range []string{"prj_other", ""} {
+		changed := before
+		changed.ID, changed.Name = id, "Other"
+		if saved, err := app.UpdateProjectMeta(changed); err == nil || saved != (ProjectMetaWire{}) {
+			t.Errorf("UpdateProjectMeta(id %q) = %+v, %v; want a refusal", id, saved, err)
+		}
+	}
+	if got := count("project"); got != 1 {
+		t.Errorf("%d project records, want 1", got)
+	}
+	if got := count("audit_events"); got != events {
+		t.Errorf("%d audit events, want %d", got, events)
+	}
+	if after, err := app.GetProjectMeta(); err != nil || after != before {
+		t.Errorf("project = %+v, %v; want %+v", after, err, before)
+	}
+}
+
+// A project that could not be created leaves nothing behind. Its database
+// without a project record would be listed as a project that cannot be read.
+func TestCreateProjectDatabaseLeavesNothingWhenItFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path, err := newProjectPath(dir, "Proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _, err := createProjectDatabase(path, bytes.Repeat([]byte{7}, 32), db.Project{Name: "Proj", CurrencyCode: "not a currency"})
+	if err == nil {
+		_ = d.Close()
+		t.Fatal("a project with an invalid currency was created")
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil || len(left) != 0 {
+		t.Fatalf("left behind: %v, %v; want nothing", left, err)
 	}
 }

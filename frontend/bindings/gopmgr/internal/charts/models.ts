@@ -98,4 +98,11 @@ export interface LayoutResult {
     "title": string;
     "time_zone"?: string;
     "body": json$0.RawMessage;
+
+    /**
+     * CapacityUnread is set by the caller when the project's resource capacity
+     * could not be read: the dates hold, but overbooking was checked against
+     * full-time capacity and levelling cannot run.
+     */
+    "capacity_unread"?: boolean;
 }

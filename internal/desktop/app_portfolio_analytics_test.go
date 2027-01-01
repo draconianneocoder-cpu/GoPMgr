@@ -5,6 +5,7 @@ package desktop
 
 import (
 	"context"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -105,5 +106,52 @@ func setPortfolioProjectCurrency(t *testing.T, app *App, path, currency string) 
 	}
 	if err := app.CloseProject(); err != nil {
 		t.Fatalf("CloseProject: %v", err)
+	}
+}
+
+// The totals leave out a project that cannot be read, so the summary counts
+// it: one whose file does not open, and one that opens without its project
+// record.
+func TestRunPortfolioAnalyticsCountsProjectsItCannotRead(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	app.ctx = context.Background()
+	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	acceptNoRecoveryCodes(t, app)
+	paths := map[string]string{}
+	for _, name := range []string{"Readable", "Damaged", "Empty"} {
+		p, err := app.CreateProject(name, "", "", "")
+		if err != nil {
+			t.Fatalf("CreateProject(%s): %v", name, err)
+		}
+		paths[name] = p.Path
+	}
+	got, err := app.RunPortfolioAnalytics()
+	if err != nil || got.ProjectCount != 3 || got.UnreadableProjectCount != 0 {
+		t.Fatalf("all readable: %+v, %v; want 3 projects, 0 unreadable", got, err)
+	}
+
+	if err := os.WriteFile(paths["Damaged"], []byte(strings.Repeat("not a project ", 1000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = app.RunPortfolioAnalytics()
+	if err != nil || got.ProjectCount != 2 || got.UnreadableProjectCount != 1 {
+		t.Fatalf("one damaged file: %+v, %v; want 2 projects, 1 unreadable", got, err)
+	}
+
+	if _, err := app.OpenProject(paths["Empty"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.requireDB().Conn.Exec(`DELETE FROM project`); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.CloseProject(); err != nil {
+		t.Fatal(err)
+	}
+	got, err = app.RunPortfolioAnalytics()
+	if err != nil || got.ProjectCount != 1 || got.UnreadableProjectCount != 2 {
+		t.Fatalf("one damaged, one without its record: %+v, %v; want 1 project, 2 unreadable", got, err)
 	}
 }

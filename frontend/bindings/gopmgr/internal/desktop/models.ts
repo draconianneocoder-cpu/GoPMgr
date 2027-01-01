@@ -510,6 +510,12 @@ export interface OpenProjectCheck {
  */
 export interface PortfolioSummaryWire {
     "project_count": number;
+
+    /**
+     * UnreadableProjectCount counts the projects no total includes, because
+     * they could not be opened.
+     */
+    "unreadable_project_count": number;
     "evm_project_count": number;
     "evm_unavailable_project_count": number;
     "as_of_date": string;

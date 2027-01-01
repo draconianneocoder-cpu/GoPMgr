@@ -93,3 +93,26 @@ func newSameFileProjectScopeFixture(t *testing.T) (*App, *db.Database, db.Projec
 	}
 	return app, d, openProject
 }
+
+func TestSaveScenarioRejectsForeignProjectRowInSameFile(t *testing.T) {
+	t.Parallel()
+	app, d, openProject := newSameFileProjectScopeFixture(t)
+	foreign, err := d.SaveScenario(db.Scenario{ProjectID: "prj-foreign", Name: "Foreign"})
+	if err != nil {
+		t.Fatalf("seed foreign scenario: %v", err)
+	}
+	if _, err := app.SaveScenario(foreign); !errors.Is(err, db.ErrNoScenario) {
+		t.Fatalf("SaveScenario(foreign) error = %v, want db.ErrNoScenario", err)
+	}
+	if got, err := d.GetScenario(foreign.ID); err != nil || got.ProjectID != "prj-foreign" {
+		t.Fatalf("foreign scenario = %+v, %v; want it left in its project", got, err)
+	}
+	saved, err := app.SaveScenario(db.Scenario{ProjectID: "prj-foreign", Name: "Owned"})
+	if err != nil || saved.ProjectID != openProject.ID {
+		t.Fatalf("SaveScenario(new) = %+v, %v; want project %q", saved, err, openProject.ID)
+	}
+	saved.Name = "Renamed"
+	if renamed, err := app.SaveScenario(saved); err != nil || renamed.Name != "Renamed" {
+		t.Fatalf("SaveScenario(own) = %+v, %v; want it renamed", renamed, err)
+	}
+}

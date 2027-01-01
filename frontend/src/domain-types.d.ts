@@ -345,6 +345,8 @@ declare global {
 
   interface PortfolioSummary {
     project_count: number;
+    /** Projects that could not be read; no total includes them. */
+    unreadable_project_count: number;
     evm_project_count: number;
     evm_unavailable_project_count: number;
     as_of_date: string;
@@ -518,6 +520,8 @@ interface CostSummary {
     title: string;
 	  time_zone?: string;
     body: unknown;
+    /** Overbooking was checked against full-time capacity (REL-90). */
+    capacity_unread?: boolean;
   }
 
   interface DocumentDefinition {

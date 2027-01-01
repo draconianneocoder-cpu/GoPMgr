@@ -32,7 +32,7 @@ func TestParseMoneyDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
 
 func TestParseQuantityDecimalRejectsNonCanonicalOrUnsafeInput(t *testing.T) {
 	t.Parallel()
-	for _, input := range []string{"1.2345", "1e2", "NaN", " 1.000", "9,000.000", "-1.000", "-0.001", "01.000"} {
+	for _, input := range []string{"1.2345", "1e2", "NaN", " 1.000", "9,000.000", "-1.000", "-0.001", "01.000", "0", "0.000"} {
 		if _, err := parseQuantityDecimal(input); err == nil {
 			t.Errorf("parseQuantityDecimal(%q) accepted invalid input", input)
 		}

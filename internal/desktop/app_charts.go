@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -226,13 +227,18 @@ func layoutChartForProject(d *db.Database, c db.Chart, proj db.Project) (charts.
 		projectStart time.Time
 		isWorkday    kernel.WorkdayFunc
 		capacityPlan kernel.ResourceCapacityPlan
+		capacityErr  error
 		context      string
 	)
-	if start, ok := parseProjectDate(proj.StartDate); ok {
+	if start, ok := parseProjectDate(proj.StartDate); ok && isScheduleKind(c.Kind) {
 		projectStart = start
 		isWorkday = calendar.For(proj.CountryCode).IsWorkday
-		capacityPlan = resourceCapacityPlan(d, proj.ID)
-		if doc, err := dag.ParseLayered(c.Data); err == nil {
+		// The dates do not depend on capacity, so the diagram, the timeline
+		// and the calendar export go on without it. The result says so, and
+		// without a context it does not call the levelling out of date.
+		if capacityPlan, capacityErr = resourceCapacityPlan(d, proj.ID); capacityErr != nil {
+			log.Printf("layout: %v", capacityErr)
+		} else if doc, err := dag.ParseLayered(c.Data); err == nil {
 			context = levellingContext(proj, capacityPlan, doc)
 		}
 	}
@@ -243,6 +249,7 @@ func layoutChartForProject(d *db.Database, c db.Chart, proj db.Project) (charts.
 	}
 	res.Title = c.Title
 	res.TimeZone = proj.TimeZone
+	res.CapacityUnread = capacityErr != nil
 	return res, nil
 }
 
@@ -749,7 +756,10 @@ func (a *App) LevelChartResources(chartID string, strategy string, priorityCriti
 		return LevelResult{}, err
 	}
 	kernel.ApplyConstraintDates(levelled, start, cal.IsWorkday)
-	capacity := resourceCapacityPlan(d, proj.ID)
+	capacity, err := resourceCapacityPlan(d, proj.ID)
+	if err != nil {
+		return LevelResult{}, err
+	}
 	levelOutcome, levelErr := kernel.LevelResourcesWithOptions(
 		levelled, capacity,
 		kernel.LevelingOptions{
@@ -921,7 +931,10 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 		return SplitLevelingPreview{}, errors.New("chart has no tasks")
 	}
 	kernel.ApplyConstraintDates(tasks, start, cal.IsWorkday)
-	plan := resourceCapacityPlan(d, proj.ID)
+	plan, err := resourceCapacityPlan(d, proj.ID)
+	if err != nil {
+		return SplitLevelingPreview{}, err
+	}
 	outcome, err := kernel.LevelResourcesWithOptions(tasks, plan, kernel.LevelingOptions{AllowSplitting: true})
 	if errors.Is(err, kernel.ErrSchedulingCycle) {
 		return SplitLevelingPreview{}, errors.New("chart contains a dependency cycle")
@@ -929,7 +942,7 @@ func (a *App) PreviewSplitLeveling(chartID string) (SplitLevelingPreview, error)
 	// ErrLevelingHorizonExceeded is expected when demand is truly infeasible;
 	// the remaining breaches are reported below. Any other error is fatal.
 	if err != nil && !errors.Is(err, kernel.ErrLevelingHorizonExceeded) {
-		return SplitLevelingPreview{}, err
+		return SplitLevelingPreview{}, scheduleTooLongErr(err)
 	}
 
 	labelByID := make(map[string]string, len(doc.Nodes))
@@ -1034,7 +1047,11 @@ func (a *App) GenerateResourceHistogram(chartID string) (db.Chart, error) {
 	}
 	sort.Strings(resources)
 
-	capacityProfiles := kernel.ResourceCapacityProfiles(resourceCapacityPlan(d, proj.ID), resources, horizon)
+	capacity, err := resourceCapacityPlan(d, proj.ID)
+	if err != nil {
+		return db.Chart{}, err
+	}
+	capacityProfiles := kernel.ResourceCapacityProfiles(capacity, resources, horizon)
 	text := profileTextBytes(usage) + profileTextBytes(capacityProfiles)
 	if err := memory.admitHistogram(scheduleMemory, values, text); err != nil {
 		return db.Chart{}, err
@@ -1423,8 +1440,12 @@ func prepareMSPDIImport(d *db.Database, data []byte, options export.MSPDIImportO
 	}
 	levelled := applyImportedLevelingDelays(&doc, &imported, startProj)
 	if levelled {
+		capacity, err := resourceCapacityPlan(d, proj.ID)
+		if err != nil {
+			return preparedMSPDIImport{}, fmt.Errorf("this file was not imported: %w", err)
+		}
 		layered := dag.LayeredDocument{Nodes: doc.Nodes, Edges: doc.Edges}
-		doc.LevelledInputs = dag.LevellingInputsDigest(layered, levellingContext(startProj, resourceCapacityPlan(d, proj.ID), layered))
+		doc.LevelledInputs = dag.LevellingInputsDigest(layered, levellingContext(startProj, capacity, layered))
 	}
 
 	blob, err := json.Marshal(doc)
