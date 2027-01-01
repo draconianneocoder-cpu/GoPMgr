@@ -212,7 +212,7 @@ event logging.
 | `admin_test.go` | 9 | `NewService`, `SecureArchive` (incl. the `GoPMgr_Archive_` prefix — renamed from `PMForge_Archive_`, see `b1c8336`; settings-load failure; `CertPath`-bundling failure), `RecordSignature`, `LogSignatureFailure` | fault-injection, fixture, closed-DB | `SecureArchive` must fail closed on every stage that can fail: if settings can't be loaded, if the saved certificate can't be bundled, or if the success audit row can't be written (in which case the just-created archive file must be deleted rather than left as an unaudited artifact). A signed file may be released only if `RecordSignature` succeeds, so a refusal by the audit trail or by the plain log, or an unknown document, is returned and leaves nothing in either (2026-12-22). A failure still reaches one log when the other refuses it. Two error branches are knowingly untested. Encoding three strings as JSON cannot fail. The other is an `os.Remove` double fault (removing an unaudited archive fails too): forcing it needs a directory permission that would also block archive creation itself, so no portable test reaches it — see the in-code comment at `workflow.go`'s `SecureArchive`. **2026-09-01**: `TestSecureArchive_CertBundlingError_PreservesStructuredReport` pins the fix changing the `ARCHIVAL_BUNDLE_ERROR` branch from `fmt.Errorf("...: %s", report.Message)` to `%w` on `report.ToError()` — without it, `debug.Report(err)` returned `false` for the one branch covering every `debug.Wrap` site inside `CreateArchivalBundle` (`internal/db/backup.go`), silently defeating the new diagnostics wiring for its most likely real failure (disk full, unreadable cert, zip write error). |
 | `admin_test.go` (2026-11-11 addition) | 1 of the 9 | `SecureArchive`'s `includeSigningCert` | integration, fault-seeded | The signing certificate file holds the private key. Without the opt-in the archive has no `certs/` entry, the certificate bytes appear in no entry, the manifest lists none and the audit record does not mention one; with it, all three carry it. Ignoring the flag, or dropping the audit note, each fails the test. |
 
-## `internal/agile` — 96.4%
+## `internal/agile` — 96.2%
 
 Agile/Software-Dev Pack: Kanban boards, backlog, sprints, DORA metrics.
 
@@ -299,7 +299,7 @@ Chart taxonomy/dispatch layer: 22 chart kinds routed to one of 4 layout engines 
 | `validate_test.go` (added 2026-12-28) | 2 | `Validate` gives the error that `Layout` gives, for schedules with a cycle, an own successor, an ID used twice, values beyond the limit and text that is not JSON; of a CPM or Gantt chart it makes no layout (MR-0) | table-driven comparison with `Layout`, allocation, fault seeding | Every save and MSPDI import depends on it: a missed error would store a chart that the editor cannot show. Three planted faults were caught. That `App.SaveChart` calls it, and not `Layout`, has no test, because the difference is only memory and time |
 | `engines_schedule_test.go` | 4 | `LayoutWithSchedulePlan` (CPM date-anchoring dispatch); CPM and Gantt layouts, anchored or not, report stale levelling (2026-11-21) | unit | Only CPM charts anchor to real dates; other DAG-family charts must delegate to plain layout, and a zero project start must fall back safely rather than producing garbage dates. |
 
-## `internal/charts/dag` — 96.6%
+## `internal/charts/dag` — 96.7%
 
 DAG-family chart engines: WBS, CPM/Network/PERT, layered (Workflow-adjacent), Fishbone, causal tree.
 
@@ -329,7 +329,7 @@ Flow-family chart engines: Workflow, Activity diagrams.
 | --- | --- | --- | --- | --- |
 | `flow_test.go` (extended 2026-12-29) | 35 | REL-71: for 300 random diagrams of every shape, no node lies over another, outside its lane or above a step it follows, and lanes adjoin; many unlinked steps stay four wide; memory follows the steps, not ranks times lanes. `Parse`/`Layout`/`Encode` for Workflow and Activity diagrams, swimlane assignment, shape resolution | table-driven, round-trip | Layering (rank assignment) must handle diamonds and cycles correctly; nodes with no assigned swimlane must get a default lane rather than vanish from the rendered diagram. |
 
-## `internal/charts/matrix` — 90.4%
+## `internal/charts/matrix` — 91.2%
 
 Matrix-family chart engines: RACI, Risk Matrix, Stakeholder, SWOT, generic matrix.
 
@@ -341,7 +341,7 @@ Matrix-family chart engines: RACI, Risk Matrix, Stakeholder, SWOT, generic matri
 | `stakeholder_test.go` | 10 | Stakeholder power/interest quadrant placement | table-driven, property | Every stakeholder must land in exactly one of four labeled quadrants and stay within the unit canvas regardless of input scale; sort order must be deterministic (alphabetical) so re-renders don't jitter. |
 | `swot_test.go` | 6 | SWOT four-quadrant layout | table-driven | The four SWOT categories must always render in the same canonical grid position regardless of how many items are in each. |
 
-## `internal/charts/pdfrender` — 93.1%
+## `internal/charts/pdfrender` — 93.6%
 
 Renders chart layouts directly into PDF via `gofpdf`. **Known low-coverage
 package — Phase 3 (Go construction tier) candidate.** Coverage was closed
@@ -758,7 +758,7 @@ Encrypted, append-only per-user log of project deletions (`<data dir>/deletions.
 | --- | --- | --- | --- | --- |
 | `internal/deletionlog/log_test.go` (added 2026-09-23) | 8 | `Open`, `Requested`, `Deleted`, `Failed`, `List` | unit, fault-injection | A deletion record must outlive the project, stay private, and never be rewritten. The tests prove a request and its outcome survive a reopen and list newest first; only one outcome per known request; `UPDATE` and `DELETE` are refused by triggers; the connection that writes the `requested` entry, whether the first or a later one, runs with `synchronous` = FULL and, since 2026-12-22, `fullfsync` on, and a connection with less is refused (this proves the settings; a real power loss is not tested); the file is SQLCipher-encrypted, 0600, and unreadable with another key; `?`/`#` in the path is refused, since the path is part of the DSN; and writes on a closed log fail. Seeding NORMAL sync, removing the update trigger, the second-outcome guard, or the DSN guard each failed a test. So did leaving `fullfsync` off, setting it only on the connection `Open` uses, and removing the check that reads it back. The uncovered lines are driver, entropy, and chmod failure returns. An entry's ID is a version 7 UUID (2026-12-24). |
 
-## `internal/documents` — 75.8%
+## `internal/documents` — 75.6%
 
 25 document kinds (Charter, Risk Register, Status Report, etc.): registry, default content, PDF rendering.
 
@@ -1210,7 +1210,7 @@ Plain-text printing through the operating system's print service, for the admini
 | --- | --- | --- | --- | --- |
 | `printing_test.go` (added 2026-10-07) | 13 | `parseCUPSPrinters`, `cupsConnection`, `parseWindowsPrinters`, `sortDefaultFirst`, `printFor`, `printCommand`, the real runner's error path | unit (fixtures), fake runner, one real `lp` refusal | From real-shaped `lpstat -v` and `-d` output, printers that write to a file (`cups-pdf:`, `file:`, `hpfax:`) are left out, the rest are labeled local (USB, IPP over USB) or network (IPP, DNS-SD shared), and the default is marked; from Windows `Win32_Printer` output, Microsoft Print to PDF, XPS, OneNote, Fax, and `FILE:` are left out and WSD or `\\server` ports count as network. Printers connected to this computer come before network ones, the default first within each group, so the picker's first choice keeps the code local. The Windows listing joins fields with `[char]9`: an earlier version used PowerShell's `` `t `` inside single quotes, where it is not an escape, so no Windows printer would ever have parsed (found at final review; the fixtures had real tabs, so only a test of the script itself catches it). On macOS, Linux, and Windows the text goes only on standard input, never in an argument, the title, or the environment; on Windows the printer name goes only in the environment, never in the script. A printer not in the listing (including a filtered PDF queue or an option-looking name) is refused before anything runs; the service's own error is returned; no `lpstat` means unsupported. On a computer with `lp`, a print to a missing queue is refused by the real service. The Windows path has not been run on Windows (owner decision: ships marked unverified). Seven seeds (accepting an unlisted printer, not filtering CUPS or Windows file printers, putting the text in the title, putting the Windows printer name in the script, losing the Windows tab join, and ranking a network default first) each fail. **Limits (2026-12-23, REL-28):** more than 1 MiB of listing is an error rather than a shorter list, a long message is cut at 4 KiB, and a process left behind cannot hold up the call or make an accepted job look failed; a Windows printer that was renamed is left out if its driver writes files. `TestWindowsPowerShellWritesUTF8` runs only on Windows. Eleven faults planted in this and the redirect rule were each caught. |
 
-## `internal/reporting` — 83.5%
+## `internal/reporting` — 82.8%
 
 Application-level combined-report orchestration over an already-open project
 database. It resolves report inputs, records quality findings, embeds optional
