@@ -230,7 +230,7 @@ func layoutChartForProject(d *db.Database, c db.Chart, proj db.Project) (charts.
 		capacityErr  error
 		context      string
 	)
-	if start, ok := parseProjectDate(proj.StartDate); ok {
+	if start, ok := parseProjectDate(proj.StartDate); ok && isScheduleKind(c.Kind) {
 		projectStart = start
 		isWorkday = calendar.For(proj.CountryCode).IsWorkday
 		// The dates do not depend on capacity, so the diagram, the timeline

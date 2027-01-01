@@ -1180,6 +1180,14 @@ func TestUnreadableCapacityIsNotTakenAsFullTime(t *testing.T) {
 			if _, err := app.BuildTimeline(); err != nil {
 				t.Errorf("timeline: %v", err)
 			}
+			// A network diagram marks no overbooking and is never levelled.
+			network, err := d.SaveChart(db.Chart{ProjectID: "project-1", Kind: "network", Title: "Network", Data: `{"nodes":[{"id":"A","label":"A"}],"edges":[]}`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if layout, err := app.LayoutChart(network.ID); err != nil || layout.CapacityUnread {
+				t.Errorf("network diagram: unread %v, %v; want no report about capacity", layout.CapacityUnread, err)
+			}
 		})
 	}
 }

@@ -230,6 +230,7 @@ func countryCodeOrDefault(c string) string {
 // A blank end is a year after today or after the start, whichever is later,
 // and a blank start a year before today or the end, whichever is earlier.
 func holidayWindow(start, end string, now time.Time) (from, to time.Time) {
+	now = calendarDay(now)
 	from, hasStart := projectCalendarDay(start)
 	to, hasEnd := projectCalendarDay(end)
 	if !hasStart {

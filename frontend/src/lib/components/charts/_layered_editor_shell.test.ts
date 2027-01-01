@@ -202,6 +202,7 @@ describe('_layered_editor_shell stale-levelling note', () => {
 
 // REL-90. Overbooking is then marked against full-time capacity, so the
 // editor says which marks cannot be relied on, until capacity reads again.
+// Only CPM and Gantt layouts report it; NetworkEditor only mounts the shell.
 describe('_layered_editor_shell unread capacity', () => {
   it('says so until a layout reads the capacity', async () => {
     let unread = true;

@@ -589,3 +589,22 @@ func TestMoveTimelineEntryReadsDatesWithTimes(t *testing.T) {
 		t.Errorf("an end on the start's own day: %v", err)
 	}
 }
+
+// The time of day of the export does not cost a day at either end.
+func TestHolidayWindowIsWholeDays(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 31, 20, 15, 0, 0, time.FixedZone("", -6*3600))
+	for _, tc := range []struct{ start, end, from, to string }{
+		{"", "2029-01-01", "2025-12-31", "2029-01-01"},
+		{"2020-01-01", "", "2020-01-01", "2027-12-31"},
+		{"", "", "2025-12-31", "2027-12-31"},
+	} {
+		from, to := holidayWindow(tc.start, tc.end, now)
+		if got, want := from.Format(time.RFC3339), tc.from+"T00:00:00Z"; got != want {
+			t.Errorf("start %q, end %q: from %s, want %s", tc.start, tc.end, got, want)
+		}
+		if got, want := to.Format(time.RFC3339), tc.to+"T00:00:00Z"; got != want {
+			t.Errorf("start %q, end %q: to %s, want %s", tc.start, tc.end, got, want)
+		}
+	}
+}

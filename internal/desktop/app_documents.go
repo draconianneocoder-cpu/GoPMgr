@@ -1179,7 +1179,12 @@ func projectCalendarDay(s string) (time.Time, bool) {
 	if !ok {
 		return time.Time{}, false
 	}
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true
+	return calendarDay(t), true
+}
+
+// calendarDay is the day t falls on where it was taken, as midnight UTC.
+func calendarDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 // loadCurrentProjectSchedule returns the best available schedule data
