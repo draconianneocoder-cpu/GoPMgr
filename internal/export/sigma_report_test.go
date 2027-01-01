@@ -20,10 +20,9 @@ import (
 // GenerateSigmaReportPDF is what the app exports through the save dialog:
 // it returns PDF bytes and touches no files.
 func TestGenerateSigmaReportPDFReturnsAPDF(t *testing.T) {
-	pdfBytes, err := GenerateSigmaReportPDF(
-		domain.Project{Title: "Line 3 / Scrap", BeltLevel: domain.BeltGreen, Phase: domain.PhaseDefine, Status: domain.StatusActive},
-		"USD", nil, nil, nil, nil, nil,
-	)
+	pdfBytes, err := GenerateSigmaReportPDF(domain.ReportData{
+		Project: domain.Project{Title: "Line 3 / Scrap", BeltLevel: domain.BeltGreen, Phase: domain.PhaseDefine, Status: domain.StatusActive},
+	}, "USD")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
@@ -115,7 +114,7 @@ func TestGenerateSigmaReportPDF_PrintsCostsInTheReportingCurrency(t *testing.T) 
 		{"JPY", "Cost (JPY)", "1,284,500"},
 	} {
 		t.Run(c.currency, func(t *testing.T) {
-			pdf, err := GenerateSigmaReportPDF(project, c.currency, nil, nil, nil, solutions, nil)
+			pdf, err := GenerateSigmaReportPDF(domain.ReportData{Project: project, Solutions: solutions}, c.currency)
 			if err != nil {
 				t.Fatalf("GenerateSigmaReportPDF: %v", err)
 			}
@@ -138,7 +137,7 @@ func TestGenerateSigmaReportPDF_PrintsCostsInTheReportingCurrency(t *testing.T) 
 
 func TestGenerateSigmaReportPDF_RejectsAMalformedCurrency(t *testing.T) {
 	for _, code := range []string{"", "eur", "EURO", "$"} {
-		if _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, code, nil, nil, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "reporting currency") {
+		if _, err := GenerateSigmaReportPDF(domain.ReportData{Project: domain.Project{Title: "Line 3"}}, code); err == nil || !strings.Contains(err.Error(), "reporting currency") {
 			t.Errorf("GenerateSigmaReportPDF(currency %q) error = %v, want a reporting currency error", code, err)
 		}
 	}
@@ -147,30 +146,50 @@ func TestGenerateSigmaReportPDF_RejectsAMalformedCurrency(t *testing.T) {
 // Every charter and fishbone section the user filled in prints, and a
 // fishbone category with no causes is left out.
 func TestGenerateSigmaReportPDF_PrintsEverySection(t *testing.T) {
-	pdf, err := GenerateSigmaReportPDF(
-		domain.Project{Title: "Line 3", Description: "Stamping scrap pilot"}, "USD",
-		&domain.Charter{ProblemStatement: "Scrap is 8%.", BusinessCase: "Saves 40 hours a month.", GoalStatement: "Scrap under 3% by Q4.",
+	pdf, err := GenerateSigmaReportPDF(domain.ReportData{
+		Project: domain.Project{Title: "Line 3", Description: "Stamping scrap pilot", Sponsor: "Di Plant", ProcessOwner: "Ed Press", BeltLead: "Flo Green"},
+		Charter: &domain.Charter{ProblemStatement: "Scrap is 8%.", BusinessCase: "Saves 40 hours a month.", GoalStatement: "Scrap under 3% by Q4.",
 			Sponsor: "Bea Jones", ScopeIn: []string{"Stamping"}, ScopeOut: []string{"Paint shop"}},
-		nil,
-		&domain.FishboneData{ProblemStatement: "Why is scrap high?", Branches: []domain.FishboneBranch{
+		SIPOC: &domain.SIPOCData{ProcessName: "Press line", ProcessScope: "Coil to bin", StartTrigger: "Coil loaded", EndTrigger: "Bin full",
+			Elements: []domain.SIPOCElement{
+				{Category: "supplier", Description: "Steel mill", Owner: "Ann Purchasing", Requirements: "Gauge within 1%"},
+				{Category: "output", Owner: "Cy Shipping"},
+			}},
+		VoC: &domain.VoCData{Entries: []domain.VoCEntry{{Priority: 3}, {Source: "Walk-through"}, {CustomerNeed: "No burrs", CTQ: "Burr height", LowerSpec: 0, UpperSpec: 0.125,
+			Measurement: "Profilometer", DataCollection: "Five parts a shift", Priority: 2, Source: "Complaint log"}}},
+		Fishbone: &domain.FishboneData{ProblemStatement: "Why is scrap high?", Branches: []domain.FishboneBranch{
 			{Category: "Material"},
-			{Category: "Machine", Causes: []domain.Cause{{Description: "Worn die"}}},
+			{Category: "Machine", Causes: []domain.Cause{{Description: "Worn die", IsRootCause: true, Evidence: "Die log of March"}, {Description: "Loose guide"}}},
 		}},
-		nil, nil)
+		Solutions:   []domain.Solution{{Title: "New die", Description: "Carbide insert"}, {Title: "Shim kit"}},
+		ControlPlan: []domain.ControlPlanItem{{ProcessStep: "Blanking", Metric: "Burr", MeasurementMethod: "Dial gauge"}, {ProcessStep: "Piercing"}},
+	}, "USD")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
 	text := sigmaPDFText(t, pdf)
 	for _, want := range []string{
-		"Stamping scrap pilot",
+		"Stamping scrap pilot", "Sponsor: Di Plant", "Process Owner: Ed Press", "Belt Lead: Flo Green",
+		"Problem Statement:", "Scrap is 8%.",
 		"Business Case:", "Saves 40 hours a month.",
 		"Goal Statement:", "Scrap under 3% by Q4.",
 		"Sponsor: Bea Jones", "In Scope:", "Stamping", "Out of Scope:", "Paint shop",
+		"Process: Press line", "Process Scope:", "Coil to bin", "Start Trigger:", "Coil loaded", "End Trigger:", "Bin full",
+		"Steel mill", "Owner:", "Ann Purchasing", "Requirements:", "Gauge within 1%", "Outputs", "(no description)", "Cy Shipping",
+		"Voice of Customer", "2. (no customer need)", "Walk-through", "3. No burrs", "CTQ:", "Burr height", "Lower Spec: 0", "Upper Spec: 0.125",
+		"Measurement:", "Profilometer", "Data Collection Plan:", "Five parts a shift", "Priority (1-5): 2", "Source:", "Complaint log",
 		"Problem:", "Why is scrap high?",
-		"Machine", "Worn die",
+		"Machine", "Worn die (root cause)", "Evidence:", "Die log of March", "Loose guide",
+		"Descriptions:", "New die: Carbide insert",
+		"Measurement Methods:", "Blanking, Burr: Dial gauge",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report is missing %q", want)
+		}
+	}
+	for _, absent := range []string{"Loose guide (root cause)", "Shim kit:", "Piercing:"} {
+		if strings.Contains(text, absent) {
+			t.Errorf("report prints %q", absent)
 		}
 	}
 	if strings.Contains(text, "Material") {
@@ -191,7 +210,7 @@ func TestGenerateSigmaReportPDF_PrintsACharterWithoutAProblemStatement(t *testin
 		{"out of scope", domain.Charter{ScopeOut: []string{"Paint shop"}}, []string{"Project Charter", "Paint shop"}, []string{"Problem Statement:"}},
 		{"empty", domain.Charter{}, nil, []string{"Project Charter"}},
 	} {
-		pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", &tc.charter, nil, nil, nil, nil)
+		pdf, err := GenerateSigmaReportPDF(domain.ReportData{Project: domain.Project{Title: "Line 3"}, Charter: &tc.charter}, "USD")
 		if err != nil {
 			t.Fatalf("%s: GenerateSigmaReportPDF: %v", tc.name, err)
 		}
@@ -209,15 +228,45 @@ func TestGenerateSigmaReportPDF_PrintsACharterWithoutAProblemStatement(t *testin
 	}
 }
 
-// A fishbone with categories but no causes gets no page at all.
-func TestGenerateSigmaReportPDF_SkipsAnEmptyFishbone(t *testing.T) {
-	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil,
-		&domain.FishboneData{ProblemStatement: "Why?", Branches: []domain.FishboneBranch{{Category: "Method"}}}, nil, nil)
-	if err != nil {
-		t.Fatalf("GenerateSigmaReportPDF: %v", err)
-	}
-	if text := sigmaPDFText(t, pdf); strings.Contains(text, "Fishbone Diagram") {
-		t.Error("report draws a fishbone page with no causes")
+// A tool someone only started prints what was typed, and one nobody filled in
+// gets no page. A new Voice of Customer entry starts at priority 3 and with
+// both limits at 0, which is not an entry.
+func TestGenerateSigmaReportPDF_PrintsOnlyToolsWithEntries(t *testing.T) {
+	empty := []domain.FishboneBranch{{Category: "Method"}}
+	for _, tc := range []struct {
+		name         string
+		data         domain.ReportData
+		want, absent []string
+	}{
+		{"untouched tools", domain.ReportData{
+			SIPOC:    &domain.SIPOCData{Elements: []domain.SIPOCElement{{Category: "input"}}},
+			VoC:      &domain.VoCData{Entries: []domain.VoCEntry{{Priority: 3}}},
+			Fishbone: &domain.FishboneData{Branches: empty},
+		}, nil, []string{"SIPOC Diagram", "Voice of Customer", "Fishbone Diagram"}},
+		{"a SIPOC scope alone", domain.ReportData{SIPOC: &domain.SIPOCData{ProcessScope: "Coil to bin"}},
+			[]string{"SIPOC Diagram", "Coil to bin"}, []string{"Process:"}},
+		{"a fishbone problem alone", domain.ReportData{Fishbone: &domain.FishboneData{ProblemStatement: "Why?", Branches: empty}},
+			[]string{"Fishbone Diagram", "Why?"}, []string{"Method"}},
+		{"a need without limits", domain.ReportData{VoC: &domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "No burrs", Priority: 3}}}},
+			[]string{"Voice of Customer", "No burrs"}, []string{"Spec:", "CTQ:", "Source:"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pdf, err := GenerateSigmaReportPDF(tc.data, "USD")
+			if err != nil {
+				t.Fatalf("GenerateSigmaReportPDF: %v", err)
+			}
+			text := sigmaPDFText(t, pdf)
+			for _, want := range tc.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("report is missing %q", want)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(text, absent) {
+					t.Errorf("report prints %q", absent)
+				}
+			}
+		})
 	}
 }
 

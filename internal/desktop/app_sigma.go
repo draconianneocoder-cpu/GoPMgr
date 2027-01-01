@@ -345,7 +345,7 @@ func (a *App) SigmaExportProjectReport(projectID string) (string, error) {
 	}
 	svc := a.requireSigmaSvc()
 
-	project, charter, sipoc, fishbone, solutions, controlPlan, err := svc.GetProjectReportData(projectID)
+	data, err := svc.GetProjectReportData(projectID)
 	if err != nil {
 		return "", err
 	}
@@ -359,11 +359,11 @@ func (a *App) SigmaExportProjectReport(projectID string) (string, error) {
 		return "", fmt.Errorf("sigma: read the project's reporting currency: %w", err)
 	}
 
-	pdfBytes, err := export.GenerateSigmaReportPDF(project, owner.CurrencyCode, charter, sipoc, fishbone, solutions, controlPlan)
+	pdfBytes, err := export.GenerateSigmaReportPDF(data, owner.CurrencyCode)
 	if err != nil {
 		return "", err
 	}
-	filename := fmt.Sprintf("sigma_report_%s_%s.pdf", sanitizeFilename(project.Title), time.Now().UTC().Format("20060102_150405"))
+	filename := fmt.Sprintf("sigma_report_%s_%s.pdf", sanitizeFilename(data.Project.Title), time.Now().UTC().Format("20060102_150405"))
 	path, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), filename, ".pdf", "Export Six Sigma project report")
 	if err != nil {
 		return "", err

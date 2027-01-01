@@ -24,30 +24,23 @@ var sigmaCostField = documents.Field{Label: "Cost", Money: true}
 // the destination (typically via a save dialog) and publishes the bytes
 // itself. currency is the project's reporting currency,
 // which labels and formats solution costs.
-func GenerateSigmaReportPDF(
-	project domain.Project,
-	currency string,
-	charter *domain.Charter,
-	sipoc *domain.SIPOCData,
-	fishbone *domain.FishboneData,
-	solutions []domain.Solution,
-	controlPlan []domain.ControlPlanItem,
-) ([]byte, error) {
+func GenerateSigmaReportPDF(data domain.ReportData, currency string) ([]byte, error) {
 	if !documents.IsCurrencyCode(currency) {
 		return nil, fmt.Errorf("sigma report: invalid reporting currency %q", currency)
 	}
 	pdf := pdfdoc.New("P", "mm", "A4", "")
 	registerPDFABaseline(pdf)
-	pdf.SetTitle("Six Sigma Project Report: "+project.Title, true)
+	pdf.SetTitle("Six Sigma Project Report: "+data.Project.Title, true)
 	pdf.SetAuthor("GoPMgr", true)
 	pdf.SetCreator("GoPMgr Sigma Report Generator", true)
 
-	generateReportCover(pdf, project)
-	generateCharterSection(pdf, charter)
-	generateSIPOCSection(pdf, sipoc)
-	generateFishboneSection(pdf, fishbone)
-	generateSolutionSection(pdf, solutions, currency)
-	generateControlPlanSection(pdf, controlPlan)
+	generateReportCover(pdf, data.Project)
+	generateCharterSection(pdf, data.Charter)
+	generateSIPOCSection(pdf, data.SIPOC)
+	generateVoCSection(pdf, data.VoC)
+	generateFishboneSection(pdf, data.Fishbone)
+	generateSolutionSection(pdf, data.Solutions, currency)
+	generateControlPlanSection(pdf, data.ControlPlan)
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
@@ -55,7 +48,7 @@ func GenerateSigmaReportPDF(
 	}
 
 	return tagPDFA(buf.Bytes(), pdfmeta.XMPSpec{
-		Title:       "Six Sigma Project Report: " + project.Title,
+		Title:       "Six Sigma Project Report: " + data.Project.Title,
 		Author:      "GoPMgr",
 		CreatorTool: "GoPMgr Sigma Report Generator",
 	})
@@ -80,6 +73,13 @@ func generateReportCover(pdf *pdfdoc.PDF, project domain.Project) {
 	pdf.Ln(8)
 	pdf.Cell(0, 8, fmt.Sprintf("Status: %s", project.Status))
 	pdf.Ln(8)
+	for _, role := range []struct{ label, name string }{
+		{"Sponsor", project.Sponsor}, {"Process Owner", project.ProcessOwner}, {"Belt Lead", project.BeltLead},
+	} {
+		if anyText(role.name) {
+			pdf.MultiCell(0, 8, role.label+": "+role.name, "", "L", false)
+		}
+	}
 	pdf.Cell(0, 8, fmt.Sprintf("Generated: %s", time.Now().UTC().Format("2006-01-02 15:04:05 UTC")))
 	pdf.Ln(8)
 
@@ -103,9 +103,9 @@ func generateCharterSection(pdf *pdfdoc.PDF, charter *domain.Charter) {
 	pdf.Ln(12)
 	pdf.SetTextColor(0, 0, 0)
 
-	charterText(pdf, "Problem Statement:", charter.ProblemStatement)
-	charterText(pdf, "Business Case:", charter.BusinessCase)
-	charterText(pdf, "Goal Statement:", charter.GoalStatement)
+	headedText(pdf, "Problem Statement:", charter.ProblemStatement)
+	headedText(pdf, "Business Case:", charter.BusinessCase)
+	headedText(pdf, "Goal Statement:", charter.GoalStatement)
 
 	if charter.Sponsor != "" {
 		pdf.SetFont("Helvetica", "B", 11)
@@ -113,11 +113,11 @@ func generateCharterSection(pdf *pdfdoc.PDF, charter *domain.Charter) {
 		pdf.Ln(2)
 	}
 
-	scopeList(pdf, "In Scope:", charter.ScopeIn)
-	scopeList(pdf, "Out of Scope:", charter.ScopeOut)
+	headedList(pdf, "In Scope:", charter.ScopeIn)
+	headedList(pdf, "Out of Scope:", charter.ScopeOut)
 }
 
-func charterText(pdf *pdfdoc.PDF, heading, text string) {
+func headedText(pdf *pdfdoc.PDF, heading, text string) {
 	if text == "" {
 		return
 	}
@@ -129,7 +129,7 @@ func charterText(pdf *pdfdoc.PDF, heading, text string) {
 	pdf.Ln(4)
 }
 
-func scopeList(pdf *pdfdoc.PDF, heading string, items []string) {
+func headedList(pdf *pdfdoc.PDF, heading string, items []string) {
 	if len(items) == 0 {
 		return
 	}
@@ -144,7 +144,16 @@ func scopeList(pdf *pdfdoc.PDF, heading string, items []string) {
 }
 
 func generateSIPOCSection(pdf *pdfdoc.PDF, sipoc *domain.SIPOCData) {
-	if sipoc == nil || len(sipoc.Elements) == 0 {
+	if sipoc == nil {
+		return
+	}
+	var elements []domain.SIPOCElement
+	for _, el := range sipoc.Elements {
+		if anyText(el.Description, el.Owner, el.Requirements) {
+			elements = append(elements, el)
+		}
+	}
+	if len(elements) == 0 && !anyText(sipoc.ProcessName, sipoc.ProcessScope, sipoc.StartTrigger, sipoc.EndTrigger) {
 		return
 	}
 
@@ -159,6 +168,9 @@ func generateSIPOCSection(pdf *pdfdoc.PDF, sipoc *domain.SIPOCData) {
 		pdf.SetFont("Helvetica", "B", 11)
 		pdf.MultiCell(0, 8, fmt.Sprintf("Process: %s", sipoc.ProcessName), "", "L", false)
 	}
+	headedText(pdf, "Process Scope:", sipoc.ProcessScope)
+	headedText(pdf, "Start Trigger:", sipoc.StartTrigger)
+	headedText(pdf, "End Trigger:", sipoc.EndTrigger)
 
 	categories := []string{"supplier", "input", "process", "output", "customer"}
 	labels := map[string]string{
@@ -171,7 +183,7 @@ func generateSIPOCSection(pdf *pdfdoc.PDF, sipoc *domain.SIPOCData) {
 
 	for _, cat := range categories {
 		var items []domain.SIPOCElement
-		for _, el := range sipoc.Elements {
+		for _, el := range elements {
 			if el.Category == cat {
 				items = append(items, el)
 			}
@@ -187,15 +199,67 @@ func generateSIPOCSection(pdf *pdfdoc.PDF, sipoc *domain.SIPOCData) {
 
 		pdf.SetFont("Helvetica", "", 10)
 		for _, item := range items {
-			bulletItem(pdf, "- ", 5, 6, item.Description)
+			description := item.Description
+			if !anyText(description) {
+				description = "(no description)"
+			}
+			bulletItem(pdf, "- ", 5, 6, description)
 			pdf.Ln(1)
+			detailItem(pdf, "Owner:", item.Owner)
+			detailItem(pdf, "Requirements:", item.Requirements)
 		}
 		pdf.Ln(2)
 	}
 }
 
+// generateVoCSection prints each customer need with the requirement it became.
+func generateVoCSection(pdf *pdfdoc.PDF, voc *domain.VoCData) {
+	if voc == nil {
+		return
+	}
+	started := false
+	for i, e := range voc.Entries {
+		// A new entry starts with a priority and with both limits at 0.
+		limits := e.LowerSpec != 0 || e.UpperSpec != 0
+		if !limits && !anyText(e.CustomerNeed, e.CTQ, e.Measurement, e.DataCollection, e.Source) {
+			continue
+		}
+		if !started {
+			started = true
+			pdf.AddPage()
+			pdf.SetFont("Helvetica", "B", 16)
+			pdf.SetTextColor(0, 100, 150)
+			pdf.Cell(0, 10, "Voice of Customer")
+			pdf.Ln(12)
+			pdf.SetTextColor(0, 0, 0)
+		}
+
+		pdf.SetFont("Helvetica", "B", 11)
+		pdf.SetFillColor(240, 240, 240)
+		need := e.CustomerNeed
+		if !anyText(need) {
+			need = "(no customer need)"
+		}
+		// Numbered as on the screen, which also counts the blank entries.
+		pdf.MultiCell(0, 8, fmt.Sprintf("%d. %s", i+1, need), "1", "L", true)
+		pdf.Ln(1)
+		detailItem(pdf, "CTQ:", e.CTQ)
+		if limits {
+			detailItem(pdf, "Lower Spec:", plainValue(e.LowerSpec))
+			detailItem(pdf, "Upper Spec:", plainValue(e.UpperSpec))
+		}
+		detailItem(pdf, "Measurement:", e.Measurement)
+		detailItem(pdf, "Data Collection Plan:", e.DataCollection)
+		if e.Priority != 0 {
+			detailItem(pdf, "Priority (1-5):", fmt.Sprint(e.Priority))
+		}
+		detailItem(pdf, "Source:", e.Source)
+		pdf.Ln(2)
+	}
+}
+
 func generateFishboneSection(pdf *pdfdoc.PDF, fishbone *domain.FishboneData) {
-	if fishbone == nil || len(fishbone.Branches) == 0 {
+	if fishbone == nil {
 		return
 	}
 
@@ -206,7 +270,7 @@ func generateFishboneSection(pdf *pdfdoc.PDF, fishbone *domain.FishboneData) {
 			break
 		}
 	}
-	if !hasCauses {
+	if !hasCauses && !anyText(fishbone.ProblemStatement) {
 		return
 	}
 
@@ -217,14 +281,7 @@ func generateFishboneSection(pdf *pdfdoc.PDF, fishbone *domain.FishboneData) {
 	pdf.Ln(12)
 	pdf.SetTextColor(0, 0, 0)
 
-	if fishbone.ProblemStatement != "" {
-		pdf.SetFont("Helvetica", "B", 11)
-		pdf.Cell(0, 8, "Problem:")
-		pdf.Ln(7)
-		pdf.SetFont("Helvetica", "", 10)
-		pdf.MultiCell(0, 5, fishbone.ProblemStatement, "", "L", false)
-		pdf.Ln(4)
-	}
+	headedText(pdf, "Problem:", fishbone.ProblemStatement)
 
 	for _, branch := range fishbone.Branches {
 		if len(branch.Causes) == 0 {
@@ -237,8 +294,13 @@ func generateFishboneSection(pdf *pdfdoc.PDF, fishbone *domain.FishboneData) {
 
 		pdf.SetFont("Helvetica", "", 10)
 		for _, cause := range branch.Causes {
-			bulletItem(pdf, "- ", 5, 6, cause.Description)
+			description := cause.Description
+			if cause.IsRootCause {
+				description += " (root cause)"
+			}
+			bulletItem(pdf, "- ", 5, 6, description)
 			pdf.Ln(1)
+			detailItem(pdf, "Evidence:", cause.Evidence)
 
 			if len(cause.FiveWhys) > 0 {
 				pdf.SetFont("Helvetica", "I", 9)
@@ -279,6 +341,13 @@ func generateSolutionSection(pdf *pdfdoc.PDF, solutions []domain.Solution, curre
 	for _, sol := range solutions {
 		table.drawRow(pdf, sigmaSolutionRow(sol, currency))
 	}
+
+	var notes []string
+	for i, sol := range solutions {
+		notes = appendNote(notes, fmt.Sprintf("Solution %d", i+1), sol.Description, sol.Title)
+	}
+	pdf.Ln(4)
+	headedList(pdf, "Descriptions:", notes)
 }
 
 // sigmaSolutionHeaders names the solution matrix columns; the Cost column
@@ -335,6 +404,13 @@ func generateControlPlanSection(pdf *pdfdoc.PDF, controlPlan []domain.ControlPla
 			item.ResponsePlan,
 		})
 	}
+
+	var notes []string
+	for i, item := range controlPlan {
+		notes = appendNote(notes, fmt.Sprintf("Row %d", i+1), item.MeasurementMethod, item.ProcessStep, item.Metric)
+	}
+	pdf.Ln(4)
+	headedList(pdf, "Measurement Methods:", notes)
 }
 
 // sigmaTable is one of the report's ruled tables. Each cell wraps inside
@@ -440,6 +516,44 @@ func withEllipsis(pdf *pdfdoc.PDF, line string, width float64) string {
 		runes = runes[:len(runes)-1]
 	}
 	return strings.TrimRight(string(runes), " ") + "…"
+}
+
+// anyText reports whether any of the values holds more than spaces.
+func anyText(values ...string) bool {
+	return strings.TrimSpace(strings.Join(values, "")) != ""
+}
+
+// appendNote adds a table row's longer text, for the list under the table,
+// under the names that identify the row, or under fallback without any.
+func appendNote(notes []string, fallback, text string, names ...string) []string {
+	if !anyText(text) {
+		return notes
+	}
+	var named []string
+	for _, name := range names {
+		if anyText(name) {
+			named = append(named, name)
+		}
+	}
+	if len(named) == 0 {
+		named = []string{fallback}
+	}
+	return append(notes, strings.Join(named, ", ")+": "+text)
+}
+
+// detailItem prints one labelled value of the list item above it, in smaller
+// grey text, and nothing for a blank value.
+func detailItem(pdf *pdfdoc.PDF, label, text string) {
+	if !anyText(text) {
+		return
+	}
+	pdf.SetFont("Helvetica", "", 9)
+	pdf.SetTextColor(100, 100, 100)
+	label = "  " + label
+	bulletItem(pdf, label, pdf.GetStringWidth(label)+2*pdf.GetCellMargin(), 5, text)
+	pdf.Ln(1)
+	pdf.SetTextColor(0, 0, 0)
+	pdf.SetFont("Helvetica", "", 10)
 }
 
 // bulletItem prints marker, then text wrapped under itself rather than

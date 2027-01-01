@@ -86,7 +86,7 @@ var controlPlanWidths = []float64{35, 30, 25, 25, 30, 45}
 
 func renderControlPlan(t *testing.T, plan []domain.ControlPlanItem) []shownText {
 	t.Helper()
-	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil, nil, nil, plan)
+	pdf, err := GenerateSigmaReportPDF(domain.ReportData{Project: domain.Project{Title: "Line 3"}, ControlPlan: plan}, "USD")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
@@ -147,8 +147,8 @@ func TestSigmaControlPlanRowIsAsTallAsItsTallestCell(t *testing.T) {
 // one centered line that started off the left edge of the page.
 func TestSigmaSolutionTitleWrapsInsideItsColumn(t *testing.T) {
 	title := "Replace the manual torque check with an inline sensor that rejects out-of-spec assemblies"
-	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "EUR", nil, nil, nil,
-		[]domain.Solution{{Title: title, Impact: 8, Effort: 3, Risk: 2, Cost: 1284500, Status: "pilot"}}, nil)
+	pdf, err := GenerateSigmaReportPDF(domain.ReportData{Project: domain.Project{Title: "Line 3"},
+		Solutions: []domain.Solution{{Title: title, Impact: 8, Effort: 3, Risk: 2, Cost: 1284500, Status: "pilot"}}}, "EUR")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
@@ -300,12 +300,20 @@ func TestSigmaReportWrapsLongTextInsideThePage(t *testing.T) {
 	title, sponsor, scope := words("title", 20), words("sponsor", 25), words("scope", 40)
 	process, supplier := words("process", 25), words("supplier", 40)
 	category, cause, why := words("category", 30), words("cause", 40), words("why", 40)
+	extent, trigger, owner, needs := words("extent", 40), words("trigger", 40), words("owner", 40), words("needs", 40)
+	need, ctq, evidence := words("need", 30), words("ctq", 40), words("evidence", 40)
+	remedy, method := words("remedy", 40), words("method", 40)
 
-	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: title}, "USD",
-		&domain.Charter{ProblemStatement: "Scrap is high.", Sponsor: sponsor, ScopeIn: []string{scope}},
-		&domain.SIPOCData{ProcessName: process, Elements: []domain.SIPOCElement{{Category: "supplier", Description: supplier}}},
-		&domain.FishboneData{Branches: []domain.FishboneBranch{{Category: category, Causes: []domain.Cause{{Description: cause, FiveWhys: []string{why}}}}}},
-		nil, nil)
+	pdf, err := GenerateSigmaReportPDF(domain.ReportData{
+		Project: domain.Project{Title: title},
+		Charter: &domain.Charter{ProblemStatement: "Scrap is high.", Sponsor: sponsor, ScopeIn: []string{scope}},
+		SIPOC: &domain.SIPOCData{ProcessName: process, ProcessScope: extent, StartTrigger: trigger,
+			Elements: []domain.SIPOCElement{{Category: "supplier", Description: supplier, Owner: owner, Requirements: needs}}},
+		VoC:         &domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: need, CTQ: ctq}}},
+		Fishbone:    &domain.FishboneData{Branches: []domain.FishboneBranch{{Category: category, Causes: []domain.Cause{{Description: cause, Evidence: evidence, FiveWhys: []string{why}}}}}},
+		Solutions:   []domain.Solution{{Description: remedy}},
+		ControlPlan: []domain.ControlPlanItem{{MeasurementMethod: method}},
+	}, "USD")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
@@ -332,6 +340,15 @@ func TestSigmaReportWrapsLongTextInsideThePage(t *testing.T) {
 		{"category", category, "", "B", 11, false},
 		{"cause", cause, "", "", 10, true},
 		{"why", why, "", "I", 9, true},
+		{"extent", extent, "", "", 10, false},
+		{"trigger", trigger, "", "", 10, false},
+		{"owner", owner, "", "", 9, true},
+		{"needs", needs, "", "", 9, true},
+		{"need", need, "1. ", "B", 11, false},
+		{"ctq", ctq, "", "", 9, true},
+		{"evidence", evidence, "", "", 9, true},
+		{"remedy", remedy, "Solution 1: ", "", 10, true},
+		{"method", method, "Row 1: ", "", 10, true},
 	}
 	for _, c := range cases {
 		t.Run(c.tag, func(t *testing.T) {
@@ -371,8 +388,8 @@ func TestSigmaListItemsKeepTheirIndentAcrossPages(t *testing.T) {
 		elements = append(elements, domain.SIPOCElement{Category: "supplier",
 			Description: fmt.Sprintf("item%02d supplies coil steel, fasteners, and the torque drivers that the stamping line and the weld cell need every shift", i)})
 	}
-	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil,
-		&domain.SIPOCData{Elements: elements}, nil, nil, nil)
+	pdf, err := GenerateSigmaReportPDF(domain.ReportData{Project: domain.Project{Title: "Line 3"},
+		SIPOC: &domain.SIPOCData{Elements: elements}}, "USD")
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
