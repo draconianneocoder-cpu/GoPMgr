@@ -1113,6 +1113,13 @@ amounts are safe JavaScript integers. If an older value is too large for that
 representation, the app refuses to save it rather than risk rounding it; use a
 version with decimal-string money transport before changing that record.
 
+If the same project is open in two copies of GoPMgr, neither replaces the
+other's work unasked. When the other copy has saved a chart, document or form
+since you opened it, your save is refused and what you typed stays. **Reload**
+shows the stored version and discards what you typed; **Overwrite** saves yours
+over it. Something deleted in the other copy is not created again; you can
+still copy your text from the form.
+
 Document editors show an unsaved-changes indicator and a status dropdown
 for `draft`, `review`, `approved`, and `archived`.
 
