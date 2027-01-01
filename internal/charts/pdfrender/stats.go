@@ -470,7 +470,7 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 		// Point marker; red for flagged points (Control chart). Where
 		// markers would cover each other, only a point that no line reaches
 		// has one.
-		if colW < 2*pointRadius && !flagged[i] && !(missing(i-1) && missing(i+1)) {
+		if colW < 2*pointRadius && !flagged[i] && (!missing(i-1) || !missing(i+1)) {
 			continue
 		}
 		if flagged[i] {
