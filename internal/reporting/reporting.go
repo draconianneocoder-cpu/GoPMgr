@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"gopmgr/internal/charts"
 	"gopmgr/internal/db"
 	"gopmgr/internal/documents"
 	"gopmgr/internal/exportfs"
@@ -34,6 +35,11 @@ type Options struct {
 // App owns the chart-to-kernel adaptation, so this package does not couple to
 // the Wails layer's scheduling helpers. An error prevents report output.
 type EVMResolver func(db.Project, map[string]documents.ResolvedChart, time.Time) (map[string]*kernel.EVMetrics, error)
+
+// ChartLayouter lays out a linked chart as the chart's editor shows it, with
+// the project's start date, calendar and resource capacity. An error makes
+// the report show a placeholder with the reason in place of that chart.
+type ChartLayouter func(db.Project, documents.ResolvedChart) (charts.LayoutResult, error)
 
 // AuditResolution is one schedule audit run for a report, with the inputs it
 // read. The App runs the audit, so this package stays free of the chart
@@ -61,7 +67,8 @@ type AuditResolver func(context.Context, documents.ScheduleAuditSection) (AuditR
 
 // Service runs combined-report workflows against one already-open project
 // database. Database is required; Now and ResolveEVM are optional seams for
-// deterministic tests and the schedule-aware report integration.
+// deterministic tests and the schedule-aware report integration. Without
+// LayoutChart, linked charts are laid out from their own data alone.
 // ResolveAudit runs schedule-audit sections; without it such a section is an
 // error. AppVersion is recorded with each audit, because the audit engine
 // version does not cover changes in the scheduler or calendars it uses.
@@ -70,6 +77,7 @@ type Service struct {
 	Now          func() time.Time
 	ResolveEVM   EVMResolver
 	ResolveAudit AuditResolver
+	LayoutChart  ChartLayouter
 	AppVersion   string
 }
 
@@ -307,10 +315,16 @@ func (s Service) Export(request ExportRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	charts, chartManifest := s.resolveCharts(project.ID, chartIDs)
-	resolvedEVM, err := s.resolveEVM(project, charts)
+	linked, chartManifest := s.resolveCharts(project.ID, chartIDs)
+	resolvedEVM, err := s.resolveEVM(project, linked)
 	if err != nil {
 		return "", fmt.Errorf("resolve report EVM: %w", err)
+	}
+	var layoutChart func(documents.ResolvedChart) (charts.LayoutResult, error)
+	if s.LayoutChart != nil {
+		layoutChart = func(rc documents.ResolvedChart) (charts.LayoutResult, error) {
+			return s.LayoutChart(project, rc)
+		}
 	}
 	bytes, err := documents.BuildCombinedReport(documents.ReportSpec{
 		ReportTitle:    request.ReportTitle,
@@ -319,7 +333,8 @@ func (s Service) Export(request ExportRequest) (string, error) {
 		ProjectName:    project.Name,
 		Currency:       project.CurrencyCode,
 		Sections:       request.Sections,
-		ResolvedCharts: charts,
+		ResolvedCharts: linked,
+		LayoutChart:    layoutChart,
 		ResolvedEVM:    resolvedEVM,
 		Profile:        preflight.Profile,
 		Mode:           preflight.Mode,

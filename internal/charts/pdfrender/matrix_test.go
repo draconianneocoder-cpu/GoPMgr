@@ -72,7 +72,8 @@ func TestRenderRACI_DrawsAllRolesAndTasks(t *testing.T) {
 // misreport how much of a signed report's matrix was cut off.
 func TestRenderRACI_TruncatesOverflowRowsWithAccurateCount(t *testing.T) {
 	pdf := newTestPDF()
-	// rowH=6, maxRows = int((H-rowH)/rowH); H=20 -> maxRows=2.
+	// The header and each row take 6 mm, so two places follow the header in
+	// 20 mm. The notice takes the second, to stay inside the frame.
 	frame := Frame{X: 10, Y: 10, W: 260, H: 20}
 	layout := raciLayoutBody{
 		Roles: []string{"Alice"},
@@ -85,11 +86,11 @@ func TestRenderRACI_TruncatesOverflowRowsWithAccurateCount(t *testing.T) {
 		t.Fatalf("renderRACI: %v", err)
 	}
 	out := outputBytes(t, pdf)
-	const want = "and 3 more rows" // len(Tasks)=5, maxRows=2 -> 5-2=3
+	const want = "and 4 more rows"
 	if !bytes.Contains(out, []byte(want)) {
 		t.Errorf("output missing exact truncation count %q", want)
 	}
-	if bytes.Contains(out, []byte("Five")) {
+	if bytes.Contains(out, []byte("Two")) {
 		t.Error("output contains a task past the truncation point -- footer count and actual row count disagree")
 	}
 }
@@ -177,7 +178,7 @@ func TestRenderGenericMatrix_EmptyGuard(t *testing.T) {
 
 func TestRenderGenericMatrix_TruncatesOverflowRowsWithAccurateCount(t *testing.T) {
 	pdf := newTestPDF()
-	frame := Frame{X: 10, Y: 10, W: 260, H: 20} // maxRows=2, same math as RACI
+	frame := Frame{X: 10, Y: 10, W: 260, H: 20} // one row and the notice, as in RACI
 	layout := genericMatrixBody{
 		Cols: []string{"C1"},
 		Rows: []string{"One", "Two", "Three", "Four", "Five"},
@@ -186,11 +187,11 @@ func TestRenderGenericMatrix_TruncatesOverflowRowsWithAccurateCount(t *testing.T
 		t.Fatalf("renderGenericMatrix: %v", err)
 	}
 	out := outputBytes(t, pdf)
-	const want = "and 3 more rows"
+	const want = "and 4 more rows"
 	if !bytes.Contains(out, []byte(want)) {
 		t.Errorf("output missing exact truncation count %q", want)
 	}
-	if bytes.Contains(out, []byte("Five")) {
+	if bytes.Contains(out, []byte("Two")) {
 		t.Error("output contains a row past the truncation point -- footer count and actual row count disagree")
 	}
 }

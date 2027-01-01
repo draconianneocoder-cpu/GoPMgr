@@ -481,6 +481,11 @@ export const en = {
     one: 'No duration entered for {count} task. An empty box counts as 0 days.',
     other: 'No duration entered for {count} tasks. An empty box counts as 0 days.',
   },
+  // {links} names up to three links with their labels.
+  'chart.link.unread': {
+    one: '{count} link label could not be read and counts as FS: {links}. Use FS, SS, FF or SF with +n or -n days, such as FS+2.',
+    other: '{count} link labels could not be read and count as FS: {links}. Use FS, SS, FF or SF with +n or -n days, such as FS+2.',
+  },
   // {boxes} lists the empty PERT estimates by their letters: O, M, P.
   'pert.noDuration': 'No duration entered: {boxes}',
   'pert.noDuration.hint': 'An empty box counts as 0 in the expected duration. Enter 0 if that is right.',

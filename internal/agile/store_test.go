@@ -541,14 +541,9 @@ func TestMoveWorkItem_ToDoneStampsClosedAt(t *testing.T) {
 	}
 }
 
-// TestMoveWorkItem_AwayFromDonePreservesClosedAt locks in a specific and
-// easily-missed asymmetry in MoveWorkItem's SQL: the CASE expression only
-// sets closed_at when the destination is "done" (`ELSE closed_at`) — moving
-// an already-closed item to any other column does NOT clear closed_at. A
-// mutation that re-stamped closed_at with time.Now() on every move, or one
-// that cleared it when leaving "done", would both still look plausible
-// without a test pinning the exact preserved value.
-func TestMoveWorkItem_AwayFromDonePreservesClosedAt(t *testing.T) {
+// An item that leaves the done column is open again, so it has no closed
+// date, as after SaveWorkItem. A move within the column keeps the date.
+func TestMoveWorkItem_ClosedDateFollowsTheDoneColumn(t *testing.T) {
 	_, store, _ := newAgileTestStore(t)
 	saved, err := store.SaveWorkItem(WorkItem{Title: "Reopened", State: "done"})
 	if err != nil {
@@ -557,20 +552,38 @@ func TestMoveWorkItem_AwayFromDonePreservesClosedAt(t *testing.T) {
 	if saved.ClosedAt.IsZero() {
 		t.Fatal("precondition: saving as done should have stamped ClosedAt")
 	}
-	originalClosedAt := saved.ClosedAt
 
-	if err := store.MoveWorkItem(saved.ID, "doing", 0); err != nil {
-		t.Fatalf("MoveWorkItem: %v", err)
+	move := func(state string, order int) WorkItem {
+		t.Helper()
+		if err := store.MoveWorkItem(saved.ID, state, order); err != nil {
+			t.Fatalf("MoveWorkItem(%s): %v", state, err)
+		}
+		moved, err := store.GetWorkItem(saved.ID)
+		if err != nil {
+			t.Fatalf("GetWorkItem: %v", err)
+		}
+		if moved.State != state || moved.OrderIdx != order {
+			t.Fatalf("moved to %s/%d, want %s/%d", moved.State, moved.OrderIdx, state, order)
+		}
+		return moved
 	}
-	moved, err := store.GetWorkItem(saved.ID)
-	if err != nil {
-		t.Fatalf("GetWorkItem: %v", err)
+	if got := move("done", 4).ClosedAt; !got.Equal(saved.ClosedAt) {
+		t.Errorf("ClosedAt = %v after a move within done, want %v", got, saved.ClosedAt)
 	}
-	if moved.State != "doing" {
-		t.Fatalf("State = %q, want doing", moved.State)
+	if got := move("doing", 0).ClosedAt; !got.IsZero() {
+		t.Errorf("ClosedAt = %v after leaving done, want none", got)
 	}
-	if !moved.ClosedAt.Equal(originalClosedAt) {
-		t.Fatalf("ClosedAt = %v, want it preserved unchanged at %v after leaving the done column", moved.ClosedAt, originalClosedAt)
+	if move("done", 1).ClosedAt.IsZero() {
+		t.Error("ClosedAt is not set after returning to done")
+	}
+}
+
+// A move of an item that is not there, such as one deleted in another copy,
+// was reported as done.
+func TestMoveWorkItem_MissingItem(t *testing.T) {
+	_, store, _ := newAgileTestStore(t)
+	if err := store.MoveWorkItem("gone", "doing", 0); !errors.Is(err, ErrNoWorkItem) {
+		t.Errorf("MoveWorkItem(missing) = %v, want ErrNoWorkItem", err)
 	}
 }
 
@@ -1039,8 +1052,8 @@ func TestStoreMethodsLeaveAnotherProjectsRowsAlone(t *testing.T) {
 	}
 
 	t.Run("MoveWorkItem", func(t *testing.T) {
-		if err := storeA.MoveWorkItem(itemB.ID, "done", 0); err != nil {
-			t.Fatalf("MoveWorkItem: %v", err)
+		if err := storeA.MoveWorkItem(itemB.ID, "done", 0); !errors.Is(err, ErrNoWorkItem) {
+			t.Fatalf("MoveWorkItem of B's item = %v, want ErrNoWorkItem", err)
 		}
 		unchangedItem(t)
 	})

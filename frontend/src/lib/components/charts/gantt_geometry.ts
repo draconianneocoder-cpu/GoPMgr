@@ -35,6 +35,8 @@ export interface GanttDep {
   from: string;
   to: string;
   label?: string;
+  /** The label, when the schedule could not read it and counts FS. */
+  unread_label?: string;
 }
 
 export interface GanttLayout {

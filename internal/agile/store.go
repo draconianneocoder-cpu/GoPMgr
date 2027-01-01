@@ -459,21 +459,24 @@ func (s *Store) DeleteWorkItem(id string, actions ...db.AuditAction) error {
 }
 
 // MoveWorkItem updates state + order in one statement. Used by the
-// Kanban drag-and-drop handler — sets `closed_at` if the destination
-// is the "done" column.
+// Kanban drag-and-drop handler. `closed_at` is set when an item enters the
+// "done" column, kept while it stays there and cleared when it leaves, as in
+// SaveWorkItem. ErrNoWorkItem means that the project has no such item.
 func (s *Store) MoveWorkItem(id, newState string, newOrder int) error {
-	closedAt := ""
-	if newState == "done" {
-		closedAt = time.Now().UTC().Format(time.RFC3339Nano)
-	}
-	_, err := s.Conn.Exec(`
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := s.Conn.Exec(`
 		UPDATE agile_work_items
 		SET state = ?, order_idx = ?,
 		    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-		    closed_at = CASE WHEN ? = 'done' THEN ? ELSE closed_at END
+		    closed_at = CASE WHEN ? <> 'done' THEN ''
+		                     WHEN state = 'done' AND closed_at <> '' THEN closed_at
+		                     ELSE ? END
 		WHERE id = ? AND project_id = ?
-	`, newState, newOrder, newState, closedAt, id, s.ProjectID)
-	return err
+	`, newState, newOrder, newState, now, id, s.ProjectID)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res, ErrNoWorkItem)
 }
 
 // WIPCountByColumn returns the number of items currently in each

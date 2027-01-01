@@ -788,3 +788,26 @@ describe('GanttEditor with a large schedule', () => {
     expect(document.activeElement).toBe(box);
   });
 });
+
+// "FS+2d" counts as FS with no lag, so Sign starts two days early. Nothing
+// said so.
+describe('GanttEditor link label that cannot be read', () => {
+  it('is named above the chart and marked in the list until it is changed', async () => {
+    const nodes = [{ id: 'A', label: 'Dig', duration: 1 }, { id: 'B', label: 'Sign', duration: 1 }, { id: 'C', label: 'Open', duration: 1 }];
+    const edges = [{ from: 'A', to: 'B', label: 'FS+2d' }, { from: 'B', to: 'C', label: 'FS+2' }];
+    const deps = [{ ...edges[0], unread_label: 'FS+2d' }, edges[1]];
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'gantt', title: 'G', data: JSON.stringify({ nodes, edges }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout: { rows: nodes.map((n, i) => ({ id: n.id, label: n.label, es: i, ef: i + 1 })), deps, horizon: 3, anchored: false } } })),
+    });
+    const { findByText, findByLabelText, getByLabelText, queryByText } = await mountLoaded(app);
+    await findByText('1 link label could not be read and counts as FS: Dig → Sign (FS+2d). Use FS, SS, FF or SF with +n or -n days, such as FS+2.');
+    const label = await findByLabelText('Link type and lag for Dig → Sign');
+    expect(label).toBeInvalid();
+    expect(getByLabelText('Link type and lag for Sign → Open')).toBeValid();
+
+    await fireEvent.input(label, { target: { value: 'FS+2' } });
+    expect(label).toBeValid();
+    expect(queryByText(/could not be read/)).toBeNull();
+  });
+});

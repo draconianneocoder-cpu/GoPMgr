@@ -775,3 +775,30 @@ describe('CPMEditor task without a duration', () => {
     expect(queryByText(note)).toBeNull();
   });
 });
+
+// As in the Gantt editor: the schedule counts "FS+2d" as FS with no lag.
+describe('CPMEditor link label that cannot be read', () => {
+  it('is named above the chart and marked beside its task', async () => {
+    const nodes = [{ id: 'A', label: 'Dig', duration: 1 }, { id: 'B', label: 'Sign', duration: 1 }];
+    const edges = [{ from: 'A', to: 'B', label: 'FS+2d' }];
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'cpm', title: 'C', data: JSON.stringify({ nodes, edges }) })),
+      LayoutChart: vi.fn(async () => ({
+        body: {
+          layout: { nodes: nodes.map((n, i) => ({ id: n.id, title: n.label, depth: i, x: i * 216, y: 0, width: 160, height: 80 })), edges: [{ from: 'A', to: 'B', unread_label: 'FS+2d' }], width: 376, height: 80 },
+          doc: { nodes: structuredClone(nodes), edges: structuredClone(edges) },
+        },
+      })),
+    });
+    const { findByRole, findByText, getByLabelText, queryByText } = render(CPMEditor);
+    await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
+    await findByText(/^1 link label could not be read and counts as FS: Dig → Sign \(FS\+2d\)\./);
+    await fireEvent.click(await findByRole('button', { name: 'Sign' }));
+    const label = getByLabelText('Link type and lag for Dig');
+    expect(label).toBeInvalid();
+
+    await fireEvent.input(label, { target: { value: 'FS+2' } });
+    expect(label).toBeValid();
+    expect(queryByText(/could not be read/)).toBeNull();
+  });
+});

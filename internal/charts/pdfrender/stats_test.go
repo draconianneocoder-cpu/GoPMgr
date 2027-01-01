@@ -408,38 +408,47 @@ func TestDrawRightAxisLine_DrawsPointsAndConnectingSegments(t *testing.T) {
 	assertNoNaNOrInf(t, out)
 }
 
-// TestDrawRightAxisLine_GuardsShortSeriesAndNoCategories covers both of
-// drawRightAxisLine's early returns. Fault-seeding each independently
-// found they are NOT equally load-bearing: `n < 2` is real (disabling
-// it alone draws a single orphan point-marker) but `nCats == 0` is an
-// equivalent mutation -- disabling it alone changes nothing observable,
-// because the draw loop's own bound (`i < n && i < nCats`) already
-// excludes every iteration when nCats is 0, the same class of finding
-// this repo's ledger already documents for other guards (e.g.
-// SaveScenarioChart's ID guard in internal/db). Kept in production code
-// (defensive depth, avoids computing colW as +Inf) but not proven
-// necessary by this test's evidence.
-func TestDrawRightAxisLine_GuardsShortSeriesAndNoCategories(t *testing.T) {
-	t.Run("fewer than two points", func(t *testing.T) {
+// A series with one value is a point. Both line styles printed nothing.
+func TestLineSeriesWithOneValuePrintsItsPoint(t *testing.T) {
+	l := statsLayout{Categories: []string{"A", "B", "C"}}
+	s := statsSeries{Name: "Only", Values: []float64{50}}
+	plot := Frame{X: 10, Y: 10, W: 100, H: 60}
+	for name, draw := range map[string]func(*pdfdoc.PDF){
+		"left axis":  func(pdf *pdfdoc.PDF) { drawLineSeries(pdf, s, 0, nil, plot, 0, 100, 3) },
+		"right axis": func(pdf *pdfdoc.PDF) { drawRightAxisLine(pdf, l, s, plot) },
+	} {
 		pdf := newTestPDF()
-		l := statsLayout{Categories: []string{"A", "B", "C"}}
-		s := statsSeries{Name: "Cum%", Values: []float64{50}}
-		drawRightAxisLine(pdf, l, s, Frame{X: 10, Y: 10, W: 100, H: 60})
-		out := outputBytes(t, pdf)
-		if got := countBareOp(out, "f"); got != 0 {
-			t.Errorf("fill count = %d, want 0 for a single-point series", got)
+		draw(pdf)
+		if got := countBareOp(outputBytes(t, pdf), "f"); got != 1 {
+			t.Errorf("%s: %d points, want 1", name, got)
 		}
+	}
+}
+
+// Bars that are all negative hang from 0, inside the plot. They were drawn
+// above it, off the page for values far from 0.
+func TestNegativeBarsStayInThePlot(t *testing.T) {
+	pdf := newTestPDF() // A4 landscape: 210 mm high
+	frame := Frame{X: 10, Y: 60, W: 200, H: 100}
+	body := mustJSON(t, map[string]any{
+		"categories": []string{"A", "B"},
+		"series":     []map[string]any{{"name": "S", "type": "bar", "values": []float64{-90, -100}}},
 	})
-	t.Run("zero categories", func(t *testing.T) {
-		pdf := newTestPDF()
-		l := statsLayout{Categories: []string{}}
-		s := statsSeries{Name: "Cum%", Values: []float64{50, 80, 100}}
-		drawRightAxisLine(pdf, l, s, Frame{X: 10, Y: 10, W: 100, H: 60})
-		out := outputBytes(t, pdf)
-		if got := countBareOp(out, "f"); got != 0 {
-			t.Errorf("fill count = %d, want 0 for zero categories", got)
+	if err := renderStats(pdf, "bar", body, frame); err != nil {
+		t.Fatalf("renderStats: %v", err)
+	}
+	bars := regexp.MustCompile(`(?m)^[0-9.]+ (-?[0-9.]+) [0-9.]+ (-?[0-9.]+) re f`).FindAllSubmatch(outputBytes(t, pdf), -1)
+	if len(bars) < 2 {
+		t.Fatalf("%d bars found, want at least 2", len(bars))
+	}
+	for _, m := range bars {
+		y, _ := strconv.ParseFloat(string(m[1]), 64)
+		h, _ := strconv.ParseFloat(string(m[2]), 64)
+		top, bottom := 210-max(y, y+h)*25.4/72, 210-min(y, y+h)*25.4/72
+		if top < 59.9 || bottom > 160.1 {
+			t.Errorf("a bar runs from %.1f to %.1f mm, outside the frame's 60 to 160 mm", top, bottom)
 		}
-	})
+	}
 }
 
 // TestDrawRightAxisTicks_LabelsMinMidAndMax: three ticks at min/mid/max
@@ -657,7 +666,7 @@ func TestDiagramLabelsOnPaperAreLegible(t *testing.T) {
 var (
 	fillRGB   = regexp.MustCompile(`^([0-9.]+) ([0-9.]+) ([0-9.]+) rg$`)
 	fillGrey  = regexp.MustCompile(`^([0-9.]+) g$`)
-	textInset = regexp.MustCompile(`^q ([0-9.]+)(?: ([0-9.]+) ([0-9.]+) rg| g) BT `)
+	textInset = regexp.MustCompile(`(?:^| )q ([0-9.]+)(?: ([0-9.]+) ([0-9.]+) rg| g) BT `)
 )
 
 // drawnText is one text object and the colour fpdf drew it in.

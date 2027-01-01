@@ -30,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { splitLevelStatus, splitPreviewMessage } from './leveling_messages';
   import { formatList, t } from '../../i18n/i18n.svelte';
   import SavedAt from './SavedAt.svelte';
+  import { unreadLinks, unreadLinksMessage } from './link-labels';
 
   // Link-label syntax samples. They are input syntax, not text to translate.
   const LINK_TYPE_EXAMPLE = 'FS';
@@ -325,6 +326,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const drawnLinks = $derived(linkArea.tabRows(doc.edges.length, LINK_H, focusedLink));
 
   const withoutDuration = $derived(layout.rows.filter((r) => r.no_duration).length);
+  const unread = $derived(unreadLinks(doc.edges, layout.deps));
 
   // The bar canvas is a visual view of data that is fully editable in the
   // task grid on the left, so it stays a labelled image rather than a second
@@ -417,6 +419,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
       <span class="text-xs text-amber-300" role="status">
         {#if withoutDuration > 0}{t('chart.noDuration.count', { count: withoutDuration })}{/if}
+      </span>
+      <span class="text-xs text-amber-300" role="status">
+        {#if unread.size > 0}{unreadLinksMessage(unread, labelFor)}{/if}
       </span>
       {#if capacityUnread}<span class="text-xs text-amber-300" role="status">{t('leveling.capacityUnread')}</span>{/if}
       {#if levellingStale && !staleDismissed}
@@ -532,8 +537,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
               bind:value={e.label}
               onchange={onEdit}
               placeholder={LINK_TYPE_EXAMPLE}
+              aria-invalid={unread.has(e)}
               aria-label={t('a11y.fieldFor', { field: t('gantt.link.lagLabel'), item: `${labelFor(e.from)} → ${labelFor(e.to)}` })}
-              class="w-16 bg-slate-900 border border-slate-800 rounded p-1 font-mono outline-none focus:border-cyan-500"
+              class="w-16 bg-slate-900 border {unread.has(e) ? 'border-amber-400' : 'border-slate-800'} rounded p-1 font-mono outline-none focus:border-cyan-500"
             />
             <button onclick={() => deleteLink(i)} class="text-slate-500 hover:text-red-400" title={t('chart.deleteLink')} aria-label={t('chart.deleteLink')}>✕</button>
           </div>

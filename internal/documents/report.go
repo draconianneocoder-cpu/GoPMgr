@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"gopmgr/internal/charts"
 	"gopmgr/internal/charts/pdfrender"
 	"gopmgr/internal/kernel"
 	"gopmgr/internal/pdfdoc"
@@ -58,9 +59,14 @@ type ReportSpec struct {
 	Sections       []ReportSection              `json:"sections"`
 	ResolvedCharts map[string]ResolvedChart     `json:"-"`
 	ResolvedEVM    map[string]*kernel.EVMetrics `json:"-"`
-	Profile        ReportProfile                `json:"profile"`
-	Mode           ReportMode                   `json:"mode"`
-	QualityIssues  []ReportIssue                `json:"quality_issues"`
+	// LayoutChart lays out a linked chart with what the caller knows of the
+	// project: a schedule gets its dates, constraints and levelled starts.
+	// Without it a chart is laid out from its own data. It is called for one
+	// chart at a time, so a report never holds all its layouts.
+	LayoutChart   func(ResolvedChart) (charts.LayoutResult, error) `json:"-"`
+	Profile       ReportProfile                                    `json:"profile"`
+	Mode          ReportMode                                       `json:"mode"`
+	QualityIssues []ReportIssue                                    `json:"quality_issues"`
 	// AddSignatureBlock causes a compact PAdES signature box to be drawn
 	// at the bottom of the last content page (instead of always appending
 	// a full separate page).
@@ -264,7 +270,7 @@ func buildCombinedReportRaw(spec ReportSpec, sections []ResolvedSection) ([]byte
 				W: 170, // A4 portrait body width
 				H: pageH - 40,
 			}
-			if err := pdfrender.RenderChartToPDF(pdf, rc.Kind, rc.Data, ref.label, frame); err != nil {
+			if err := drawLinkedChart(pdf, spec, rc, ref.label, frame); err != nil {
 				// A render failure on one chart shouldn't kill the
 				// whole report — drop in a placeholder and keep going.
 				drawChartFallback(pdf, frame, rc, err.Error())
@@ -427,6 +433,17 @@ func renderSectionBody(pdf *pdfdoc.PDF, s ResolvedSection, currency string) ([]c
 		}
 	}
 	return chartRefs, nil
+}
+
+func drawLinkedChart(pdf *pdfdoc.PDF, spec ReportSpec, rc ResolvedChart, label string, frame pdfrender.Frame) error {
+	if spec.LayoutChart == nil {
+		return pdfrender.RenderChartToPDF(pdf, rc.Kind, rc.Data, label, frame)
+	}
+	layout, err := spec.LayoutChart(rc)
+	if err != nil {
+		return err
+	}
+	return pdfrender.RenderLayoutToPDF(pdf, layout, label, frame)
 }
 
 // drawChartFallback paints a "chart not available" placeholder when

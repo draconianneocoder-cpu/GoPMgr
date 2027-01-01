@@ -44,7 +44,10 @@ type riskMatrixCell struct {
 	Items       []riskMatrixItem `json:"items"`
 }
 type riskMatrixBody struct {
-	Cells []riskMatrixCell `json:"cells"`
+	Cells      []riskMatrixCell `json:"cells"`
+	Validation struct {
+		ErrorCount int `json:"error_count"`
+	} `json:"validation"`
 }
 
 func renderRiskMatrix(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
@@ -55,6 +58,15 @@ func renderRiskMatrix(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error 
 	if len(layout.Cells) == 0 {
 		drawEmptyChartPlaceholder(pdf, frame, "(empty)")
 		return nil
+	}
+
+	// Each error is one item the layout left out of the grid.
+	if n := layout.Validation.ErrorCount; n > 0 {
+		verb := " are"
+		if n == 1 {
+			verb = " is"
+		}
+		frame.H -= drawPageNotice(pdf, frame, countOf(n, "item")+verb+" not shown. Open the risk matrix to see what to correct.")
 	}
 
 	const axis = 9.0
@@ -87,8 +99,7 @@ func renderRiskMatrix(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error 
 				}
 				labels = append(labels, prefix+item.ID)
 			}
-			pdf.SetXY(x+1, y+cellH/2-2)
-			pdf.CellFormat(cellW-2, 4, truncatePDF(strings.Join(labels, ", "), int(cellW*0.65)), "", 0, "C", false, 0, "")
+			drawCellLabels(pdf, labels, x+1, y+4.5, cellW-2, cellH-5.5)
 		}
 	}
 
@@ -102,6 +113,37 @@ func renderRiskMatrix(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error 
 	pdf.SetTextColor(0, 0, 0)
 	pdf.SetFillColor(255, 255, 255)
 	return nil
+}
+
+// drawCellLabels writes labels from the top of a cell, as many on a line as
+// fit. When the cell is full, the last line says how many are left out.
+func drawCellLabels(pdf *pdfdoc.PDF, labels []string, x, y, w, h float64) {
+	const lineH = 3.5
+	type textLine struct {
+		text  string
+		count int
+	}
+	var lines []textLine
+	for _, label := range labels {
+		if n := len(lines); n > 0 {
+			if joined := lines[n-1].text + ", " + label; pdf.GetStringWidth(joined) <= w {
+				lines[n-1] = textLine{joined, lines[n-1].count + 1}
+				continue
+			}
+		}
+		lines = append(lines, textLine{fitted(pdf, label, w), 1})
+	}
+	if room := max(1, int(h/lineH)); len(lines) > room {
+		left := 0
+		for _, l := range lines[room-1:] {
+			left += l.count
+		}
+		lines = append(lines[:room-1], textLine{text: fmt.Sprintf("… and %d more", left)})
+	}
+	for i, l := range lines {
+		pdf.SetXY(x, y+float64(i)*lineH)
+		pdf.CellFormat(w, lineH, l.text, "", 0, "C", false, 0, "")
+	}
 }
 
 func setRiskBandFill(pdf *pdfdoc.PDF, band string) {
@@ -152,60 +194,122 @@ func renderRACI(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 		cellMap[c.TaskID+"|"+c.Role] = c.Value
 	}
 
-	// Column widths: first column for task title (40% of frame), rest
-	// shared evenly among roles.
+	// The first column holds the task (40% of the frame), and the rest is
+	// shared among the roles.
 	firstColW := frame.W * 0.4
-	if firstColW < 40 {
-		firstColW = 40
-	}
-	roleColW := (frame.W - firstColW) / float64(len(layout.Roles))
-	if roleColW < 12 {
-		roleColW = 12
-	}
-	rowH := 6.0
-	maxRows := int((frame.H - rowH) / rowH) // -rowH for header row
-	if maxRows < 1 {
-		maxRows = 1
-	}
+	columns := planColumns(pdf, layout.Roles, frame, frame.W-firstColW, 4)
+	pdf.SetDrawColor(100, 116, 139)
+	pdf.SetLineWidth(0.2)
+	columns.drawHeader(pdf, "Task", firstColW, frame)
 
-	// Header row.
+	rows := rowsThatFit(len(layout.Tasks), frame.H-columns.headerH-columns.noticeH)
+	y := frame.Y + columns.headerH
+	for _, t := range layout.Tasks[:rows] {
+		pdf.SetFont("Helvetica", "", 7)
+		pdf.SetTextColor(0, 0, 0)
+		pdf.SetXY(frame.X, y)
+		pdf.CellFormat(firstColW, matrixRowH, fitted(pdf, t.Title, firstColW-2), "1", 0, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "B", 7)
+		pdf.SetTextColor(255, 255, 255) // 10:1 or more on every cell
+		for _, role := range columns.shown {
+			v := cellMap[t.ID+"|"+role]
+			fillRACICell(pdf, v)
+			pdf.CellFormat(columns.width, matrixRowH, v, "1", 0, "C", true, 0, "")
+		}
+		y += matrixRowH
+	}
+	drawLeftOut(pdf, frame, y, len(layout.Tasks)-rows, "row", columns.leftOut, "role")
+	pdf.SetFillColor(255, 255, 255)
+	return nil
+}
+
+const matrixRowH = 6.0
+
+// matrixColumns says how the columns beside the first one are drawn.
+type matrixColumns struct {
+	shown   []string
+	leftOut int
+	width   float64
+	upright bool    // the names are turned to fit narrow columns
+	headerH float64 // height of the header row
+	noticeH float64 // kept free for the line that counts left-out columns
+}
+
+// planColumns shares w among the columns. Names wider than their column are
+// turned by 90 degrees, and columns that would be narrower than minW are left
+// out and counted.
+func planColumns(pdf *pdfdoc.PDF, names []string, frame Frame, w, minW float64) matrixColumns {
+	c := matrixColumns{shown: names, headerH: matrixRowH}
+	if most := max(1, int(w/minW)); len(names) > most {
+		c.shown, c.leftOut, c.noticeH = names[:most], len(names)-most, matrixRowH
+	}
+	c.width = w / float64(len(c.shown))
+	pdf.SetFont("Helvetica", "B", 7)
+	longest := 0.0
+	for _, name := range c.shown {
+		longest = max(longest, pdf.GetStringWidth(name))
+	}
+	if longest+2 > c.width {
+		c.upright = true
+		c.headerH = max(matrixRowH, min(longest+3, frame.H/5))
+	}
+	return c
+}
+
+func (c matrixColumns) drawHeader(pdf *pdfdoc.PDF, corner string, firstColW float64, frame Frame) {
 	pdf.SetFont("Helvetica", "B", 7)
 	pdf.SetFillColor(30, 41, 59)
 	pdf.SetTextColor(241, 245, 249)
-	pdf.SetDrawColor(100, 116, 139)
-	pdf.SetLineWidth(0.2)
 	pdf.SetXY(frame.X, frame.Y)
-	pdf.CellFormat(firstColW, rowH, "Task", "1", 0, "L", true, 0, "")
-	for _, role := range layout.Roles {
-		pdf.CellFormat(roleColW, rowH, role, "1", 0, "C", true, 0, "")
+	pdf.CellFormat(firstColW, c.headerH, fitted(pdf, corner, firstColW-2), "1", 0, "L", true, 0, "")
+	for i, name := range c.shown {
+		if !c.upright {
+			pdf.CellFormat(c.width, c.headerH, name, "1", 0, "C", true, 0, "")
+			continue
+		}
+		x := frame.X + firstColW + float64(i)*c.width
+		pdf.Rect(x, frame.Y, c.width, c.headerH, "FD")
+		// The text starts at the foot of the cell and runs upwards; 0.9 mm
+		// is about half the height of a 7-point capital.
+		tx, ty := x+c.width/2+0.9, frame.Y+c.headerH-1.5
+		pdf.TransformBegin()
+		pdf.TransformRotate(90, tx, ty)
+		pdf.Text(tx, ty, fitted(pdf, name, c.headerH-3))
+		pdf.TransformEnd()
 	}
 	pdf.SetTextColor(0, 0, 0)
+}
 
-	// Body rows.
-	pdf.SetFont("Helvetica", "", 7)
-	y := frame.Y + rowH
-	for i, t := range layout.Tasks {
-		if i >= maxRows {
-			// Footer indicator that we ran out of room.
-			pdf.SetXY(frame.X, y)
-			pdf.SetFont("Helvetica", "I", 7)
-			setText(pdf, inkMuted)
-			pdf.CellFormat(frame.W, rowH, fmt.Sprintf("… and %d more rows", len(layout.Tasks)-i),
-				"", 0, "C", false, 0, "")
-			pdf.SetTextColor(0, 0, 0)
-			break
-		}
-		pdf.SetXY(frame.X, y)
-		pdf.CellFormat(firstColW, rowH, truncatePDF(t.Title, int(firstColW*0.6)), "1", 0, "L", false, 0, "")
-		for _, role := range layout.Roles {
-			v := cellMap[t.ID+"|"+role]
-			fillRACICell(pdf, v)
-			pdf.CellFormat(roleColW, rowH, v, "1", 0, "C", true, 0, "")
-		}
-		y += rowH
+// rowsThatFit is how many of n rows fit in h. When not all do, the last place
+// is kept for the line that says so.
+func rowsThatFit(n int, h float64) int {
+	fit := max(1, int(h/matrixRowH))
+	if n <= fit {
+		return n
 	}
-	pdf.SetFillColor(255, 255, 255)
-	return nil
+	return max(1, fit-1)
+}
+
+// drawLeftOut writes a line that counts the rows and the columns the page has
+// no room for.
+func drawLeftOut(pdf *pdfdoc.PDF, frame Frame, y float64, rows int, row string, cols int, col string) {
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		name string
+	}{{rows, row}, {cols, col}} {
+		if p.n > 0 {
+			parts = append(parts, strings.Replace(countOf(p.n, p.name), " ", " more ", 1))
+		}
+	}
+	if len(parts) == 0 {
+		return
+	}
+	pdf.SetXY(frame.X, y)
+	pdf.SetFont("Helvetica", "I", 7)
+	setText(pdf, inkMuted)
+	pdf.CellFormat(frame.W, matrixRowH, "… and "+strings.Join(parts, " and "), "", 0, "C", false, 0, "")
+	pdf.SetTextColor(0, 0, 0)
 }
 
 // fillRACICell sets the cell fill colour based on the assignment
@@ -377,20 +481,42 @@ func renderStakeholder(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error
 		pdf.CellFormat(paneW-4, 3, q.Title, "", 0, "L", false, 0, "")
 	}
 
-	// Points: backend emits x/y in 0..1; we scale to the frame.
+	// The quadrant is all that a position says, so the page lists the names
+	// in their quadrant, where any number of them stays readable.
+	inQuadrant := map[[2]int][]string{}
 	for _, p := range layout.Points {
-		px := frame.X + p.X*frame.W
-		py := frame.Y + p.Y*frame.H
-		// Draw a small circle.
-		pdf.SetFillColor(14, 116, 144)
-		pdf.SetDrawColor(34, 211, 238)
-		pdf.SetLineWidth(0.3)
-		pdf.Circle(px, py, 1.6, "FD")
-		// Label below.
-		pdf.SetFont("Helvetica", "", 6)
-		pdf.SetTextColor(203, 213, 225)
-		pdf.SetXY(px-15, py+1.8)
-		pdf.CellFormat(30, 2.5, truncatePDF(p.Name, 18), "", 0, "C", false, 0, "")
+		col, row := 0, 0
+		if p.X >= 0.5 {
+			col = 1
+		}
+		if p.Y >= 0.5 {
+			row = 1
+		}
+		inQuadrant[[2]int{col, row}] = append(inQuadrant[[2]int{col, row}], p.Name)
+	}
+	const lineH = 4.5
+	room := max(1, int((paneH-13)/lineH))
+	for _, at := range [][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+		names := inQuadrant[at]
+		x := frame.X + float64(at[0])*paneW + 2
+		y := frame.Y + float64(at[1])*paneH + 12
+		more := ""
+		if len(names) > room {
+			more = fmt.Sprintf("… and %d more", len(names)-(room-1))
+			names = names[:room-1]
+		}
+		pdf.SetFont("Helvetica", "", 7)
+		pdf.SetTextColor(241, 245, 249)
+		for i, name := range names {
+			pdf.SetFillColor(34, 211, 238)
+			pdf.Circle(x+1.5, y+float64(i)*lineH+lineH/2, 0.8, "F")
+			pdf.SetXY(x+3, y+float64(i)*lineH)
+			pdf.CellFormat(paneW-6, lineH, fitted(pdf, name, paneW-8), "", 0, "L", false, 0, "")
+		}
+		if more != "" {
+			pdf.SetXY(x+3, y+float64(len(names))*lineH)
+			pdf.CellFormat(paneW-6, lineH, more, "", 0, "L", false, 0, "")
+		}
 	}
 
 	pdf.SetTextColor(0, 0, 0)
@@ -420,60 +546,30 @@ func renderGenericMatrix(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) err
 	}
 
 	firstColW := frame.W * 0.3
-	if firstColW < 30 {
-		firstColW = 30
-	}
-	colW := (frame.W - firstColW) / float64(len(layout.Cols))
-	if colW < 14 {
-		colW = 14
-	}
-	rowH := 6.0
-	maxRows := int((frame.H - rowH) / rowH)
-	if maxRows < 1 {
-		maxRows = 1
-	}
-
-	// Header row.
-	pdf.SetFont("Helvetica", "B", 7)
-	pdf.SetFillColor(30, 41, 59)
-	pdf.SetTextColor(241, 245, 249)
+	columns := planColumns(pdf, layout.Cols, frame, frame.W-firstColW, 14)
 	pdf.SetDrawColor(100, 116, 139)
 	pdf.SetLineWidth(0.2)
-	pdf.SetXY(frame.X, frame.Y)
-	header := layout.RowsLabel + " \\ " + layout.ColsLabel
-	pdf.CellFormat(firstColW, rowH, header, "1", 0, "L", true, 0, "")
-	for _, c := range layout.Cols {
-		pdf.CellFormat(colW, rowH, c, "1", 0, "C", true, 0, "")
-	}
-	pdf.SetTextColor(0, 0, 0)
+	columns.drawHeader(pdf, layout.RowsLabel+" \\ "+layout.ColsLabel, firstColW, frame)
 
 	pdf.SetFont("Helvetica", "", 7)
-	y := frame.Y + rowH
-	for i, r := range layout.Rows {
-		if i >= maxRows {
-			pdf.SetXY(frame.X, y)
-			pdf.SetFont("Helvetica", "I", 7)
-			setText(pdf, inkMuted)
-			pdf.CellFormat(frame.W, rowH, fmt.Sprintf("… and %d more rows", len(layout.Rows)-i),
-				"", 0, "C", false, 0, "")
-			pdf.SetTextColor(0, 0, 0)
-			break
-		}
+	rows := rowsThatFit(len(layout.Rows), frame.H-columns.headerH-columns.noticeH)
+	y := frame.Y + columns.headerH
+	for i, r := range layout.Rows[:rows] {
 		pdf.SetXY(frame.X, y)
 		pdf.SetFillColor(15, 23, 42)
 		pdf.SetTextColor(241, 245, 249)
-		pdf.CellFormat(firstColW, rowH, truncatePDF(r, int(firstColW*0.6)), "1", 0, "L", true, 0, "")
+		pdf.CellFormat(firstColW, matrixRowH, fitted(pdf, r, firstColW-2), "1", 0, "L", true, 0, "")
 		pdf.SetTextColor(0, 0, 0)
-		for c := range layout.Cols {
+		for c := range columns.shown {
 			cell := ""
 			if i < len(layout.Cells) && c < len(layout.Cells[i]) {
 				cell = layout.Cells[i][c]
 			}
-			pdf.SetFont("Helvetica", "", 7)
-			pdf.CellFormat(colW, rowH, truncatePDF(cell, int(colW*0.6)), "1", 0, "C", false, 0, "")
+			pdf.CellFormat(columns.width, matrixRowH, fitted(pdf, cell, columns.width-2), "1", 0, "C", false, 0, "")
 		}
-		y += rowH
+		y += matrixRowH
 	}
+	drawLeftOut(pdf, frame, y, len(layout.Rows)-rows, "row", columns.leftOut, "column")
 	pdf.SetFillColor(255, 255, 255)
 	return nil
 }

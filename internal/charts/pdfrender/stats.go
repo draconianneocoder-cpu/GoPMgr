@@ -421,9 +421,6 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 	if n > nCats {
 		n = nCats
 	}
-	if n < 2 {
-		return
-	}
 	colW := plot.W / float64(nCats)
 	var prevX, prevY float64
 	for i := 0; i < n; i++ {
@@ -466,9 +463,6 @@ func drawRightAxisLine(pdf *pdfdoc.PDF, l statsLayout, s statsSeries, plot Frame
 	pdf.SetDrawColor(fr, fg, fb)
 	pdf.SetLineWidth(0.5)
 	n := len(s.Values)
-	if n < 2 {
-		return
-	}
 	nCats := len(l.Categories)
 	if nCats == 0 {
 		return
@@ -584,6 +578,9 @@ func scanYBounds(series []statsSeries, stacked bool, side string) (lo, hi float6
 	}
 	if lo > 0 {
 		lo = 0 // anchor y=0 when all values are positive
+	}
+	if hi < 0 {
+		hi = 0 // and when all are negative, as bars hang from it
 	}
 	return lo, hi
 }

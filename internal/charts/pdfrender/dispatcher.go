@@ -49,6 +49,16 @@ func RenderChartToPDF(pdf *pdfdoc.PDF, kind string, data string, title string, f
 	if err != nil && !isEngineNotImpl(err) {
 		return fmt.Errorf("pdfrender: layout %s: %w", kind, err)
 	}
+	return RenderLayoutToPDF(pdf, result, title, frame)
+}
+
+// RenderLayoutToPDF draws a layout the caller made. A caller with the
+// project's start date, calendar and capacity uses it to print a schedule as
+// the editor shows it (charts.LayoutWithSchedulePlan); RenderChartToPDF knows
+// the chart only. The chart kind is named from the registry, so result.Title
+// may hold the title of the chart.
+func RenderLayoutToPDF(pdf *pdfdoc.PDF, result charts.LayoutResult, title string, frame Frame) error {
+	kind := string(result.Kind)
 
 	// Reserve space for a title strip at the top of the frame.
 	const titleH = 8.0
@@ -59,7 +69,8 @@ func RenderChartToPDF(pdf *pdfdoc.PDF, kind string, data string, title string, f
 		H: frame.H - titleH,
 	}
 	if title != "" {
-		drawTitle(pdf, frame.X, frame.Y, frame.W, titleH, title, result.Title)
+		def, _ := charts.Get(result.Kind)
+		drawTitle(pdf, frame.X, frame.Y, frame.W, titleH, title, def.Name)
 	}
 
 	switch result.Engine {
@@ -71,6 +82,9 @@ func RenderChartToPDF(pdf *pdfdoc.PDF, kind string, data string, title string, f
 		}
 		if kind == string(charts.KindGantt) {
 			return renderGantt(pdf, result.Body, body)
+		}
+		if kind == string(charts.KindCPM) {
+			return renderCPM(pdf, result.Body, result.CapacityUnread, body)
 		}
 		return renderDAG(pdf, kind, result.Body, body)
 	case charts.EngineMatrix:
