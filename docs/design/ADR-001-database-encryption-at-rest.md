@@ -24,7 +24,9 @@ Use `github.com/mutecomm/go-sqlcipher/v4` as the SQLite driver for encrypted
 project databases. Each user has one randomly generated 32-byte data-encryption
 key (DEK). The DEK is wrapped by the login password and by each valid recovery
 code. New project databases are encrypted by default; eligible plaintext
-projects can be migrated from Project Settings.
+projects are migrated where they are opened, from the project list or the
+Portfolio (until 2027-01-01 from Project Settings, which an unencrypted project
+could not reach).
 
 The project builds a runtime subset of go-sqlcipher v4.4.2 with a Go-side
 transaction cleanup correction and, since 2026-11-10, the SQLCipher 4.20.0
