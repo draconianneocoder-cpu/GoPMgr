@@ -460,8 +460,8 @@ func TestExportProjectICS_EndDatePresence(t *testing.T) {
 	ics := string(content)
 
 	sprintBlock := vEventBlock(t, ics, "sprint-1-sprint_start@gopmgr.local")
-	if !strings.Contains(sprintBlock, "DTEND:20260112T000000Z\r\n") {
-		t.Errorf("sprint_start VEVENT missing DTEND for its real end date; got:\n%s", sprintBlock)
+	if !strings.Contains(sprintBlock, "DTSTART;VALUE=DATE:20260105\r\nDTEND;VALUE=DATE:20260113\r\n") {
+		t.Errorf("sprint_start VEVENT must cover whole days through its last one, 2026-01-12; got:\n%s", sprintBlock)
 	}
 
 	projectEndBlock := vEventBlock(t, ics, "project-1-project_end@gopmgr.local")
