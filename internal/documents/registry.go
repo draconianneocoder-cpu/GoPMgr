@@ -79,10 +79,10 @@ const (
 
 // Field describes one slot in a document's content JSON.
 //
-// ChartKind is meaningful only when Type is FieldChartRef: when set,
-// the GUI restricts the chart picker to charts of that kind (e.g.
-// "wbs" for wbs_ref, "raci" for raci_ref). Leave empty to allow any
-// chart in the project.
+// ChartKinds is meaningful only when Type is FieldChartRef: when set,
+// the GUI restricts the chart picker to charts of those kinds (e.g.
+// "wbs" for wbs_ref, "cpm" and "gantt" for schedule_ref). Leave empty to
+// allow any chart in the project.
 type Field struct {
 	Key         string    `json:"key"`
 	Label       string    `json:"label"`
@@ -90,7 +90,7 @@ type Field struct {
 	Help        string    `json:"help,omitempty"`
 	Required    bool      `json:"required,omitempty"`
 	ObjectShape []Field   `json:"object_shape,omitempty"` // for FieldObjectArr
-	ChartKind   string    `json:"chart_kind,omitempty"`   // for FieldChartRef
+	ChartKinds  []string  `json:"chart_kinds,omitempty"`  // for FieldChartRef
 	// Money marks an amount in the project's reporting currency. Its Label
 	// names no currency; LabelIn adds the project's code.
 	Money bool `json:"money,omitempty"`

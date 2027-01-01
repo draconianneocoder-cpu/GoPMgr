@@ -436,6 +436,9 @@ func renderSectionBody(pdf *pdfdoc.PDF, s ResolvedSection, currency string) ([]c
 }
 
 func drawLinkedChart(pdf *pdfdoc.PDF, spec ReportSpec, rc ResolvedChart, label string, frame pdfrender.Frame) error {
+	if rc.Title != "" {
+		label += ": " + rc.Title
+	}
 	if spec.LayoutChart == nil {
 		return pdfrender.RenderChartToPDF(pdf, rc.Kind, rc.Data, label, frame)
 	}

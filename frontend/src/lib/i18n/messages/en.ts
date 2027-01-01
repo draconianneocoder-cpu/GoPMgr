@@ -475,6 +475,7 @@ export const en = {
   // {labels} is a list of the rows' labels (or row numbers).
   // Shown in place of an empty chart canvas.
   'chart.gap': 'A box is empty or does not hold a number. The chart leaves a gap there and does not count it as 0.',
+  'chart.noneFits': 'This project has no chart that fits here yet. Create one from the dashboard.',
   'chart.noData': 'No data to chart yet.',
   'chart.noDuration': 'No duration entered',
   'chart.noDuration.count': {

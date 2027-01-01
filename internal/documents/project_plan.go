@@ -100,7 +100,7 @@ func drawProjectPlanLinks(pdf *pdfdoc.PDF, content map[string]interface{}) {
 	chartRefs := []struct {
 		key, label, hint string
 	}{
-		{"schedule_ref", "Schedule (CPM)", "chart kind: cpm"},
+		{"schedule_ref", "Schedule", "chart kind: cpm or gantt"},
 		{"wbs_ref", "Work Breakdown Structure", "chart kind: wbs"},
 		{"raci_ref", "RACI matrix", "chart kind: raci"},
 	}

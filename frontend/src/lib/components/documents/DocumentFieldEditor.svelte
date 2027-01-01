@@ -11,6 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartPicker from './ChartPicker.svelte';
   import Button from '../Button.svelte';
   import { t } from '../../i18n/i18n.svelte';
+  import { emptyValue } from './empty-value';
 
   // currency is the project's reporting currency code; amount fields
   // show it after their label, as the exported documents do.
@@ -28,14 +29,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // keystroke doesn't have to deal with `undefined`.
   $effect(() => {
     if (value !== undefined && value !== null) return;
-    switch (field.type) {
-      // A bounded number stays unset until entered: 0 would be out of range.
-      case 'number':       if (field.min === undefined) value = 0; break;
-      case 'bool':         value = false; break;
-      case 'string_array': value = []; break;
-      case 'object_array': value = []; break;
-      default:             value = '';
-    }
+    const empty = emptyValue(field);
+    if (empty !== undefined) value = empty;
   });
 
   function addStringRow() {
@@ -132,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       class="accent-cyan-500"
     />
   {:else if field.type === 'chart_ref'}
-    <ChartPicker bind:value={value as string} chartKind={field.chart_kind ?? ''} />
+    <ChartPicker bind:value={value as string} chartKinds={field.chart_kinds ?? []} />
   {:else if field.type === 'string_array'}
     <div class="space-y-2">
       {#each (value as string[]) ?? [] as _, i}

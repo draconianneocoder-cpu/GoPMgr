@@ -93,7 +93,7 @@ func scheduleHeading(pdf *pdfdoc.PDF, text string) {
 }
 
 // drawScheduleChartBanner is the chart-companion banner adapted for
-// CPM-chart linkage. Same shape as WBS Document and RACI Document.
+// schedule-chart linkage. Same shape as WBS Document and RACI Document.
 func drawScheduleChartBanner(pdf *pdfdoc.PDF, chartRef string) {
 	startY := pdf.GetY()
 	pdf.SetFillColor(239, 246, 255)
@@ -102,12 +102,12 @@ func drawScheduleChartBanner(pdf *pdfdoc.PDF, chartRef string) {
 	pdf.SetXY(24, startY+1.5)
 	pdf.SetFont("Helvetica", "B", 9)
 	pdf.SetTextColor(30, 58, 138)
-	pdf.CellFormat(40, 4, "LINKED CPM SCHEDULE", "", 0, "L", false, 0, "")
+	pdf.CellFormat(40, 4, "LINKED SCHEDULE", "", 0, "L", false, 0, "")
 	pdf.SetXY(24, startY+5.5)
 	pdf.SetFont("Helvetica", "", 9)
 	pdf.SetTextColor(17, 24, 39)
 	pdf.CellFormat(162, 4,
-		"Activity network: "+chartRef+"  (see the chart for the diagram; this doc carries the baseline).",
+		"Schedule chart: "+chartRef+"  (see the chart for the diagram; this doc carries the baseline).",
 		"", 0, "L", false, 0, "")
 	pdf.SetXY(20, startY+12)
 	pdf.SetTextColor(0, 0, 0)

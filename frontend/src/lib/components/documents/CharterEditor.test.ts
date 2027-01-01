@@ -75,6 +75,32 @@ async function mountEditor() {
 }
 
 describe('CharterEditor persistence and lifecycle', () => {
+  // A later version of the app can add fields to a kind of document. Opening
+  // an older one must neither fail nor count as an edit: autosave would store
+  // a new version of a document that may be approved.
+  it('opens a document stored before some of its fields existed, unchanged', async () => {
+    app.GetDocument.mockResolvedValue({ ...document, status: 'approved' });
+    app.ListChartSummaries = vi.fn(async () => [{ id: 'c1', title: 'Sprint 4', kind: 'burndown' }]);
+    app.ListDocumentKinds.mockResolvedValue([{
+      kind: 'charter', name: 'Charter', phase: 'initiate', description: '',
+      fields: [
+        { key: 'purpose', label: 'Purpose', type: 'string' },
+        { key: 'burndown_ref', label: 'Linked Burndown Chart', type: 'chart_ref', chart_kinds: ['burndown'] },
+        { key: 'notes', label: 'Notes', type: 'text' },
+        { key: 'items', label: 'Items', type: 'string_array' },
+        { key: 'count', label: 'Count', type: 'number' },
+      ],
+    }]);
+    const utils = await mountEditor();
+    await utils.findByRole('option', { name: 'Sprint 4 · burndown' });
+    await tick();
+    expect(autosave.hasDirty()).toBe(false);
+    expect(utils.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    await fireEvent.change(utils.getByLabelText(/Linked Burndown Chart/), { target: { value: 'c1' } });
+    expect(await autosave.saveAll()).toBe(true);
+    expect(JSON.parse(app.SaveDocument.mock.calls[0][0].content)).toMatchObject({ purpose: 'original', burndown_ref: 'c1' });
+  });
+
   it('normalizes acknowledged JSON formatting without a permanently dirty draft', async () => {
     app.SaveDocument.mockImplementationOnce(async (record: DocumentRecord) => ({
       ...saved(record), content: JSON.stringify(JSON.parse(record.content), null, 2),

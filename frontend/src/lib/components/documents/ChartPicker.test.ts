@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, waitFor } from '@testing-library/svelte';
+import { render } from '@testing-library/svelte';
 
 import ChartPicker from './ChartPicker.svelte';
 
@@ -15,34 +15,34 @@ vi.mock('../../desktop-api', () => ({ get desktopApi() { return desktopApiMock.c
 const chart = (id: string, title: string, kind: string) => ({ id, title, kind });
 
 describe('ChartPicker', () => {
-  it('loads the charts of its kind once and offers them', async () => {
-    const ListChartSummaries = vi.fn(async () => [chart('c1', 'Release plan', 'gantt')]);
+  it('loads the charts once and offers those of its kinds', async () => {
+    const ListChartSummaries = vi.fn(async () => [
+      chart('c1', 'Release plan', 'gantt'), chart('c2', 'Who does what', 'raci'), chart('c3', 'Critical path', 'cpm'),
+    ]);
     desktopApiMock.current = { ListChartSummaries };
-    const ui = render(ChartPicker, { chartKind: 'gantt' });
+    const ui = render(ChartPicker, { chartKinds: ['cpm', 'gantt'] });
     expect(await ui.findByRole('option', { name: 'Release plan · gantt' })).toBeInTheDocument();
-    expect(ListChartSummaries).toHaveBeenCalledExactlyOnceWith('gantt');
+    expect(ui.getAllByRole('option').map((o) => o.textContent)).toEqual(['(none)', 'Release plan · gantt', 'Critical path · cpm']);
+    expect(ListChartSummaries).toHaveBeenCalledExactlyOnceWith('');
   });
 
-  it('keeps the charts of the newest kind when older replies arrive late', async () => {
-    const replies = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
-    desktopApiMock.current = {
-      ListChartSummaries: vi.fn((kind: string) => new Promise((resolve, reject) => { replies.set(kind, { resolve, reject }); })),
-    };
-    const ui = render(ChartPicker, { chartKind: 'gantt' });
-    for (const chartKind of ['cpm', 'raci', 'swot']) {
-      await ui.rerender({ chartKind });
-      await waitFor(() => expect(replies.has(chartKind)).toBe(true));
-    }
+  it('offers every chart without a kind', async () => {
+    desktopApiMock.current = { ListChartSummaries: vi.fn(async () => [chart('c1', 'Release plan', 'gantt'), chart('c2', 'Who does what', 'raci')]) };
+    const ui = render(ChartPicker);
+    await ui.findByRole('option', { name: 'Release plan · gantt' });
+    expect(ui.getByRole('option', { name: 'Who does what · raci' })).toBeInTheDocument();
+  });
 
-    replies.get('gantt')!.resolve([chart('c1', 'Late first', 'gantt')]);
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(ui.getByText('Loading charts…')).toBeInTheDocument();
-    replies.get('swot')!.resolve([chart('c4', 'Newest', 'swot')]);
-    await ui.findByRole('option', { name: 'Newest · swot' });
-    replies.get('cpm')!.resolve([chart('c2', 'Late second', 'cpm')]);
-    replies.get('raci')!.reject(new Error('late failure'));
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(ui.getByRole('option', { name: 'Newest · swot' })).toBeInTheDocument();
-    expect(ui.queryByText(/late failure/)).toBeNull();
+  it('says so when the project has no chart of its kinds', async () => {
+    desktopApiMock.current = { ListChartSummaries: vi.fn(async () => [chart('c2', 'Who does what', 'raci')]) };
+    const ui = render(ChartPicker, { chartKinds: ['cpm', 'gantt'] });
+    expect(await ui.findByText('This project has no chart that fits here yet. Create one from the dashboard.')).toBeInTheDocument();
+  });
+
+  // The stored link stays, and the list says that its chart is not there.
+  it('keeps a link to a chart that is gone', async () => {
+    desktopApiMock.current = { ListChartSummaries: vi.fn(async () => [chart('c1', 'Release plan', 'gantt')]) };
+    const ui = render(ChartPicker, { chartKinds: ['gantt'], value: 'deleted' });
+    expect(await ui.findByText('Linked: (unknown)')).toBeInTheDocument();
   });
 });

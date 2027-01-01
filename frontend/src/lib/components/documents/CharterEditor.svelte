@@ -14,6 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import SignCertificateModal from '../SignCertificateModal.svelte';
   import DocumentFieldEditor from './DocumentFieldEditor.svelte';
+  import { withEmptyValues } from './empty-value';
   import Button from '../Button.svelte';
 
   let doc = $state<DocumentRecord | null>(null);
@@ -60,14 +61,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const all = (await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition);
       if (!active) return;
       doc = loaded;
-      content = stored;
-      lastSavedSnapshot = snapshot();
       definition = all.find((d) => d.kind === loaded.kind) ?? null;
       // charter_excel and plan_excel carry empty fields; borrow the paired _word schema.
       if (definition && definition.fields.length === 0 && loaded.kind.endsWith('_excel')) {
         const wordKind = loaded.kind.replace('_excel', '_word');
         definition = all.find((d) => d.kind === wordKind) ?? definition;
       }
+      content = withEmptyValues(stored, definition?.fields ?? []);
+      lastSavedSnapshot = snapshot();
       stopAutosave = autosave.register(snapshot, persist);
       try {
         const meta = await desktopApi.GetProjectMeta();

@@ -105,7 +105,7 @@ var registry = []Definition{
 		Phase:       PhaseInitiation,
 		Description: "Narrative companion to the Stakeholder Analysis matrix. Documents engagement strategy per stakeholder.",
 		Fields: []Field{
-			{Key: "matrix_ref", Label: "Linked Matrix", Type: FieldChartRef, ChartKind: "stakeholder_analysis", Help: "Pick the Stakeholder Analysis chart this doc summarises."},
+			{Key: "matrix_ref", Label: "Linked Matrix", Type: FieldChartRef, ChartKinds: []string{"stakeholder_analysis"}, Help: "Pick the Stakeholder Analysis chart this doc summarises."},
 			{Key: "stakeholders", Label: "Stakeholders", Type: FieldObjectArr, ObjectShape: []Field{
 				{Key: "name", Label: "Name", Type: FieldString},
 				{Key: "role", Label: "Role", Type: FieldString},
@@ -128,11 +128,11 @@ var registry = []Definition{
 			{Key: "project_name", Label: "Project Name", Type: FieldString, Required: true},
 			{Key: "executive_summary", Label: "Executive Summary", Type: FieldText},
 			{Key: "scope_ref", Label: "Linked Scope Statement", Type: FieldString, Help: "ID of the Scope Statement doc."},
-			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKind: "cpm"},
-			{Key: "wbs_ref", Label: "Linked WBS", Type: FieldChartRef, ChartKind: "wbs"},
+			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKinds: []string{"cpm", "gantt"}},
+			{Key: "wbs_ref", Label: "Linked WBS", Type: FieldChartRef, ChartKinds: []string{"wbs"}},
 			{Key: "budget_ref", Label: "Linked Budget Doc ID", Type: FieldString},
 			{Key: "risks_ref", Label: "Linked Risk Register ID", Type: FieldString},
-			{Key: "raci_ref", Label: "Linked RACI Chart", Type: FieldChartRef, ChartKind: "raci"},
+			{Key: "raci_ref", Label: "Linked RACI Chart", Type: FieldChartRef, ChartKinds: []string{"raci"}},
 			{Key: "communication_plan_ref", Label: "Linked Communication Plan ID", Type: FieldString},
 			{Key: "narrative_sections", Label: "Narrative Sections", Type: FieldObjectArr, ObjectShape: []Field{
 				{Key: "heading", Label: "Heading", Type: FieldString},
@@ -153,7 +153,7 @@ var registry = []Definition{
 		Phase:       PhasePlanning,
 		Description: "Timeline of every project task with dependencies, resources, and the critical path.",
 		Fields: []Field{
-			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKind: "cpm", Required: true},
+			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKinds: []string{"cpm", "gantt"}, Required: true},
 			{Key: "baseline_date", Label: "Baseline Date", Type: FieldDate},
 			{Key: "notes", Label: "Notes", Type: FieldText},
 		},
@@ -164,7 +164,7 @@ var registry = []Definition{
 		Phase:       PhasePlanning,
 		Description: "Narrative around the WBS chart: deliverable definitions, work-package owners, and acceptance criteria.",
 		Fields: []Field{
-			{Key: "wbs_ref", Label: "Linked WBS Chart", Type: FieldChartRef, ChartKind: "wbs", Required: true},
+			{Key: "wbs_ref", Label: "Linked WBS Chart", Type: FieldChartRef, ChartKinds: []string{"wbs"}, Required: true},
 			{Key: "deliverable_descriptions", Label: "Deliverable Descriptions", Type: FieldObjectArr, ObjectShape: []Field{
 				{Key: "wbs_code", Label: "WBS Code", Type: FieldString},
 				{Key: "description", Label: "Description", Type: FieldText},
@@ -178,7 +178,7 @@ var registry = []Definition{
 		Phase:       PhasePlanning,
 		Description: "Narrative around the RACI matrix: role definitions and effective dates.",
 		Fields: []Field{
-			{Key: "raci_ref", Label: "Linked RACI Chart", Type: FieldChartRef, ChartKind: "raci", Required: true},
+			{Key: "raci_ref", Label: "Linked RACI Chart", Type: FieldChartRef, ChartKinds: []string{"raci"}, Required: true},
 			{Key: "role_definitions", Label: "Role Definitions", Type: FieldObjectArr, ObjectShape: []Field{
 				{Key: "role", Label: "Role", Type: FieldString},
 				{Key: "definition", Label: "Definition", Type: FieldText},
@@ -192,7 +192,7 @@ var registry = []Definition{
 		Phase:       PhasePlanning,
 		Description: "Catalogue of potential risks with probability, impact, owner, and mitigation strategy.",
 		Fields: []Field{
-			{Key: "risk_matrix_ref", Label: "Linked Risk Matrix", Type: FieldChartRef, ChartKind: "risk_matrix", Help: "Optional 5x5 visual summary included with combined reports."},
+			{Key: "risk_matrix_ref", Label: "Linked Risk Matrix", Type: FieldChartRef, ChartKinds: []string{"risk_matrix"}, Help: "Optional 5x5 visual summary included with combined reports."},
 			{Key: "risks", Label: "Risks", Type: FieldObjectArr, ObjectShape: []Field{
 				{Key: "id", Label: "Risk ID", Type: FieldString},
 				{Key: "description", Label: "Description", Type: FieldText},
@@ -370,7 +370,9 @@ var registry = []Definition{
 		Description: "Periodic check-in: progress, risks, blockers, and upcoming work.",
 		Fields: []Field{
 			{Key: "report_date", Label: "Report Date", Type: FieldDate, Required: true},
-			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKind: "cpm"},
+			{Key: "schedule_ref", Label: "Linked Schedule Chart", Type: FieldChartRef, ChartKinds: []string{"cpm", "gantt"}},
+			{Key: "burndown_ref", Label: "Linked Burndown Chart", Type: FieldChartRef, ChartKinds: []string{"burndown"}},
+			{Key: "cumulative_flow_ref", Label: "Linked Cumulative Flow Chart", Type: FieldChartRef, ChartKinds: []string{"cumulative_flow"}},
 			{Key: "overall_status", Label: "Overall Status", Type: FieldString, Help: "green / yellow / red"},
 			{Key: "accomplishments", Label: "Accomplishments", Type: FieldStringArr},
 			{Key: "in_progress", Label: "In Progress", Type: FieldStringArr},

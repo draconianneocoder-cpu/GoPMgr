@@ -44,6 +44,7 @@ function normaliseDocumentField(value: Documents.Field): DocumentField {
   return {
     ...value,
     object_shape: value.object_shape?.map(normaliseDocumentField) ?? [],
+    chart_kinds: value.chart_kinds ?? undefined,
     options: value.options ?? undefined,
     min: value.min ?? undefined,
     max: value.max ?? undefined,

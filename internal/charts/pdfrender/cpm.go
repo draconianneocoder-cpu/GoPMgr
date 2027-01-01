@@ -60,23 +60,13 @@ func renderCPM(pdf *pdfdoc.PDF, body json.RawMessage, capacityUnread bool, frame
 		tasks[n.ID] = n
 	}
 
-	if capacityUnread {
-		frame.H -= drawPageNotice(pdf, frame, "The project's resource capacity could not be read: overbooking was checked against full-time capacity.")
-	}
-
 	unread := 0
 	for _, e := range layout.Edges {
 		if e.UnreadLabel != "" {
 			unread++
 		}
 	}
-	if unread > 0 {
-		verb := "counts as a plain finish-to-start link"
-		if unread > 1 {
-			verb = "count as plain finish-to-start links"
-		}
-		frame.H -= drawPageNotice(pdf, frame, countOf(unread, "link label")+" could not be read and "+verb+".")
-	}
+	frame.H -= drawScheduleNotices(pdf, frame, capacityUnread, unread)
 
 	scale, ox, oy := fit(layout.Width, layout.Height, frame.W, frame.H)
 	// The figures are set at 9 units, below the title's 11.
@@ -207,6 +197,23 @@ func drawPageNotice(pdf *pdfdoc.PDF, frame Frame, text string) float64 {
 	drawFitted(pdf, frame.X, frame.Y+frame.H-1.5, frame.W, 2.5, "I", text)
 	pdf.SetTextColor(0, 0, 0)
 	return h
+}
+
+// drawScheduleNotices says what of a schedule could not be read, and returns
+// the height it takes at the bottom of the frame.
+func drawScheduleNotices(pdf *pdfdoc.PDF, frame Frame, capacityUnread bool, unreadLabels int) float64 {
+	height := frame.H
+	if capacityUnread {
+		frame.H -= drawPageNotice(pdf, frame, "The project's resource capacity could not be read: overbooking was checked against full-time capacity.")
+	}
+	if unreadLabels > 0 {
+		verb := "counts as a plain finish-to-start link"
+		if unreadLabels > 1 {
+			verb = "count as plain finish-to-start links"
+		}
+		frame.H -= drawPageNotice(pdf, frame, countOf(unreadLabels, "link label")+" could not be read and "+verb+".")
+	}
+	return height - frame.H
 }
 
 // countOf is "1 item" or "3 items".

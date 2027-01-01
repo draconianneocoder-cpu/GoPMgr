@@ -81,7 +81,7 @@ func RenderLayoutToPDF(pdf *pdfdoc.PDF, result charts.LayoutResult, title string
 			return renderFishbone(pdf, result.Body, body)
 		}
 		if kind == string(charts.KindGantt) {
-			return renderGantt(pdf, result.Body, body)
+			return renderGantt(pdf, result.Body, result.CapacityUnread, body)
 		}
 		if kind == string(charts.KindCPM) {
 			return renderCPM(pdf, result.Body, result.CapacityUnread, body)
@@ -111,9 +111,14 @@ func isEngineNotImpl(err error) bool {
 
 func drawTitle(pdf *pdfdoc.PDF, x, y, w, h float64, sectionLabel, chartKindName string) {
 	pdf.SetXY(x, y)
+	pdf.SetFont("Helvetica", "", 8)
+	room := w - 2*pdf.GetCellMargin()
+	if chartKindName != "" {
+		room -= pdf.GetStringWidth(chartKindName) + 4
+	}
 	pdf.SetFont("Helvetica", "B", 10)
 	pdf.SetTextColor(0, 80, 130)
-	pdf.CellFormat(w, h, sectionLabel, "", 0, "L", false, 0, "")
+	pdf.CellFormat(w, h, fitted(pdf, sectionLabel, room), "", 0, "L", false, 0, "")
 	if chartKindName != "" {
 		pdf.SetFont("Helvetica", "", 8)
 		setText(pdf, inkMuted) // 7.6:1 on white; grey 120 was 4.4:1

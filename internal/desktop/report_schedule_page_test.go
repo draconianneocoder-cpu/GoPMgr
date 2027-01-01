@@ -17,6 +17,24 @@ import (
 	"gopmgr/internal/documents"
 )
 
+// reportText returns whether an exported report holds a text.
+func reportText(pdf []byte) func(want string) bool {
+	var text bytes.Buffer
+	for _, m := range regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`).FindAllSubmatch(pdf, -1) {
+		if r, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
+			_, _ = io.Copy(&text, r)
+		}
+	}
+	// The app's fonts are embedded, so the text is stored as 16-bit codes.
+	return func(want string) bool {
+		var codes []byte
+		for _, c := range utf16.Encode([]rune(want)) {
+			codes = append(codes, byte(c>>8), byte(c))
+		}
+		return bytes.Contains(text.Bytes(), codes)
+	}
+}
+
 // A combined report shows a linked schedule as the schedule editor does: with
 // the project's dates, constraints and levelled starts.
 func TestCombinedReportSchedulePageUsesTheProjectSchedule(t *testing.T) {
@@ -60,20 +78,7 @@ func TestCombinedReportSchedulePageUsesTheProjectSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var text bytes.Buffer
-	for _, m := range regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`).FindAllSubmatch(pdf, -1) {
-		if r, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
-			_, _ = io.Copy(&text, r)
-		}
-	}
-	// The app's fonts are embedded, so the text is stored as 16-bit codes.
-	shows := func(want string) bool {
-		var codes []byte
-		for _, c := range utf16.Encode([]rune(want)) {
-			codes = append(codes, byte(c>>8), byte(c))
-		}
-		return bytes.Contains(text.Bytes(), codes)
-	}
+	shows := reportText(pdf)
 	for task, dates := range map[string]string{
 		"A starts with the project": "2026-06-01 → 2026-06-02",
 		"B waits for its date":      "2026-06-08 → 2026-06-09",
