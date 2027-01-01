@@ -28,14 +28,29 @@
   },
   "files": {
     "static/branding/bobby-dark.png": "3906b0a76c85892b47c9df1a6ae58a8d8aafc5c832ffbfcaf7083ab0bc715ca3",
+    "static/branding/bobby-hero-dark.png": "5c28249291a0750d8a7cc95808cea9b65227f95350a87f6ea2f38bf90943906a",
     "static/branding/bobby-hero.png": "0b4c3fde87faf20053988359c0d0924ae163cc42b87e7c9d27fe3166aa1a8ec0",
     "static/branding/bobby-light.png": "b3a3b18e9c845cbbc0a4a865824fd8fe457375e04e9d305173d1482654512526",
+    "static/fonts/IBMPlexMono-Medium.woff2": "33faf307fa6031fb4062276d7320a6d632de890cbb347576fd80cfa01077bc25",
+    "static/fonts/IBMPlexMono-Regular.woff2": "ba204497f16b6d334cee9d1e963a831b73e3a56e1d6300a8489d18df7214b350",
+    "static/fonts/IBMPlexMono-SemiBold.woff2": "6a825b4824c01cbb401e829e5a066a1818411bcb3538b5a5792c5ca9b82343c3",
+    "static/fonts/IBMPlexSans-Bold.woff2": "fa7130d854a660b39a7fc9e6e0f2dc23dba5f1346e2adea3e1fe37b6d884133d",
+    "static/fonts/IBMPlexSans-Italic.woff2": "13284fab1821ba6e3652c1580fcf2bbfd8c9309520c69b3d1224dab40b37c597",
+    "static/fonts/IBMPlexSans-Medium.woff2": "5660f8a658f8bb50dbc005232f885eadffd2bc1c235c4f6fbb63469d1f9cde6d",
+    "static/fonts/IBMPlexSans-Regular.woff2": "ba711a3085ff9f27440b6b9c4550cfc47c97bf36591d5da958b975bb3add8c1a",
+    "static/fonts/IBMPlexSans-SemiBold.woff2": "f78048030eab62e860efa39a0df79e2e5581bf122eb95b9bc42c0b8a4988d205",
     "static/licenses/Application-and-artwork.txt": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
     "static/licenses/Documentation.txt": "d024962f1f4966c102b40d9fd9cc834a3f0b3c1397b41444b7cd7925640dc929",
     "static/licenses/FlexSearch.txt": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
     "static/licenses/Hextra.txt": "749fbcaf565aeec8feab572b554ad7f4798397521b737a35ee1dbdbfe6b9c1db",
+    "static/licenses/IBM-Plex.txt": "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f",
     "assets/js/vendor/flexsearch.bundle.min.js": "433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c",
     "static/licenses/Tailwind.txt": "60e0b68c0f35c078eef3a5d29419d0b03ff84ec1df9c3f9d6e39a519a5ae7985"
+  },
+  "ibm_plex": {
+    "license": "OFL-1.1",
+    "license_sha256": "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f",
+    "source": "Copied from frontend/public/fonts/ibm-plex/ (vendored Latin IBM Plex Sans and IBM Plex Mono)"
   },
   "tailwindcss": {
     "version": "4.3.0",

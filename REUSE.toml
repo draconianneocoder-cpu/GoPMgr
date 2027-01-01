@@ -482,6 +482,12 @@ SPDX-FileCopyrightText = "Thomas Wilkerling"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
+path = ["website/static/fonts/*.woff2", "website/static/licenses/IBM-Plex.txt"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2017-2020 IBM Corp., with Reserved Font Name 'Plex'"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
 path = ["docs/design/reporting-extension/sources/*", "docs/design/reporting-extension/*.json", "docs/design/reporting-extension/*.docx"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 James L. Burns and The GoPMgr Contributors"

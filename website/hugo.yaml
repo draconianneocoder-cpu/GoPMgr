@@ -81,8 +81,8 @@ params:
     logo:
       path: branding/bobby-light.png
       dark: branding/bobby-dark.png
-      width: 36
-      height: 36
+      width: 32
+      height: 32
   page:
     width: normal
     displayPagination: true

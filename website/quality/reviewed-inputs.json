@@ -8,8 +8,8 @@
       "mode": "100644"
     },
     "assets/css/custom.css": {
-      "sha256": "377896fb73b1a722d7243eb191c7ea97624addaabdc4ea8acba2dc39d5641117",
-      "size": 4058,
+      "sha256": "8261ad9bf104ee69cfc733551680ed27543cfc5e3dc672913c8598d5b03172f9",
+      "size": 28883,
       "mode": "100644"
     },
     "assets/js/core/menu.js": {
@@ -33,8 +33,8 @@
       "mode": "100644"
     },
     "content/_index.md": {
-      "sha256": "a9f0b36a0a7091f73ca643e51b0c2e61f097516bc5be0ea2b6bf91c9246bc9b7",
-      "size": 2188,
+      "sha256": "0acd054e63a3e043ed38d2a3db8b886db92b566aee572660add3ef7726f1b0d1",
+      "size": 2026,
       "mode": "100644"
     },
     "content/community/_index.md": {
@@ -68,8 +68,8 @@
       "mode": "100644"
     },
     "content/legal/_index.md": {
-      "sha256": "19b60e2b8fc859a84103e8242b581fd9262ccbd312daab97f28e16451d74cefb",
-      "size": 2344,
+      "sha256": "74615641be5d3ce59a5656ee143a48a65f74453898fc432c7067be20e2a07608",
+      "size": 2534,
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
@@ -103,13 +103,18 @@
       "mode": "100644"
     },
     "hugo.yaml": {
-      "sha256": "6d0e85a41eb162742729e5c048e7f00ed3c52c3ebd3521e70a89ca69f27dad20",
+      "sha256": "c873c954b8b57b63c364b9898e1f454d3a135e5d45bdd4cc6bdc52657857d7cc",
       "size": 2320,
       "mode": "100644"
     },
     "layouts/404.html": {
-      "sha256": "a09a607bbdb7d864beeee2b006ce33412c652324186ff937b550795f8954d592",
-      "size": 468,
+      "sha256": "747312bde1ae75abfe302773ff7799d28e14e196da27b6191b0952450a17deee",
+      "size": 614,
+      "mode": "100644"
+    },
+    "layouts/_markup/render-table.html": {
+      "sha256": "7ff331470c526e00a7fedd7011bb600c11a5138c8c7f20273acd95cc5f12048a",
+      "size": 1061,
       "mode": "100644"
     },
     "layouts/_partials/breadcrumb.html": {
@@ -118,18 +123,23 @@
       "mode": "100644"
     },
     "layouts/_partials/custom/content-begin.html": {
-      "sha256": "bcba4261b6f5f359f0d38efe2a4e02469d17355693922b7191033c4623c5ebea",
-      "size": 512,
+      "sha256": "56d0a65e75d53ea3346de20b1e0edfae7b89fe99206688dde1b2c1f5ca61e70e",
+      "size": 740,
       "mode": "100644"
     },
     "layouts/_partials/custom/footer.html": {
-      "sha256": "f0b4a5456a072d6043291f6cfe9c36471daf3f6253e185f1208cf45f47a29e57",
-      "size": 602,
+      "sha256": "3baa78a27b2c3664446149320b1afc931d5878d4ed25ba44cc26c5c41e6310fd",
+      "size": 1080,
       "mode": "100644"
     },
     "layouts/_partials/custom/head-end.html": {
       "sha256": "244a05995345ea22042fd91a3555ce22568d500f763397916e3e821c439929e0",
       "size": 632,
+      "mode": "100644"
+    },
+    "layouts/_partials/custom/hero-blueprint.html": {
+      "sha256": "3c91befecbc3387a7ad3bb02849bb8b03fb8d2883090e9f9a6d3174032a3a5df",
+      "size": 9304,
       "mode": "100644"
     },
     "layouts/_partials/favicons.html": {
@@ -138,18 +148,18 @@
       "mode": "100644"
     },
     "layouts/_partials/navbar-title.html": {
-      "sha256": "8109687811ce42746e871d100a86cd6782fe7eace8be1496a5ea59388a31e5c0",
-      "size": 918,
+      "sha256": "34b757882c2163bba68d9569cbd233464876af879c53c8d35b04f424ce3b5674",
+      "size": 919,
       "mode": "100644"
     },
     "layouts/home.html": {
-      "sha256": "8befe56abc71f3a021ee67bc3df78f63a1df0f22eb515336b6ab21c7ffa8a534",
-      "size": 1303,
+      "sha256": "8a4575a588ad5c2d340b9a866845fc2b2a9966506b0eb95df9811c3e1d2eb3b4",
+      "size": 6223,
       "mode": "100644"
     },
     "quality/dependencies.json": {
-      "sha256": "58a2e164fa18a898aa0b1d3747a99811b89cd3b11d78467af6753372822b3c9a",
-      "size": 2922,
+      "sha256": "43e04615bfac72339e41db779b385d7bfc7259d81ad98d7f1e967f04eea20e53",
+      "size": 4291,
       "mode": "100644"
     },
     "quality/flexsearch-package.json": {
@@ -172,6 +182,11 @@
       "size": 31063,
       "mode": "100644"
     },
+    "static/branding/bobby-hero-dark.png": {
+      "sha256": "5c28249291a0750d8a7cc95808cea9b65227f95350a87f6ea2f38bf90943906a",
+      "size": 347845,
+      "mode": "100644"
+    },
     "static/branding/bobby-hero.png": {
       "sha256": "0b4c3fde87faf20053988359c0d0924ae163cc42b87e7c9d27fe3166aa1a8ec0",
       "size": 310290,
@@ -180,6 +195,46 @@
     "static/branding/bobby-light.png": {
       "sha256": "b3a3b18e9c845cbbc0a4a865824fd8fe457375e04e9d305173d1482654512526",
       "size": 27058,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexMono-Medium.woff2": {
+      "sha256": "33faf307fa6031fb4062276d7320a6d632de890cbb347576fd80cfa01077bc25",
+      "size": 50400,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexMono-Regular.woff2": {
+      "sha256": "ba204497f16b6d334cee9d1e963a831b73e3a56e1d6300a8489d18df7214b350",
+      "size": 49248,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexMono-SemiBold.woff2": {
+      "sha256": "6a825b4824c01cbb401e829e5a066a1818411bcb3538b5a5792c5ca9b82343c3",
+      "size": 50600,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexSans-Bold.woff2": {
+      "sha256": "fa7130d854a660b39a7fc9e6e0f2dc23dba5f1346e2adea3e1fe37b6d884133d",
+      "size": 63012,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexSans-Italic.woff2": {
+      "sha256": "13284fab1821ba6e3652c1580fcf2bbfd8c9309520c69b3d1224dab40b37c597",
+      "size": 67220,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexSans-Medium.woff2": {
+      "sha256": "5660f8a658f8bb50dbc005232f885eadffd2bc1c235c4f6fbb63469d1f9cde6d",
+      "size": 66740,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexSans-Regular.woff2": {
+      "sha256": "ba711a3085ff9f27440b6b9c4550cfc47c97bf36591d5da958b975bb3add8c1a",
+      "size": 63020,
+      "mode": "100644"
+    },
+    "static/fonts/IBMPlexSans-SemiBold.woff2": {
+      "sha256": "f78048030eab62e860efa39a0df79e2e5581bf122eb95b9bc42c0b8a4988d205",
+      "size": 67060,
       "mode": "100644"
     },
     "static/licenses/Application-and-artwork.txt": {
@@ -200,6 +255,11 @@
     "static/licenses/Hextra.txt": {
       "sha256": "749fbcaf565aeec8feab572b554ad7f4798397521b737a35ee1dbdbfe6b9c1db",
       "size": 1060,
+      "mode": "100644"
+    },
+    "static/licenses/IBM-Plex.txt": {
+      "sha256": "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f",
+      "size": 4362,
       "mode": "100644"
     },
     "static/licenses/Tailwind.txt": {
@@ -268,5 +328,5 @@
       "mode": "100644"
     }
   },
-  "reviewed_at": "2026-12-24"
+  "reviewed_at": "2026-12-31"
 }

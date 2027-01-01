@@ -4,14 +4,101 @@ SPDX-License-Identifier: GPL-3.0-or-later */}}
 {{ partial "sidebar.html" (dict "context" . "disableSidebar" true) }}
 <main id="content" class="site-home">
   <section class="site-hero" aria-labelledby="hero-title">
-    <div><p class="site-kicker">Local-first project controls</p>
-    <h1 id="hero-title">Your projects.<br>Your machine.</h1>
-    <p class="site-lede">Plan schedules, track costs and produce shareable reports in a desktop workspace. No cloud account needed.</p>
-    <div class="site-actions"><a class="site-primary" href="{{ "docs/getting-started/" | relURL }}">Start exploring</a><a href="{{ "downloads/" | relURL }}">View evaluation release →</a></div>
-    <p class="site-caption">The published alpha is older than the current source. Each page says which one it describes.</p></div>
-    <figure><img src="{{ "branding/bobby-hero.png" | relURL }}" alt="Bobby Beaver, the GoPMgr mascot, with project planning tools" width="512" height="512"><figcaption>Bobby Beaver · GoPMgr project artwork</figcaption></figure>
+    <div class="site-hero-copy">
+      <p class="site-kicker">Local-first project controls</p>
+      <h1 id="hero-title">Your projects.<br>Your machine.</h1>
+      <p class="site-lede">Plan critical-path schedules, control costs in exact decimals, and issue signed archival reports from a desktop workspace—with no cloud account required.</p>
+      <div class="site-actions">
+        <a class="site-primary" href="{{ "docs/getting-started/" | relURL }}"><span>Start exploring</span><span class="site-arrow" aria-hidden="true">→</span></a>
+        <a class="site-secondary" href="{{ "downloads/" | relURL }}"><span>Evaluation release</span><span class="site-arrow" aria-hidden="true">→</span></a>
+      </div>
+      <p class="site-caption">The published alpha is older than the current source. Every page states which revision it describes.</p>
+    </div>
+    <div class="site-hero-visual">
+      {{ partial "custom/hero-blueprint.html" . }}
+    </div>
   </section>
+
+  <section class="site-specs" aria-label="Source capabilities at a glance">
+    <div class="site-spec">
+      <span class="site-spec-value">18,250</span>
+      <span class="site-spec-label">Working-day span</span>
+      <span class="site-spec-note">50+ years on any calendar</span>
+    </div>
+    <div class="site-spec">
+      <span class="site-spec-value">22</span>
+      <span class="site-spec-label">Vector chart types</span>
+      <span class="site-spec-note">Sharp vector PDF exports</span>
+    </div>
+    <div class="site-spec">
+      <span class="site-spec-value">25</span>
+      <span class="site-spec-label">Lifecycle documents</span>
+      <span class="site-spec-note">PDF/A-2u, DOCX, ODT, XLSX</span>
+    </div>
+    <div class="site-spec">
+      <span class="site-spec-value">7</span>
+      <span class="site-spec-label">Exact-decimal currencies</span>
+      <span class="site-spec-note">No floating-point rounding</span>
+    </div>
+    <div class="site-spec">
+      <span class="site-spec-value">Local</span>
+      <span class="site-spec-label">SQLCipher storage</span>
+      <span class="site-spec-note">No cloud account required</span>
+    </div>
+  </section>
+
   {{ partial "custom/content-begin.html" . }}
-  <section class="content site-home-content" aria-label="Explore GoPMgr">{{ .Content }}</section>
+
+  <section class="site-pillars-section" aria-labelledby="pillars-heading">
+    <div class="site-section-head">
+      <p class="site-kicker">Architecture &amp; capabilities</p>
+      <h2 id="pillars-heading">Built for disciplined project control</h2>
+    </div>
+    <div class="site-pillars">
+      <article class="site-pillar">
+        <p class="site-pillar-index">01 / Scheduling</p>
+        <h3>Critical-path networks, constraints &amp; risk</h3>
+        <p>CPM and Gantt schedules with business calendars, all eight constraint types, resource levelling, baseline drift comparison, and Monte Carlo P50/P80/P90 finish dates.</p>
+        <a class="site-pillar-link" href="{{ "features/" | relURL }}">Explore scheduling capabilities <span class="site-arrow" aria-hidden="true">→</span></a>
+      </article>
+      <article class="site-pillar">
+        <p class="site-pillar-index">02 / Cost &amp; earned value</p>
+        <h3>Exact-decimal ledgers &amp; portfolio rollups</h3>
+        <p>Separate project budgets and cost-control ledgers for planned, committed and actual spend, contingency reserves, immutable approved baselines, and SPI/CPI rollups.</p>
+        <a class="site-pillar-link" href="{{ "features/" | relURL }}">Review cost controls <span class="site-arrow" aria-hidden="true">→</span></a>
+      </article>
+      <article class="site-pillar">
+        <p class="site-pillar-index">03 / Archival reporting</p>
+        <h3>Signed PDF/A-2u &amp; vector documentation</h3>
+        <p>Export twenty-two sharp vector chart types and twenty-five lifecycle documents into searchable PDF/A-2u archives signed with PAdES certificates or detached GnuPG signatures.</p>
+        <a class="site-pillar-link" href="{{ "features/" | relURL }}">See reporting &amp; signing <span class="site-arrow" aria-hidden="true">→</span></a>
+      </article>
+      <article class="site-pillar">
+        <p class="site-pillar-index">04 / Security &amp; boundaries</p>
+        <h3>Encrypted local data &amp; honest status</h3>
+        <p>SQLCipher-encrypted per-project databases, tamper-evident compliance audit chains, read-only audited admin review, and transparent tracking of open platform qualification.</p>
+        <div class="site-pillar-links">
+          <a class="site-pillar-link" href="{{ "security/" | relURL }}">Security model <span class="site-arrow" aria-hidden="true">→</span></a>
+          <a class="site-pillar-link" href="{{ "status/" | relURL }}">Project status <span class="site-arrow" aria-hidden="true">→</span></a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="site-closing" aria-label="Explore GoPMgr">
+    <div class="content site-home-content">{{ .Content }}</div>
+    <aside class="site-bobby-card" aria-label="GoPMgr project mascot">
+      <div class="site-bobby-media">
+        <img class="hx:block hx:dark:hidden" src="{{ "branding/bobby-hero.png" | relURL }}" alt="Bobby Beaver, the GoPMgr project-controls mascot, inspecting a project chart" width="512" height="512" />
+        <img class="hx:hidden hx:dark:block" src="{{ "branding/bobby-hero-dark.png" | relURL }}" alt="Bobby Beaver, the GoPMgr project-controls mascot, inspecting a glowing project chart" width="512" height="512" />
+      </div>
+      <div class="site-bobby-meta">
+        <p class="site-kicker">Project identity</p>
+        <h3>Bobby Beaver</h3>
+        <p>GoPMgr's project-controls mascot, licensed GPL-3.0-or-later and inspired by the Go gopher created by Renee French (CC BY 4.0).</p>
+        <a class="site-pillar-link" href="{{ "legal/" | relURL }}">Licenses &amp; credits <span class="site-arrow" aria-hidden="true">→</span></a>
+      </div>
+    </aside>
+  </section>
 </main>
 {{ end }}

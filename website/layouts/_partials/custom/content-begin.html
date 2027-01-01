@@ -2,8 +2,10 @@
 SPDX-License-Identifier: GPL-3.0-or-later */}}
 {{ with .Params.status }}
 <aside class="site-evidence" aria-label="Document applicability" data-status="{{ . }}">
-  <strong>{{ . | title }} documentation</strong>
-  <p>{{ $.Params.applies_to }} · Reviewed {{ $.Params.last_reviewed }}</p>
-  <p>Source: {{ range $i, $s := $.Params.sources }}{{ if $i }} · {{ end }}<a href="{{ $s.url }}">{{ $s.label }}</a>{{ end }}</p>
+  <div class="site-evidence-head">
+    <span class="site-status-badge">{{ . | title }} documentation</span>
+    <span class="site-evidence-meta">{{ $.Params.applies_to }} · Reviewed {{ $.Params.last_reviewed }}</span>
+  </div>
+  <p class="site-evidence-sources"><span class="site-evidence-label">Sources</span>{{ range $i, $s := $.Params.sources }}{{ if $i }}<span class="site-evidence-sep" aria-hidden="true">/</span>{{ end }}<a href="{{ $s.url }}">{{ $s.label }}</a>{{ end }}</p>
 </aside>
 {{ end }}

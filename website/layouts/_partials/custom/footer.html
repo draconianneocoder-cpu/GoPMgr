@@ -1,6 +1,16 @@
 {{/* SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later */}}
-<nav class="site-footer-links" aria-label="Project links">
-{{ range slice (dict "path" "community/" "title" "Community") (dict "path" "security/" "title" "Security") (dict "path" "legal/" "title" "Licenses & credits") }}<a href="{{ .path | relURL }}">{{ .title }}</a>{{ end }}
-<a href="https://github.com/draconianneocoder-cpu/GoPMgr">Source on GitHub</a>
-</nav><p class="site-footer-note">Local-first desktop software. Evaluation release; see release-specific limitations.</p>
+<div class="site-footer">
+  <div class="site-footer-brand">
+    <img class="site-footer-mark hx:block hx:dark:hidden" src="{{ "branding/bobby-light.png" | relURL }}" alt="" width="36" height="36" />
+    <img class="site-footer-mark hx:hidden hx:dark:block" src="{{ "branding/bobby-dark.png" | relURL }}" alt="" width="36" height="36" />
+    <div class="site-footer-copy">
+      <span class="site-footer-title">GoPMgr</span>
+      <p class="site-footer-note">Local-first desktop project controls. Evaluation release; see release-specific limitations.</p>
+    </div>
+  </div>
+  <nav class="site-footer-links" aria-label="Project links">
+    {{ range slice (dict "path" "community/" "title" "Community") (dict "path" "security/" "title" "Security") (dict "path" "legal/" "title" "Licenses & credits") }}<a href="{{ .path | relURL }}">{{ .title }}</a>{{ end }}
+    <a href="https://github.com/draconianneocoder-cpu/GoPMgr">Source on GitHub</a>
+  </nav>
+</div>
