@@ -300,7 +300,7 @@ func TestSigmaDamagedSectionIsReported(t *testing.T) {
 			[]call{readiness, report, advance, tools("define")}},
 		{"voc", `UPDATE sigma_voc SET data_json = '{' WHERE project_id = ?`,
 			func(id string) error { return app.SigmaSaveVoC(id, domain.VoCData{}) },
-			[]call{readiness, advance}},
+			[]call{readiness, report, advance}},
 		{"fishbone", `UPDATE sigma_fishbones SET data_json = '{' WHERE project_id = ?`,
 			func(id string) error { return app.SigmaSaveFishbone(id, domain.FishboneData{}) },
 			[]call{readiness, report, tools("analyze")}},
