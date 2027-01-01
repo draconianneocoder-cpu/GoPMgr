@@ -993,12 +993,14 @@ func (a *App) exportScheduleReportAs(format export.ExportFormat) (string, error)
 // overallocation detection and levelling consume: stakeholder name →
 // availability in units (1.0 = full-time). Assignments naming
 // resources that are not stakeholders fall back to the kernel's 1.0
-// default. Best-effort: a lookup failure returns nil (default
-// capacities) rather than blocking scheduling.
-func stakeholderCapacities(d *db.Database, projectID string) map[string]float64 {
+// default.
+func stakeholderCapacities(d *db.Database, projectID string) (map[string]float64, error) {
 	list, err := d.ListStakeholders(projectID, "")
-	if err != nil || len(list) == 0 {
-		return nil
+	if err != nil {
+		return nil, fmt.Errorf("read the resource capacity of the stakeholders: %w", err)
+	}
+	if len(list) == 0 {
+		return nil, nil
 	}
 	out := make(map[string]float64, len(list))
 	for _, s := range list {
@@ -1006,17 +1008,24 @@ func stakeholderCapacities(d *db.Database, projectID string) map[string]float64 
 			out[s.Name] = s.Availability
 		}
 	}
-	return out
+	return out, nil
 }
 
-func resourceCapacityPlan(d *db.Database, projectID string) kernel.ResourceCapacityPlan {
-	plan := kernel.ResourceCapacityPlan{
-		DefaultCapacity: 1,
-		Capacities:      stakeholderCapacities(d, projectID),
+// resourceCapacityPlan reads the project's resource capacity. Capacity that
+// cannot be read is an error and not full-time capacity, which would level
+// and audit the schedule against numbers nobody entered.
+func resourceCapacityPlan(d *db.Database, projectID string) (kernel.ResourceCapacityPlan, error) {
+	capacities, err := stakeholderCapacities(d, projectID)
+	if err != nil {
+		return kernel.ResourceCapacityPlan{}, err
 	}
+	plan := kernel.ResourceCapacityPlan{DefaultCapacity: 1, Capacities: capacities}
 	calendars, err := d.ListResourceCalendars(projectID)
-	if err != nil || len(calendars) == 0 {
-		return plan
+	if err != nil {
+		return kernel.ResourceCapacityPlan{}, fmt.Errorf("read the resource capacity calendars: %w", err)
+	}
+	if len(calendars) == 0 {
+		return plan, nil
 	}
 	plan.Calendars = make(map[string]kernel.ResourceCalendar, len(calendars))
 	for _, c := range calendars {
@@ -1039,7 +1048,7 @@ func resourceCapacityPlan(d *db.Database, projectID string) kernel.ResourceCapac
 			plan.Calendars[c.Name] = cal
 		}
 	}
-	return plan
+	return plan, nil
 }
 
 // scheduleProjectTasks runs the full scheduling pipeline on a kernel
@@ -1161,6 +1170,16 @@ func parseProjectDate(s string) (time.Time, bool) {
 		return t, true
 	}
 	return time.Time{}, false
+}
+
+// projectCalendarDay is parseProjectDate for comparing days: the day that the
+// stored text names, without its time and offset.
+func projectCalendarDay(s string) (time.Time, bool) {
+	t, ok := parseProjectDate(s)
+	if !ok {
+		return time.Time{}, false
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true
 }
 
 // loadCurrentProjectSchedule returns the best available schedule data

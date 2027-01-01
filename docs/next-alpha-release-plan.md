@@ -78,6 +78,10 @@ or publication.
 | Six Sigma report contents (REL-86, 2026-12-31) | The report now prints everything entered, including the Voice of Customer and the measurement methods, so it can be longer. Export again a report made with an earlier version. |
 | Six Sigma root causes and solutions (REL-87, 2026-12-31) | A cause can be marked as a root cause with its evidence, in the dialog that holds its five whys, and a solution can have a description. The report prints them. |
 | Exporting a Six Sigma report with unsaved text (REL-88, 2026-12-31) | The app asks whether to save or discard it first; earlier versions left it out of the report without a word. |
+| Portfolio rollup (REL-89, 2026-12-31) | The rollup says how many projects could not be read and are in no total; earlier versions left them out without a word. |
+| Resource capacity that cannot be read (REL-90, 2026-12-31) | Levelling, its preview, the histogram and the schedule audit refuse; earlier versions counted everyone as full-time. |
+| Cost entry quantity of 0 (REL-91, 2026-12-31) | It is refused; earlier versions saved the entry without it. Leave the box empty for no quantity. |
+| Holidays in the calendar export (REL-92, 2026-12-31) | They cover the project's dates also when only one date is set or a date has a time. |
 | Signed reports (2026-11-18) | PAdES and GnuPG signed reports can include a schedule audit. PAdES signed reports now run report preflight and write the provenance manifest, as unsigned exports do. |
 | Replacing the administrator key (ESC-02, 2026-12-08) | A replacement that is to keep a standby who has no account key is now refused and changes nothing; earlier versions replaced the key and left the standby without it. The standby signs in once, or the standby is changed first. |
 | Refused first administrator key (ESC-01, 2026-12-08) | If GoPMgr's records were changed outside it so that the first administrator key cannot be made, the account history now says so. Sign-in still works. |

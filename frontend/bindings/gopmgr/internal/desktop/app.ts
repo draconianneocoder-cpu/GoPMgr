@@ -1574,7 +1574,8 @@ export function RunChartMonteCarlo(chartID: string, iterations: number, workers:
 
 /**
  * RunPortfolioAnalytics aggregates a cross-project cost and EVM rollup over every
- * readable project in the signed-in user's folder. The analytics engine
+ * readable project in the signed-in user's folder, and counts the projects it
+ * could not read. The analytics engine
  * works in memory and never opens the encrypted files: this method reads each
  * project with the session DEK, builds the per-project figures, and passes
  * them in.
@@ -1674,8 +1675,9 @@ export function SaveResourceCalendar(c: db$0.ResourceCalendar): $CancellableProm
 
 /**
  * SaveScenario upserts scenario metadata for the open project. The
- * frontend-supplied project ID is ignored so scenarios cannot be
- * written across project boundaries.
+ * frontend-supplied project ID is ignored, and an ID of another project's
+ * scenario is refused, so scenarios cannot be written across project
+ * boundaries.
  */
 export function SaveScenario(s: db$0.Scenario): $CancellablePromise<db$0.Scenario> {
     return $Call.ByName("gopmgr/internal/desktop.App.SaveScenario", s);
@@ -1936,7 +1938,9 @@ export function SyncRiskRegisterToMatrix(documentID: string): $CancellablePromis
 }
 
 /**
- * UpdateProjectMeta upserts the project metadata.
+ * UpdateProjectMeta saves the open project's metadata. It refuses the ID of
+ * any other project, or none: that would add a second project record to the
+ * open file, which nothing shows.
  */
 export function UpdateProjectMeta(wire: $models.ProjectMetaWire): $CancellablePromise<$models.ProjectMetaWire> {
     return $Call.ByName("gopmgr/internal/desktop.App.UpdateProjectMeta", wire);

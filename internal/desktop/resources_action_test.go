@@ -1115,3 +1115,75 @@ func TestLevelledChartLaysOutAsLevelled(t *testing.T) {
 		})
 	}
 }
+
+// Capacity that cannot be read is not full-time capacity. What calculates or
+// stores a result from it refuses and changes nothing. The diagram and the
+// timeline need only dates, so they still open, and the diagram says so.
+func TestUnreadableCapacityIsNotTakenAsFullTime(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, damage string }{
+		{"calendar", `UPDATE resource_calendars SET overrides = '{'`},
+		{"stakeholder", `UPDATE stakeholders SET availability = 'full'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			app, d, c := newResourceTestApp(t)
+			if _, err := d.SaveResourceCalendar(db.ResourceCalendar{ProjectID: "project-1", Resource: "alice", Name: "alice", DefaultCapacity: 2}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.SaveStakeholder(db.Stakeholder{ProjectID: "project-1", Name: "bob", Availability: 1}); err != nil {
+				t.Fatal(err)
+			}
+			// Alice can do both tasks at once, so nothing is delayed.
+			if res, err := app.LevelChartResources(c.ID, "", false, false); err != nil || res.Pinned != 0 {
+				t.Fatalf("readable capacity: pinned %d, %v; want 0, nil", res.Pinned, err)
+			}
+			if layout, err := app.LayoutChart(c.ID); err != nil || layout.CapacityUnread {
+				t.Fatalf("readable capacity: layout reports unread %v, %v", layout.CapacityUnread, err)
+			}
+			before, err := d.GetChart(c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Conn.Exec(tc.damage); err != nil {
+				t.Fatal(err)
+			}
+
+			for name, call := range map[string]func() error{
+				"levelling": func() error { _, err := app.LevelChartResources(c.ID, "", false, false); return err },
+				"preview":   func() error { _, err := app.PreviewSplitLeveling(c.ID); return err },
+				"histogram": func() error { _, err := app.GenerateResourceHistogram(c.ID); return err },
+				"audit":     func() error { _, err := app.AuditSchedule(t.Context(), c.ID, "2026-06-01", ""); return err },
+				"levelled import": func() error {
+					options := allMSPDIFields
+					options.IncludeLevelingDelay = true
+					_, err := app.importMSPDIFromBytesWithOptions([]byte(levelledMSPDI), options, app.captureMSPDIImportTarget())
+					return err
+				},
+			} {
+				if err := call(); err == nil || !strings.Contains(err.Error(), "resource capacity") {
+					t.Errorf("%s: error = %v, want a refusal that names the resource capacity", name, err)
+				}
+			}
+			after, err := d.GetChart(c.ID)
+			if err != nil || after != before {
+				t.Errorf("the stored chart changed: %+v, %v; want %+v", after, err, before)
+			}
+			if all, err := d.ListChartSummaries("project-1", ""); err != nil || len(all) != 1 {
+				t.Errorf("%d charts stored, %v; want only the schedule", len(all), err)
+			}
+
+			layout, err := app.LayoutChart(c.ID)
+			if err != nil || !layout.CapacityUnread || !strings.Contains(string(layout.Body), `"start_date":"2026-06-01"`) {
+				t.Errorf("layout: unread %v, %v, body %s; want the dates and a report that capacity is unread", layout.CapacityUnread, err, layout.Body)
+			}
+			if _, err := app.BuildTimeline(); err != nil {
+				t.Errorf("timeline: %v", err)
+			}
+		})
+	}
+}
+
+const levelledMSPDI = `<?xml version="1.0"?><Project xmlns="http://schemas.microsoft.com/project"><Name>L</Name><StartDate>2026-06-01T08:00:00</StartDate><Tasks>
+	<Task><UID>1</UID><Name>A</Name><Duration>PT8H0M0S</Duration><LevelingDelay>9600</LevelingDelay><LevelingDelayFormat>7</LevelingDelayFormat></Task>
+</Tasks></Project>`

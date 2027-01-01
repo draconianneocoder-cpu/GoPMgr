@@ -116,7 +116,10 @@ func runChartAudit(ctx context.Context, d *db.Database, chartID, reportingDate, 
 		return reporting.AuditResolution{}, err
 	}
 	start := auditProjectStart(proj.StartDate)
-	capacity := resourceCapacityPlan(d, proj.ID)
+	capacity, err := resourceCapacityPlan(d, proj.ID)
+	if err != nil {
+		return reporting.AuditResolution{}, err
+	}
 	capacityJSON, err := json.Marshal(capacity)
 	if err != nil {
 		return reporting.AuditResolution{}, fmt.Errorf("encode capacity plan: %w", err)

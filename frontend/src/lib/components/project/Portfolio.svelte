@@ -180,6 +180,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {#if rollup.currency_code}
           <p class="mt-3 text-xs text-slate-500">Reporting currency: {rollup.currency_code}</p>
         {/if}
+        {#if rollup.unreadable_project_count > 0}
+          <p class="mt-3 text-xs text-amber-400" role="status">
+            {t('portfolio.unreadable', { count: rollup.unreadable_project_count })}
+          </p>
+        {/if}
         <dl class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="min-w-0">
             <dt class="text-[10px] uppercase tracking-wider text-slate-500">Projects</dt>

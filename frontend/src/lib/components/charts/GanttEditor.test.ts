@@ -121,6 +121,21 @@ describe('GanttEditor stale-levelling note', () => {
   });
 });
 
+// REL-90. The bars are drawn without the project's own capacity, so the
+// editor says which marks cannot be relied on.
+describe('GanttEditor unread capacity', () => {
+  it('says so while the layout reports it', async () => {
+    installApp({
+      LayoutChart: vi.fn(async () => ({
+        capacity_unread: true,
+        body: { layout: { rows: [], deps: [], horizon: 0, anchored: true }, doc: { nodes: [], edges: [] } },
+      })),
+    });
+    const { findByText } = render(GanttEditor);
+    expect(await findByText(/^Resource capacity could not be read/)).toBeTruthy();
+  });
+});
+
 describe('GanttEditor split actions (handler glue)', () => {
   it('previewSplit: bridge result flows to the status line', async () => {
     const app = installApp();

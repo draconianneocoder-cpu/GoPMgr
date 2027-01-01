@@ -57,13 +57,16 @@ func (a *App) SetAgileEnabled(enabled bool) error {
 	if d == nil {
 		return errors.New("agile: no project open")
 	}
-	agile.PackEnabled.Store(enabled)
 	s, err := d.GetSettings()
 	if err != nil {
 		return fmt.Errorf("SetAgileEnabled: %w", err)
 	}
 	s.AgileEnabled = enabled
-	return d.SaveSettings(s)
+	if err := d.SaveSettings(s); err != nil {
+		return fmt.Errorf("SetAgileEnabled: %w", err)
+	}
+	agile.PackEnabled.Store(enabled)
+	return nil
 }
 
 // EnsureDefaultBoard returns (and creates if missing) the default

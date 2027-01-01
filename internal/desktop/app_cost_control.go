@@ -92,13 +92,17 @@ func parseQuantityDecimal(v string) (int64, error) {
 	if milli > math.MaxInt64 {
 		return 0, errors.New("quantity is too large")
 	}
+	// Zero is how "not set" is stored, so an entered 0 would be lost.
+	if milli == 0 {
+		return 0, errors.New("quantity must be more than 0; leave it empty if there is none")
+	}
 	return int64(milli), nil
 }
 
 // formatQuantityDecimal returns a canonical, fixed-three-decimal major-unit
 // representation, or "" for zero/unset -- distinguishing an entry with no
-// quantity from one whose quantity happens to be zero (which SaveCostEntry
-// never persists; see validateCostEntryProcurementDetail).
+// quantity from one whose quantity happens to be zero (which
+// parseQuantityDecimal refuses).
 func formatQuantityDecimal(milliUnits int64) string {
 	if milliUnits <= 0 {
 		return ""

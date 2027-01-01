@@ -122,6 +122,7 @@ func (a *App) CreateProjectFromLaunchpad(
 	if err != nil {
 		return LaunchpadResult{}, err
 	}
+	defer zeroBytes(dek)
 
 	// Each project gets its own uniquely-named, time-stamped subfolder
 	// (same scheme as CreateProject).
@@ -130,15 +131,10 @@ func (a *App) CreateProjectFromLaunchpad(
 		return LaunchpadResult{}, err
 	}
 
-	d, err := db.InitEncryptedDB(path, dek)
-	if err != nil {
-		removeUnusedProjectFolder(path)
-		return LaunchpadResult{}, err
-	}
 	// We close the local handle at the end and rely on OpenProject
 	// to install the project as the app's active one, so the flow
 	// matches what the user expects after CreateProject.
-	proj, err := d.UpsertProject(db.Project{
+	d, proj, err := createProjectDatabase(path, dek, db.Project{
 		Name:        name,
 		Description: description,
 		Status:      "planning",
@@ -151,7 +147,6 @@ func (a *App) CreateProjectFromLaunchpad(
 		TimeZone:    timeZone,
 	})
 	if err != nil {
-		_ = d.Close()
 		return LaunchpadResult{}, err
 	}
 	a.applyGlobalDefaults(d)
@@ -384,8 +379,9 @@ func (a *App) GetScenario(id string) (db.Scenario, error) {
 }
 
 // SaveScenario upserts scenario metadata for the open project. The
-// frontend-supplied project ID is ignored so scenarios cannot be
-// written across project boundaries.
+// frontend-supplied project ID is ignored, and an ID of another project's
+// scenario is refused, so scenarios cannot be written across project
+// boundaries.
 func (a *App) SaveScenario(s db.Scenario) (db.Scenario, error) {
 	d := a.requireDB()
 	if d == nil {
@@ -394,6 +390,15 @@ func (a *App) SaveScenario(s db.Scenario) (db.Scenario, error) {
 	p, err := d.GetProject()
 	if err != nil {
 		return db.Scenario{}, err
+	}
+	if s.ID != "" {
+		stored, err := d.GetScenario(s.ID)
+		if err != nil {
+			return db.Scenario{}, err
+		}
+		if stored.ProjectID != p.ID {
+			return db.Scenario{}, db.ErrNoScenario
+		}
 	}
 	s.ProjectID = p.ID
 	return d.SaveScenario(s)
@@ -842,13 +847,13 @@ func validateTimelineDateRange(start, end, label string) error {
 	if start == "" || end == "" {
 		return nil
 	}
-	startDate, err := time.Parse("2006-01-02", start)
-	if err != nil {
-		return fmt.Errorf("timeline: %s start date is invalid: %w", label, err)
+	startDate, ok := projectCalendarDay(start)
+	if !ok {
+		return fmt.Errorf("timeline: %s start date %q is invalid", label, start)
 	}
-	endDate, err := time.Parse("2006-01-02", end)
-	if err != nil {
-		return fmt.Errorf("timeline: %s end date is invalid: %w", label, err)
+	endDate, ok := projectCalendarDay(end)
+	if !ok {
+		return fmt.Errorf("timeline: %s end date %q is invalid", label, end)
 	}
 	if endDate.Before(startDate) {
 		return fmt.Errorf("timeline: %s end date cannot be before start date", label)
@@ -907,7 +912,8 @@ func (a *App) ComputeBudget() (BudgetSummaryWire, error) {
 }
 
 // RunPortfolioAnalytics aggregates a cross-project cost and EVM rollup over every
-// readable project in the signed-in user's folder. The analytics engine
+// readable project in the signed-in user's folder, and counts the projects it
+// could not read. The analytics engine
 // works in memory and never opens the encrypted files: this method reads each
 // project with the session DEK, builds the per-project figures, and passes
 // them in.
@@ -938,14 +944,17 @@ func (a *App) RunPortfolioAnalytics() (PortfolioSummaryWire, error) {
 	asOf := time.Now().UTC()
 	metrics := make([]analytics.ProjectMetrics, 0, len(entries))
 	portfolioCurrency := ""
+	unreadable := 0
 	for _, e := range entries {
 		d, derr := db.OpenEncryptedReadOnly(e.Path, dek)
 		if derr != nil {
-			continue // unreadable project: skip, matching ProjectsOverview
+			unreadable++ // no total includes it, and the summary says so
+			continue
 		}
 		p, perr := d.GetProject()
 		if perr != nil {
 			_ = d.Close()
+			unreadable++
 			continue
 		}
 		currencyCode, currencyErr := db.CanonicalProjectCurrency(p.CurrencyCode)
@@ -975,7 +984,12 @@ func (a *App) RunPortfolioAnalytics() (PortfolioSummaryWire, error) {
 	// in different project time zones; country calendars still define which
 	// dates count as working days for each schedule.
 	summary.AsOfDate = portfolioStatusDate(asOf).Format(kernel.DateLayout)
-	return portfolioSummaryWire(summary, portfolioCurrency)
+	wire, err := portfolioSummaryWire(summary, portfolioCurrency)
+	if err != nil {
+		return PortfolioSummaryWire{}, err
+	}
+	wire.UnreadableProjectCount = unreadable
+	return wire, nil
 }
 
 // portfolioMixedCurrencyError prevents exact arithmetic from producing a

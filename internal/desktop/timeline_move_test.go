@@ -5,10 +5,12 @@ package desktop
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gopmgr/internal/agile"
 	"gopmgr/internal/charts"
@@ -520,5 +522,70 @@ func TestBuildTimeline_NamesTheChartWithARepeatedTaskID(t *testing.T) {
 	const want = `chart "Delivery plan": "Dig" and "Pour" have the same internal ID; open the chart to give each its own`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("BuildTimeline error = %v, want %q", err, want)
+	}
+}
+
+// The calendar's holidays cover the project's own dates. A project date can
+// carry a time and an offset, and counts as the day it names there.
+func TestExportProjectICSHolidaysCoverTheProject(t *testing.T) {
+	t.Parallel()
+	year := time.Now().Year()
+	newYear := func(y int) string { return fmt.Sprintf("UID:holiday-US-%d0101", y) }
+	for _, tc := range []struct {
+		name, start, end string
+		with, without    int
+	}{
+		{"dates with times", "2020-01-01T23:00:00-08:00", "2021-01-01T00:30:00+09:00", 2021, year},
+		{"start with a time", "2020-01-01T23:00:00-08:00", "2020-12-31", 2020, year},
+		{"only a start, years ahead", fmt.Sprintf("%d-12-01", year+5), "", year + 6, year + 3},
+		{"only an end, years ago", "", "2015-02-01", 2015, 2018},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			app, d, _ := newTimelineMoveTestApp(t)
+			app.user = &users.Account{Username: "alice", DataDir: t.TempDir()}
+			p, err := d.GetProject()
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.StartDate, p.EndDate, p.CountryCode = tc.start, tc.end, "US"
+			if _, err := d.UpsertProject(p); err != nil {
+				t.Fatal(err)
+			}
+			path, err := app.ExportProjectICS(true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ics, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(ics), newYear(tc.with)) {
+				t.Errorf("no New Year's Day %d", tc.with)
+			}
+			if strings.Contains(string(ics), newYear(tc.without)) {
+				t.Errorf("New Year's Day %d is outside the project", tc.without)
+			}
+		})
+	}
+}
+
+func TestMoveTimelineEntryReadsDatesWithTimes(t *testing.T) {
+	t.Parallel()
+	app, d, _ := newTimelineMoveTestApp(t)
+	p, err := d.GetProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.StartDate = "2026-01-02T23:00:00-08:00"
+	if _, err := d.UpsertProject(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.MoveTimelineEntry("project_end", p.ID, "2026-01-01"); err == nil {
+		t.Error("an end before the start was accepted")
+	}
+	// The same day, though it is the 3rd in UTC where the start was entered.
+	if _, err := app.MoveTimelineEntry("project_end", p.ID, "2026-01-02"); err != nil {
+		t.Errorf("an end on the start's own day: %v", err)
 	}
 }

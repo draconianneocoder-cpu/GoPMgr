@@ -250,7 +250,7 @@
     {
       "method": "AggregateCostEntryQuantities",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 312,
+      "line": 316,
       "params": "",
       "returns": "[]CostQuantityAggregateWire, error",
       "uses_internal_packages": []
@@ -268,7 +268,7 @@
     {
       "method": "ApproveCostBaseline",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 332,
+      "line": 336,
       "params": "note string",
       "returns": "CostBaselineWire, error",
       "uses_internal_packages": []
@@ -304,7 +304,7 @@
     {
       "method": "BranchScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 424,
+      "line": 429,
       "params": "scenarioID string, chartID string, baselineID string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -316,7 +316,7 @@
     {
       "method": "BuildTimeline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 595,
+      "line": 600,
       "params": "",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": []
@@ -335,7 +335,7 @@
     {
       "method": "CheckLatestVersion",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1165,
+      "line": 1179,
       "params": "",
       "returns": "update.Status, error",
       "uses_internal_packages": [
@@ -353,7 +353,7 @@
     {
       "method": "ChooseCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1203,
+      "line": 1217,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -361,7 +361,7 @@
     {
       "method": "ChooseTSARootCertFile",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1226,
+      "line": 1240,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -369,7 +369,7 @@
     {
       "method": "CloneProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 797,
+      "line": 792,
       "params": "path string",
       "returns": "ProjectFile, error",
       "uses_internal_packages": [
@@ -379,7 +379,7 @@
     {
       "method": "CloseProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1629,
+      "line": 1635,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -389,7 +389,7 @@
     {
       "method": "CompareScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 553,
+      "line": 558,
       "params": "scenarioChartID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -400,7 +400,7 @@
     {
       "method": "CompareScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 383,
+      "line": 390,
       "params": "chartID string, baselineID string",
       "returns": "map[string]kernel.ScheduleVariance, error",
       "uses_internal_packages": [
@@ -429,7 +429,7 @@
     {
       "method": "ComputeBudget",
       "file": "internal/desktop/app_foundation.go",
-      "line": 884,
+      "line": 889,
       "params": "",
       "returns": "BudgetSummaryWire, error",
       "uses_internal_packages": [
@@ -440,7 +440,7 @@
     {
       "method": "ComputeCostClassificationSummary",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 189,
+      "line": 193,
       "params": "",
       "returns": "CostClassificationSummaryWire, error",
       "uses_internal_packages": [
@@ -450,7 +450,7 @@
     {
       "method": "ComputeCostSummary",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 376,
+      "line": 380,
       "params": "",
       "returns": "CostSummaryWire, error",
       "uses_internal_packages": [
@@ -460,7 +460,7 @@
     {
       "method": "ComputeDORA",
       "file": "internal/desktop/app_agile.go",
-      "line": 251,
+      "line": 254,
       "params": "windowDays int",
       "returns": "agile.DORAResult, error",
       "uses_internal_packages": [
@@ -470,7 +470,7 @@
     {
       "method": "ComputeScheduleEVM",
       "file": "internal/desktop/app_charts.go",
-      "line": 441,
+      "line": 448,
       "params": "chartID string, asOfDate string",
       "returns": "kernel.EVMetrics, error",
       "uses_internal_packages": [
@@ -499,7 +499,7 @@
     {
       "method": "CountScheduleBaselines",
       "file": "internal/desktop/app_charts.go",
-      "line": 343,
+      "line": 350,
       "params": "chartID string",
       "returns": "int, error",
       "uses_internal_packages": []
@@ -545,7 +545,7 @@
     {
       "method": "DeleteChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 175,
+      "line": 176,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -555,7 +555,7 @@
     {
       "method": "DeleteColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 109,
+      "line": 112,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -563,7 +563,7 @@
     {
       "method": "DeleteDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 237,
+      "line": 240,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -591,7 +591,7 @@
     {
       "method": "DeleteProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 571,
+      "line": 566,
       "params": "path string",
       "returns": "error",
       "uses_internal_packages": []
@@ -599,7 +599,7 @@
     {
       "method": "DeleteResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 333,
+      "line": 328,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -609,7 +609,7 @@
     {
       "method": "DeleteScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 403,
+      "line": 408,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -619,7 +619,7 @@
     {
       "method": "DeleteScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 361,
+      "line": 368,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -629,7 +629,7 @@
     {
       "method": "DeleteSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 203,
+      "line": 206,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": []
@@ -637,7 +637,7 @@
     {
       "method": "DeleteStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 267,
+      "line": 262,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -647,7 +647,7 @@
     {
       "method": "DeleteWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 147,
+      "line": 150,
       "params": "id string",
       "returns": "error",
       "uses_internal_packages": [
@@ -673,7 +673,7 @@
     {
       "method": "DownloadAndInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1180,
+      "line": 1194,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -691,7 +691,7 @@
     {
       "method": "EncryptProjectAtRest",
       "file": "internal/desktop/app_projects.go",
-      "line": 1594,
+      "line": 1600,
       "params": "path string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -701,7 +701,7 @@
     {
       "method": "EnsureDefaultBoard",
       "file": "internal/desktop/app_agile.go",
-      "line": 80,
+      "line": 83,
       "params": "",
       "returns": "BoardWithColumns, error",
       "uses_internal_packages": []
@@ -727,7 +727,7 @@
     {
       "method": "ExportChartMonteCarloRiskReport",
       "file": "internal/desktop/app_charts.go",
-      "line": 584,
+      "line": 591,
       "params": "chartID string, iterations int, workers int",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -808,7 +808,7 @@
     {
       "method": "ExportDocumentPDF",
       "file": "internal/desktop/app_documents.go",
-      "line": 1351,
+      "line": 1370,
       "params": "id string",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -818,7 +818,7 @@
     {
       "method": "ExportDocumentPDFGnuPG",
       "file": "internal/desktop/app_documents.go",
-      "line": 1424,
+      "line": 1443,
       "params": "id string, keyID string",
       "returns": "GnuPGExportResult, error",
       "uses_internal_packages": [
@@ -830,7 +830,7 @@
     {
       "method": "ExportDocumentPDFSigned",
       "file": "internal/desktop/app_documents.go",
-      "line": 1473,
+      "line": 1492,
       "params": "id string, certPath string, certPassword string",
       "returns": "string, error",
       "uses_internal_packages": []
@@ -921,7 +921,7 @@
     {
       "method": "GenerateBugReport",
       "file": "internal/desktop/app_projects.go",
-      "line": 1376,
+      "line": 1382,
       "params": "",
       "returns": "string, error",
       "uses_internal_packages": [
@@ -932,7 +932,7 @@
     {
       "method": "GenerateResourceHistogram",
       "file": "internal/desktop/app_charts.go",
-      "line": 966,
+      "line": 979,
       "params": "chartID string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -946,7 +946,7 @@
     {
       "method": "GetAppInfo",
       "file": "internal/desktop/app_projects.go",
-      "line": 1314,
+      "line": 1320,
       "params": "",
       "returns": "AppInfo, error",
       "uses_internal_packages": [
@@ -956,7 +956,7 @@
     {
       "method": "GetChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 77,
+      "line": 78,
       "params": "id string",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -994,7 +994,7 @@
     {
       "method": "GetProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1667,
+      "line": 1673,
       "params": "",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": []
@@ -1002,7 +1002,7 @@
     {
       "method": "GetScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 367,
+      "line": 362,
       "params": "id string",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1012,7 +1012,7 @@
     {
       "method": "GetScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 474,
+      "line": 479,
       "params": "id string",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1032,7 +1032,7 @@
     {
       "method": "GetWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 127,
+      "line": 130,
       "params": "id string",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -1050,7 +1050,7 @@
     {
       "method": "ImportDatasetForAnalysis",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1116,
+      "line": 1130,
       "params": "",
       "returns": "analytics.Dataset, error",
       "uses_internal_packages": [
@@ -1070,7 +1070,7 @@
     {
       "method": "ImportMSPDIChartWithOptions",
       "file": "internal/desktop/app_charts.go",
-      "line": 1113,
+      "line": 1130,
       "params": "options export.MSPDIImportOptions",
       "returns": "db.Chart, error",
       "uses_internal_packages": []
@@ -1078,7 +1078,7 @@
     {
       "method": "IsProjectEncrypted",
       "file": "internal/desktop/app_projects.go",
-      "line": 1582,
+      "line": 1588,
       "params": "path string",
       "returns": "bool, error",
       "uses_internal_packages": [
@@ -1108,7 +1108,7 @@
     {
       "method": "LayoutChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 204,
+      "line": 205,
       "params": "id string",
       "returns": "charts.LayoutResult, error",
       "uses_internal_packages": [
@@ -1118,7 +1118,7 @@
     {
       "method": "LevelChartResources",
       "file": "internal/desktop/app_charts.go",
-      "line": 692,
+      "line": 699,
       "params": "chartID string, strategy string, priorityCritical bool, allowSplitting bool",
       "returns": "LevelResult, error",
       "uses_internal_packages": [
@@ -1156,7 +1156,7 @@
     {
       "method": "ListChartKinds",
       "file": "internal/desktop/app_charts.go",
-      "line": 36,
+      "line": 37,
       "params": "",
       "returns": "[]charts.Definition",
       "uses_internal_packages": [
@@ -1166,7 +1166,7 @@
     {
       "method": "ListChartSummaries",
       "file": "internal/desktop/app_charts.go",
-      "line": 39,
+      "line": 40,
       "params": "kind string",
       "returns": "[]db.ChartSummary, error",
       "uses_internal_packages": []
@@ -1174,7 +1174,7 @@
     {
       "method": "ListCostBaselines",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 352,
+      "line": 356,
       "params": "",
       "returns": "[]CostBaselineWire, error",
       "uses_internal_packages": []
@@ -1182,7 +1182,7 @@
     {
       "method": "ListCostEntries",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 169,
+      "line": 173,
       "params": "",
       "returns": "[]CostEntryWire, error",
       "uses_internal_packages": []
@@ -1198,7 +1198,7 @@
     {
       "method": "ListCostReserves",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 212,
+      "line": 216,
       "params": "",
       "returns": "[]CostReserveWire, error",
       "uses_internal_packages": [
@@ -1208,7 +1208,7 @@
     {
       "method": "ListCostTypes",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 157,
+      "line": 161,
       "params": "",
       "returns": "[]db.CostType, error",
       "uses_internal_packages": []
@@ -1216,7 +1216,7 @@
     {
       "method": "ListDeployments",
       "file": "internal/desktop/app_agile.go",
-      "line": 222,
+      "line": 225,
       "params": "sinceISO string",
       "returns": "[]agile.Deployment, error",
       "uses_internal_packages": []
@@ -1250,7 +1250,7 @@
     {
       "method": "ListHolidays",
       "file": "internal/desktop/app_foundation.go",
-      "line": 861,
+      "line": 866,
       "params": "fromISO string, toISO string",
       "returns": "[]calendar.HolidayEvent, error",
       "uses_internal_packages": [
@@ -1260,7 +1260,7 @@
     {
       "method": "ListProjectDeletions",
       "file": "internal/desktop/app_projects.go",
-      "line": 770,
+      "line": 765,
       "params": "",
       "returns": "[]ProjectDeletionWire, error",
       "uses_internal_packages": []
@@ -1286,7 +1286,7 @@
     {
       "method": "ListResourceCalendars",
       "file": "internal/desktop/app_foundation.go",
-      "line": 300,
+      "line": 295,
       "params": "",
       "returns": "[]db.ResourceCalendar, error",
       "uses_internal_packages": []
@@ -1294,7 +1294,7 @@
     {
       "method": "ListScenarioCharts",
       "file": "internal/desktop/app_foundation.go",
-      "line": 453,
+      "line": 458,
       "params": "scenarioID string",
       "returns": "[]db.ScenarioChartSummary, error",
       "uses_internal_packages": [
@@ -1304,7 +1304,7 @@
     {
       "method": "ListScenarios",
       "file": "internal/desktop/app_foundation.go",
-      "line": 354,
+      "line": 349,
       "params": "",
       "returns": "[]db.Scenario, error",
       "uses_internal_packages": []
@@ -1312,7 +1312,7 @@
     {
       "method": "ListScheduleBaselineSummaries",
       "file": "internal/desktop/app_charts.go",
-      "line": 352,
+      "line": 359,
       "params": "chartID string",
       "returns": "[]db.BaselineSummary, error",
       "uses_internal_packages": []
@@ -1320,7 +1320,7 @@
     {
       "method": "ListSprints",
       "file": "internal/desktop/app_agile.go",
-      "line": 193,
+      "line": 196,
       "params": "",
       "returns": "[]agile.Sprint, error",
       "uses_internal_packages": []
@@ -1328,7 +1328,7 @@
     {
       "method": "ListStakeholders",
       "file": "internal/desktop/app_foundation.go",
-      "line": 235,
+      "line": 230,
       "params": "category string",
       "returns": "[]db.Stakeholder, error",
       "uses_internal_packages": []
@@ -1336,7 +1336,7 @@
     {
       "method": "ListWorkItems",
       "file": "internal/desktop/app_agile.go",
-      "line": 138,
+      "line": 141,
       "params": "sprintID string, state string, assignee string",
       "returns": "[]agile.WorkItem, error",
       "uses_internal_packages": []
@@ -1371,7 +1371,7 @@
     {
       "method": "MoveTimelineEntry",
       "file": "internal/desktop/app_foundation.go",
-      "line": 607,
+      "line": 612,
       "params": "kind string, sourceID string, dateISO string",
       "returns": "[]timeline.Entry, error",
       "uses_internal_packages": [
@@ -1382,7 +1382,7 @@
     {
       "method": "MoveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 165,
+      "line": 168,
       "params": "id string, newState string, newOrder int",
       "returns": "error",
       "uses_internal_packages": []
@@ -1421,7 +1421,7 @@
     {
       "method": "OpenLogsFolder",
       "file": "internal/desktop/app_projects.go",
-      "line": 1362,
+      "line": 1368,
       "params": "",
       "returns": "error",
       "uses_internal_packages": [
@@ -1431,7 +1431,7 @@
     {
       "method": "OpenProject",
       "file": "internal/desktop/app_projects.go",
-      "line": 1501,
+      "line": 1507,
       "params": "path string",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -1475,7 +1475,7 @@
     {
       "method": "PreviewSplitLeveling",
       "file": "internal/desktop/app_charts.go",
-      "line": 884,
+      "line": 894,
       "params": "chartID string",
       "returns": "SplitLevelingPreview, error",
       "uses_internal_packages": [
@@ -1486,7 +1486,7 @@
     {
       "method": "ProjectsOverview",
       "file": "internal/desktop/app_projects.go",
-      "line": 1191,
+      "line": 1197,
       "params": "",
       "returns": "[]ProjectSummary, error",
       "uses_internal_packages": [
@@ -1496,7 +1496,7 @@
     {
       "method": "PromoteScenarioChartToBaseline",
       "file": "internal/desktop/app_foundation.go",
-      "line": 528,
+      "line": 533,
       "params": "scenarioChartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -1506,7 +1506,7 @@
     {
       "method": "QuitToInstallUpdate",
       "file": "internal/desktop/app_foundation.go",
-      "line": 1196,
+      "line": 1210,
       "params": "",
       "returns": "",
       "uses_internal_packages": []
@@ -1537,7 +1537,7 @@
     {
       "method": "ResetAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1349,
+      "line": 1355,
       "params": "",
       "returns": "AppSettings, error",
       "uses_internal_packages": []
@@ -1577,7 +1577,7 @@
     {
       "method": "RestoreProjectArchive",
       "file": "internal/desktop/app_projects.go",
-      "line": 243,
+      "line": 238,
       "params": "",
       "returns": "ProjectFile, error",
       "uses_internal_packages": []
@@ -1585,7 +1585,7 @@
     {
       "method": "RunChartMonteCarlo",
       "file": "internal/desktop/app_charts.go",
-      "line": 486,
+      "line": 493,
       "params": "chartID string, iterations int, workers int",
       "returns": "kernel.SimResult, error",
       "uses_internal_packages": [
@@ -1595,7 +1595,7 @@
     {
       "method": "RunPortfolioAnalytics",
       "file": "internal/desktop/app_foundation.go",
-      "line": 919,
+      "line": 925,
       "params": "",
       "returns": "PortfolioSummaryWire, error",
       "uses_internal_packages": [
@@ -1607,7 +1607,7 @@
     {
       "method": "SaveAppSettings",
       "file": "internal/desktop/app_projects.go",
-      "line": 1332,
+      "line": 1338,
       "params": "s AppSettings",
       "returns": "error",
       "uses_internal_packages": []
@@ -1635,7 +1635,7 @@
     {
       "method": "SaveChart",
       "file": "internal/desktop/app_charts.go",
-      "line": 89,
+      "line": 90,
       "params": "c db.Chart",
       "returns": "db.Chart, error",
       "uses_internal_packages": [
@@ -1646,7 +1646,7 @@
     {
       "method": "SaveColumn",
       "file": "internal/desktop/app_agile.go",
-      "line": 99,
+      "line": 102,
       "params": "c agile.Column",
       "returns": "agile.Column, error",
       "uses_internal_packages": [
@@ -1656,7 +1656,7 @@
     {
       "method": "SaveCostEntry",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 254,
+      "line": 258,
       "params": "input CostEntryWire",
       "returns": "CostEntryWire, error",
       "uses_internal_packages": [
@@ -1666,7 +1666,7 @@
     {
       "method": "SaveCostReserve",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 231,
+      "line": 235,
       "params": "input CostReserveWire",
       "returns": "CostReserveWire, error",
       "uses_internal_packages": [
@@ -1677,7 +1677,7 @@
     {
       "method": "SaveDeployment",
       "file": "internal/desktop/app_agile.go",
-      "line": 212,
+      "line": 215,
       "params": "d agile.Deployment",
       "returns": "agile.Deployment, error",
       "uses_internal_packages": [
@@ -1714,7 +1714,7 @@
     {
       "method": "SaveResourceCalendar",
       "file": "internal/desktop/app_foundation.go",
-      "line": 314,
+      "line": 309,
       "params": "c db.ResourceCalendar",
       "returns": "db.ResourceCalendar, error",
       "uses_internal_packages": [
@@ -1724,7 +1724,7 @@
     {
       "method": "SaveScenario",
       "file": "internal/desktop/app_foundation.go",
-      "line": 389,
+      "line": 385,
       "params": "s db.Scenario",
       "returns": "db.Scenario, error",
       "uses_internal_packages": [
@@ -1734,7 +1734,7 @@
     {
       "method": "SaveScenarioChart",
       "file": "internal/desktop/app_foundation.go",
-      "line": 495,
+      "line": 500,
       "params": "c db.ScenarioChart",
       "returns": "db.ScenarioChart, error",
       "uses_internal_packages": [
@@ -1756,7 +1756,7 @@
     {
       "method": "SaveSprint",
       "file": "internal/desktop/app_agile.go",
-      "line": 184,
+      "line": 187,
       "params": "sp agile.Sprint",
       "returns": "agile.Sprint, error",
       "uses_internal_packages": [
@@ -1766,7 +1766,7 @@
     {
       "method": "SaveStakeholder",
       "file": "internal/desktop/app_foundation.go",
-      "line": 248,
+      "line": 243,
       "params": "s db.Stakeholder",
       "returns": "db.Stakeholder, error",
       "uses_internal_packages": [
@@ -1776,7 +1776,7 @@
     {
       "method": "SaveWorkItem",
       "file": "internal/desktop/app_agile.go",
-      "line": 118,
+      "line": 121,
       "params": "wi agile.WorkItem",
       "returns": "agile.WorkItem, error",
       "uses_internal_packages": [
@@ -1786,7 +1786,7 @@
     {
       "method": "SearchCostEntries",
       "file": "internal/desktop/app_cost_control.go",
-      "line": 289,
+      "line": 293,
       "params": "query string",
       "returns": "[]CostEntryWire, error",
       "uses_internal_packages": []
@@ -1834,7 +1834,7 @@
     {
       "method": "SetScheduleBaseline",
       "file": "internal/desktop/app_charts.go",
-      "line": 257,
+      "line": 264,
       "params": "chartID string, name string",
       "returns": "db.Baseline, error",
       "uses_internal_packages": [
@@ -2077,7 +2077,7 @@
     {
       "method": "UpdateProjectMeta",
       "file": "internal/desktop/app_projects.go",
-      "line": 1680,
+      "line": 1688,
       "params": "wire ProjectMetaWire",
       "returns": "ProjectMetaWire, error",
       "uses_internal_packages": [
@@ -2087,7 +2087,7 @@
     {
       "method": "WIPCounts",
       "file": "internal/desktop/app_agile.go",
-      "line": 175,
+      "line": 178,
       "params": "",
       "returns": "map[string]int, error",
       "uses_internal_packages": []
