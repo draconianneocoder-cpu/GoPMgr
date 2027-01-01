@@ -96,7 +96,7 @@ needs the same update here.
 
 ---
 
-## `internal/desktop` — 84.3%
+## `internal/desktop` — 84.9%
 
 The application layer: the Wails-bound App struct (reached from the frontend
 through generated Wails v3 bindings in
@@ -214,7 +214,11 @@ event logging.
 | `admin_test.go` | 9 | `NewService`, `SecureArchive` (incl. the `GoPMgr_Archive_` prefix — renamed from `PMForge_Archive_`, see `b1c8336`; settings-load failure; `CertPath`-bundling failure), `RecordSignature`, `LogSignatureFailure` | fault-injection, fixture, closed-DB | `SecureArchive` must fail closed on every stage that can fail: if settings can't be loaded, if the saved certificate can't be bundled, or if the success audit row can't be written (in which case the just-created archive file must be deleted rather than left as an unaudited artifact). A signed file may be released only if `RecordSignature` succeeds, so a refusal by the audit trail or by the plain log, or an unknown document, is returned and leaves nothing in either (2026-12-22). A failure still reaches one log when the other refuses it. Two error branches are knowingly untested. Encoding three strings as JSON cannot fail. The other is an `os.Remove` double fault (removing an unaudited archive fails too): forcing it needs a directory permission that would also block archive creation itself, so no portable test reaches it — see the in-code comment at `workflow.go`'s `SecureArchive`. **2026-09-01**: `TestSecureArchive_CertBundlingError_PreservesStructuredReport` pins the fix changing the `ARCHIVAL_BUNDLE_ERROR` branch from `fmt.Errorf("...: %s", report.Message)` to `%w` on `report.ToError()` — without it, `debug.Report(err)` returned `false` for the one branch covering every `debug.Wrap` site inside `CreateArchivalBundle` (`internal/db/backup.go`), silently defeating the new diagnostics wiring for its most likely real failure (disk full, unreadable cert, zip write error). |
 | `admin_test.go` (2026-11-11 addition) | 1 of the 9 | `SecureArchive`'s `includeSigningCert` | integration, fault-seeded | The signing certificate file holds the private key. Without the opt-in the archive has no `certs/` entry, the certificate bytes appear in no entry, the manifest lists none and the audit record does not mention one; with it, all three carry it. Ignoring the flag, or dropping the audit note, each fails the test. |
 
-## `internal/agile` — 96.2%
+## `internal/agile` — 79.4%
+
+Lower since 2026-12-31: the check of saves from an older state (PROJ-10) is
+tested through two running applications in `internal/desktop`, which this
+package's own figure does not count.
 
 Agile/Software-Dev Pack: Kanban boards, backlog, sprints, DORA metrics.
 
@@ -467,7 +471,11 @@ which the tests of its callers check.
 ordinary file in its folder is open to all users, because the usual test folder
 is private and would pass with no protection at all.
 
-## `internal/db` — 79.8%
+## `internal/db` — 77.9%
+
+Lower since 2026-12-31: the check of saves from an older state (PROJ-10) is
+tested through two running applications in `internal/desktop`, which this
+package's own figure does not count.
 
 Candidate additions: `readonly_legacy_test.go` has six file-backed tests for
 required project columns, additive defaults, legacy timestamp ordering,
@@ -1245,7 +1253,11 @@ Six Sigma Pareto chart calculation.
 | --- | --- | --- | --- | --- |
 | `enums_test.go` | 1 | Sigma enum string values | unit | Enum string values are persisted to the DB and JSON — a renamed constant's *string value* changing would silently corrupt or orphan existing stored data even though the Go identifier looks unchanged. |
 
-## `internal/sigma/service` — 80.4%
+## `internal/sigma/service` — 76.0%
+
+Lower since 2026-12-31: the check of saves from an older state (PROJ-10) is
+tested through two running applications in `internal/desktop`, which this
+package's own figure does not count.
 
 Six Sigma project service layer (DMAIC phase data, tool-completion status).
 
