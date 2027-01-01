@@ -38,6 +38,7 @@ const day = (n: number) => `2026-12-01T00:00:${String(n).padStart(2, '0')}Z`;
 // from the record as it is stored, known by its marker or by its content.
 class Store {
   record: any;
+  failNext = '';
   #changes = 1;
   constructor(record: any, readonly marker?: 'version' | 'updated_at', readonly notFound = '') {
     this.record = this.#mark(structuredClone(record));
@@ -53,6 +54,9 @@ class Store {
   };
   list = async () => (this.record ? [structuredClone(this.record)] : []);
   save = async (next: any, base?: any) => {
+    const failure = this.failNext;
+    this.failNext = '';
+    if (failure) throw new Error(failure);
     if (!this.record) throw new Error(`this record was deleted in another window since you opened it, so your changes were not saved: ${this.notFound}`);
     const current = this.marker
       ? next[this.marker] === this.record[this.marker]
@@ -290,6 +294,15 @@ describe.each(forms)('a $name that another window saved first', (form) => {
     await waitFor(() => expect(form.get(store.record)).toBe('Mine'));
     await waitFor(() => expect(ui.queryByText(t('staleSave.changed'))).toBeNull());
     if (!form.closes) await waitFor(() => expect(autosave.hasDirty()).toBe(false));
+  });
+
+  it('says why an Overwrite failed, and keeps what was typed', async () => {
+    const { store, ui, field } = await refusedForm();
+    store.failNext = 'disk is full';
+    await click(ui, t('chartConflict.overwrite'));
+    expect(await ui.findByText(/disk is full/)).toBeVisible();
+    expect(await field()).toHaveValue('Mine');
+    expect(form.get(store.record)).toBe('Theirs');
   });
 });
 

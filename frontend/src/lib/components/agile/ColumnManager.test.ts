@@ -219,3 +219,27 @@ describe('ColumnManager save that fails part-way', () => {
     expect(app.SaveColumn).not.toHaveBeenCalledWith(expect.objectContaining({ id: '' }), null);
   });
 });
+
+// The columns are one draft: one deleted in another window is still in it.
+describe('ColumnManager with a column that another window deleted', () => {
+  afterEach(() => {
+    autosave.discardAll();
+  });
+
+  it('adds it again on Overwrite only', async () => {
+    const gone = 'this board column was deleted in another window since you opened it, so your changes were not saved';
+    app.SaveColumn.mockImplementation(async (c: AgileColumn) => {
+      if (c.id === 'blocked') throw new Error(gone);
+      return { ...c, id: c.id || 'col-new' };
+    });
+    app.EnsureDefaultBoard.mockResolvedValue({ board: { id: 'board-1' }, columns: initial.filter((c) => c.id !== 'blocked') });
+    const { utils } = setup();
+    await fireEvent.input(utils.getByLabelText('Column 1 name'), { target: { value: 'Ready' } });
+    await fireEvent.click(utils.getByRole('button', { name: /save columns/i }));
+    const overwrite = await utils.findByRole('button', { name: 'Overwrite' });
+    expect(app.SaveColumn.mock.calls.filter(([c]) => c.id === '')).toEqual([]);
+
+    await fireEvent.click(overwrite);
+    await waitFor(() => expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: '', name: 'Blocked', order_idx: 2 }), null));
+  });
+});

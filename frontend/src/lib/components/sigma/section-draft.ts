@@ -35,7 +35,10 @@ export function createSectionDraft(snapshot: () => string, store: () => Promise<
       await store();
       stale.clear();
     } catch (err) {
-      throw stale.note(err) ? new Error(stale.reason) : err;
+      if (stale.note(err)) throw new Error(stale.reason);
+      // An Overwrite that failed: the notice is still open and has to say why.
+      if (stale.kind) stale.error = err instanceof Error ? err.message : String(err);
+      throw err;
     }
   };
   onDestroy(() => {

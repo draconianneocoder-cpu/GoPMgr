@@ -44,6 +44,7 @@ export class StaleSave {
     else if (text.includes(CHANGED_TEXT)) this.kind = 'changed';
     else return false;
     this.#refusals += 1;
+    this.error = '';
     return true;
   }
 
