@@ -6,6 +6,7 @@ package desktop
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -185,6 +186,32 @@ func TestSigmaListProjects_AppLayerScopesToOpenProject(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Title != "Own Sigma Project" {
 		t.Fatalf("SigmaListProjects() = %+v, want exactly [Own Sigma Project] -- the foreign row's Sigma project must not appear", got)
+	}
+}
+
+// The report's file name holds the title as other exports do: in its own
+// script, and cut short when it is long. A Japanese title used to become
+// underscores, and one of 250 characters made a name the disk refused.
+func TestSigmaExportProjectReportNamesTheFileAfterALongTitle(t *testing.T) {
+	t.Parallel()
+	app := newEncryptionProjectTestApp(t)
+	if _, err := app.CreateAccount("alice", "Alice", "correct horse battery staple", false); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	mustOpenProject(t, app, "Line 3")
+	sigma, err := app.SigmaCreateProject("不良率の低減/"+strings.Repeat("x", 250), "", "green_belt")
+	if err != nil {
+		t.Fatalf("SigmaCreateProject: %v", err)
+	}
+	path, err := app.SigmaExportProjectReport(sigma.ID)
+	if err != nil {
+		t.Fatalf("SigmaExportProjectReport: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the report is not where the export says: %v", err)
+	}
+	if name := filepath.Base(path); !strings.HasPrefix(name, "sigma_report_不良率の低減_xxx") || !strings.HasSuffix(name, ".pdf") {
+		t.Errorf("file name = %q, want sigma_report_<title>_<time>.pdf", name)
 	}
 }
 
