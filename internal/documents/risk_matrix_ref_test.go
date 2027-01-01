@@ -4,6 +4,7 @@
 package documents
 
 import (
+	"slices"
 	"testing"
 
 	"gopmgr/internal/charts/matrix"
@@ -16,7 +17,7 @@ func TestRiskRegisterExposesRiskMatrixChartReference(t *testing.T) {
 	}
 	for _, field := range def.Fields {
 		if field.Key == "risk_matrix_ref" {
-			if field.Type != FieldChartRef || field.ChartKind != "risk_matrix" {
+			if field.Type != FieldChartRef || !slices.Equal(field.ChartKinds, []string{"risk_matrix"}) {
 				t.Fatalf("risk_matrix_ref = %+v, want risk_matrix chart reference", field)
 			}
 			return

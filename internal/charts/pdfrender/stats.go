@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -318,7 +319,23 @@ func renderCartesian(pdf *pdfdoc.PDF, l statsLayout, frame Frame) error {
 		drawRightAxisTicks(pdf, plot, l.YAxisRight)
 	}
 
-	// Legend (top of plot, small).
+	// What the axes count: the value axis above its numbers, the other one
+	// between its labels and the legend.
+	pdf.SetFont("Helvetica", "", 6)
+	setText(pdf, inkMuted)
+	axisName := func(y, x, w float64, align, name string) {
+		if name != "" {
+			pdf.SetXY(x, y)
+			pdf.CellFormat(w, 3, fitted(pdf, name, w-2*pdf.GetCellMargin()), "", 0, align, false, 0, "")
+		}
+	}
+	axisName(frame.Y+0.3, plot.X, plot.W/2, "L", l.YAxis.Label)
+	if l.YAxisRight != nil {
+		axisName(frame.Y+0.3, plot.X+plot.W/2, plot.W/2, "R", l.YAxisRight.Label)
+	}
+	axisName(plot.Y+plot.H+3.5, plot.X, plot.W, "C", l.XAxis.Label)
+
+	// Legend (bottom of the frame, small).
 	drawStatsLegend(pdf, l.Series, frame)
 
 	pdf.SetTextColor(0, 0, 0)
@@ -399,12 +416,15 @@ func drawStackedAreas(pdf *pdfdoc.PDF, l statsLayout, plot Frame, yMin, yMax flo
 				to++
 			}
 			var pts []fpdf.PointType
-			for i := from; i < to; i++ {
-				pts = append(pts, at(i, stack[i]))
+			for _, i := range visiblePoints(stack[from:to], colW, nil) {
+				pts = append(pts, at(from+i, stack[from+i]))
 			}
-			for i := to - 1; i >= from; i-- {
+			for i := from; i < to; i++ {
 				stack[i] += s.Values[i]
-				pts = append(pts, at(i, stack[i]))
+			}
+			top := visiblePoints(stack[from:to], colW, nil)
+			for _, i := range slices.Backward(top) {
+				pts = append(pts, at(from+i, stack[from+i]))
 			}
 			pdf.Polygon(pts, "F")
 			from = to
@@ -422,37 +442,85 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 		n = nCats
 	}
 	colW := plot.W / float64(nCats)
+	flagged := make(map[int]bool)
+	for _, f := range flags {
+		if f.Series == idx {
+			flagged[f.Point] = true
+		}
+	}
+	missing := func(i int) bool { return i < 0 || i >= n || math.IsNaN(s.Values[i]) }
 	var prevX, prevY float64
-	for i := 0; i < n; i++ {
-		if math.IsNaN(s.Values[i]) {
+	connected := false // to the point before, without a gap between
+	for _, i := range visiblePoints(s.Values[:n], colW, flagged) {
+		if missing(i) {
+			connected = false
 			continue
 		}
 		x := plot.X + (float64(i)+0.5)*colW
 		y := plot.Y + plot.H - (s.Values[i]-yMin)/(yMax-yMin)*plot.H
-		if i > 0 && !math.IsNaN(s.Values[i-1]) {
+		if connected {
 			if s.Dashed {
 				drawDashedLine(pdf, prevX, prevY, x, y, 1.2, 0.8)
 			} else {
 				pdf.Line(prevX, prevY, x, y)
 			}
 		}
-		prevX, prevY = x, y
-		// Point marker; red for flagged points (Control chart).
-		flagged := false
-		for _, f := range flags {
-			if f.Series == idx && f.Point == i {
-				flagged = true
-				break
-			}
+		prevX, prevY, connected = x, y, true
+		// Point marker; red for flagged points (Control chart). Where
+		// markers would cover each other, only a point that no line reaches
+		// has one.
+		if colW < 2*pointRadius && !flagged[i] && !(missing(i-1) && missing(i+1)) {
+			continue
 		}
-		if flagged {
+		if flagged[i] {
 			fr2, fg2, fb2 := paletteRGB(0, "#ef4444")
 			pdf.SetFillColor(fr2, fg2, fb2)
 		} else {
 			pdf.SetFillColor(fr, fg, fb)
 		}
-		pdf.Circle(x, y, 0.8, "F")
+		pdf.Circle(x, y, pointRadius, "F")
 	}
+}
+
+// pointRadius is that of the dot on each point of a line, in millimetres.
+const pointRadius = 0.8
+
+// visiblePoints returns which points of a series to draw, in order. Where
+// many share a fifth of a millimetre, less than half the width of a line, it
+// keeps the first, last, lowest and highest of each fifth and the flagged
+// points, so the drawing looks the same and its size does not grow with the
+// series.
+func visiblePoints(values []float64, colW float64, flagged map[int]bool) []int {
+	width := int(0.2 / colW)
+	if width < 4 {
+		width = 1 // too few to gain by it
+	}
+	var kept []int
+	for from := 0; from < len(values); from += width {
+		to := min(from+width, len(values))
+		lowest, highest := -1, -1
+		for i := from; i < to; i++ {
+			if math.IsNaN(values[i]) {
+				continue
+			}
+			if lowest < 0 || values[i] < values[lowest] {
+				lowest = i
+			}
+			if highest < 0 || values[i] > values[highest] {
+				highest = i
+			}
+			if flagged[i] {
+				kept = append(kept, i)
+			}
+		}
+		for _, i := range []int{from, to - 1, lowest, highest} {
+			if i >= 0 {
+				kept = append(kept, i)
+			}
+		}
+	}
+	slices.Sort(kept)
+	return slices.Compact(kept)
 }
 
 // drawRightAxisLine draws a series mapped onto a 0..100 right axis

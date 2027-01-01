@@ -4,6 +4,7 @@
 package documents
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,8 +128,8 @@ func TestBuildCombinedReportAcceptsResolvedEVMForChartRefs(t *testing.T) {
 func TestStatusReportHasScheduleChartRef(t *testing.T) {
 	for _, f := range EffectiveFields(KindStatusReport) {
 		if f.Key == "schedule_ref" {
-			if f.Type != FieldChartRef || f.ChartKind != "cpm" {
-				t.Fatalf("schedule_ref = %+v, want CPM chart_ref", f)
+			if f.Type != FieldChartRef || !slices.Contains(f.ChartKinds, "cpm") {
+				t.Fatalf("schedule_ref = %+v, want a chart_ref that takes a CPM chart", f)
 			}
 			return
 		}

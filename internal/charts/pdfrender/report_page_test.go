@@ -45,7 +45,7 @@ func drawOnReportPage(t *testing.T, kind, data string) []byte {
 
 var (
 	rectOp   = regexp.MustCompile(`(?m)^([0-9.]+) [0-9.]+ ([0-9.]+) -?[0-9.]+ re `)
-	placedAt = regexp.MustCompile(`BT ([0-9.]+) ([0-9.]+) Td \((.*?)\)Tj`)
+	placedAt = regexp.MustCompile(`BT ([0-9.]+) ([0-9.]+) Td \((.*?)\) ?Tj`)
 	strokeOp = regexp.MustCompile(`(?m)^([0-9.]+) ([0-9.]+) m ([0-9.]+) ([0-9.]+) l S`)
 )
 

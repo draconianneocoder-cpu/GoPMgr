@@ -38,7 +38,7 @@
   "lib/components/charts/WorkflowEditor.svelte": 20,
   "lib/components/charts/_layered_editor_shell.svelte": 21,
   "lib/components/charts/_stats_editor_shell.svelte": 3,
-  "lib/components/documents/ChartPicker.svelte": 5,
+  "lib/components/documents/ChartPicker.svelte": 4,
   "lib/components/documents/CharterEditor.svelte": 10,
   "lib/components/documents/DocumentFieldEditor.svelte": 3,
   "lib/components/documents/ReportComposer.svelte": 25,

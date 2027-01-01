@@ -710,7 +710,10 @@ sidecar containing the selected profile, source versions, timestamps, content
 hashes, chart data/configuration for machine-readable parity, and preflight
 findings.
 
-Status Reports can link a CPM schedule chart. When that linked schedule has
+Project Plans, Project Schedules and Status Reports can link a schedule: a CPM
+or a Gantt chart. A Status Report can also link a burndown and a cumulative
+flow chart. In a combined report each linked chart has one page. A Gantt chart
+too long for it says how many rows are left out. When a Status Report's schedule has
 cost and progress data, combined reports include an Earned Value summary under
 the Status Report section. The summary, like the schedule reports and the CPM
 editor's Earned value panel, names its status date. In the panel you can enter

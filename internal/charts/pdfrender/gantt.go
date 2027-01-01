@@ -17,17 +17,20 @@ import (
 // format is stable; redeclared to keep the parser dependency-light,
 // matching nodeLayout's precedent).
 type ganttRow struct {
-	ID              string         `json:"id"`
-	Label           string         `json:"label"`
-	ES              float64        `json:"es"`
-	EF              float64        `json:"ef"`
-	IsCritical      bool           `json:"is_critical"`
-	Milestone       bool           `json:"milestone"`
-	NoDuration      bool           `json:"no_duration,omitempty"`
-	PercentComplete float64        `json:"percent_complete"`
-	StartDate       string         `json:"start_date,omitempty"`
-	FinishDate      string         `json:"finish_date,omitempty"`
-	WorkSegments    []ganttSegment `json:"work_segments,omitempty"`
+	ID                  string         `json:"id"`
+	Label               string         `json:"label"`
+	ES                  float64        `json:"es"`
+	EF                  float64        `json:"ef"`
+	IsCritical          bool           `json:"is_critical"`
+	Milestone           bool           `json:"milestone"`
+	NoDuration          bool           `json:"no_duration,omitempty"`
+	PercentComplete     float64        `json:"percent_complete"`
+	StartDate           string         `json:"start_date,omitempty"`
+	FinishDate          string         `json:"finish_date,omitempty"`
+	WorkSegments        []ganttSegment `json:"work_segments,omitempty"`
+	Overallocated       bool           `json:"overallocated,omitempty"`
+	ConstraintViolated  bool           `json:"constraint_violated,omitempty"`
+	ConstraintUnapplied string         `json:"constraint_unapplied,omitempty"`
 }
 
 // ganttSegment is one absolute working-day run of a split task (same axis
@@ -49,15 +52,55 @@ func (r ganttRow) rightEdge() float64 {
 	return edge
 }
 
+// ganttDep is a link between two rows.
+type ganttDep struct {
+	From        string `json:"from"`
+	To          string `json:"to"`
+	UnreadLabel string `json:"unread_label,omitempty"`
+}
+
 type ganttLayout struct {
 	Rows    []ganttRow `json:"rows"`
+	Deps    []ganttDep `json:"deps"`
 	Horizon float64    `json:"horizon"`
 }
 
-// renderGantt draws schedule bars over a day-scaled axis: label
-// column, critical bars in red, progress as a darker inner bar,
-// milestones as diamonds, anchored dates beside the bars.
-func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
+// notes is the text beside the row: its dates, and in words what its color
+// and marks stand for, which a page printed in grey does not show.
+func (r ganttRow) notes() string {
+	var notes []string
+	add := func(note string, when bool) {
+		if when {
+			notes = append(notes, note)
+		}
+	}
+	add(r.StartDate+" → "+r.FinishDate, r.StartDate != "")
+	add("critical", r.IsCritical)
+	add(dayNumber(min(100, r.PercentComplete))+"% done", r.PercentComplete > 0)
+	add("no duration entered", r.NoDuration)
+	add("constraint not met", r.ConstraintViolated)
+	add("constraint not applied", r.ConstraintUnapplied != "" && !r.ConstraintViolated)
+	add("overbooked", r.Overallocated)
+	return strings.Join(notes, " · ")
+}
+
+// noteGap is the space between the row's bar and its notes, in millimetres.
+func (r ganttRow) noteGap() float64 {
+	if r.Milestone {
+		return 1.5 + ganttBarH/2 // the diamond reaches past its day
+	}
+	return 1.5
+}
+
+const (
+	ganttRowH = 7.0
+	ganttBarH = 4.0
+)
+
+// renderGantt draws schedule bars over a numbered axis of working days: a
+// column of names, critical bars in red, progress as a darker inner bar,
+// milestones as diamonds, links, and notes beside the bars.
+func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, capacityUnread bool, frame Frame) error {
 	// The body is the wrapped {layout, doc} form.
 	var wrapped struct {
 		Layout ganttLayout `json:"layout"`
@@ -75,13 +118,22 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 		layout.Horizon = 1 // only zero-length tasks: draw them on day 0
 	}
 
-	const labelW = 45.0
-	const rowH = 7.0
-	const barH = 4.0
+	unread := 0
+	for _, d := range layout.Deps {
+		if d.UnreadLabel != "" {
+			unread++
+		}
+	}
+	frame.H -= drawScheduleNotices(pdf, frame, capacityUnread, unread)
 
-	chartX := frame.X + labelW
-	chartW := frame.W - labelW
-	scale := chartW / layout.Horizon
+	const labelW = 45.0
+	const axisH = 4.0
+	const rowH = ganttRowH
+	const barH = ganttBarH
+
+	axisY := frame.Y
+	frame.Y += axisH
+	frame.H -= axisH
 
 	maxRows := max(1, int(frame.H/rowH))
 	rows := layout.Rows
@@ -89,13 +141,59 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 		rows = rows[:maxRows-1] // the last row says how many are left out
 	}
 
+	// Notes stand right of their bar, or left of it at the end of the
+	// schedule. When one has room on neither side, the bars leave room for
+	// the widest on the right.
+	chartX := frame.X + labelW
+	chartW := frame.W - labelW
+	right := chartX + chartW
+	scale := chartW / layout.Horizon
+	pdf.SetFont("Helvetica", "", 6)
+	widest, blocked := 0.0, false
+	for _, r := range rows {
+		w := pdf.GetStringWidth(r.notes()) + r.noteGap()
+		widest = max(widest, w)
+		blocked = blocked || (chartX+r.rightEdge()*scale+w > right && r.ES*scale < w)
+	}
+	if blocked {
+		chartW -= widest
+		scale = chartW / layout.Horizon
+	}
+
 	// Light vertical day grid (skip when days are too dense).
 	if step := pickGridStep(layout.Horizon, chartW); step > 0 {
+		pdf.SetFont("Helvetica", "", 6)
+		setText(pdf, inkMuted)
+		pdf.Text(frame.X, axisY+axisH-1, "Working day")
 		pdf.SetDrawColor(226, 232, 240)
 		for d := 0.0; d <= layout.Horizon; d += step {
 			x := chartX + d*scale
 			pdf.Line(x, frame.Y, x, frame.Y+float64(len(rows))*rowH)
+			number := dayNumber(d)
+			pdf.Text(x-pdf.GetStringWidth(number)/2, axisY+axisH-1, number)
 		}
+	}
+
+	// Links, under the bars: from the end of a task to the start of the next.
+	// One to a row that is left out has nowhere to go.
+	places := make(map[string]int, len(rows))
+	for i, r := range rows {
+		places[r.ID] = i
+	}
+	setDraw(pdf, neutralRef)
+	pdf.SetLineWidth(0.2)
+	for _, d := range layout.Deps {
+		from, fromShown := places[d.From]
+		to, toShown := places[d.To]
+		if !fromShown || !toShown {
+			continue
+		}
+		x1, x2 := chartX+rows[from].rightEdge()*scale, chartX+rows[to].ES*scale
+		y1, y2 := frame.Y+(float64(from)+0.5)*rowH, frame.Y+(float64(to)+0.5)*rowH
+		turn := min(max(x1+1.5, x2-1.5), right)
+		pdf.Line(x1, y1, turn, y1)
+		pdf.Line(turn, y1, turn, y2)
+		pdf.Line(turn, y2, x2, y2)
 	}
 
 	for i, r := range rows {
@@ -104,7 +202,7 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 
 		pdf.SetFont("Helvetica", "", 8)
 		pdf.SetTextColor(30, 41, 59)
-		pdf.Text(frame.X, y+rowH-2.2, pdfdoc.Truncate(r.Label, 28))
+		pdf.Text(frame.X, y+rowH-2.2, fitted(pdf, r.Label, labelW-ganttBarH/2))
 
 		if r.Milestone {
 			// Diamond at ES.
@@ -162,28 +260,17 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, frame Frame) error {
 			}
 		}
 
-		var notes []string
-		if r.StartDate != "" {
-			notes = append(notes, r.StartDate+" → "+r.FinishDate)
-		}
-		if r.NoDuration {
-			notes = append(notes, "no duration entered")
-		}
-		if len(notes) > 0 {
+		if note := r.notes(); note != "" {
 			pdf.SetFont("Helvetica", "", 6)
-			pdf.SetTextColor(100, 116, 139)
-			note := strings.Join(notes, " · ")
-			gap := 1.5
-			if r.Milestone {
-				gap += barH / 2 // the diamond reaches past its day
+			setText(pdf, inkMuted)
+			w := pdf.GetStringWidth(note)
+			x := chartX + r.rightEdge()*scale + r.noteGap()
+			if x+w > right {
+				x = chartX + r.ES*scale - r.noteGap() - w
 			}
-			x := chartX + r.rightEdge()*scale + gap
-			// Beside the start instead when the frame ends before the note.
-			if w := pdf.GetStringWidth(note); x+w > frame.X+frame.W {
-				if left := chartX + r.ES*scale - gap - w; left >= chartX {
-					x = left
-				}
-			}
+			// On white, so that no link or grid line crosses the text.
+			pdf.SetFillColor(255, 255, 255)
+			pdf.Rect(x-0.3, y+rowH-4.6, w+0.3, 2.7, "F")
 			pdf.Text(x, y+rowH-2.5, note)
 		}
 	}
@@ -204,7 +291,7 @@ func pickGridStep(horizon, width float64) float64 {
 	if horizon <= 0 || width <= 0 {
 		return 0
 	}
-	for _, step := range []float64{1, 5, 10, 20, 50, 100} {
+	for _, step := range []float64{1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000} {
 		if step*width/horizon >= 6 {
 			return step
 		}

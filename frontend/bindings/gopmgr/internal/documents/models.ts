@@ -15,10 +15,10 @@ export interface Definition {
 /**
  * Field describes one slot in a document's content JSON.
  *
- * ChartKind is meaningful only when Type is FieldChartRef: when set,
- * the GUI restricts the chart picker to charts of that kind (e.g.
- * "wbs" for wbs_ref, "raci" for raci_ref). Leave empty to allow any
- * chart in the project.
+ * ChartKinds is meaningful only when Type is FieldChartRef: when set,
+ * the GUI restricts the chart picker to charts of those kinds (e.g.
+ * "wbs" for wbs_ref, "cpm" and "gantt" for schedule_ref). Leave empty to
+ * allow any chart in the project.
  */
 export interface Field {
     "key": string;
@@ -35,7 +35,7 @@ export interface Field {
     /**
      * for FieldChartRef
      */
-    "chart_kind"?: string;
+    "chart_kinds"?: string[] | null;
 
     /**
      * Money marks an amount in the project's reporting currency. Its Label

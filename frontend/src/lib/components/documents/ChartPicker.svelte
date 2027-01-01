@@ -4,7 +4,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi, type ChartSummary } from '../../desktop-api';
-  import { latestRequest } from '../../latest-request';
+  import { t } from '../../i18n/i18n.svelte';
+  import { onMount } from 'svelte';
   // ChartPicker is a self-contained dropdown that lists the charts
   // in the currently-open project and lets the user pick one. Used
   // by DocumentFieldEditor for every FieldChartRef field.
@@ -12,48 +13,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Props
   // -----
   //   value          — bound ID of the selected chart (or "")
-  //   chartKind      — optional filter; only charts of this kind are
-  //                    shown when set. Empty string means "all kinds".
+  //   chartKinds     — optional filter; only charts of these kinds are
+  //                    shown. An empty list means "all kinds".
   //
-  // The component loads its chart list once on mount and re-loads if
-  // chartKind changes. We do not subscribe to chart-list mutations
-  // because the parent editor is doing one focused edit; refresh on
-  // next mount.
+  // The component loads the project's chart list once on mount. We do not
+  // subscribe to chart-list mutations because the parent editor is doing
+  // one focused edit; refresh on next mount.
 
   let {
     value = $bindable<string>(''),
-    chartKind = '',
+    chartKinds = [],
   }: {
     value?: string;
-    chartKind?: string;
+    chartKinds?: readonly string[];
   } = $props();
 
-  let charts = $state<ChartSummary[]>([]);
+  let all = $state.raw<ChartSummary[]>([]);
+  const charts = $derived(chartKinds.length === 0 ? all : all.filter((c) => chartKinds.includes(c.kind)));
   let loading = $state(true);
   let error = $state('');
 
-  const startRequest = latestRequest();
-
-  async function load() {
-    const isLatest = startRequest();
-    loading = true;
-    error = '';
+  onMount(async () => {
     try {
-      const all = (await desktopApi.ListChartSummaries(chartKind || '')) ?? [];
-      if (isLatest()) charts = all;
+      all = (await desktopApi.ListChartSummaries('')) ?? [];
     } catch (err: any) {
-      if (!isLatest()) return;
       error = String(err?.message ?? err);
-      charts = [];
     } finally {
-      if (isLatest()) loading = false;
+      loading = false;
     }
-  }
-
-  // Load on opening, and again if the constraint changes.
-  $effect(() => {
-    chartKind;
-    void load();
   });
 
   let selectedLabel = $derived(
@@ -68,7 +55,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <p class="text-[10px] text-red-400">Error: {error}</p>
   {:else if charts.length === 0}
     <p class="text-[10px] text-slate-500">
-      No {chartKind ? chartKind : ''} charts in this project yet. Create one from the dashboard.
+      {t('chart.noneFits')}
     </p>
   {:else}
     <select

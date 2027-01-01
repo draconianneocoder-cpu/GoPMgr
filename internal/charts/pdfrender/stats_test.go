@@ -883,3 +883,71 @@ func TestDrawStackedAreas_SitOnEachOtherAndStopAtAGap(t *testing.T) {
 		t.Errorf("areas (category:value):\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// The screen names both axes. The page left the names out, so a burndown did
+// not say what it counts.
+func TestReportPage_StatisticsNameTheirAxes(t *testing.T) {
+	for kind, tc := range map[string]struct {
+		data string
+		want []string
+	}{
+		"burndown":        {`{"y_label":"Story points","days":[1,2],"remaining":[9,4]}`, []string{"Story points", "Day"}},
+		"cumulative_flow": {`{"y_label":"Items","days":[1,2],"states":{"todo":[2,1]}}`, []string{"Items", "Day"}},
+		"bar":             {`{"x_label":"Team","categories":["a"],"series":[{"name":"s","values":[1]}]}`, []string{"Team"}},
+	} {
+		places := textPlaces(drawOnReportPage(t, kind, tc.data))
+		for _, want := range tc.want {
+			at, ok := places[want]
+			if !ok {
+				t.Errorf("%s: %q is missing", kind, want)
+			} else if at[0] < 20 || at[0] > 190 {
+				t.Errorf("%s: %q starts at %.1f mm, outside the frame", kind, want, at[0])
+			}
+		}
+	}
+}
+
+// Every point of a long series was drawn, several to a dot of ink: 50,000
+// days of four states made 22 MB of drawing commands. What can be seen must
+// stay: a single peak, a gap, and a value that stands alone.
+func TestReportPage_LongSeriesKeepsWhatCanBeSeen(t *testing.T) {
+	const n = 50_000
+	values := make([]string, n)
+	for i := range values {
+		values[i] = "10"
+	}
+	values[20_003] = "1000"
+	for i := 30_000; i < 32_000; i++ {
+		values[i] = "null"
+	}
+	values[31_000] = "500"
+	out := drawOnReportPage(t, "line", `{"x":[`+numbered(n, "#")+`],"series":[{"name":"s","y":[`+strings.Join(values, ",")+`]}]}`)
+	if len(out) > 1_000_000 {
+		t.Errorf("the page takes %d bytes", len(out))
+	}
+	// The plot is 150 mm wide from 32 mm, and 235 mm high from 259 mm down;
+	// its axis ends at 1,000 or a little above.
+	at := func(i int) float64 { return 32 + (float64(i)+0.5)*150/n }
+	highest, acrossGap := 0.0, false
+	for _, m := range strokeOp.FindAllSubmatch(out, -1) {
+		var v [4]float64
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(string(m[i+1]), 64)
+			v[i] *= 25.4 / 72
+		}
+		if v[1] != v[3] && math.Abs(v[0]-at(20_003)) < 0.2 {
+			highest = max(highest, v[1], v[3])
+		}
+		acrossGap = acrossGap || v[1] != v[3] && v[0] < at(30_500) && v[2] > at(31_500)
+	}
+	if highest < 200 {
+		t.Errorf("the peak reaches %.0f mm up the page, want over 200", highest)
+	}
+	if acrossGap {
+		t.Error("a line is drawn across the gap")
+	}
+	circles := regexp.MustCompile(`(?m)^([0-9.]+) ([0-9.]+) m\n(?:[0-9. -]+ c\n){4}`).FindAllSubmatch(out, -1)
+	if len(circles) != 1 {
+		t.Errorf("%d points are marked, want only the one that stands alone", len(circles))
+	}
+}

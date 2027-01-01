@@ -80,6 +80,8 @@ func RenderStatusReportPDF(content map[string]interface{}, projectName string) (
 	writeStatusSection(pdf, "Blockers", getStringSliceS(content, "blockers"), bulletRed)
 	writeStatusSection(pdf, "Upcoming", getStringSliceS(content, "upcoming"), bulletNormal)
 
+	writeStatusSection(pdf, "Linked charts", linkedCharts(KindStatusReport, content), bulletNormal)
+
 	DrawCompactSignatureBox(pdf, projectName, time.Now().Format("2006-01-02"))
 
 	// Footer
@@ -95,6 +97,17 @@ func RenderStatusReportPDF(content map[string]interface{}, projectName string) (
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// linkedCharts names the charts a document links, as its DOCX and ODT do.
+func linkedCharts(k Kind, content map[string]interface{}) []string {
+	var links []string
+	for _, f := range EffectiveFields(k) {
+		if id := getStringS(content, f.Key, ""); f.Type == FieldChartRef && id != "" {
+			links = append(links, f.Label+": "+id)
+		}
+	}
+	return links
 }
 
 // drawStatusBadge renders a pill-shaped status badge. The color comes

@@ -358,3 +358,58 @@ func TestReportChecksRemainingBytesBeforeLoading(t *testing.T) {
 		}
 	}
 }
+
+// A report with long burndown and cumulative flow charts took up to fifteen
+// times its estimate, which is made from the bytes, tasks and links of a
+// schedule.
+func TestReportEstimateCoversLongStatisticsCharts(t *testing.T) {
+	app, d, small, _ := heavyTestApp(t)
+	useMemory(t, sysmem.Info{Total: 64 * gib}, nil)
+	t.Cleanup(func(percent int) func() {
+		return func() { debug.SetGCPercent(percent) }
+	}(debug.SetGCPercent(10)))
+	numbers := func(n int, value func(i int) int) string {
+		all := make([]string, n)
+		for i := range all {
+			all[i] = strconv.Itoa(value(i))
+		}
+		return "[" + strings.Join(all, ",") + "]"
+	}
+	check := func(field string, chart db.Chart) {
+		t.Helper()
+		chart.ProjectID, chart.Title = small.ProjectID, field
+		chart, err := d.SaveChart(chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := app.NewDocument("status_report", "Status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.Content = fmt.Sprintf(`{%q:%q}`, field, chart.ID)
+		if doc, err = app.SaveDocument(doc); err != nil {
+			t.Fatal(err)
+		}
+		need, err := memoryLimit{now: 1 << 40}.chartMemory(d, reportChartCost, chart.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		peak, _, err := measurePeak(func() error {
+			_, err := app.ExportCombinedReport(doc.ID, "", []documents.ReportSection{{DocumentID: doc.ID}})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if peak > need+workBase {
+			t.Errorf("%s: used %d MB of heap, estimated at %d MB", field, peak/1_000_000, (need+workBase)/1_000_000)
+		}
+		t.Logf("%s: %d MB of heap, estimated at %d MB", field, peak/1_000_000, (need+workBase)/1_000_000)
+	}
+	// From about 3,000 days on, a point shares its place with others.
+	for _, n := range []int{2_900, 50_000} {
+		days, counts := numbers(n, func(i int) int { return i + 1 }), numbers(n, func(i int) int { return i % 9 })
+		check("burndown_ref", db.Chart{Kind: "burndown", Data: `{"days":` + days + `,"remaining":` + days + `}`})
+		check("cumulative_flow_ref", db.Chart{Kind: "cumulative_flow", Data: `{"days":` + days + `,"states":{"a":` + counts + `,"b":` + counts + `,"c":` + counts + `,"d":` + counts + `}}`})
+	}
+}
