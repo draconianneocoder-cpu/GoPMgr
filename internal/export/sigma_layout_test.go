@@ -38,12 +38,13 @@ func sigmaPDFTextAt(t *testing.T, pdf []byte) []shownText {
 	var shown []shownText
 	page := 0
 	for _, m := range sigmaPDFStream.FindAllSubmatch(pdf, -1) {
-		r, err := zlib.NewReader(bytes.NewReader(m[1]))
-		if err != nil {
-			continue
+		content := m[1] // the Monte Carlo report is not compressed
+		if r, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
+			if content, err = io.ReadAll(r); err != nil {
+				continue
+			}
 		}
-		content, err := io.ReadAll(r)
-		if err != nil || !bytes.Contains(content, []byte("BT ")) {
+		if !bytes.Contains(content, []byte("BT ")) {
 			continue
 		}
 		page++
@@ -85,7 +86,7 @@ var controlPlanWidths = []float64{35, 30, 25, 25, 30, 45}
 
 func renderControlPlan(t *testing.T, plan []domain.ControlPlanItem) []shownText {
 	t.Helper()
-	pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil, nil, nil, plan)
+	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil, nil, nil, plan)
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
 	}
@@ -146,7 +147,7 @@ func TestSigmaControlPlanRowIsAsTallAsItsTallestCell(t *testing.T) {
 // one centered line that started off the left edge of the page.
 func TestSigmaSolutionTitleWrapsInsideItsColumn(t *testing.T) {
 	title := "Replace the manual torque check with an inline sensor that rejects out-of-spec assemblies"
-	pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "EUR", nil, nil, nil,
+	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "EUR", nil, nil, nil,
 		[]domain.Solution{{Title: title, Impact: 8, Effort: 3, Risk: 2, Cost: 1284500, Status: "pilot"}}, nil)
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
@@ -300,7 +301,7 @@ func TestSigmaReportWrapsLongTextInsideThePage(t *testing.T) {
 	process, supplier := words("process", 25), words("supplier", 40)
 	category, cause, why := words("category", 30), words("cause", 40), words("why", 40)
 
-	pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: title}, "USD",
+	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: title}, "USD",
 		&domain.Charter{ProblemStatement: "Scrap is high.", Sponsor: sponsor, ScopeIn: []string{scope}},
 		&domain.SIPOCData{ProcessName: process, Elements: []domain.SIPOCElement{{Category: "supplier", Description: supplier}}},
 		&domain.FishboneData{Branches: []domain.FishboneBranch{{Category: category, Causes: []domain.Cause{{Description: cause, FiveWhys: []string{why}}}}}},
@@ -370,7 +371,7 @@ func TestSigmaListItemsKeepTheirIndentAcrossPages(t *testing.T) {
 		elements = append(elements, domain.SIPOCElement{Category: "supplier",
 			Description: fmt.Sprintf("item%02d supplies coil steel, fasteners, and the torque drivers that the stamping line and the weld cell need every shift", i)})
 	}
-	pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil,
+	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil,
 		&domain.SIPOCData{Elements: elements}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)

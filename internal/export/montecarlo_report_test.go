@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"gopmgr/internal/kernel"
+	"gopmgr/internal/pdfdoc"
 )
 
 func TestGenerateMonteCarloRiskReportProducesPDFAReport(t *testing.T) {
@@ -166,6 +167,70 @@ func TestGenerateMonteCarloRiskReportWithZeroScoreDrivers(t *testing.T) {
 	text := monteCarloText(out)
 	if !strings.Contains(text, "Commissioning and handover …") || !strings.Contains(text, "score 0.00") {
 		t.Errorf("report does not list the zero-score driver, cut to 28 characters: %q", text)
+	}
+}
+
+// Long names stay on the page: the heading wraps inside the margins, and a
+// driver's name ends before its bar starts. The heading used to run off the
+// right edge, and the bar covered the end of a name in wide letters.
+func TestGenerateMonteCarloRiskReportKeepsLongNamesInTheirPlace(t *testing.T) {
+	project := strings.TrimSpace(strings.Repeat("Harbor crane replacement ", 4))
+	chart := strings.TrimSpace(strings.Repeat("Commissioning schedule ", 3))
+	driver := "WAREHOUSE WEST WING FRAMEWORK"
+	out, err := GenerateMonteCarloRiskReport(MonteCarloRiskReportSpec{ProjectName: project, ChartTitle: chart, Result: kernel.SimResult{
+		Valid: true, Iterations: 200, P50: 10, P80: 11, P90: 12,
+		TornadoDrivers: []kernel.TornadoDriver{{TaskID: "a", TaskTitle: driver, Score: 2}},
+	}})
+	if err != nil {
+		t.Fatalf("GenerateMonteCarloRiskReport: %v", err)
+	}
+	ref := pdfdoc.New("P", "mm", "A4", "")
+	registerPDFABaseline(ref)
+	ref.AddPage()
+
+	var heading []string
+	names := 0
+	generatedY := 0.0
+	for _, s := range sigmaPDFTextAt(t, out) {
+		switch {
+		case strings.HasPrefix(s.text, "Generated "):
+			generatedY = s.y
+		case s.y > 20 && generatedY == 0:
+			ref.SetFont("Helvetica", "", 10)
+			if end := s.x + ref.GetStringWidth(s.text); end > 192.1 {
+				t.Errorf("heading line %q ends at x = %.1f mm, past the right margin (192 mm)", s.text, end)
+			}
+			heading = append(heading, s.text)
+		case strings.HasPrefix(s.text, "WAREHOUSE"):
+			names++
+			ref.SetFont("Helvetica", "B", 8)
+			if end := s.x + ref.GetStringWidth(s.text); end > 70 {
+				t.Errorf("driver name %q ends at x = %.1f mm, under its bar (70 mm)", s.text, end)
+			}
+		}
+	}
+	if got, want := strings.Join(heading, " "), project+" - "+chart; got != want {
+		t.Errorf("heading reads %q, want %q", got, want)
+	}
+	if names != 1 {
+		t.Errorf("driver named %d times in the chart, want once", names)
+	}
+}
+
+// A schedule with no uncertain duration has no risk driver. Every task is
+// still listed with a score of zero, and the narrative used to call the
+// first of them the leading driver.
+func TestGenerateMonteCarloRiskReportNamesNoLeadingDriverWithoutUncertainty(t *testing.T) {
+	result := kernel.RunMonteCarlo(t.Context(), map[string]*kernel.Task{
+		"dig":  {ID: "dig", Title: "Dig", Duration: 3},
+		"pour": {ID: "pour", Title: "Pour", Duration: 2},
+	}, 50, 1)
+	out, err := GenerateMonteCarloRiskReport(MonteCarloRiskReportSpec{ProjectName: "P", ChartTitle: "C", Result: result})
+	if err != nil {
+		t.Fatalf("GenerateMonteCarloRiskReport: %v", err)
+	}
+	if text := monteCarloText(out); !strings.Contains(text, "The leading tornado driver is no variable task.") {
+		t.Errorf("narrative names a leading driver where no duration varies: %q", text)
 	}
 }
 

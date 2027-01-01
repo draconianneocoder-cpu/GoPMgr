@@ -359,10 +359,11 @@ func (a *App) SigmaExportProjectReport(projectID string) (string, error) {
 		return "", fmt.Errorf("sigma: read the project's reporting currency: %w", err)
 	}
 
-	pdfBytes, filename, err := export.GenerateSigmaReportPDF(project, owner.CurrencyCode, charter, sipoc, fishbone, solutions, controlPlan)
+	pdfBytes, err := export.GenerateSigmaReportPDF(project, owner.CurrencyCode, charter, sipoc, fishbone, solutions, controlPlan)
 	if err != nil {
 		return "", err
 	}
+	filename := fmt.Sprintf("sigma_report_%s_%s.pdf", sanitizeFilename(project.Title), time.Now().UTC().Format("20060102_150405"))
 	path, err := a.selectExportDestination(filepath.Join(u.DataDir, "exports"), filename, ".pdf", "Export Six Sigma project report")
 	if err != nil {
 		return "", err

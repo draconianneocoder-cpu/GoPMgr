@@ -20,9 +20,9 @@ import (
 var sigmaCostField = documents.Field{Label: "Cost", Money: true}
 
 // GenerateSigmaReportPDF renders the Six Sigma phase deliverables report to
-// PDF bytes and a suggested filename, with no filesystem access -- the
-// caller chooses the destination (typically via a save dialog) and
-// publishes the bytes itself. currency is the project's reporting currency,
+// PDF bytes, with no filesystem access -- the caller names the file, chooses
+// the destination (typically via a save dialog) and publishes the bytes
+// itself. currency is the project's reporting currency,
 // which labels and formats solution costs.
 func GenerateSigmaReportPDF(
 	project domain.Project,
@@ -32,9 +32,9 @@ func GenerateSigmaReportPDF(
 	fishbone *domain.FishboneData,
 	solutions []domain.Solution,
 	controlPlan []domain.ControlPlanItem,
-) (pdfBytes []byte, filename string, err error) {
+) ([]byte, error) {
 	if !documents.IsCurrencyCode(currency) {
-		return nil, "", fmt.Errorf("sigma report: invalid reporting currency %q", currency)
+		return nil, fmt.Errorf("sigma report: invalid reporting currency %q", currency)
 	}
 	pdf := pdfdoc.New("P", "mm", "A4", "")
 	registerPDFABaseline(pdf)
@@ -51,20 +51,14 @@ func GenerateSigmaReportPDF(
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
-		return nil, "", fmt.Errorf("sigma report: %w", err)
+		return nil, fmt.Errorf("sigma report: %w", err)
 	}
 
-	pdfBytes, err = tagPDFA(buf.Bytes(), pdfmeta.XMPSpec{
+	return tagPDFA(buf.Bytes(), pdfmeta.XMPSpec{
 		Title:       "Six Sigma Project Report: " + project.Title,
 		Author:      "GoPMgr",
 		CreatorTool: "GoPMgr Sigma Report Generator",
 	})
-	if err != nil {
-		return nil, "", err
-	}
-
-	filename = fmt.Sprintf("sigma_report_%s_%s.pdf", sanitizeFilename(project.Title), time.Now().UTC().Format("20060102_150405"))
-	return pdfBytes, filename, nil
 }
 
 func generateReportCover(pdf *pdfdoc.PDF, project domain.Project) {
@@ -457,13 +451,4 @@ func bulletItem(pdf *pdfdoc.PDF, marker string, markerW, lineH float64, text str
 	pdf.SetX(left)
 	pdf.Cell(markerW, lineH, marker)
 	pdf.MultiCell(0, lineH, text, "", "L", false)
-}
-
-func sanitizeFilename(name string) string {
-	return strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			return r
-		}
-		return '_'
-	}, name)
 }

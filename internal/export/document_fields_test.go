@@ -110,6 +110,9 @@ func TestDocumentExportsWriteEveryFieldType(t *testing.T) {
 	date := documents.Field{Key: "report_date", Label: "Report date", Type: documents.FieldDate}
 	owner := documents.Field{Key: "owner", Label: "Owner", Type: documents.FieldString}
 	objects := documents.Field{Key: "items", Label: "Items", Type: documents.FieldObjectArr}
+	costs := documents.Field{Key: "costs", Label: "Costs", Type: documents.FieldObjectArr, ObjectShape: []documents.Field{
+		{Key: "amount", Label: "Amount", Type: documents.FieldNumber},
+	}}
 
 	cases := []struct {
 		name string
@@ -137,8 +140,15 @@ func TestDocumentExportsWriteEveryFieldType(t *testing.T) {
 		{"whole number as text", owner, 3.0, []string{"Owner: 3"}, []string{"Standard|Owner: 3"}},
 		{"fraction as text", owner, 12.5, []string{"Owner: 12.50"}, []string{"Standard|Owner: 12.50"}},
 		{"null", owner, nil, nil, nil},
-		{"objects without a shape", objects, []interface{}{map[string]interface{}{"b": 2.0, "a": "x"}, "not an object"},
-			[]string{"Items", "(1) a: x; b: 2; "}, []string{"Heading_2|Items", "Bullet|• a: x; b: 2; "}},
+		// A million used to read "1e+06".
+		{"objects without a shape", objects, []interface{}{map[string]interface{}{"b": 1250000.0, "a": "x"}, "not an object"},
+			[]string{"Items", "(1) a: x; b: 1250000; "}, []string{"Heading_2|Items", "Bullet|• a: x; b: 1250000; "}},
+		{"objects with a number column", costs, []interface{}{
+			map[string]interface{}{"amount": 1250000.0}, map[string]interface{}{"amount": 1234567.89},
+			map[string]interface{}{"amount": 0.00005}, map[string]interface{}{"amount": nil},
+		},
+			[]string{"Costs", "1. ", "    Amount: 1250000", "2. ", "    Amount: 1234567.89", "3. ", "    Amount: 0.00005", "4. ", "    Amount: "},
+			[]string{"Heading_2|Costs", "Standard|Amount", "Standard|1250000", "Standard|1234567.89", "Standard|0.00005", "Standard|"}},
 		{"no objects", objects, []interface{}{"not an object"}, nil, nil},
 		{"objects given a string", objects, "x", nil, nil},
 	}

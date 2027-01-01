@@ -18,9 +18,9 @@ import (
 )
 
 // GenerateSigmaReportPDF is what the app exports through the save dialog:
-// it returns PDF bytes and a suggested name and touches no files.
-func TestGenerateSigmaReportPDFReturnsAPDFAndItsName(t *testing.T) {
-	pdfBytes, filename, err := GenerateSigmaReportPDF(
+// it returns PDF bytes and touches no files.
+func TestGenerateSigmaReportPDFReturnsAPDF(t *testing.T) {
+	pdfBytes, err := GenerateSigmaReportPDF(
 		domain.Project{Title: "Line 3 / Scrap", BeltLevel: domain.BeltGreen, Phase: domain.PhaseDefine, Status: domain.StatusActive},
 		"USD", nil, nil, nil, nil, nil,
 	)
@@ -29,9 +29,6 @@ func TestGenerateSigmaReportPDFReturnsAPDFAndItsName(t *testing.T) {
 	}
 	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
 		t.Fatalf("report does not start with a PDF header: %q", pdfBytes[:min(len(pdfBytes), 8)])
-	}
-	if !strings.HasPrefix(filename, "sigma_report_") || !strings.HasSuffix(filename, ".pdf") || strings.ContainsAny(filename, `/\`) {
-		t.Fatalf("filename = %q, want sigma_report_<title>_<time>.pdf with no path separators", filename)
 	}
 }
 
@@ -118,7 +115,7 @@ func TestGenerateSigmaReportPDF_PrintsCostsInTheReportingCurrency(t *testing.T) 
 		{"JPY", "Cost (JPY)", "1,284,500"},
 	} {
 		t.Run(c.currency, func(t *testing.T) {
-			pdf, _, err := GenerateSigmaReportPDF(project, c.currency, nil, nil, nil, solutions, nil)
+			pdf, err := GenerateSigmaReportPDF(project, c.currency, nil, nil, nil, solutions, nil)
 			if err != nil {
 				t.Fatalf("GenerateSigmaReportPDF: %v", err)
 			}
@@ -141,7 +138,7 @@ func TestGenerateSigmaReportPDF_PrintsCostsInTheReportingCurrency(t *testing.T) 
 
 func TestGenerateSigmaReportPDF_RejectsAMalformedCurrency(t *testing.T) {
 	for _, code := range []string{"", "eur", "EURO", "$"} {
-		if _, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, code, nil, nil, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "reporting currency") {
+		if _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, code, nil, nil, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "reporting currency") {
 			t.Errorf("GenerateSigmaReportPDF(currency %q) error = %v, want a reporting currency error", code, err)
 		}
 	}
@@ -150,7 +147,7 @@ func TestGenerateSigmaReportPDF_RejectsAMalformedCurrency(t *testing.T) {
 // Every charter and fishbone section the user filled in prints, and a
 // fishbone category with no causes is left out.
 func TestGenerateSigmaReportPDF_PrintsEverySection(t *testing.T) {
-	pdf, _, err := GenerateSigmaReportPDF(
+	pdf, err := GenerateSigmaReportPDF(
 		domain.Project{Title: "Line 3", Description: "Stamping scrap pilot"}, "USD",
 		&domain.Charter{ProblemStatement: "Scrap is 8%.", BusinessCase: "Saves 40 hours a month.", GoalStatement: "Scrap under 3% by Q4.",
 			Sponsor: "Bea Jones", ScopeIn: []string{"Stamping"}, ScopeOut: []string{"Paint shop"}},
@@ -194,7 +191,7 @@ func TestGenerateSigmaReportPDF_PrintsACharterWithoutAProblemStatement(t *testin
 		{"out of scope", domain.Charter{ScopeOut: []string{"Paint shop"}}, []string{"Project Charter", "Paint shop"}, []string{"Problem Statement:"}},
 		{"empty", domain.Charter{}, nil, []string{"Project Charter"}},
 	} {
-		pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", &tc.charter, nil, nil, nil, nil)
+		pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", &tc.charter, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: GenerateSigmaReportPDF: %v", tc.name, err)
 		}
@@ -214,7 +211,7 @@ func TestGenerateSigmaReportPDF_PrintsACharterWithoutAProblemStatement(t *testin
 
 // A fishbone with categories but no causes gets no page at all.
 func TestGenerateSigmaReportPDF_SkipsAnEmptyFishbone(t *testing.T) {
-	pdf, _, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil,
+	pdf, err := GenerateSigmaReportPDF(domain.Project{Title: "Line 3"}, "USD", nil, nil,
 		&domain.FishboneData{ProblemStatement: "Why?", Branches: []domain.FishboneBranch{{Category: "Method"}}}, nil, nil)
 	if err != nil {
 		t.Fatalf("GenerateSigmaReportPDF: %v", err)
@@ -240,25 +237,6 @@ func TestWithEllipsisKeepsTheLineInsideTheCell(t *testing.T) {
 	}
 	if got := withEllipsis(pdf, "", width); got != "…" {
 		t.Errorf("withEllipsis(\"\") = %q, want a lone ellipsis", got)
-	}
-}
-
-// TestSanitizeFilenameKeepsOnlyPortableCharacters pins the report file
-// name rule: ASCII letters, digits, '-' and '_' pass through; every other
-// character, including each multi-byte or invalid UTF-8 sequence, becomes
-// one '_'.
-func TestSanitizeFilenameKeepsOnlyPortableCharacters(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"Line_2-Defects", "Line_2-Defects"},
-		{"a b/c\\d:e.f", "a_b_c_d_e_f"},
-		{"日本語", "___"},
-		{"bad\xffbyte", "bad_byte"},
-		{"", ""},
-	}
-	for _, tt := range tests {
-		if got := sanitizeFilename(tt.in); got != tt.want {
-			t.Errorf("sanitizeFilename(%q) = %q, want %q", tt.in, got, tt.want)
-		}
 	}
 }
 
