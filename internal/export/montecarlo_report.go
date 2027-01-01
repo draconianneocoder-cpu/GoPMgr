@@ -78,20 +78,31 @@ func GenerateMonteCarloRiskReport(spec MonteCarloRiskReportSpec) ([]byte, error)
 }
 
 func drawMonteCarloReportHeader(pdf *pdfdoc.PDF, spec MonteCarloRiskReportSpec) {
+	pdf.SetFont("Helvetica", "", 10)
+	const maxLines = 3 // the project and chart names wrap, then end in an ellipsis
+	names := wrapCellText(pdf, spec.ProjectName+" - "+spec.ChartTitle, 174)
+	if len(names) > maxLines {
+		names = names[:maxLines]
+		names[maxLines-1] = withEllipsis(pdf, names[maxLines-1], 174)
+	}
+	extra := float64(len(names)-1) * 5
+
 	pdf.SetFillColor(15, 23, 42)
-	pdf.Rect(0, 0, 210, 38, "F")
+	pdf.Rect(0, 0, 210, 38+extra, "F")
 	pdf.SetTextColor(241, 245, 249)
 	pdf.SetFont("Helvetica", "B", 20)
 	pdf.SetXY(18, 12)
 	pdf.Cell(0, 8, "Monte Carlo Risk Report")
 	pdf.SetFont("Helvetica", "", 10)
-	pdf.SetXY(18, 23)
-	pdf.Cell(0, 5, spec.ProjectName+" - "+spec.ChartTitle)
+	for i, line := range names {
+		pdf.SetXY(18, 23+float64(i)*5)
+		pdf.Cell(0, 5, line)
+	}
 	pdf.SetTextColor(148, 163, 184)
-	pdf.SetXY(18, 30)
+	pdf.SetXY(18, 30+extra)
 	pdf.Cell(0, 5, "Generated "+spec.GeneratedAt.UTC().Format(time.RFC3339))
 	pdf.SetTextColor(0, 0, 0)
-	pdf.SetY(46)
+	pdf.SetY(46 + extra)
 }
 
 func drawMonteCarloSummaryCards(pdf *pdfdoc.PDF, result kernel.SimResult) {
@@ -218,7 +229,11 @@ func drawMonteCarloTornado(pdf *pdfdoc.PDF, result kernel.SimResult) {
 		pdf.SetFont("Helvetica", "B", 8)
 		pdf.SetTextColor(15, 23, 42)
 		pdf.SetXY(18, y)
-		pdf.CellFormat(50, 5, pdfdoc.Truncate(cmp.Or(driver.TaskTitle, driver.TaskID), 28), "", 0, "L", false, 0, "")
+		name := pdfdoc.Truncate(cmp.Or(driver.TaskTitle, driver.TaskID), 28)
+		if pdf.GetStringWidth(name) > 50-2*pdf.GetCellMargin() {
+			name = withEllipsis(pdf, name, 50)
+		}
+		pdf.CellFormat(50, 5, name, "", 0, "L", false, 0, "")
 		pdf.SetFillColor(226, 232, 240)
 		pdf.Rect(x, y+1, barW, 3.8, "F")
 		pdf.SetFillColor(8, 145, 178)
@@ -241,7 +256,9 @@ func drawMonteCarloNarrative(pdf *pdfdoc.PDF, result kernel.SimResult) {
 	pdf.SetFont("Helvetica", "", 9)
 	pdf.SetTextColor(51, 65, 85)
 	topDriver := "no variable task"
-	if len(result.TornadoDrivers) > 0 {
+	// Every task is listed; the first, with the highest score, drives risk
+	// only when that score is above zero.
+	if len(result.TornadoDrivers) > 0 && result.TornadoDrivers[0].Score > 0 {
 		topDriver = cmp.Or(result.TornadoDrivers[0].TaskTitle, result.TornadoDrivers[0].TaskID)
 	}
 	pdf.MultiCell(0, 5, fmt.Sprintf(
