@@ -29,19 +29,9 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 ## A workspace for project decisions
 
-GoPMgr brings scheduling, cost control and reporting into a local-first desktop application. The source is under active development. The published installers are an older alpha, released for limited evaluation.
+GoPMgr brings critical-path scheduling, cost control, earned value and archival reporting into a local-first desktop application. The source is under active development; the published installers are an older alpha released for limited evaluation.
 
-### Plan the work
-
-Explore critical-path scheduling, calendars and baselines. [See development capabilities](features/).
-
-### Understand the cost
-
-Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/4f6139dace760be8d641b5d2fb22895d7ffed848/docs/user-guide.md#portfolio-and-dashboard).
-
-### Start with the documentation
-
-Read the documentation before choosing an installer. [Get started](docs/getting-started/) or read about the [evaluation release and its limits](downloads/).
+Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/4f6139dace760be8d641b5d2fb22895d7ffed848/docs/user-guide.md#portfolio-and-dashboard), follow [getting started](docs/getting-started/), or review the [evaluation release and its limits](downloads/) before choosing an installer.
 
 ## Local-first, with clear limits
 

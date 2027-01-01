@@ -1,4 +1,14 @@
 {{/* SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later */}}
 {{ define "main" }}
-{{ partial "sidebar.html" (dict "context" . "disableSidebar" true) }}<main id="content" class="site-not-found"><h1>Page not found</h1><p>This address is not part of the GoPMgr companion site.</p><p><a href="{{ "" | relURL }}">Return home</a> or <a href="{{ "docs/" | relURL }}">browse documentation</a>.</p></main>{{ end }}
+{{ partial "sidebar.html" (dict "context" . "disableSidebar" true) }}
+<main id="content" class="site-not-found">
+  <p class="site-kicker">Error 404</p>
+  <h1>Page not found</h1>
+  <p class="site-lede">This address is not part of the GoPMgr companion site.</p>
+  <div class="site-actions">
+    <a class="site-primary" href="{{ "" | relURL }}">Return home</a>
+    <a class="site-secondary" href="{{ "docs/" | relURL }}">Browse documentation</a>
+  </div>
+</main>
+{{ end }}

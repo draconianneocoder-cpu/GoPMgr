@@ -1,0 +1,158 @@
+{{/* SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
+SPDX-License-Identifier: GPL-3.0-or-later */}}
+<div class="site-blueprint-frame">
+  <svg class="site-blueprint" viewBox="0 0 600 460" width="600" height="460" role="img" aria-labelledby="bp-title bp-desc">
+    <title id="bp-title">GoPMgr project controls architectural schematic</title>
+    <desc id="bp-desc">Illustrative vector blueprint showing a critical-path schedule with baseline drift, a Monte Carlo P50/P80/P90 finish-date curve, exact-decimal cost controls, and a PDF/A-2u PAdES archival seal.</desc>
+    <defs>
+      <linearGradient id="bp-curve-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" class="bp-stop-top" />
+        <stop offset="100%" class="bp-stop-bottom" />
+      </linearGradient>
+    </defs>
+
+    <!-- Canvas backdrop and architectural registration marks -->
+    <rect x="0.5" y="0.5" width="599" height="459" rx="3" class="bp-canvas" />
+    <path d="M0 10 V0 H10 M590 0 H600 V10 M600 450 V460 H590 M10 460 H0 V450" class="bp-reg" />
+
+    <!-- Top blueprint header bar -->
+    <rect x="1" y="1" width="598" height="36" class="bp-header-bg" />
+    <line x1="1" y1="37" x2="599" y2="37" class="bp-rule" />
+    <circle cx="18" cy="19" r="3" class="bp-dot-accent" />
+    <text x="29" y="22.5" class="bp-mono bp-mono-strong">PROJECT CONTROLS · LOCAL WORKSPACE</text>
+    <text x="582" y="22.5" text-anchor="end" class="bp-mono bp-mono-muted">SQLCIPHER · PDF/A-2U</text>
+
+    <!-- PANEL 01: Critical-path CPM / Gantt schedule -->
+    <text x="20" y="59" class="bp-mono bp-mono-accent">01 / CRITICAL-PATH SCHEDULE · BASELINE DRIFT</text>
+    <text x="580" y="59" text-anchor="end" class="bp-mono bp-mono-muted">CPM · 8 CONSTRAINTS</text>
+
+    <!-- Drafting timeline grid -->
+    <g class="bp-grid-group" aria-hidden="true">
+      <line x1="94" y1="72" x2="94" y2="232" class="bp-grid" />
+      <line x1="186" y1="72" x2="186" y2="232" class="bp-grid-dashed" />
+      <line x1="278" y1="72" x2="278" y2="232" class="bp-grid-dashed" />
+      <line x1="370" y1="72" x2="370" y2="232" class="bp-grid-dashed" />
+      <line x1="462" y1="72" x2="462" y2="232" class="bp-grid-dashed" />
+      <line x1="554" y1="72" x2="554" y2="232" class="bp-grid-dashed" />
+
+      <text x="94" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T0</text>
+      <text x="186" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T1</text>
+      <text x="278" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T2</text>
+      <text x="370" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T3</text>
+      <text x="462" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T4</text>
+      <text x="554" y="82" text-anchor="middle" class="bp-mono bp-mono-tiny">T5</text>
+
+      <!-- Horizontal lane hairlines -->
+      <line x1="20" y1="90" x2="580" y2="90" class="bp-rule-subtle" />
+      <line x1="20" y1="118" x2="580" y2="118" class="bp-rule-subtle" />
+      <line x1="20" y1="146" x2="580" y2="146" class="bp-rule-subtle" />
+      <line x1="20" y1="174" x2="580" y2="174" class="bp-rule-subtle" />
+      <line x1="20" y1="202" x2="580" y2="202" class="bp-rule-subtle" />
+      <line x1="20" y1="230" x2="580" y2="230" class="bp-rule-subtle" />
+    </g>
+
+    <!-- WBS row identifiers -->
+    <text x="20" y="108" class="bp-mono bp-mono-muted">WBS 1.1</text>
+    <text x="20" y="136" class="bp-mono bp-mono-muted">WBS 1.2</text>
+    <text x="20" y="164" class="bp-mono bp-mono-muted">WBS 1.3</text>
+    <text x="20" y="192" class="bp-mono bp-mono-muted">WBS 1.4</text>
+    <text x="20" y="220" class="bp-mono bp-mono-muted">WBS 1.5</text>
+
+    <!-- Baseline reference ghosts -->
+    <rect x="96" y="110" width="110" height="3.5" rx="1" class="bp-bar-base" />
+    <rect x="148" y="138" width="112" height="3.5" rx="1" class="bp-bar-base" />
+    <rect x="206" y="166" width="144" height="3.5" rx="1" class="bp-bar-base" />
+    <rect x="262" y="194" width="146" height="3.5" rx="1" class="bp-bar-base" />
+    <rect x="350" y="222" width="152" height="3.5" rx="1" class="bp-bar-base" />
+
+    <!-- Dependency connectors -->
+    <path d="M214 103 H222 V159 H228" class="bp-link-crit" />
+    <path d="M368 159 H376 V215 H382" class="bp-link-crit" />
+    <path d="M266 131 H274 V187 H280" class="bp-link-teal" />
+
+    <!-- Free float dashed indicator on non-critical tasks -->
+    <line x1="266" y1="131" x2="318" y2="131" class="bp-float" />
+    <line x1="318" y1="127" x2="318" y2="135" class="bp-float-cap" />
+    <line x1="428" y1="187" x2="478" y2="187" class="bp-float" />
+    <line x1="478" y1="183" x2="478" y2="191" class="bp-float-cap" />
+
+    <!-- Schedule activity bars -->
+    <rect x="96" y="98" width="118" height="10" rx="1.5" class="bp-bar-crit" />
+    <rect x="148" y="126" width="118" height="10" rx="1.5" class="bp-bar-teal" />
+    <rect x="228" y="154" width="140" height="10" rx="1.5" class="bp-bar-crit" />
+    <rect x="280" y="182" width="148" height="10" rx="1.5" class="bp-bar-teal" />
+    <rect x="382" y="210" width="136" height="10" rx="1.5" class="bp-bar-crit" />
+
+    <!-- Milestone diamond at critical-path terminus -->
+    <line x1="518" y1="215" x2="544" y2="215" class="bp-link-crit" />
+    <circle cx="554" cy="215" r="10.5" class="bp-milestone-halo" />
+    <polygon points="554,208.5 560.5,215 554,221.5 547.5,215" class="bp-milestone" />
+
+    <!-- Schedule legend -->
+    <g transform="translate(20, 244)">
+      <rect x="0" y="0" width="12" height="5" rx="1" class="bp-bar-crit" />
+      <text x="18" y="5" class="bp-mono bp-mono-tiny">CRITICAL PATH</text>
+      <rect x="128" y="0" width="12" height="5" rx="1" class="bp-bar-teal" />
+      <text x="146" y="5" class="bp-mono bp-mono-tiny">LEVELED ACTIVITY</text>
+      <rect x="272" y="0.75" width="12" height="3.5" rx="1" class="bp-bar-base" />
+      <text x="290" y="5" class="bp-mono bp-mono-tiny">BASELINE</text>
+    </g>
+
+    <!-- Structural divider between upper schedule and lower analytical modules -->
+    <line x1="1" y1="264" x2="599" y2="264" class="bp-rule" />
+    <line x1="312" y1="264" x2="312" y2="459" class="bp-rule" />
+
+    <!-- PANEL 02: Monte Carlo Risk Distribution -->
+    <text x="20" y="287" class="bp-mono bp-mono-accent">02 / MONTE CARLO FINISH</text>
+    <text x="294" y="287" text-anchor="end" class="bp-mono bp-mono-muted">P50 · P80 · P90</text>
+
+    <!-- Probability distribution baseline and smooth density curve -->
+    <line x1="22" y1="414" x2="294" y2="414" class="bp-axis" />
+    <path d="M 28 414 C 66 414, 92 378, 126 322 C 148 292, 168 298, 192 338 C 216 376, 248 408, 288 414 L 288 414 Z" class="bp-curve-area" fill="url(#bp-curve-fill)" />
+    <path d="M 28 414 C 66 414, 92 378, 126 322 C 148 292, 168 298, 192 338 C 216 376, 248 408, 288 414" class="bp-curve-stroke" />
+
+    <!-- Percentile markers -->
+    <line x1="154" y1="305" x2="154" y2="414" class="bp-marker-teal" />
+    <circle cx="154" cy="305" r="3.5" class="bp-node-teal" />
+    <text x="154" y="429" text-anchor="middle" class="bp-mono bp-mono-strong">P50</text>
+
+    <line x1="196" y1="344" x2="196" y2="414" class="bp-marker-teal" />
+    <circle cx="196" cy="344" r="3.5" class="bp-node-teal" />
+    <text x="196" y="429" text-anchor="middle" class="bp-mono bp-mono-muted">P80</text>
+
+    <line x1="230" y1="386" x2="230" y2="414" class="bp-marker-crit" />
+    <circle cx="230" cy="386" r="3.5" class="bp-node-crit" />
+    <text x="230" y="429" text-anchor="middle" class="bp-mono bp-mono-crit">P90</text>
+
+    <text x="20" y="447" class="bp-mono bp-mono-tiny">THREE-POINT DURATION UNCERTAINTY</text>
+
+    <!-- PANEL 03: Exact-Decimal Cost Controls & Archival PAdES Seal -->
+    <text x="330" y="287" class="bp-mono bp-mono-accent">03 / COST &amp; ARCHIVAL SEAL</text>
+
+    <!-- Crisp 3-row telemetry ledger -->
+    <g class="bp-ledger">
+      <line x1="330" y1="301" x2="580" y2="301" class="bp-rule-subtle" />
+      <text x="330" y="317" class="bp-mono bp-mono-muted">ARITHMETIC</text>
+      <text x="580" y="317" text-anchor="end" class="bp-mono bp-mono-strong">EXACT DECIMAL</text>
+
+      <line x1="330" y1="326" x2="580" y2="326" class="bp-rule-subtle" />
+      <text x="330" y="342" class="bp-mono bp-mono-muted">CURRENCIES</text>
+      <text x="580" y="342" text-anchor="end" class="bp-mono bp-mono-strong">7 · NO CONVERSION</text>
+
+      <line x1="330" y1="351" x2="580" y2="351" class="bp-rule-subtle" />
+      <text x="330" y="367" class="bp-mono bp-mono-muted">AUDIT CHAIN</text>
+      <text x="580" y="367" text-anchor="end" class="bp-mono bp-mono-strong">TAMPER-EVIDENT</text>
+      <line x1="330" y1="376" x2="580" y2="376" class="bp-rule-subtle" />
+    </g>
+
+    <!-- Geometric PDF/A-2u + PAdES Archival Seal -->
+    <g transform="translate(330, 390)">
+      <polygon points="24,2 40,8 46,24 40,40 24,46 8,40 2,24 8,8" class="bp-seal-outer" />
+      <circle cx="24" cy="24" r="14" class="bp-seal-inner" />
+      <path d="M18 24.5 L22.2 28.5 L30.5 19.5" class="bp-seal-check" />
+      <text x="60" y="19" class="bp-mono bp-mono-strong">PDF/A-2U · PADES SIGNED</text>
+      <text x="60" y="34" class="bp-mono bp-mono-muted">LOCAL KEY · ZERO CLOUD</text>
+      <text x="60" y="48" class="bp-mono bp-mono-tiny">VECTOR CHARTS · EMBEDDED FONTS</text>
+    </g>
+  </svg>
+</div>

@@ -36,4 +36,6 @@ Bobby Beaver is the GoPMgr mascot. His design is inspired by the [Go gopher crea
 - FlexSearch v0.8.143, copyright Thomas Wilkerling, hosted by Nextapps GmbH: [Apache-2.0 license](../licenses/FlexSearch.txt).
 - Tailwind CSS v4.3.0, copyright Tailwind Labs, Inc., is included in Hextra's [pinned compiled stylesheet](https://github.com/imfing/hextra/blob/adf732f8d97cb8e149d4aba232a449d41cd9e38c/assets/css/compiled/main.css). Its [MIT license](../licenses/Tailwind.txt) matches the [upstream notice](https://github.com/tailwindlabs/tailwindcss/blob/588bd7371f4cae96426e1387819b7fd1d99765f9/LICENSE).
 
-Fonts use local operating-system fallbacks; this site bundles no additional web fonts. Theme and search license texts accompany the public files. Source SPDX annotations and distribution notices serve separate purposes.
+- IBM Plex Sans and IBM Plex Mono, copyright © 2017 IBM Corp. with Reserved Font Name "Plex": [SIL Open Font License 1.1](../licenses/IBM-Plex.txt).
+
+All bundled fonts, scripts, styles and artwork are served directly from this site with no external font or CDN requests. Theme, font and search license texts accompany the public files. Source SPDX annotations and distribution notices serve separate purposes.

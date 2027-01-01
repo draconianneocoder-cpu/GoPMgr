@@ -1,36 +1,1325 @@
 /* SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later */
-:root{--site-ink:#101d2e;--site-muted:#475569;--site-accent:#0f766e;--site-panel:#f5f7fa;--site-line:#cbd5e1;--site-surface:#fff}
-.dark{--site-ink:#f8fafc;--site-muted:#cbd5e1;--site-accent:#6ddbcd;--site-panel:#17283b;--site-line:#475569;--site-surface:#101d2e}
-body{color:var(--site-ink);background:var(--site-surface)}
-.content{font-size:1.05rem;line-height:1.7}.content a{color:var(--site-accent);text-underline-offset:.2em}
-.site-home{max-width:76rem;margin:auto;padding:0 2rem 3rem}.site-hero{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:3rem;padding:4.5rem 0 3rem}
-.site-kicker{font-size:.78rem;letter-spacing:.17em;text-transform:uppercase;font-weight:700;color:var(--site-accent);margin-bottom:1.25rem}
-.site-hero h1{font-size:clamp(2.4rem,5vw,4.4rem);font-weight:750;line-height:1.07;letter-spacing:-.045em;margin-bottom:1.5rem}
-.site-lede{max-width:34rem;font-size:1.25rem;line-height:1.6;color:var(--site-muted)}
-.site-hero figure{text-align:center}.site-hero img{width:100%;max-width:22rem;height:auto;margin:auto;border-radius:1rem}
-.site-actions{display:flex;flex-wrap:wrap;gap:1rem 1.5rem;align-items:center;margin:1.8rem 0}.site-actions a{min-height:44px;display:inline-flex;align-items:center;font-weight:650}
-.site-primary{background:var(--site-accent);color:var(--site-surface);padding:.7rem 1.1rem;border-radius:.5rem}
-.site-caption,.site-hero figcaption{font-size:.85rem;line-height:1.6;color:var(--site-muted);margin-top:.75rem;max-width:37rem}
-.site-evidence{border-left:3px solid var(--site-accent);background:var(--site-panel);padding:1rem 1.25rem;margin:1.25rem 0 2rem;font-size:.88rem;line-height:1.7;overflow-wrap:anywhere;color:var(--site-ink)}
-.site-evidence p{margin:.2rem 0}.site-evidence a{color:var(--site-accent);text-decoration:underline}.site-home-content{max-width:55rem;padding:1rem 0 2rem}
-.site-footer-links{display:flex;gap:1rem 2rem;flex-wrap:wrap;padding:1.5rem 0 .75rem}.site-footer-links a{text-decoration:underline;text-underline-offset:.2em;min-height:28px}.site-footer-note{font-size:.88rem;padding-bottom:1.5rem;color:var(--site-muted)}
-.site-not-found{max-width:60rem;margin:4rem auto;padding:0 1.5rem;min-height:45vh}.site-not-found h1{font-size:2.5rem;font-weight:700}.site-not-found p{margin:1rem 0}
-:focus-visible{outline:3px solid var(--site-accent);outline-offset:4px;scroll-margin-top:6rem}
-@media(max-width:767px){.site-home{padding:0 1.25rem 2rem}.site-hero{grid-template-columns:1fr;gap:1rem;padding:2.5rem 0 1.5rem}.site-hero figure{display:none}.site-lede{font-size:1.1rem}.site-evidence{padding:.8rem}.site-hero h1{font-size:2.8rem}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
-/* Retain usable focus and touch targets in the pinned theme. */
-.site-breadcrumb a{min-height:28px;display:inline-flex;align-items:center}
-.hextra-sidebar-item>a{min-height:44px;padding-inline-end:56px}
-.hextra-sidebar-collapsible-button{min-width:44px;min-height:44px;inset-inline-end:0}
-.dark .hextra-sidebar-active-item{color:var(--site-accent)}
-nav button,.hextra-footer button{min-height:44px;min-width:44px}
-/* The theme's grey search label is 4.3:1 in light mode and its key hint 3.3:1 in dark mode. */
-.hextra-search-trigger-label,.hextra-search-trigger-kbd{color:var(--site-muted)}
+/* -------------------------------------------------------------------------
+   1. Self-hosted IBM Plex typography (OFL-1.1, served locally from /fonts/)
+   ------------------------------------------------------------------------- */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../../fonts/IBMPlexSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../../fonts/IBMPlexSans-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../../fonts/IBMPlexSans-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../../fonts/IBMPlexSans-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../../fonts/IBMPlexSans-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../../fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../../fonts/IBMPlexMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../../fonts/IBMPlexMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* -------------------------------------------------------------------------
+   2. Design tokens: Light (Architectural Editorial) & Dark (Precision Telemetry)
+   ------------------------------------------------------------------------- */
+:root {
+  --site-font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --site-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --primary-hue: 175deg;
+  --primary-saturation: 80%;
+  --primary-lightness: 26%;
+
+  --site-surface: #ffffff;
+  --site-surface-alt: #f5f6f8;
+  --site-surface-subtle: #eceff3;
+  --site-bobby-stage: #f3f3f3;
+  --site-nav-bg: rgba(255, 255, 255, 0.9);
+  --site-ink: #0d1520;
+  --site-ink-secondary: #334155;
+  --site-muted: #526071;
+  --site-line: #dbe1e8;
+  --site-line-strong: #94a3b8;
+
+  --site-accent: #0c6e67;
+  --site-accent-hover: #095550;
+  --site-accent-ink: #ffffff;
+  --site-accent-soft: rgba(12, 110, 103, 0.08);
+  --site-accent-border: rgba(12, 110, 103, 0.28);
+
+  --site-signal: #92400e;
+  --site-signal-soft: rgba(146, 64, 14, 0.09);
+  --site-signal-border: rgba(146, 64, 14, 0.32);
+
+  --site-bp-canvas: #f8f9fb;
+  --site-bp-header: #eff2f6;
+  --site-bp-grid: rgba(15, 23, 42, 0.09);
+  --site-bp-rule: #d5dce4;
+  --site-bp-rule-subtle: rgba(15, 23, 42, 0.07);
+  --site-bp-base: #cbd5e1;
+  --site-bp-stop-top: rgba(12, 110, 103, 0.22);
+  --site-bp-stop-bottom: rgba(12, 110, 103, 0.01);
+
+  --site-radius: 3px;
+  --site-radius-mark: 6px;
+}
+
+.dark {
+  --primary-hue: 172deg;
+  --primary-saturation: 66%;
+  --primary-lightness: 50%;
+
+  --site-surface: #070c16;
+  --site-surface-alt: #0d1526;
+  --site-surface-subtle: #132038;
+  --site-bobby-stage: #070c16;
+  --site-nav-bg: rgba(7, 12, 22, 0.88);
+  --site-ink: #f1f5f9;
+  --site-ink-secondary: #cbd5e1;
+  --site-muted: #94a3b8;
+  --site-line: rgba(148, 163, 184, 0.16);
+  --site-line-strong: rgba(148, 163, 184, 0.36);
+
+  --site-accent: #2dd4bf;
+  --site-accent-hover: #5eead4;
+  --site-accent-ink: #041311;
+  --site-accent-soft: rgba(45, 212, 191, 0.11);
+  --site-accent-border: rgba(45, 212, 191, 0.34);
+
+  --site-signal: #f59e0b;
+  --site-signal-soft: rgba(245, 158, 11, 0.12);
+  --site-signal-border: rgba(245, 158, 11, 0.36);
+
+  --site-bp-canvas: #0b1324;
+  --site-bp-header: #101b31;
+  --site-bp-grid: rgba(148, 163, 184, 0.12);
+  --site-bp-rule: rgba(148, 163, 184, 0.22);
+  --site-bp-rule-subtle: rgba(148, 163, 184, 0.1);
+  --site-bp-base: rgba(148, 163, 184, 0.32);
+  --site-bp-stop-top: rgba(45, 212, 191, 0.26);
+  --site-bp-stop-bottom: rgba(45, 212, 191, 0.01);
+}
+
+/* -------------------------------------------------------------------------
+   3. Base canvas, typography, focus, and theme surface unification
+   ------------------------------------------------------------------------- */
+html {
+  font-family: var(--site-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--site-font-sans);
+  color: var(--site-ink);
+  background: var(--site-surface);
+  font-feature-settings: "cv01", "ss01";
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--site-font-mono);
+}
+
+:focus-visible {
+  outline: 3px solid var(--site-accent);
+  outline-offset: 4px;
+  scroll-margin-top: 6rem;
+}
+
+.dark .hx\:bg-white,
+.dark .hx\:dark\:bg-dark {
+  background-color: var(--site-surface);
+}
+
+/* -------------------------------------------------------------------------
+   4. Sticky architectural navbar & brand lockup
+   ------------------------------------------------------------------------- */
+.hextra-nav-container-blur {
+  background: var(--site-nav-bg) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 var(--site-line) !important;
+}
+
+.site-brand {
+  gap: 0.625rem;
+  color: var(--site-ink);
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.site-brand:hover {
+  opacity: 0.85;
+}
+
+.site-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--site-radius-mark);
+  border: 1px solid var(--site-line);
+  background: var(--site-surface-alt);
+  flex-shrink: 0;
+}
+
+.site-brand-wordmark {
+  font-family: var(--site-font-sans);
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--site-ink);
+}
+
+.hextra-nav-container nav > a:not(.site-brand) {
+  color: var(--site-muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  padding: 0.5rem 0.65rem;
+  margin-left: 0;
+  transition: color 0.15s ease;
+}
+
+.hextra-nav-container nav > a:not(.site-brand):hover {
+  color: var(--site-ink);
+}
+
+/* Hextra marks the active navbar route with hx:font-medium (without hx:text-gray-600). */
+.hextra-nav-container nav > a.hx\:font-medium:not(.site-brand) {
+  color: var(--site-ink);
+  font-weight: 600;
+}
+
+.hextra-nav-container nav > a.hx\:font-medium:not(.site-brand)::after {
+  content: "";
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: -0.78rem;
+  height: 2px;
+  background: var(--site-accent);
+}
+
+.hextra-search-trigger {
+  border-radius: var(--site-radius) !important;
+  border: 1px solid var(--site-line) !important;
+  background: var(--site-surface-alt) !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hextra-search-trigger:hover {
+  border-color: var(--site-line-strong) !important;
+}
+
+.hextra-search-trigger-label,
+.hextra-search-trigger-kbd {
+  color: var(--site-muted);
+}
+
+.hextra-search-trigger-kbd {
+  font-family: var(--site-font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.dark .hextra-theme-toggle-options {
+  background: var(--site-surface-alt) !important;
+  border-color: var(--site-line-strong) !important;
+}
+
+/* -------------------------------------------------------------------------
+   5. Shared editorial typography helpers & actions
+   ------------------------------------------------------------------------- */
+.site-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--site-font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--site-accent);
+  margin: 0 0 1.2rem;
+}
+
+.site-kicker::before {
+  content: "";
+  width: 1.5rem;
+  height: 1px;
+  background: var(--site-accent);
+  flex-shrink: 0;
+}
+
+.site-lede {
+  max-width: 34.5rem;
+  font-size: clamp(1.06rem, 1.35vw, 1.2rem);
+  line-height: 1.65;
+  color: var(--site-ink-secondary);
+  margin: 0;
+}
+
+.site-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1rem;
+  align-items: center;
+  margin: 2rem 0 1.15rem;
+}
+
+.site-actions a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.93rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  border-radius: var(--site-radius);
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.site-primary {
+  background: var(--site-accent);
+  color: var(--site-accent-ink);
+  padding: 0.72rem 1.35rem;
+  border: 1px solid var(--site-accent);
+}
+
+.site-primary:hover {
+  background: var(--site-accent-hover);
+  border-color: var(--site-accent-hover);
+}
+
+.site-secondary {
+  background: transparent;
+  color: var(--site-ink);
+  padding: 0.72rem 1.25rem;
+  border: 1px solid var(--site-line-strong);
+}
+
+.site-secondary:hover {
+  background: var(--site-surface-alt);
+  border-color: var(--site-ink);
+}
+
+.site-arrow {
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.site-actions a:hover .site-arrow,
+.site-pillar-link:hover .site-arrow {
+  transform: translateX(3px);
+}
+
+.site-caption {
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: var(--site-muted);
+  margin: 0;
+  max-width: 34rem;
+}
+
+/* -------------------------------------------------------------------------
+   6. Applicability metadata strip (every non-404 page; preserves data-status)
+   ------------------------------------------------------------------------- */
+.site-evidence {
+  border-top: 1px solid var(--site-line);
+  border-bottom: 1px solid var(--site-line);
+  border-left: 2px solid var(--site-accent);
+  background: var(--site-surface-alt);
+  padding: 0.95rem 1.25rem;
+  margin: 1.5rem 0 2.25rem;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--site-ink-secondary);
+}
+
+.site-evidence[data-status="historical"],
+.site-evidence[data-status="planned"] {
+  border-left-color: var(--site-signal);
+}
+
+.site-evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.9rem;
+  margin-bottom: 0.45rem;
+}
+
+.site-status-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--site-font-mono);
+  font-size: 0.69rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.55rem;
+  border-radius: 2px;
+  color: var(--site-accent);
+  background: var(--site-accent-soft);
+  border: 1px solid var(--site-accent-border);
+}
+
+.site-evidence[data-status="historical"] .site-status-badge,
+.site-evidence[data-status="planned"] .site-status-badge {
+  color: var(--site-signal);
+  background: var(--site-signal-soft);
+  border-color: var(--site-signal-border);
+}
+
+.site-evidence-meta {
+  font-family: var(--site-font-mono);
+  font-size: 0.75rem;
+  color: var(--site-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-evidence-sources {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.45rem;
+  font-size: 0.82rem;
+}
+
+.site-evidence-label {
+  font-family: var(--site-font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--site-muted);
+  margin-right: 0.2rem;
+}
+
+.site-evidence-sep {
+  color: var(--site-line-strong);
+  user-select: none;
+}
+
+.site-evidence a {
+  color: var(--site-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+
+.site-evidence a:hover {
+  color: var(--site-accent-hover);
+  text-decoration-thickness: 1.5px;
+}
+
+/* -------------------------------------------------------------------------
+   7. Homepage — 4-band architectural composition
+   ------------------------------------------------------------------------- */
+.site-home {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 2rem 4.5rem;
+  overflow-x: clip;
+}
+
+/* Band 1: Asymmetric Split Hero */
+.site-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 3.5rem;
+  padding: 4.5rem 0 3.75rem;
+}
+
+.site-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 62% 56% at 72% 44%,
+    rgba(12, 110, 103, 0.045),
+    transparent 74%
+  );
+}
+
+.dark .site-hero::before {
+  background: radial-gradient(
+    ellipse 64% 58% at 72% 44%,
+    rgba(45, 212, 191, 0.085),
+    rgba(245, 158, 11, 0.035) 52%,
+    transparent 76%
+  );
+}
+
+.site-hero h1 {
+  font-family: var(--site-font-sans);
+  font-size: clamp(2.65rem, 5.1vw, 4.55rem);
+  font-weight: 600;
+  line-height: 1.03;
+  letter-spacing: -0.042em;
+  color: var(--site-ink);
+  margin: 0 0 1.45rem;
+}
+
+/* SVG Project Controls Blueprint */
+.site-hero-visual {
+  min-width: 0;
+}
+
+.site-blueprint-frame {
+  position: relative;
+  border-radius: var(--site-radius);
+}
+
+.site-blueprint {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bp-canvas {
+  fill: var(--site-bp-canvas);
+  stroke: var(--site-bp-rule);
+  stroke-width: 1;
+}
+
+.bp-header-bg {
+  fill: var(--site-bp-header);
+}
+
+.bp-reg {
+  fill: none;
+  stroke: var(--site-accent);
+  stroke-width: 1.5;
+}
+
+.bp-rule {
+  stroke: var(--site-bp-rule);
+  stroke-width: 1;
+}
+
+.bp-rule-subtle {
+  stroke: var(--site-bp-rule-subtle);
+  stroke-width: 1;
+}
+
+.bp-grid {
+  stroke: var(--site-bp-grid);
+  stroke-width: 1;
+}
+
+.bp-grid-dashed {
+  stroke: var(--site-bp-grid);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.bp-dot-accent {
+  fill: var(--site-accent);
+}
+
+.bp-mono {
+  font-family: var(--site-font-mono);
+  font-size: 9.2px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-mono-strong {
+  fill: var(--site-ink);
+  font-weight: 600;
+}
+
+.bp-mono-muted {
+  fill: var(--site-muted);
+}
+
+.bp-mono-accent {
+  fill: var(--site-accent);
+  font-weight: 600;
+}
+
+.bp-mono-crit {
+  fill: var(--site-signal);
+  font-weight: 600;
+}
+
+.bp-mono-tiny {
+  font-size: 8px;
+  fill: var(--site-muted);
+  letter-spacing: 0.1em;
+}
+
+.bp-bar-base {
+  fill: var(--site-bp-base);
+}
+
+.bp-bar-teal {
+  fill: var(--site-accent);
+  opacity: 0.85;
+}
+
+.bp-bar-crit {
+  fill: var(--site-signal);
+}
+
+.bp-link-crit {
+  fill: none;
+  stroke: var(--site-signal);
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+}
+
+.bp-link-teal {
+  fill: none;
+  stroke: var(--site-accent);
+  stroke-width: 1.15;
+  opacity: 0.72;
+}
+
+.bp-float {
+  stroke: var(--site-accent);
+  stroke-width: 1.15;
+  stroke-dasharray: 3 3;
+  opacity: 0.65;
+}
+
+.bp-float-cap {
+  stroke: var(--site-accent);
+  stroke-width: 1.25;
+  opacity: 0.75;
+}
+
+.bp-milestone-halo {
+  fill: var(--site-signal-soft);
+  stroke: var(--site-signal-border);
+  stroke-width: 1;
+}
+
+.bp-milestone {
+  fill: var(--site-signal);
+}
+
+.bp-axis {
+  stroke: var(--site-line-strong);
+  stroke-width: 1;
+}
+
+.bp-stop-top {
+  stop-color: var(--site-bp-stop-top);
+}
+
+.bp-stop-bottom {
+  stop-color: var(--site-bp-stop-bottom);
+}
+
+.bp-curve-stroke {
+  fill: none;
+  stroke: var(--site-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.bp-marker-teal {
+  stroke: var(--site-accent);
+  stroke-width: 1;
+  stroke-dasharray: 2.5 3;
+  opacity: 0.72;
+}
+
+.bp-marker-crit {
+  stroke: var(--site-signal);
+  stroke-width: 1.1;
+  stroke-dasharray: 2.5 3;
+}
+
+.bp-node-teal {
+  fill: var(--site-bp-canvas);
+  stroke: var(--site-accent);
+  stroke-width: 2;
+}
+
+.bp-node-crit {
+  fill: var(--site-bp-canvas);
+  stroke: var(--site-signal);
+  stroke-width: 2;
+}
+
+.bp-seal-outer {
+  fill: var(--site-accent-soft);
+  stroke: var(--site-accent);
+  stroke-width: 1.25;
+}
+
+.bp-seal-inner {
+  fill: none;
+  stroke: var(--site-accent-border);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.bp-seal-check {
+  fill: none;
+  stroke: var(--site-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Band 2: 5-Column Architectural Specification Strip */
+.site-specs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-top: 1px solid var(--site-line);
+  border-bottom: 1px solid var(--site-line);
+  background: var(--site-line);
+  gap: 1px;
+  margin-bottom: 2.25rem;
+}
+
+.site-spec {
+  background: var(--site-surface-alt);
+  padding: 1.45rem 1.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.site-spec-value {
+  font-family: var(--site-font-mono);
+  font-size: clamp(1.55rem, 2.2vw, 2.05rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--site-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-spec-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--site-ink);
+  margin-top: 0.25rem;
+}
+
+.site-spec-note {
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: var(--site-muted);
+}
+
+/* Band 3: Numbered Architectural Capability Pillars (01–04) */
+.site-pillars-section {
+  padding: 1.5rem 0 3.75rem;
+}
+
+.site-section-head {
+  margin-bottom: 2rem;
+}
+
+.site-section-head h2 {
+  font-size: clamp(1.65rem, 2.7vw, 2.35rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--site-ink);
+  margin: 0;
+}
+
+.site-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--site-line);
+  gap: 1px;
+  border: 1px solid var(--site-line);
+}
+
+.site-pillar {
+  background: var(--site-surface);
+  padding: 2rem 2.1rem;
+  display: flex;
+  flex-direction: column;
+  transition: background-color 0.16s ease;
+}
+
+.site-pillar:hover {
+  background: var(--site-surface-alt);
+}
+
+.site-pillar-index {
+  font-family: var(--site-font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--site-accent);
+  margin: 0 0 0.85rem;
+}
+
+.site-pillar h3 {
+  font-size: 1.24rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  color: var(--site-ink);
+  margin: 0 0 0.75rem;
+}
+
+.site-pillar p:not(.site-pillar-index) {
+  font-size: 0.96rem;
+  line-height: 1.65;
+  color: var(--site-ink-secondary);
+  margin: 0 0 1.45rem;
+  flex: 1 1 auto;
+}
+
+.site-pillar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.site-pillar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 36px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--site-accent);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.site-pillar-link:hover {
+  color: var(--site-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+}
+
+/* Band 4: Editorial Closing & Bobby Beaver Project Identity Vignette */
+.site-closing {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 3.5rem;
+  align-items: start;
+  padding-top: 3.25rem;
+  border-top: 1px solid var(--site-line);
+}
+
+.site-home-content {
+  max-width: 44rem;
+  padding: 0;
+}
+
+.site-home-content > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.site-bobby-card {
+  border: 1px solid var(--site-line);
+  background: var(--site-surface-alt);
+  border-radius: var(--site-radius);
+  overflow: hidden;
+}
+
+.site-bobby-media {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem 1.5rem 1.5rem;
+  border-bottom: 1px solid var(--site-line);
+  background: var(--site-bobby-stage);
+}
+
+.site-bobby-media img {
+  width: 100%;
+  max-width: 11.5rem;
+  height: auto;
+  border-radius: 1.25rem;
+}
+
+.site-bobby-meta {
+  padding: 1.4rem 1.5rem 1.5rem;
+}
+
+.site-bobby-meta .site-kicker {
+  margin-bottom: 0.55rem;
+}
+
+.site-bobby-meta h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--site-ink);
+  margin: 0 0 0.55rem;
+}
+
+.site-bobby-meta p:not(.site-kicker) {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--site-muted);
+  margin: 0 0 0.85rem;
+}
+
+/* -------------------------------------------------------------------------
+   8. Inner pages, editorial prose, verification-grade tables, docs sidebar
+   ------------------------------------------------------------------------- */
+main h1:not(#hero-title) {
+  font-family: var(--site-font-sans);
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  color: var(--site-ink);
+  text-align: left !important;
+}
+
+.content {
+  font-size: 1.02rem;
+  line-height: 1.72;
+  color: var(--site-ink-secondary);
+}
+
+.content h2 {
+  font-size: clamp(1.38rem, 2.1vw, 1.78rem);
+  font-weight: 600;
+  letter-spacing: -0.024em;
+  line-height: 1.24;
+  color: var(--site-ink);
+  margin-top: 2.6rem;
+  padding-top: 1.65rem;
+  border-top: 1px solid var(--site-line);
+}
+
+.content h3 {
+  font-size: 1.16rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--site-ink);
+  margin-top: 1.85rem;
+}
+
+.content strong {
+  color: var(--site-ink);
+  font-weight: 600;
+}
+
+.content a {
+  color: var(--site-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+
+.content a:hover {
+  color: var(--site-accent-hover);
+  text-decoration-thickness: 1.5px;
+}
+
+.content :not(pre) > code {
+  font-family: var(--site-font-mono);
+  font-size: 0.86em;
+  background: var(--site-surface-subtle);
+  border: 1px solid var(--site-line);
+  border-radius: 2px;
+  padding: 0.12em 0.38em;
+  color: var(--site-ink);
+}
+
+.content pre {
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+}
+
+.content blockquote {
+  border-left: 2px solid var(--site-accent);
+  background: var(--site-surface-alt);
+  padding: 0.85rem 1.25rem;
+  color: var(--site-ink-secondary);
+}
+
+/* Verification-grade framed tables via native Goldmark render-table.html hook */
+.site-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  margin: 1.5rem 0 2rem;
+  background: var(--site-surface);
+}
+
+.site-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 !important;
+  display: table !important;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-table-wrap thead {
+  background: var(--site-surface-alt);
+}
+
+.site-table-wrap th {
+  font-family: var(--site-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--site-muted);
+  text-align: left;
+  padding: 0.8rem 1rem;
+  border: 0 !important;
+  border-bottom: 1px solid var(--site-line) !important;
+  white-space: nowrap;
+}
+
+.site-table-wrap td {
+  padding: 0.82rem 1rem;
+  border: 0 !important;
+  border-bottom: 1px solid var(--site-line) !important;
+  color: var(--site-ink-secondary);
+  vertical-align: top;
+}
+
+.site-table-wrap tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+.site-table-wrap tbody tr {
+  background: transparent !important;
+  transition: background-color 0.12s ease;
+}
+
+.site-table-wrap tbody tr:hover {
+  background: var(--site-surface-alt) !important;
+}
+
+.site-align-center {
+  text-align: center !important;
+}
+
+.site-align-right {
+  text-align: right !important;
+}
+
+/* -------------------------------------------------------------------------
+   9. Editorial footer colophon (every page, with theme-matched Bobby mark)
+   ------------------------------------------------------------------------- */
+.hextra-footer {
+  background: var(--site-surface-alt) !important;
+  border-top: 1px solid var(--site-line);
+  color: var(--site-muted);
+}
+
+.site-footer {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem 2.5rem;
+  padding: 1.65rem 0 1.85rem;
+}
+
+.site-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.site-footer-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--site-radius-mark);
+  border: 1px solid var(--site-line);
+  background: var(--site-surface);
+  flex-shrink: 0;
+}
+
+.site-footer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.site-footer-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--site-ink);
+}
+
+.site-footer-note {
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: var(--site-muted);
+  margin: 0;
+}
+
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  align-items: center;
+}
+
+.site-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--site-ink-secondary);
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+  text-decoration-color: var(--site-line-strong);
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.site-footer-links a:hover {
+  color: var(--site-accent);
+  text-decoration-color: var(--site-accent);
+}
+
+/* -------------------------------------------------------------------------
+   10. Editorial 404 page
+   ------------------------------------------------------------------------- */
+.site-not-found {
+  max-width: 58rem;
+  margin: 0 auto;
+  padding: 5.5rem 2rem 6rem;
+  min-height: calc(100dvh - 14rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.site-not-found h1 {
+  margin: 0 0 1rem;
+}
+
+/* -------------------------------------------------------------------------
+   11. Accessibility, Hextra sidebar geometry & responsive breakpoints
+   ------------------------------------------------------------------------- */
+.site-breadcrumb a {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hextra-sidebar-item > a {
+  min-height: 44px;
+  padding-inline-end: 56px;
+}
+
+.hextra-sidebar-collapsible-button {
+  min-width: 44px;
+  min-height: 44px;
+  inset-inline-end: 0;
+}
+
+.hextra-sidebar-active-item {
+  color: var(--site-accent) !important;
+  background: var(--site-accent-soft) !important;
+  font-weight: 600;
+}
+
+.dark .hextra-sidebar-active-item {
+  color: var(--site-accent) !important;
+}
+
+nav button,
+.hextra-footer button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Keep the tablet navbar (768px–1023px) spacious by using the compact icon-only
+   search trigger until wide desktop widths, preventing CTRL K overlap with the theme toggle. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .hextra-nav-container nav > a:not(.site-brand) {
+    padding: 0.5rem 0.45rem;
+    font-size: 0.84rem;
+  }
+
+  .hextra-nav-container nav > a.hx\:font-medium:not(.site-brand)::after {
+    left: 0.45rem;
+    right: 0.45rem;
+  }
+
+  .hextra-search-trigger {
+    width: 44px !important;
+    min-width: 44px;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+
+  .hextra-search-trigger-label,
+  .hextra-search-trigger-kbd {
+    display: none !important;
+  }
+}
+
+/* Ensure the mobile drawer fills the viewport below the sticky navbar cleanly. */
+@media (max-width: 47.99rem) {
+  .hextra-sidebar-container {
+    position: fixed;
+    top: var(--hextra-navbar-height);
+    bottom: 0;
+    height: calc(100dvh - var(--hextra-navbar-height));
+    background: var(--site-surface);
+  }
+}
 
 /* Hextra 0.13's inclusive max-width:48rem drawer overlaps its >=48rem desktop
    utilities at exactly 768px. Restore desktop sidebar geometry at that boundary. */
-@media(min-width:48rem){.hextra-sidebar-container{position:sticky;top:var(--hextra-navbar-height);bottom:auto;width:16rem;padding-top:0;z-index:auto;background:transparent}}
-/* Hextra's sticky sidebar and table-of-contents footers use its own #111 dark background; match the site surface. */
-.dark .hx\:sticky.hx\:bottom-0.hx\:dark\:bg-dark{background:var(--site-surface);box-shadow:0 -12px 16px var(--site-surface)}
+@media (min-width: 48rem) {
+  .hextra-sidebar-container {
+    position: sticky;
+    top: var(--hextra-navbar-height);
+    bottom: auto;
+    width: 16rem;
+    padding-top: 0;
+    z-index: auto;
+    background: transparent;
+    border-right: 1px solid var(--site-line);
+  }
+}
+
+/* Match Hextra's sticky sidebar and table-of-contents footers to the site surface. */
+.dark .hx\:sticky.hx\:bottom-0.hx\:dark\:bg-dark {
+  background: var(--site-surface);
+  box-shadow: 0 -12px 16px var(--site-surface);
+}
+
+@media (max-width: 1024px) {
+  .site-hero {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    padding: 3.25rem 0 2.75rem;
+  }
+
+  .site-specs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .site-closing {
+    grid-template-columns: 1fr;
+    gap: 2.25rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .site-home {
+    padding: 0 1.25rem 3rem;
+  }
+
+  .site-hero {
+    padding: 2.4rem 0 2rem;
+    gap: 2rem;
+  }
+
+  .site-hero h1 {
+    font-size: 2.5rem;
+  }
+
+  .site-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .site-pillars {
+    grid-template-columns: 1fr;
+  }
+
+  .site-pillar {
+    padding: 1.5rem 1.35rem;
+  }
+
+  .site-evidence {
+    padding: 0.85rem 1rem;
+  }
+
+  .site-not-found {
+    padding: 3.5rem 1.25rem 4rem;
+  }
+
+  .site-footer {
+    align-items: flex-start;
+    padding: 1.4rem 0 1.65rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-specs {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
