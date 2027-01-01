@@ -1226,6 +1226,7 @@ nav button,
     top: var(--hextra-navbar-height);
     bottom: 0;
     height: calc(100dvh - var(--hextra-navbar-height));
+    padding-top: 0;
     background: var(--site-surface);
   }
 }

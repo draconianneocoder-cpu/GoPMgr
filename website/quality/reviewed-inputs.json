@@ -8,8 +8,8 @@
       "mode": "100644"
     },
     "assets/css/custom.css": {
-      "sha256": "73124ba19dcfefeac5691ff74063e413908d1182700124077cc3d7e4e5913543",
-      "size": 28863,
+      "sha256": "8261ad9bf104ee69cfc733551680ed27543cfc5e3dc672913c8598d5b03172f9",
+      "size": 28883,
       "mode": "100644"
     },
     "assets/js/core/menu.js": {
@@ -68,8 +68,8 @@
       "mode": "100644"
     },
     "content/legal/_index.md": {
-      "sha256": "bfaf56ecf9750f3ecf37021a2d4cf9cdeb3e985d44f8f180ea56172bfe265918",
-      "size": 2535,
+      "sha256": "74615641be5d3ce59a5656ee143a48a65f74453898fc432c7067be20e2a07608",
+      "size": 2534,
       "mode": "100644"
     },
     "content/roadmap/_index.md": {
@@ -103,7 +103,7 @@
       "mode": "100644"
     },
     "hugo.yaml": {
-      "sha256": "6d0e85a41eb162742729e5c048e7f00ed3c52c3ebd3521e70a89ca69f27dad20",
+      "sha256": "c873c954b8b57b63c364b9898e1f454d3a135e5d45bdd4cc6bdc52657857d7cc",
       "size": 2320,
       "mode": "100644"
     },
@@ -113,8 +113,8 @@
       "mode": "100644"
     },
     "layouts/_markup/render-table.html": {
-      "sha256": "f4b6654a9be4bb3322b9f63d579bc59cd697ceaabccefca6c15e51098b70d579",
-      "size": 1024,
+      "sha256": "7ff331470c526e00a7fedd7011bb600c11a5138c8c7f20273acd95cc5f12048a",
+      "size": 1061,
       "mode": "100644"
     },
     "layouts/_partials/breadcrumb.html": {
@@ -138,8 +138,8 @@
       "mode": "100644"
     },
     "layouts/_partials/custom/hero-blueprint.html": {
-      "sha256": "be7ecb0954391f4e8a2ef7370d4d0ed5ae13eb97caf37cb953b90a212a4e64fb",
-      "size": 9303,
+      "sha256": "3c91befecbc3387a7ad3bb02849bb8b03fb8d2883090e9f9a6d3174032a3a5df",
+      "size": 9304,
       "mode": "100644"
     },
     "layouts/_partials/favicons.html": {
@@ -148,8 +148,8 @@
       "mode": "100644"
     },
     "layouts/_partials/navbar-title.html": {
-      "sha256": "753a5e4b6237ceaf752b37263ee1ebacd902ad1e6d6970e15380162f5e2b37fc",
-      "size": 857,
+      "sha256": "34b757882c2163bba68d9569cbd233464876af879c53c8d35b04f424ce3b5674",
+      "size": 919,
       "mode": "100644"
     },
     "layouts/home.html": {

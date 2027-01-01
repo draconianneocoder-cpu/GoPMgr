@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT */}}
      alt keeps the link's name "GoPMgr", not "Logo GoPMgr". */}}
 {{- $logo := .Site.Params.navbar.logo -}}
 <a class="site-brand hx:flex hx:items-center hx:ltr:mr-auto hx:rtl:ml-auto" href="{{ .Site.Home.RelPermalink }}">
-  <img class="site-brand-mark hx:block hx:dark:hidden" src="{{ $logo.path | relURL }}" alt="" height="32" width="32" />
-  <img class="site-brand-mark hx:hidden hx:dark:block" src="{{ $logo.dark | relURL }}" alt="" height="32" width="32" />
+  <img class="site-brand-mark hx:block hx:dark:hidden" src="{{ $logo.path | relURL }}" alt="" height="{{ $logo.height }}" width="{{ $logo.width }}" />
+  <img class="site-brand-mark hx:hidden hx:dark:block" src="{{ $logo.dark | relURL }}" alt="" height="{{ $logo.height }}" width="{{ $logo.width }}" />
   <span class="site-brand-wordmark hx:inline hx:select-none">{{- .Site.Title -}}</span>
 </a>

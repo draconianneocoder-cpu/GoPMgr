@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later */}}
   <table
     {{- range $k, $v := .Attributes }}
       {{- if $v }}
-        {{- printf " %s=%q" $k $v | safeHTMLAttr }}
+        {{- printf " %s=%q" $k (printf "%v" $v | transform.HTMLEscape) | safeHTMLAttr }}
       {{- end }}
     {{- end }}>
     <thead>
