@@ -451,6 +451,7 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 	missing := func(i int) bool { return i < 0 || i >= n || math.IsNaN(s.Values[i]) }
 	var prevX, prevY float64
 	connected := false // to the point before, without a gap between
+	dashed := 0.0      // the length of a dashed line so far
 	for _, i := range visiblePoints(s.Values[:n], colW, flagged) {
 		if missing(i) {
 			connected = false
@@ -460,7 +461,7 @@ func drawLineSeries(pdf *pdfdoc.PDF, s statsSeries, idx int, flags []pointFlag, 
 		y := plot.Y + plot.H - (s.Values[i]-yMin)/(yMax-yMin)*plot.H
 		if connected {
 			if s.Dashed {
-				drawDashedLine(pdf, prevX, prevY, x, y, 1.2, 0.8)
+				dashed = continueDashedLine(pdf, prevX, prevY, x, y, 1.2, 0.8, dashed)
 			} else {
 				pdf.Line(prevX, prevY, x, y)
 			}
@@ -814,17 +815,24 @@ func gpct(v float64) string {
 }
 
 func drawDashedLine(pdf *pdfdoc.PDF, x1, y1, x2, y2, dash, gap float64) {
-	dx := x2 - x1
-	dy := y2 - y1
-	length := math.Sqrt(dx*dx + dy*dy)
+	continueDashedLine(pdf, x1, y1, x2, y2, dash, gap, 0)
+}
+
+// continueDashedLine draws one part of a dashed line that began done
+// millimetres before, and returns how long the line is at its end.
+func continueDashedLine(pdf *pdfdoc.PDF, x1, y1, x2, y2, dash, gap, done float64) float64 {
+	length := math.Hypot(x2-x1, y2-y1)
 	if length == 0 {
-		return
+		return done
 	}
-	stepLen := dash + gap
-	steps := int(length / stepLen)
-	for i := 0; i <= steps; i++ {
-		t1 := float64(i) * stepLen / length
-		t2 := math.Min(t1+dash/length, 1)
-		pdf.Line(x1+dx*t1, y1+dy*t1, x1+dx*t2, y1+dy*t2)
+	at := func(d float64) (x, y float64) { return x1 + (x2-x1)*d/length, y1 + (y2-y1)*d/length }
+	for start := -math.Mod(done, dash+gap); start < length; start += dash + gap {
+		if start+dash <= 0 {
+			continue // this dash ended before this part
+		}
+		fromX, fromY := at(max(start, 0))
+		toX, toY := at(min(start+dash, length))
+		pdf.Line(fromX, fromY, toX, toY)
 	}
+	return done + length
 }

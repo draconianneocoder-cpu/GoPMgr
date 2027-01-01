@@ -265,7 +265,7 @@ func renderGantt(pdf *pdfdoc.PDF, body json.RawMessage, capacityUnread bool, fra
 			setText(pdf, inkMuted)
 			w := pdf.GetStringWidth(note)
 			x := chartX + r.rightEdge()*scale + r.noteGap()
-			if x+w > right {
+			if !blocked && x+w > right {
 				x = chartX + r.ES*scale - r.noteGap() - w
 			}
 			// On white, so that no link or grid line crosses the text.

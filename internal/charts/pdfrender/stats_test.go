@@ -569,17 +569,14 @@ func TestLegendsSayHowManyEntriesTheyLeaveOut(t *testing.T) {
 // TestDrawDashedLine_DrawsMultipleShortSegments: a dashed line is drawn
 // as a series of short pdf.Line segments, not one continuous stroke --
 // distinguishing it from a solid annotation line requires counting
-// segments, not just checking a line was drawn at all. For a 50mm
-// horizontal line with dash=1.2/gap=0.8, the function's own formula
-// (steps := int(length/(dash+gap)); loop runs 0..steps inclusive) gives
-// int(50/2.0)+1 = 26 segments -- confirmed by direct probe before
-// writing this assertion, not assumed from reading the loop.
+// segments, not just checking a line was drawn at all. A dash starts every
+// 2 mm of the 50, so there are 25.
 func TestDrawDashedLine_DrawsMultipleShortSegments(t *testing.T) {
 	pdf := newTestPDF()
 	drawDashedLine(pdf, 10, 10, 60, 10, 1.2, 0.8)
 	out := outputBytes(t, pdf)
-	if got := bytes.Count(out, []byte(" l ")); got != 26 {
-		t.Errorf("dash segment count = %d, want 26 (int(50/(1.2+0.8))+1, confirmed by probe)", got)
+	if got := bytes.Count(out, []byte(" l ")); got != 25 {
+		t.Errorf("dash segment count = %d, want 25: 50 mm in steps of 1.2 + 0.8 mm", got)
 	}
 }
 
@@ -949,5 +946,41 @@ func TestReportPage_LongSeriesKeepsWhatCanBeSeen(t *testing.T) {
 	circles := regexp.MustCompile(`(?m)^([0-9.]+) ([0-9.]+) m\n(?:[0-9. -]+ c\n){4}`).FindAllSubmatch(out, -1)
 	if len(circles) != 1 {
 		t.Errorf("%d points are marked, want only the one that stands alone", len(circles))
+	}
+}
+
+// Both edges of a stacked area are as long as the series.
+func TestReportPage_LongStackedAreasStaySmall(t *testing.T) {
+	const n = 50_000
+	out := drawOnReportPage(t, "cumulative_flow", `{"days":[`+numbered(n, "#")+`],"states":{"a":[`+numbered(n, "#")+`],"b":[`+numbered(n, "#")+`]}}`)
+	// Two areas and two lines, of 750 places with up to four points each and
+	// about 30 bytes a point.
+	if len(out) > 500_000 {
+		t.Errorf("the page takes %d bytes", len(out))
+	}
+}
+
+// The dashes began anew at each point, so a dashed line with points closer
+// than a dash, such as the ideal of a burndown of 200 days, was solid.
+func TestReportPage_ALongDashedLineKeepsItsGaps(t *testing.T) {
+	out := drawOnReportPage(t, "line", `{"x":[`+numbered(200, "#")+`],"series":[{"name":"s","dashed":true,"y":[`+strings.Repeat("5,", 199)+`5]},{"name":"top, which keeps 5 off the grid lines","y":[8]}]}`)
+	var level string // the height of the line: most of the strokes have it
+	count, ink := map[string]int{}, map[string]float64{}
+	for _, m := range strokeOp.FindAllSubmatch(out, -1) {
+		if string(m[2]) != string(m[4]) {
+			continue
+		}
+		from, _ := strconv.ParseFloat(string(m[1]), 64)
+		to, _ := strconv.ParseFloat(string(m[3]), 64)
+		y := string(m[2])
+		count[y]++
+		ink[y] += (to - from) * 25.4 / 72
+		if count[y] > count[level] {
+			level = y
+		}
+	}
+	// 199 days of 0.75 mm, with dashes of 1.2 mm and gaps of 0.8 mm.
+	if length := 149.25; math.Abs(ink[level]/length-0.6) > 0.03 {
+		t.Errorf("%.0f%% of the dashed line is drawn, want 60%%", 100*ink[level]/length)
 	}
 }

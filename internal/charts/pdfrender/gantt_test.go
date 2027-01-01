@@ -366,3 +366,26 @@ func TestReportPage_GanttNamesStayInTheirColumn(t *testing.T) {
 		t.Errorf("the name is at least %.0f mm wide, and its column is 45 mm", w)
 	}
 }
+
+// A note that the bars left room for ends exactly at the edge, and for some
+// lengths of schedule rounding sent it to the other side, over the names.
+func TestRenderGantt_KeepsTheRoomItMadeForANote(t *testing.T) {
+	for horizon := 1; horizon <= 300; horizon++ {
+		for _, row := range []ganttRow{
+			{IsCritical: true},
+			{StartDate: "2026-06-01", FinishDate: "2026-06-12"},
+			{IsCritical: true, PercentComplete: 37, Overallocated: true},
+		} {
+			row.Label, row.EF = "Whole", float64(horizon)
+			pdf := newTestPDF()
+			body := mustJSON(t, map[string]any{"layout": ganttLayout{Horizon: row.EF, Rows: []ganttRow{row}}})
+			if err := renderGantt(pdf, body, false, Frame{X: 20, Y: 20, W: 170, H: 50}); err != nil {
+				t.Fatal(err)
+			}
+			at, ok := textPlaces(outputBytes(t, pdf))[row.notes()]
+			if !ok || at[0] < 65 || at[0] > 185 {
+				t.Errorf("%d days: %q starts at %.1f mm, want it right of its bar", horizon, row.notes(), at[0])
+			}
+		}
+	}
+}
