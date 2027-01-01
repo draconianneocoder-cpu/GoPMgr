@@ -167,7 +167,7 @@ func TestScenarioChartSavesReturnAndRecordWhatIsStored(t *testing.T) {
 	// Only the title, data and configuration can change.
 	saved, err := d.SaveScenarioChart(ScenarioChart{
 		ID: branched.ID, ScenarioID: "x", ProjectID: "x", SourceChartID: "x", SourceBaselineID: "x", Kind: "x",
-		Title: " " + oddText, Data: oddText, BaselineData: "x", CreatedAt: "never", UpdatedAt: "never",
+		Title: " " + oddText, Data: oddText, BaselineData: "x", CreatedAt: "never", UpdatedAt: branched.UpdatedAt,
 	})
 	if err != nil {
 		t.Fatal(err)

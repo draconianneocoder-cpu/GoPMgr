@@ -7,9 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { sprintPayload } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   // SprintList: create, edit, activate, and complete sprints. The
-  // active-sprint constraint (only one at a time) is GUI-enforced —
-  // when the user clicks "Start" on a planning sprint, any other
-  // active sprint is auto-moved to "complete" first.
+  // backend keeps one sprint active at a time: starting one completes
+  // any other.
 
   import { onMount, onDestroy } from 'svelte';
   import { autosave, STILL_SAVING } from '../../autosave.svelte';
@@ -17,6 +16,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave, withStoredFields } from '../../stale-save.svelte';
 
   let sprints = $state<AgileSprint[]>([]);
   let workItemsBySprint = $state<Record<string, AgileWorkItem[]>>({});
@@ -31,6 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let original = $state<string | null>(null);
   let dirty = $derived(editing !== null && original !== null && JSON.stringify(editing) !== original);
   let stopDirtyGuard: (() => void) | null = null;
+  const stale = new StaleSave();
 
   onMount(async () => {
     await refresh();
@@ -86,6 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     editing = null;
     original = null;
     error = '';
+    stale.clear();
   }
 
   function openEditor(next: AgileSprint) {
@@ -108,7 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       async () => {
         if (saving) throw new Error(STILL_SAVING);
         const result = await save();
-        if (result === false && error) throw new Error(error);
+        if (result === false && (error || stale.reason)) throw new Error(error || stale.reason);
         return result;
       },
       false,
@@ -117,8 +120,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Fields the backend owns/mutates independently of this form -- always
   // taken from the server response, never diffed against a stale draft
-  // copy. status is mutated only via activate()/complete() below, which
-  // call SaveSprint directly and never go through this editor's own draft.
+  // copy. status is changed only by activate() and Complete below.
   const SPRINT_BACKEND_OWNED_KEYS: readonly (keyof AgileSprint)[] = [
     'id',
     'project_id',
@@ -146,7 +148,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         ...savingSprint,
         created_at: savingSprint.created_at === '' ? '0001-01-01T00:00:00Z' : savingSprint.created_at,
       };
-      const saved = await desktopApi.SaveSprint(sprintPayload(payload));
+      const opened = payload.id && original ? sprintPayload(JSON.parse(original)) : null;
+      const saved = await desktopApi.SaveSprint(sprintPayload(payload), opened);
+      stale.clear();
       const idx = sprints.findIndex((s) => s.id === saved.id);
       if (idx >= 0) sprints[idx] = saved;
       else sprints = [saved, ...sprints];
@@ -160,11 +164,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = 'Sprint saved.';
       return true;
     } catch (err: any) {
-      error = `Save failed: ${err}`;
+      if (!stale.note(err)) error = `Save failed: ${err}`;
       return false;
     } finally {
       saving = false;
     }
+  }
+
+  async function storedSprint(): Promise<AgileSprint | undefined> {
+    const id = editing?.id;
+    sprints = (await desktopApi.ListSprints()) ?? [];
+    return sprints.find((s) => s.id === id);
+  }
+
+  async function showStored(): Promise<boolean> {
+    const stored = await storedSprint();
+    if (stored) openExisting(stored);
+    return stored !== undefined;
+  }
+
+  async function rebase() {
+    const stored = await storedSprint();
+    if (!stored || !editing) return; // saving then says that it is deleted
+    original = JSON.stringify(stored);
+    editing = withStoredFields(editing, stored, SPRINT_BACKEND_OWNED_KEYS);
   }
 
   // Every path that discards `editing` (header close, Cancel, Escape,
@@ -197,15 +220,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function activate(s: AgileSprint) {
-    // Move any currently-active sprint to "complete" first, so the
-    // invariant "at most one active sprint" holds.
     try {
-      for (const other of sprints) {
-        if (other.id !== s.id && other.status === 'active') {
-          await desktopApi.SaveSprint(sprintPayload({ ...other, status: 'complete' }));
-        }
-      }
-      const saved = await desktopApi.SaveSprint(sprintPayload({ ...s, status: 'active' }));
+      const saved = await desktopApi.ActivateSprint(s.id);
       await refresh();
       status = `${saved.name} is now active.`;
     } catch (err: any) {
@@ -246,7 +262,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       if (kind === 'complete') {
-        await desktopApi.SaveSprint(sprintPayload({ ...s, status: 'complete' }));
+        await desktopApi.CompleteSprint(s.id);
       } else {
         await desktopApi.DeleteSprint(s.id);
       }
@@ -445,6 +461,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           />
         </label>
       </div>
+      <StaleSaveNotice {stale} class="mx-5 mb-3" load={showStored} {rebase} {save} />
       {#if error}
         <p class="px-5 pb-3 text-xs text-red-400" role="alert">{error}</p>
       {/if}

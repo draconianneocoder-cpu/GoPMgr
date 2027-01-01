@@ -247,7 +247,7 @@ func TestSigmaAdvancePhase_PersistsPhase(t *testing.T) {
 		t.Fatalf("fixture precondition failed: Phase = %q, want %q", before.Phase, domain.PhaseDefine)
 	}
 
-	if err := d.SigmaAdvancePhase(projectID, domain.PhaseAnalyze); err != nil {
+	if err := d.SigmaAdvancePhase(projectID, domain.PhaseDefine, domain.PhaseAnalyze); err != nil {
 		t.Fatalf("SigmaAdvancePhase: %v", err)
 	}
 
@@ -289,7 +289,7 @@ func TestSigmaSaveCharter_CreateThenUpdateRoundTripsJSONFields(t *testing.T) {
 		},
 		Sponsor: "VP Ops",
 	}
-	if err := d.SigmaSaveCharter(original); err != nil {
+	if _, err := d.SigmaSaveCharter(original, domain.Charter{}); err != nil {
 		t.Fatalf("SigmaSaveCharter (create): %v", err)
 	}
 
@@ -320,7 +320,7 @@ func TestSigmaSaveCharter_CreateThenUpdateRoundTripsJSONFields(t *testing.T) {
 	updated := original
 	updated.ProblemStatement = "Cycle time now exceeds SLA by 2x"
 	updated.CTQs = []domain.CTQ{{CustomerNeed: "Fast delivery", CTQ: "Cycle time", LowerSpec: 2.5, UpperSpec: 4.0}}
-	if err := d.SigmaSaveCharter(updated); err != nil {
+	if _, err := d.SigmaSaveCharter(updated, *got); err != nil {
 		t.Fatalf("SigmaSaveCharter (update): %v", err)
 	}
 	gotUpdated, err := d.SigmaGetCharter(projectID)
@@ -382,7 +382,7 @@ func TestSigmaSaveAndGet_RoundTripsAndDefaultsToEmpty(t *testing.T) {
 		}
 
 		want := []domain.Solution{{ID: "s1", Title: "Automate handoff", Impact: 8, Effort: 3, Selected: true, Status: "pilot"}}
-		if err := d.SigmaSaveSolutions(projectID, want); err != nil {
+		if _, err := d.SigmaSaveSolutions(projectID, want, nil); err != nil {
 			t.Fatalf("SigmaSaveSolutions: %v", err)
 		}
 		got, err := d.SigmaGetSolutions(projectID)
@@ -404,7 +404,7 @@ func TestSigmaSaveAndGet_RoundTripsAndDefaultsToEmpty(t *testing.T) {
 		}
 
 		want := []domain.ControlPlanItem{{ID: "cp1", ProcessStep: "Intake", Metric: "Cycle time", Owner: "Line lead"}}
-		if err := d.SigmaSaveControlPlan(projectID, want); err != nil {
+		if _, err := d.SigmaSaveControlPlan(projectID, want, nil); err != nil {
 			t.Fatalf("SigmaSaveControlPlan: %v", err)
 		}
 		got, err := d.SigmaGetControlPlan(projectID)
@@ -433,7 +433,7 @@ func TestSigmaSaveAndGet_RoundTripsAndDefaultsToEmpty(t *testing.T) {
 			ProcessName: "Order fulfillment",
 			Elements:    []domain.SIPOCElement{{ID: "e1", Category: "supplier", Description: "Vendor"}},
 		}
-		if err := d.SigmaSaveSIPOC(projectID, want); err != nil {
+		if _, err := d.SigmaSaveSIPOC(projectID, want, domain.SIPOCData{}); err != nil {
 			t.Fatalf("SigmaSaveSIPOC: %v", err)
 		}
 		got, err := d.SigmaGetSIPOC(projectID)
@@ -458,7 +458,7 @@ func TestSigmaSaveAndGet_RoundTripsAndDefaultsToEmpty(t *testing.T) {
 			ProjectID: projectID,
 			Entries:   []domain.VoCEntry{{ID: "v1", CustomerNeed: "Fast delivery", CTQ: "Cycle time", Priority: 1, Source: "survey"}},
 		}
-		if err := d.SigmaSaveVoC(projectID, want); err != nil {
+		if _, err := d.SigmaSaveVoC(projectID, want, domain.VoCData{}); err != nil {
 			t.Fatalf("SigmaSaveVoC: %v", err)
 		}
 		got, err := d.SigmaGetVoC(projectID)

@@ -92,19 +92,28 @@ func TestSigmaAppMethods_RejectSigmaProjectFromAnotherProjectRowInSameFile(t *te
 		call func(id string) error
 	}{
 		{"SigmaGetProject", func(id string) error { _, err := app.SigmaGetProject(id); return err }},
-		{"SigmaSaveCharter", func(id string) error { return app.SigmaSaveCharter(domain.Charter{ProjectID: id}) }},
+		{"SigmaSaveCharter", func(id string) error {
+			_, err := app.SigmaSaveCharter(domain.Charter{ProjectID: id}, domain.Charter{})
+			return err
+		}},
 		{"SigmaGetCharter", func(id string) error { _, err := app.SigmaGetCharter(id); return err }},
-		{"SigmaAdvancePhase", func(id string) error { return app.SigmaAdvancePhase(id, "analyze") }},
+		{"SigmaAdvancePhase", func(id string) error { return app.SigmaAdvancePhase(id, "measure", "analyze") }},
 		{"SigmaCheckReadiness", func(id string) error { _, err := app.SigmaCheckReadiness(id, "define"); return err }},
-		{"SigmaSaveFishbone", func(id string) error { return app.SigmaSaveFishbone(id, domain.FishboneData{}) }},
+		{"SigmaSaveFishbone", func(id string) error {
+			_, err := app.SigmaSaveFishbone(id, domain.FishboneData{}, domain.FishboneData{})
+			return err
+		}},
 		{"SigmaGetFishbone", func(id string) error { _, err := app.SigmaGetFishbone(id); return err }},
-		{"SigmaSaveSolutions", func(id string) error { return app.SigmaSaveSolutions(id, nil) }},
+		{"SigmaSaveSolutions", func(id string) error { _, err := app.SigmaSaveSolutions(id, nil, nil); return err }},
 		{"SigmaGetSolutions", func(id string) error { _, err := app.SigmaGetSolutions(id); return err }},
-		{"SigmaSaveControlPlan", func(id string) error { return app.SigmaSaveControlPlan(id, nil) }},
+		{"SigmaSaveControlPlan", func(id string) error { _, err := app.SigmaSaveControlPlan(id, nil, nil); return err }},
 		{"SigmaGetControlPlan", func(id string) error { _, err := app.SigmaGetControlPlan(id); return err }},
-		{"SigmaSaveSIPOC", func(id string) error { return app.SigmaSaveSIPOC(id, domain.SIPOCData{}) }},
+		{"SigmaSaveSIPOC", func(id string) error {
+			_, err := app.SigmaSaveSIPOC(id, domain.SIPOCData{}, domain.SIPOCData{})
+			return err
+		}},
 		{"SigmaGetSIPOC", func(id string) error { _, err := app.SigmaGetSIPOC(id); return err }},
-		{"SigmaSaveVoC", func(id string) error { return app.SigmaSaveVoC(id, domain.VoCData{}) }},
+		{"SigmaSaveVoC", func(id string) error { _, err := app.SigmaSaveVoC(id, domain.VoCData{}, domain.VoCData{}); return err }},
 		{"SigmaGetVoC", func(id string) error { _, err := app.SigmaGetVoC(id); return err }},
 		{"SigmaGetToolStatus", func(id string) error { _, err := app.SigmaGetToolStatus(id, "define"); return err }},
 		{"SigmaExportProjectReport", func(id string) error { _, err := app.SigmaExportProjectReport(id); return err }},
@@ -238,7 +247,7 @@ func TestSigmaExportProjectReportUsesTheProjectCurrency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SigmaCreateProject: %v", err)
 	}
-	if err := app.SigmaSaveSolutions(sigma.ID, []domain.Solution{{Title: "New fixture", Impact: 8, Effort: 3, Risk: 2, Cost: 1284500, Status: "pilot"}}); err != nil {
+	if _, err := app.SigmaSaveSolutions(sigma.ID, []domain.Solution{{Title: "New fixture", Impact: 8, Effort: 3, Risk: 2, Cost: 1284500, Status: "pilot"}}, nil); err != nil {
 		t.Fatalf("SigmaSaveSolutions: %v", err)
 	}
 
@@ -283,7 +292,7 @@ func TestSigmaDamagedSectionIsReported(t *testing.T) {
 	}
 	readiness := call{"SigmaCheckReadiness", func(id string) error { _, err := app.SigmaCheckReadiness(id, "define"); return err }}
 	report := call{"SigmaExportProjectReport", func(id string) error { _, err := app.SigmaExportProjectReport(id); return err }}
-	advance := call{"SigmaAdvancePhase", func(id string) error { return app.SigmaAdvancePhase(id, "measure") }}
+	advance := call{"SigmaAdvancePhase", func(id string) error { return app.SigmaAdvancePhase(id, "define", "measure") }}
 	tools := func(phase string) call {
 		return call{"SigmaGetToolStatus", func(id string) error { _, err := app.SigmaGetToolStatus(id, phase); return err }}
 	}
@@ -293,22 +302,34 @@ func TestSigmaDamagedSectionIsReported(t *testing.T) {
 		calls           []call
 	}{
 		{"charter", `UPDATE sigma_charters SET scope_in = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveCharter(domain.Charter{ProjectID: id}) },
+			func(id string) error {
+				_, err := app.SigmaSaveCharter(domain.Charter{ProjectID: id}, domain.Charter{})
+				return err
+			},
 			[]call{readiness, report, advance, tools("define")}},
 		{"sipoc", `UPDATE sigma_sipocs SET data_json = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveSIPOC(id, domain.SIPOCData{}) },
+			func(id string) error {
+				_, err := app.SigmaSaveSIPOC(id, domain.SIPOCData{}, domain.SIPOCData{})
+				return err
+			},
 			[]call{readiness, report, advance, tools("define")}},
 		{"voc", `UPDATE sigma_voc SET data_json = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveVoC(id, domain.VoCData{}) },
+			func(id string) error { _, err := app.SigmaSaveVoC(id, domain.VoCData{}, domain.VoCData{}); return err },
 			[]call{readiness, report, advance}},
 		{"fishbone", `UPDATE sigma_fishbones SET data_json = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveFishbone(id, domain.FishboneData{}) },
+			func(id string) error {
+				base, err := app.SigmaGetFishbone(id)
+				if err == nil {
+					_, err = app.SigmaSaveFishbone(id, domain.FishboneData{}, base)
+				}
+				return err
+			},
 			[]call{readiness, report, tools("analyze")}},
 		{"solutions", `UPDATE sigma_solutions SET data_json = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveSolutions(id, nil) },
+			func(id string) error { _, err := app.SigmaSaveSolutions(id, nil, nil); return err },
 			[]call{readiness, report, tools("improve")}},
 		{"control plan", `UPDATE sigma_control_plans SET data_json = '{' WHERE project_id = ?`,
-			func(id string) error { return app.SigmaSaveControlPlan(id, nil) },
+			func(id string) error { _, err := app.SigmaSaveControlPlan(id, nil, nil); return err },
 			[]call{readiness, report, tools("control")}},
 	} {
 		project, err := app.SigmaCreateProject("Damaged "+tc.section, "", "green_belt")

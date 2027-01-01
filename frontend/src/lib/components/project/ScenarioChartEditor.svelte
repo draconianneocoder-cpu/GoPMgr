@@ -13,6 +13,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { compactJSON, indentJSON } from '../../json-text';
   import { session, goto } from '../../session.svelte';
   import Button from '../Button.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
 
   let chart = $state<ScenarioChart | null>(null);
   let scenario = $state<Scenario | null>(null);
@@ -58,6 +60,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // would save half-typed JSON.
   let stopDirtyGuard: (() => void) | null = null;
   let destroyed = false;
+  const stale = new StaleSave();
 
   // The snapshot of the stored chart. Compare and Promote read the stored
   // chart, so they wait while the editor shows anything else (owner
@@ -91,25 +94,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       if (!session.editingId) throw new Error('No scenario chart selected');
-      const loaded = await desktopApi.GetScenarioChart(session.editingId);
-      show(loaded);
-      void loadScenario(loaded.scenario_id);
-      void loadNames(loaded);
-      if (destroyed) return; // closed while loading: nothing to protect
-      stopDirtyGuard = autosave.register(
-        snapshot,
-        async () => {
-          if (await persist()) return true;
-          throw new Error(error || 'The scenario chart was not saved.');
-        },
-        false,
-      );
+      await showStored(session.editingId);
+      void loadScenario(chart!.scenario_id);
+      void loadNames(chart!);
     } catch (err: any) {
       error = String(err?.message ?? err);
     } finally {
       loading = false;
     }
   });
+
+  async function showStored(id = chart!.id) {
+    show(await desktopApi.GetScenarioChart(id));
+    clearComparison();
+    stopDirtyGuard?.();
+    if (destroyed) return; // closed while loading: nothing to protect
+    stopDirtyGuard = autosave.register(
+      snapshot,
+      async () => {
+        if (await persist()) return true;
+        throw new Error(error || stale.reason || 'The scenario chart was not saved.');
+      },
+      false,
+    );
+  }
+
+  async function rebase() {
+    const stored = await desktopApi.GetScenarioChart(chart!.id);
+    if (chart) chart.updated_at = stored.updated_at;
+  }
+
+  function clearComparison() {
+    variances = {};
+    comparisonLoaded = false;
+  }
 
   // The parent scenario's name and description are context only, so the
   // editor still works when it cannot be read.
@@ -171,11 +189,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
         config: compactJSON(config || '{}'),
       });
       show(saved);
-      variances = {};
-      comparisonLoaded = false;
+      clearComparison();
+      stale.clear();
       status = 'Saved.';
       return true;
     } catch (err: any) {
+      if (stale.note(err)) return false;
       const shown: any = explainTooLarge(err);
       error = String(shown?.message ?? shown);
       return false;
@@ -256,6 +275,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {error}
       </div>
     {:else if chart}
+      <StaleSaveNotice {stale} load={showStored} {rebase} {save} />
       <section class="border border-slate-800 rounded bg-slate-900/40 p-4 space-y-3">
         <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
           <div>

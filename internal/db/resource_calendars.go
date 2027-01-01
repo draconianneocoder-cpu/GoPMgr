@@ -35,8 +35,24 @@ var ErrNoResourceCalendar = errors.New("db: resource calendar not found")
 
 // SaveResourceCalendar inserts or updates a named resource calendar without
 // changing its project. The write and project-scoped readback are atomic;
-// success follows commit.
+// success follows commit. It does not ask which stored state c was made from;
+// saves of an existing calendar from a screen use UpdateResourceCalendar.
 func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, error) {
+	return db.saveResourceCalendar(c, false)
+}
+
+// UpdateResourceCalendar saves a stored calendar, made from the state that
+// c.UpdatedAt names. ErrRecordChanged means that it has been saved since.
+func (db *Database) UpdateResourceCalendar(c ResourceCalendar) (ResourceCalendar, error) {
+	return db.saveResourceCalendar(c, true)
+}
+
+const resourceCalendarByIDQuery = `
+		SELECT id, project_id, resource, name, default_capacity,
+		       weekly_capacity, overrides, skill_tags, notes, created_at, updated_at
+		FROM resource_calendars WHERE id = ?`
+
+func (db *Database) saveResourceCalendar(c ResourceCalendar, checked bool) (ResourceCalendar, error) {
 	// generated records whether this save creates a record under a new ID;
 	// such a create must not update an existing record (BL-2).
 	generated := c.ID == ""
@@ -71,7 +87,6 @@ func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, 
 		return ResourceCalendar{}, fmt.Errorf("notes: %w", err)
 	}
 
-	now := captureTimestamp()
 	tx, err := db.Conn.Begin()
 	if err != nil {
 		return ResourceCalendar{}, fmt.Errorf("begin resource calendar save: %w", err)
@@ -82,6 +97,26 @@ func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, 
 			return ResourceCalendar{}, err
 		}
 	}
+	before, err := scanResourceCalendar(tx.QueryRow(resourceCalendarByIDQuery, c.ID))
+	if err != nil && !errors.Is(err, ErrNoResourceCalendar) {
+		return ResourceCalendar{}, fmt.Errorf("read stored resource calendar: %w", err)
+	}
+	storedAt := before.UpdatedAt.Format(time.RFC3339Nano)
+	if checked {
+		if err != nil || before.ProjectID != c.ProjectID {
+			return ResourceCalendar{}, RecordDeleted("resource calendar", ErrNoResourceCalendar)
+		}
+		sent := c
+		sent.CreatedAt, sent.UpdatedAt = before.CreatedAt, before.UpdatedAt
+		unchanged, err := CheckRevision("resource calendar", c.UpdatedAt.Format(time.RFC3339Nano), storedAt, sent, before)
+		if err != nil {
+			return ResourceCalendar{}, err
+		}
+		if unchanged {
+			return before, nil
+		}
+	}
+	now := timestampAfter(storedAt)
 	_, err = tx.Exec(`
 		INSERT INTO resource_calendars (
 			id, project_id, resource, name, default_capacity,
@@ -105,11 +140,7 @@ func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, 
 	if err != nil {
 		return ResourceCalendar{}, fmt.Errorf("write resource calendar: %w", err)
 	}
-	saved, err := scanResourceCalendar(tx.QueryRow(`
-		SELECT id, project_id, resource, name, default_capacity,
-		       weekly_capacity, overrides, skill_tags, notes, created_at, updated_at
-		FROM resource_calendars WHERE id = ? AND project_id = ?
-	`, c.ID, c.ProjectID))
+	saved, err := scanResourceCalendar(tx.QueryRow(resourceCalendarByIDQuery+` AND project_id = ?`, c.ID, c.ProjectID))
 	if err != nil {
 		return ResourceCalendar{}, fmt.Errorf("read saved resource calendar: %w", err)
 	}
@@ -121,12 +152,7 @@ func (db *Database) SaveResourceCalendar(c ResourceCalendar) (ResourceCalendar, 
 
 // GetResourceCalendar fetches one resource calendar by ID.
 func (db *Database) GetResourceCalendar(id string) (ResourceCalendar, error) {
-	row := db.Conn.QueryRow(`
-		SELECT id, project_id, resource, name, default_capacity,
-		       weekly_capacity, overrides, skill_tags, notes, created_at, updated_at
-		FROM resource_calendars WHERE id = ?
-	`, id)
-	return scanResourceCalendar(row)
+	return scanResourceCalendar(db.Conn.QueryRow(resourceCalendarByIDQuery, id))
 }
 
 // ListResourceCalendars returns every named capacity calendar for a project.

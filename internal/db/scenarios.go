@@ -64,8 +64,19 @@ var ErrNoScenarioChart = errors.New("db: scenario chart not found")
 
 // SaveScenario inserts or updates scenario metadata. When s.IsActive is
 // true, any other active scenario for the same project is deactivated in
-// the same transaction.
+// the same transaction. It does not ask which stored state s was made from;
+// saves of an existing scenario from a screen use UpdateScenario.
 func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
+	return db.saveScenario(s, false)
+}
+
+// UpdateScenario saves a stored scenario, made from the state that
+// s.UpdatedAt names. ErrRecordChanged means that it has been saved since.
+func (db *Database) UpdateScenario(s Scenario) (Scenario, error) {
+	return db.saveScenario(s, true)
+}
+
+func (db *Database) saveScenario(s Scenario, checked bool) (Scenario, error) {
 	if s.ProjectID == "" {
 		return Scenario{}, errors.New("scenario: project_id is required")
 	}
@@ -86,7 +97,6 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 	if s.IsActive {
 		active = 1
 	}
-	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
 	if err != nil {
@@ -104,6 +114,21 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 	if generated && !isCreate {
 		return Scenario{}, ErrGeneratedIDCollision
 	}
+	if checked {
+		if isCreate || before.ProjectID != s.ProjectID {
+			return Scenario{}, RecordDeleted("scenario", ErrNoScenario)
+		}
+		sent := s
+		sent.CreatedAt, sent.UpdatedAt = before.CreatedAt, before.UpdatedAt
+		unchanged, err := CheckRevision("scenario", s.UpdatedAt, before.UpdatedAt, sent, before)
+		if err != nil {
+			return Scenario{}, err
+		}
+		if unchanged {
+			return before, nil
+		}
+	}
+	now := timestampAfter(before.UpdatedAt)
 
 	var deactivated []Scenario
 	if s.IsActive {
@@ -111,11 +136,14 @@ func (db *Database) SaveScenario(s Scenario) (Scenario, error) {
 		if err != nil {
 			return Scenario{}, err
 		}
-		if _, err = tx.Exec(
-			`UPDATE scenarios SET is_active = 0, updated_at = ?, updated_at_unixnano = ? WHERE project_id = ? AND id <> ? AND is_active <> 0`,
-			now.text, now.unixNano, s.ProjectID, s.ID,
-		); err != nil {
-			return Scenario{}, err
+		for _, other := range deactivated {
+			at := timestampAfter(other.UpdatedAt)
+			if _, err = tx.Exec(
+				`UPDATE scenarios SET is_active = 0, updated_at = ?, updated_at_unixnano = ? WHERE id = ?`,
+				at.text, at.unixNano, other.ID,
+			); err != nil {
+				return Scenario{}, err
+			}
 		}
 	}
 	_, err = tx.Exec(`
@@ -389,8 +417,10 @@ func (db *Database) ListScenarioCharts(scenarioID string) ([]ScenarioChartSummar
 }
 
 // SaveScenarioChart updates the editable fields of an isolated scenario
-// chart copy. Project/source/baseline/kind fields remain immutable. A save that
-// changes nothing is not recorded.
+// chart copy, made from the state that c.UpdatedAt names.
+// Project/source/baseline/kind fields remain immutable. A save that
+// changes nothing is not recorded. ErrRecordChanged means that the copy has
+// been saved since.
 func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	if c.ID == "" {
 		return ScenarioChart{}, errors.New("scenario chart: id is required")
@@ -402,6 +432,9 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	defer func() { _ = tx.Rollback() }()
 
 	existing, err := getScenarioChartTx(tx, c.ID)
+	if errors.Is(err, ErrNoScenarioChart) {
+		return ScenarioChart{}, RecordDeleted("scenario chart", ErrNoScenarioChart)
+	}
 	if err != nil {
 		return ScenarioChart{}, err
 	}
@@ -420,7 +453,10 @@ func (db *Database) SaveScenarioChart(c ScenarioChart) (ScenarioChart, error) {
 	if title == existing.Title && data == existing.Data && config == existing.Config {
 		return existing, nil
 	}
-	now := captureTimestamp()
+	if !sameTime(c.UpdatedAt, existing.UpdatedAt) {
+		return ScenarioChart{}, RecordChanged("scenario chart")
+	}
+	now := timestampAfter(existing.UpdatedAt)
 	if _, err = tx.Exec(`
 		UPDATE scenario_charts
 		SET title = ?, data = ?, config = ?, updated_at = ?, updated_at_unixnano = ?

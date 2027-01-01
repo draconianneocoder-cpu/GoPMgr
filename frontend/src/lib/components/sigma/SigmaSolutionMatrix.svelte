@@ -10,6 +10,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
   import { createSectionDraft } from './section-draft';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -27,12 +29,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Costs are in the project's reporting currency.
   let currency = $state('');
 
+  const stale = new StaleSave();
+  // The section as stored when it was read or last saved here.
+  let base: Awaited<ReturnType<typeof desktopApi.SigmaGetSolutions>>;
+
   const draft = createSectionDraft(
     () => JSON.stringify(solutions),
     async () => {
-      await desktopApi.SigmaSaveSolutions(projectID, $state.snapshot(solutions));
+      base = await desktopApi.SigmaSaveSolutions(projectID, $state.snapshot(solutions), base);
       void onSaved?.();
     },
+    stale,
   );
 
   onMount(async () => {
@@ -50,12 +57,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  async function showStored() {
+    await readBase();
+    solutions = base ?? [];
+    draft.open();
+  }
+
+  async function readBase() {
+    base = await desktopApi.SigmaGetSolutions(projectID);
+  }
+
   async function loadSolutions() {
     loading = true;
     loadError = '';
     try {
-      solutions = (await desktopApi.SigmaGetSolutions(projectID) ?? []);
-      draft.open();
+      await showStored();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -69,7 +85,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await draft.save();
       showToast('Solutions saved', 'success');
     } catch (err: any) {
-      showToast(`Failed to save solutions: ${err?.message ?? err}`, 'error');
+      if (!stale.kind) showToast(`Failed to save solutions: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -111,6 +127,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
     {/if}
   </div>
+
+  <StaleSaveNotice {stale} class="mb-3" load={showStored} rebase={readBase} save={saveSolutions} />
 
   {#if loading}
     <p>Loading...</p>

@@ -4,7 +4,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { t } from '../../i18n/i18n.svelte';
-  import { workItemPayload } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
   // Backlog: every work item with state === 'backlog', shown as a
   // prioritized list. The user can:
@@ -119,7 +118,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function assignSprint(item: AgileWorkItem, sprintID: string) {
     try {
-      const saved = await desktopApi.SaveWorkItem(workItemPayload({ ...item, sprint_id: sprintID }));
+      const saved = await desktopApi.AssignWorkItemSprint(item.id, sprintID);
       const idx = items.findIndex((i) => i.id === saved.id);
       if (idx >= 0) items[idx] = saved;
     } catch (err: any) {
@@ -169,11 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function persistOrder() {
     try {
-      // Save each item that changed. Cheap because the backlog is
-      // typically dozens, not thousands, of items.
-      for (const it of items) {
-        await desktopApi.SaveWorkItem(workItemPayload(it));
-      }
+      await desktopApi.ReorderWorkItems(items.map((it) => it.id));
     } catch (err: any) {
       error = `Could not persist order: ${err}`;
     }

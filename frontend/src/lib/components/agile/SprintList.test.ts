@@ -42,6 +42,7 @@ beforeEach(() => {
     ListSprints: vi.fn(async () => [sprint]),
     ListWorkItems: vi.fn(async () => []),
     SaveSprint: vi.fn(async (s: AgileSprint) => s),
+    CompleteSprint: vi.fn(async () => undefined),
     DeleteSprint: vi.fn(async () => undefined),
   };
   desktopApiMock.current = app;
@@ -132,7 +133,7 @@ describe('SprintList timestamp boundary', () => {
     app.SaveSprint.mockResolvedValue(saved);
     await newDraft();
     await fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload, null);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(autosave.hasDirty()).toBe(false);
     expect(document.body.textContent).toContain('Sprint saved.');
@@ -145,7 +146,7 @@ describe('SprintList timestamp boundary', () => {
     const { app: nativeApp, controller } = nativeCloseController();
     controller.request();
     await saveAndContinueNavigation();
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload, null);
     await waitFor(() => expect(nativeApp.CompleteNativeClose).toHaveBeenCalledOnce());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(autosave.hasDirty()).toBe(false);
@@ -190,7 +191,7 @@ describe('SprintList timestamp boundary', () => {
     const { app: nativeApp, controller } = nativeCloseController();
     controller.request();
     await saveAndContinueNavigation();
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload, null);
     expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
     expect(navigation.pending).not.toBeNull();
     expect(autosave.hasDirty()).toBe(true);
@@ -203,7 +204,7 @@ describe('SprintList timestamp boundary', () => {
     expect(document.body.textContent).toContain('database is locked');
     expect(navigation.error).toBe('Save failed: Error: database is locked');
     await saveAndContinueNavigation();
-    expect(app.SaveSprint.mock.calls).toEqual([[newPayload], [newPayload]]);
+    expect(app.SaveSprint.mock.calls).toEqual([[newPayload, null], [newPayload, null]]);
     await waitFor(() => expect(nativeApp.CompleteNativeClose).toHaveBeenCalledOnce());
     expect(autosave.hasDirty()).toBe(false);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -219,7 +220,7 @@ describe('SprintList timestamp boundary', () => {
 
     controller.request();
     await saveAndContinueNavigation();
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload, null);
     expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
     expect(navigation.pending).not.toBeNull();
     expect(autosave.hasDirty()).toBe(true);
@@ -239,7 +240,7 @@ describe('SprintList timestamp boundary', () => {
     await waitFor(() => expect(nativeApp.CompleteNativeClose).toHaveBeenCalledOnce());
     expect(navigation.pending).toBeNull();
     expect(autosave.hasDirty()).toBe(false);
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(newPayload, null);
     expect(app.DeleteSprint).not.toHaveBeenCalled();
     expect(existing).toEqual(original);
   });
@@ -255,7 +256,7 @@ describe('SprintList timestamp boundary', () => {
       target: { value: 'Edited timestamp fixture' },
     });
     await fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...original, name: 'Edited timestamp fixture' });
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...original, name: 'Edited timestamp fixture' }, original);
     expect(supplied).toEqual(original);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -273,7 +274,7 @@ describe('SprintList timestamp boundary', () => {
     const { app: nativeApp, controller } = nativeCloseController();
     controller.request();
     await saveAndContinueNavigation();
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...original, name: 'Rejected malformed timestamp' });
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...original, name: 'Rejected malformed timestamp' }, original);
     expect(supplied).toEqual(original);
     expect((document.querySelector('[role="dialog"] input') as HTMLInputElement).value).toBe('Rejected malformed timestamp');
     expect(autosave.hasDirty()).toBe(true);
@@ -299,7 +300,7 @@ describe('SprintList save feedback', () => {
     const manualSave = fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
     const { app: nativeApp, controller } = nativeCloseController();
     try {
-      await waitFor(() => expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...existing, name: 'Pending sprint' }));
+      await waitFor(() => expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith({ ...existing, name: 'Pending sprint' }, existing));
       controller.request();
       await saveAndContinueNavigation();
       expect(navigation.error).toMatch(/still being saved/i);
@@ -328,6 +329,7 @@ describe('SprintList save feedback', () => {
       start_date: '2026-10-20', end_date: '2026-11-03', capacity: 9.25,
       created_at: kind === 'new' ? '0001-01-01T00:00:00Z' : existing.created_at,
     };
+    const opened = kind === 'new' ? null : existing;
     app.ListSprints.mockResolvedValue([existing]);
     app.SaveSprint.mockRejectedValueOnce('database is locked').mockResolvedValueOnce({
       ...payload, id: kind === 'new' ? 'sp-new' : existing.id,
@@ -347,7 +349,7 @@ describe('SprintList save feedback', () => {
     const { app: nativeApp, controller } = nativeCloseController();
     controller.request();
     await saveAndContinueNavigation();
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload, opened);
     expect(navigation.error).toBe('Save failed: database is locked');
     expect(navigation.pending).not.toBeNull();
     expect(autosave.hasDirty()).toBe(true);
@@ -363,7 +365,7 @@ describe('SprintList save feedback', () => {
     expect(navigation.error).toBe('Sprint name is required.');
     expect(navigation.pending).not.toBeNull();
     expect(autosave.hasDirty()).toBe(true);
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload, opened);
     expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
 
     controller.cancel();
@@ -375,7 +377,7 @@ describe('SprintList save feedback', () => {
     controller.request();
     await saveAndContinueNavigation();
     await waitFor(() => expect(nativeApp.CompleteNativeClose).toHaveBeenCalledOnce());
-    expect(app.SaveSprint.mock.calls).toEqual([[payload], [payload]]);
+    expect(app.SaveSprint.mock.calls).toEqual([[payload, opened], [payload, opened]]);
     expect(navigation.error).toBe('');
     expect(navigation.pending).toBeNull();
     expect(autosave.hasDirty()).toBe(false);
@@ -400,7 +402,7 @@ describe('SprintList save feedback', () => {
     });
     await fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(previous);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(previous, existing);
     expect(document.body.textContent).toContain('Sprint saved.');
 
     if (kind === 'new') await openNewEditor();
@@ -409,7 +411,7 @@ describe('SprintList save feedback', () => {
     await fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Cancel'));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.body.textContent).not.toContain('Sprint saved.');
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(previous);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(previous, existing);
     if (kind === 'new') await openNewEditor();
     else await openEditor(utils);
     expect(document.body.textContent).not.toContain('Sprint saved.');
@@ -419,6 +421,7 @@ describe('SprintList save feedback', () => {
       start_date: '2026-10-20', end_date: '2026-11-03', capacity: 11.5,
       created_at: kind === 'new' ? '0001-01-01T00:00:00Z' : '2001-02-03T04:05:06.123Z',
     };
+    const opened = kind === 'new' ? null : previous;
     const inputs = document.querySelectorAll('[role="dialog"] input');
     for (const [index, value] of ['Next sprint', '2026-10-20', '2026-11-03', '11.5'].entries()) {
       await fireEvent.input(inputs[index], { target: { value } });
@@ -439,7 +442,7 @@ describe('SprintList save feedback', () => {
       : fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
     await waitFor(() => expect(app.SaveSprint).toHaveBeenCalledTimes(2));
     try {
-      expect(app.SaveSprint.mock.calls).toEqual([[previous], [payload]]);
+      expect(app.SaveSprint.mock.calls).toEqual([[previous, existing], [payload, opened]]);
       expect(document.body.textContent).not.toContain('Sprint saved.');
       expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
       expect(autosave.hasDirty()).toBe(true);
@@ -471,7 +474,7 @@ describe('SprintList save feedback', () => {
       await fireEvent.click(findButton(document.querySelector('[role="dialog"]')!, 'Save'));
     }
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-    expect(app.SaveSprint.mock.calls).toEqual([[previous], [payload], [payload]]);
+    expect(app.SaveSprint.mock.calls).toEqual([[previous, existing], [payload, opened], [payload, opened]]);
     expect(document.body.textContent).toContain('Sprint saved.');
     expect(document.body.textContent).not.toContain('database is locked');
     expect(autosave.hasDirty()).toBe(false);
@@ -668,7 +671,7 @@ describe('SprintList close guard', () => {
     expect(app.SaveSprint).toHaveBeenCalledWith(expect.objectContaining({
       id: 'sp-1',
       name: 'Saved by navigation',
-    }));
+    }), sprint);
     expect(document.querySelector('input')).toBeNull();
     expect(navigation.pending).toBeNull();
     expect(session.view).toBe('dashboard');
@@ -701,7 +704,7 @@ describe('SprintList close guard', () => {
     expect(navigation.pending).not.toBeNull();
     await saveAndContinueNavigation();
 
-    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload, existing);
     expect(autosave.hasDirty()).toBe(true);
     expect(navigation.pending).not.toBeNull();
     expect(nativeApp.CompleteNativeClose).not.toHaveBeenCalled();
@@ -724,12 +727,12 @@ describe('SprintList close guard', () => {
     expect(navigation.pending).not.toBeNull();
     if (choice === 'retry') {
       await saveAndContinueNavigation();
-      expect(app.SaveSprint.mock.calls).toEqual([[payload], [payload]]);
+      expect(app.SaveSprint.mock.calls).toEqual([[payload, existing], [payload, existing]]);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
       expect(document.body.textContent).toContain('Sprint saved.');
     } else {
       await discardAndContinueNavigation();
-      expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload);
+      expect(app.SaveSprint).toHaveBeenCalledExactlyOnceWith(payload, existing);
       expect(document.body.textContent).not.toContain('Sprint saved.');
     }
     await waitFor(() => expect(nativeApp.CompleteNativeClose).toHaveBeenCalledOnce());
@@ -812,7 +815,7 @@ describe('SprintList close guard', () => {
       end_date: '2026-09-21',
       capacity: 13.5,
       created_at: '2026-08-15T00:00:00Z',
-    });
+    }, firstSaved);
     expect(document.querySelector('input')).toBeNull();
     expect(session.view).toBe('dashboard');
   });
@@ -992,7 +995,17 @@ describe('SprintList complete/delete', () => {
     expect(app.SaveSprint).not.toHaveBeenCalled();
   });
 
-  it('completes the sprint via SaveSprint when the complete dialog is confirmed', async () => {
+  it('starts only that sprint, and leaves completing the active one to the backend', async () => {
+    app.ListSprints = vi.fn(async () => [sprint, { ...sprint, id: 'sp-2', name: 'Running', status: 'active' }]);
+    app.ActivateSprint = vi.fn(async () => ({ ...sprint, status: 'active' }));
+    const utils = render(SprintList);
+    await fireEvent.click(await utils.findByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(app.ActivateSprint).toHaveBeenCalledExactlyOnceWith('sp-1'));
+    expect(app.SaveSprint).not.toHaveBeenCalled();
+    expect(app.CompleteSprint).not.toHaveBeenCalled();
+  });
+
+  it('completes only that sprint when the complete dialog is confirmed', async () => {
     const activeSprint: AgileSprint = { ...sprint, status: 'active' };
     app.ListSprints = vi.fn(async () => [activeSprint]);
     const utils = render(SprintList);
@@ -1002,7 +1015,7 @@ describe('SprintList complete/delete', () => {
     await fireEvent.click(findButton(document.querySelector('[role="alertdialog"]')!, 'Complete'));
 
     await waitFor(() =>
-      expect(app.SaveSprint).toHaveBeenCalledWith(expect.objectContaining({ id: 'sp-1', status: 'complete' })),
+      expect(app.CompleteSprint).toHaveBeenCalledExactlyOnceWith('sp-1'),
     );
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   });

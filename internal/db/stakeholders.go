@@ -61,7 +61,26 @@ var ErrNoStakeholder = errors.New("db: stakeholder not found")
 // SaveStakeholder inserts or updates a stakeholder. Empty Category
 // defaults to "team"; empty ID gets a fresh one.
 // The write and project-scoped readback are atomic; success follows commit.
+// It does not ask which stored state s was made from; saves of an existing
+// stakeholder from a screen use UpdateStakeholder.
 func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
+	return db.saveStakeholder(s, false)
+}
+
+// UpdateStakeholder saves a stored stakeholder, made from the state that
+// s.UpdatedAt names. ErrRecordChanged means that it has been saved since.
+func (db *Database) UpdateStakeholder(s Stakeholder) (Stakeholder, error) {
+	return db.saveStakeholder(s, true)
+}
+
+const stakeholderByIDQuery = `
+		SELECT id, project_id, name, role, organisation, email, phone,
+		       category, hourly_rate, hourly_rate_minor_units,
+		       contract_value, contract_value_minor_units,
+		       availability, notes, created_at, updated_at
+		FROM stakeholders WHERE id = ?`
+
+func (db *Database) saveStakeholder(s Stakeholder, checked bool) (Stakeholder, error) {
 	// generated records whether this save creates a record under a new ID;
 	// such a create must not update an existing record (BL-2).
 	generated := s.ID == ""
@@ -86,7 +105,6 @@ func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
 	}
 	s.HourlyRate = money.Amount{MinorUnits: s.HourlyRateMinorUnits}.MajorFloat()
 	s.ContractValue = money.Amount{MinorUnits: s.ContractValueMinorUnits}.MajorFloat()
-	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
 	if err != nil {
@@ -98,6 +116,25 @@ func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
 			return Stakeholder{}, err
 		}
 	}
+	before, err := scanStakeholder(tx.QueryRow(stakeholderByIDQuery, s.ID))
+	if err != nil && !errors.Is(err, ErrNoStakeholder) {
+		return Stakeholder{}, fmt.Errorf("read stored stakeholder: %w", err)
+	}
+	if checked {
+		if err != nil || before.ProjectID != s.ProjectID {
+			return Stakeholder{}, RecordDeleted("stakeholder", ErrNoStakeholder)
+		}
+		sent := s
+		sent.CreatedAt, sent.UpdatedAt = before.CreatedAt, before.UpdatedAt
+		unchanged, err := CheckRevision("stakeholder", s.UpdatedAt, before.UpdatedAt, sent, before)
+		if err != nil {
+			return Stakeholder{}, err
+		}
+		if unchanged {
+			return before, nil
+		}
+	}
+	now := timestampAfter(before.UpdatedAt)
 	_, err = tx.Exec(`
 		INSERT INTO stakeholders (id, project_id, name, role, organisation,
 			email, phone, category, hourly_rate, hourly_rate_minor_units,
@@ -129,13 +166,7 @@ func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
 	if err != nil {
 		return Stakeholder{}, fmt.Errorf("write stakeholder: %w", err)
 	}
-	saved, err := scanStakeholder(tx.QueryRow(`
-		SELECT id, project_id, name, role, organisation, email, phone,
-		       category, hourly_rate, hourly_rate_minor_units,
-		       contract_value, contract_value_minor_units,
-		       availability, notes, created_at, updated_at
-		FROM stakeholders WHERE id = ? AND project_id = ?
-	`, s.ID, s.ProjectID))
+	saved, err := scanStakeholder(tx.QueryRow(stakeholderByIDQuery+` AND project_id = ?`, s.ID, s.ProjectID))
 	if err != nil {
 		return Stakeholder{}, fmt.Errorf("read saved stakeholder: %w", err)
 	}
@@ -147,14 +178,7 @@ func (db *Database) SaveStakeholder(s Stakeholder) (Stakeholder, error) {
 
 // GetStakeholder fetches one stakeholder by ID.
 func (db *Database) GetStakeholder(id string) (Stakeholder, error) {
-	row := db.Conn.QueryRow(`
-		SELECT id, project_id, name, role, organisation, email, phone,
-		       category, hourly_rate, hourly_rate_minor_units,
-		       contract_value, contract_value_minor_units,
-		       availability, notes, created_at, updated_at
-		FROM stakeholders WHERE id = ?
-	`, id)
-	return scanStakeholder(row)
+	return scanStakeholder(db.Conn.QueryRow(stakeholderByIDQuery, id))
 }
 
 // ListStakeholders returns every stakeholder for the project. Pass

@@ -41,8 +41,20 @@ var ErrNoDocument = errors.New("db: document not found")
 var ValidDocumentStatuses = []string{"draft", "review", "approved", "archived"}
 
 // SaveDocument inserts or updates a document. On update, version is
-// bumped automatically.
+// bumped automatically. It does not ask which stored version d was made from;
+// saves from a screen use UpdateDocument.
 func (db *Database) SaveDocument(d Document) (Document, error) {
+	return db.saveDocument(d, false)
+}
+
+// UpdateDocument saves a stored document, made from the version that
+// d.Version names. ErrRecordChanged means that another save replaced it.
+func (db *Database) UpdateDocument(d Document) (Document, error) {
+	return db.saveDocument(d, true)
+}
+
+func (db *Database) saveDocument(d Document, checked bool) (Document, error) {
+	based := d.Version
 	// generated records whether this save creates a record under a new ID;
 	// such a create must not update an existing record (BL-2).
 	generated := d.ID == ""
@@ -62,7 +74,6 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 	if d.Version == 0 {
 		d.Version = 1
 	}
-	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
 	if err != nil {
@@ -80,6 +91,19 @@ func (db *Database) SaveDocument(d Document) (Document, error) {
 	if generated && !isCreate {
 		return Document{}, ErrGeneratedIDCollision
 	}
+	if checked {
+		if isCreate || before.ProjectID != d.ProjectID {
+			return Document{}, RecordDeleted("document", ErrNoDocument)
+		}
+		if based != before.Version {
+			if d.Kind == before.Kind && d.Title == before.Title && d.Content == before.Content &&
+				d.TemplateID == before.TemplateID && d.Status == before.Status {
+				return before, nil
+			}
+			return Document{}, RecordChanged("document")
+		}
+	}
+	now := captureTimestamp()
 
 	_, err = tx.Exec(`
 		INSERT INTO documents (id, project_id, kind, title, content, template_id, version, status, created_at, updated_at, created_at_unixnano, updated_at_unixnano)

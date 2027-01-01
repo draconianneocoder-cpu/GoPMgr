@@ -32,18 +32,22 @@ func (a *App) GetSettings() (db.UserSettings, error) {
 	return d.GetSettings()
 }
 
-func (a *App) SaveSettings(s db.UserSettings) error {
+// SaveSettings stores the project's export and signing settings, opened as
+// base, and returns all settings as stored. A save from an older state is
+// refused with db.ErrRecordChanged. The document font and the Software-Dev
+// Pack switch are left as stored: SetDefaultFont and SetAgileEnabled set them.
+func (a *App) SaveSettings(s, base db.UserSettings) (db.UserSettings, error) {
 	d := a.requireDB()
 	if d == nil {
-		return errors.New("no project open")
+		return db.UserSettings{}, errors.New("no project open")
 	}
 	if s.TimestampEnabled && s.SignatureMethod != db.SignatureMethodPAdES {
-		return errors.New("RFC 3161 timestamping is available only for PAdES signatures")
+		return db.UserSettings{}, errors.New("RFC 3161 timestamping is available only for PAdES signatures")
 	}
 	if _, err := signing.PrepareTimestamp(timestampConfigForSettings(s)); err != nil {
-		return fmt.Errorf("validate PAdES timestamp settings: %w", err)
+		return db.UserSettings{}, fmt.Errorf("validate PAdES timestamp settings: %w", err)
 	}
-	return d.SaveSettings(s)
+	return d.UpdateSettings(s, base)
 }
 
 // timestampConfigForSettings is the single mapping from the persisted project

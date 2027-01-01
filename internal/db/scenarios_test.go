@@ -227,6 +227,7 @@ func TestSaveScenarioChartDoesNotRecordAnUnchangedCopy(t *testing.T) {
 		func(c *ScenarioChart) { c.Config = `{"other":1}` },
 	} {
 		edit(&again)
+		again.UpdatedAt = got.UpdatedAt
 		if got, err = d.SaveScenarioChart(again); err != nil {
 			t.Fatal(err)
 		}

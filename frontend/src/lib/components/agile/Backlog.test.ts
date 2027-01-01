@@ -93,3 +93,30 @@ describe('Backlog opening an item', () => {
       /^That work item no longer exists\. The list could not be refreshed: Error: disk I\/O error$/);
   });
 });
+
+// Both sent every field of every item as the list had loaded it, which took
+// back what another window had changed meanwhile.
+describe('Backlog ordering and sprint choice', () => {
+  const item = (id: string, order_idx: number): AgileWorkItem => ({
+    id, project_id: 'p1', type: 'story', title: `Item ${id}`, description: '', state: 'backlog',
+    points: 0, assignee: '', sprint_id: '', priority: 'medium', order_idx, created_at: '', updated_at: '',
+  });
+
+  it('send only the order and only the sprint', async () => {
+    app.ListWorkItems = vi.fn(async () => [item('a', 0), item('b', 1), item('c', 2)]);
+    app.ListSprints = vi.fn(async () => [{ id: 'sp-1', name: 'Sprint 1', status: 'planning' }]);
+    app.ReorderWorkItems = vi.fn(async () => undefined);
+    app.AssignWorkItemSprint = vi.fn(async () => ({ ...item('b', 1), sprint_id: 'sp-1' }));
+    app.SaveWorkItem = vi.fn();
+    const ui = render(Backlog);
+    const row = async (title: string) => (await ui.findByText(title)).closest('[draggable]')!;
+
+    await fireEvent.change((await row('Item b')).querySelector('select')!, { target: { value: 'sp-1' } });
+    expect(app.AssignWorkItemSprint).toHaveBeenCalledExactlyOnceWith('b', 'sp-1');
+
+    await fireEvent.dragStart(await row('Item c'));
+    await fireEvent.drop(await row('Item a'));
+    await waitFor(() => expect(app.ReorderWorkItems).toHaveBeenCalledExactlyOnceWith(['c', 'a', 'b']));
+    expect(app.SaveWorkItem).not.toHaveBeenCalled();
+  });
+});

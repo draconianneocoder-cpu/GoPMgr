@@ -124,7 +124,7 @@ func TestAgileStore_RequiresOpenProject(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 	// No OpenProject call: a.db stays nil.
-	if _, err := app.SaveColumn(agile.Column{BoardID: "b", Name: "x"}); err == nil || !strings.Contains(err.Error(), "agile: no project open") {
+	if _, err := app.SaveColumn(agile.Column{BoardID: "b", Name: "x"}, nil); err == nil || !strings.Contains(err.Error(), "agile: no project open") {
 		t.Fatalf("SaveColumn with no project open: err = %v, want \"agile: no project open\"", err)
 	}
 }
@@ -229,7 +229,7 @@ func TestColumnAndWorkItem_AppMethodsRoundTrip(t *testing.T) {
 	}
 	firstColumn := bwc.Columns[0].ID
 
-	if _, err := app.SaveColumn(agile.Column{BoardID: bwc.Board.ID, Name: "Blocked", OrderIdx: 9}); err != nil {
+	if _, err := app.SaveColumn(agile.Column{BoardID: bwc.Board.ID, Name: "Blocked", OrderIdx: 9}, nil); err != nil {
 		t.Fatalf("SaveColumn: %v", err)
 	}
 	after, err := app.EnsureDefaultBoard()
@@ -312,7 +312,7 @@ func TestSprint_AppMethodsRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"id":"","project_id":"caller-project","name":"Sprint 1","goal":"Exact decoded goal","status":"planning","start_date":"2026-10-18","end_date":"2026-11-01","capacity":13.5,"created_at":"0001-01-01T00:00:00Z"}`), &draft); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := app.SaveSprint(draft)
+	saved, err := app.SaveSprint(draft, nil)
 	if err != nil {
 		t.Fatalf("SaveSprint: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestSprint_AppMethodsRoundTrip(t *testing.T) {
 	update := saved
 	update.Name = "Updated decoded sprint"
 	update.CreatedAt = time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
-	updated, err := app.SaveSprint(update)
+	updated, err := app.SaveSprint(update, &saved)
 	if err != nil {
 		t.Fatal(err)
 	}

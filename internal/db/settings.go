@@ -80,6 +80,63 @@ func DefaultUserSettings() UserSettings {
 // SaveSettings upserts the singleton settings row. The id is hard-coded
 // to 1 (the CHECK constraint on the settings table enforces this).
 func (db *Database) SaveSettings(s UserSettings) error {
+	return writeSettings(db.Conn, s)
+}
+
+// UpdateSettings stores the export and signing settings of a form opened with
+// base, and returns the settings as stored. ErrRecordChanged means that they
+// were saved since. The document font and the Software-Dev Pack switch have
+// their own controls, so they are neither compared nor changed.
+func (db *Database) UpdateSettings(next, base UserSettings) (UserSettings, error) {
+	tx, err := db.Conn.Begin()
+	if err != nil {
+		return UserSettings{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored, err := readSettings(tx)
+	if err != nil {
+		return UserSettings{}, err
+	}
+	ownForm := func(s UserSettings) UserSettings {
+		s.DefaultFont, s.AgileEnabled = stored.DefaultFont, stored.AgileEnabled
+		return normalizeUserSettings(s)
+	}
+	next = ownForm(next)
+	if next == stored {
+		return stored, nil
+	}
+	if ownForm(base) != stored {
+		return UserSettings{}, RecordChanged("project's export and signing settings")
+	}
+	if err := writeSettings(tx, next); err != nil {
+		return UserSettings{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return UserSettings{}, err
+	}
+	return next, nil
+}
+
+// ChangeSettings applies change to the stored settings in one transaction, so
+// that a control for one setting leaves the others as they are stored.
+func (db *Database) ChangeSettings(change func(*UserSettings)) error {
+	tx, err := db.Conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	s, err := readSettings(tx)
+	if err != nil {
+		return err
+	}
+	change(&s)
+	if err := writeSettings(tx, s); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeSettings(conn rowStore, s UserSettings) error {
 	s = normalizeUserSettings(s)
 	const q = `
 		INSERT INTO settings
@@ -104,7 +161,7 @@ func (db *Database) SaveSettings(s UserSettings) error {
 			agile_enabled     = excluded.agile_enabled,
 			compliance_mode   = excluded.compliance_mode
 	`
-	_, err := db.Conn.Exec(q,
+	_, err := conn.Exec(q,
 		s.DefaultPassword,
 		s.ExportTheme,
 		boolToInt(s.AutoRepair),
@@ -126,6 +183,10 @@ func (db *Database) SaveSettings(s UserSettings) error {
 // GetSettings returns the persisted settings, or a sensible default
 // (theme=modern, auto-repair=on) when no row has been written yet.
 func (db *Database) GetSettings() (UserSettings, error) {
+	return readSettings(db.Conn)
+}
+
+func readSettings(conn rowStore) (UserSettings, error) {
 	var (
 		s            UserSettings
 		autoRepair   int
@@ -134,7 +195,7 @@ func (db *Database) GetSettings() (UserSettings, error) {
 		agileEnabled int
 		compliance   int
 	)
-	err := db.Conn.QueryRow(
+	err := conn.QueryRow(
 		`SELECT default_password, export_theme, auto_repair, cert_path, signature_enabled, signature_method, gpg_key_id,
 		        timestamp_enabled, tsa_endpoint, tsa_policy_oid, tsa_root_cert_path,
 		        default_font, agile_enabled, compliance_mode

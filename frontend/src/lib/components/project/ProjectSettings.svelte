@@ -26,6 +26,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
   import Button from '../Button.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave, withStoredFields } from '../../stale-save.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import RecoveryCodesPanel from '../auth/RecoveryCodesPanel.svelte';
   import RecoveryCodesGate from '../auth/RecoveryCodesGate.svelte';
@@ -72,6 +74,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let calendarPolicies = $state<CalendarPolicy[]>([]);
   let calendarPolicyError = $state('');
   let stopDirtyGuard: (() => void) | null = null;
+  // One for each form that saves a record of its own.
+  const staleProject = new StaleSave();
+  const staleSettings = new StaleSave();
+  const staleCalendar = new StaleSave();
+  const staleScenario = new StaleSave();
+  const staleScenarioChart = new StaleSave();
+  // A new record has no times yet, and Go's time.Time does not read ''.
+  const ZERO_TIME = '0001-01-01T00:00:00Z';
 
   function timeZonesFor(countryCode: string) {
     return calendarPolicies.find((policy) => policy.country_code === countryCode)?.time_zones ?? ['UTC'];
@@ -191,6 +201,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     overrides: string;
     skill_tags: string;
     notes: string;
+    // As stored when the calendar was opened: says what the edit is based on.
+    created_at: string;
+    updated_at: string;
   };
 
   const emptyResourceCalendarDraft = (): ResourceCalendarDraft => ({
@@ -202,6 +215,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     overrides: '',
     skill_tags: '',
     notes: '',
+    created_at: ZERO_TIME,
+    updated_at: ZERO_TIME,
   });
 
   let resourceCalendars = $state<ResourceCalendar[]>([]);
@@ -216,6 +231,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     source_baseline_id: string;
     description: string;
     is_active: boolean;
+    // As stored when the scenario was opened: says what the edit is based on.
+    updated_at: string;
   };
 
   const emptyScenarioDraft = (): ScenarioDraft => ({
@@ -224,6 +241,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     source_baseline_id: '',
     description: '',
     is_active: false,
+    updated_at: '',
   });
 
   type ScenarioCopyDraft = {
@@ -323,12 +341,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
       () => JSON.stringify(draft && { ...draft, updated_at: '' }),
       () => {
         if (busy) throw new Error(STILL_SAVING);
-        return save();
+        return saveOrExplain();
       },
       false,
       () => JSON.stringify(original && { ...original, updated_at: '' }),
     );
   });
+
+  async function saveOrExplain() {
+    if (await save()) return true;
+    if (staleProject.kind) throw new Error(staleProject.reason);
+    return false;
+  }
 
   onDestroy(() => stopDirtyGuard?.());
 
@@ -359,6 +383,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const latestDraft = draft;
       original = merged;
       session.project = merged;
+      staleProject.clear();
       if (latestDraft && JSON.stringify(latestDraft) !== JSON.stringify(savingDraft)) {
         draft = rebaseEditableChanges(merged, savingDraft, latestDraft, PROJECT_META_BACKEND_OWNED_KEYS);
         return true;
@@ -367,6 +392,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       status = 'Saved.';
       return true;
     } catch (err: any) {
+      if (staleProject.note(err)) return false;
       // Keep the latest draft for correction/retry, but never display an
       // unconfirmed reporting currency as the project's persisted currency.
       if (original) draft.currency_code = original.currency_code;
@@ -377,8 +403,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  async function readStoredProject() {
+    const stored = normaliseProjectMeta(await desktopApi.GetProjectMeta());
+    original = stored;
+    session.project = stored;
+    return stored;
+  }
+
+  async function showStoredProject() {
+    draft = { ...(await readStoredProject()) };
+  }
+
+  async function rebaseProject() {
+    const stored = await readStoredProject();
+    if (draft) draft = withStoredFields(draft, stored, PROJECT_META_BACKEND_OWNED_KEYS);
+  }
+
   function revert() {
     if (original) draft = { ...original };
+    staleProject.clear();
   }
 
   // Set when the stored export and signing settings could not be read. The
@@ -387,19 +430,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // until a load succeeds.
   let settingsLoadError = $state('');
 
+  type StoredSettings = Awaited<ReturnType<typeof desktopApi.GetSettings>>;
+  // The settings as stored when the form was filled or last saved.
+  let settingsBase: StoredSettings;
+
+  async function readSettingsBase() {
+    settingsBase = await desktopApi.GetSettings();
+  }
+
+  function showSettings(s: StoredSettings) {
+    settingsBase = s;
+    exportTheme = exportThemeValue(s.export_theme);
+    autoRepair = s.auto_repair;
+    certPath = s.cert_path ?? '';
+    signatureMethod = signatureMethodValue(s.signature_method, s.signature_enabled);
+    gpgKeyID = s.gpg_key_id ?? '';
+    timestampEnabled = s.timestamp_enabled ?? false;
+    tsaEndpoint = s.tsa_endpoint ?? '';
+    tsaPolicyOID = s.tsa_policy_oid ?? '';
+    tsaRootCertPath = s.tsa_root_cert_path ?? '';
+    complianceMode = s.compliance_mode ?? false;
+  }
+
+  async function showStoredSettings() {
+    showSettings(await desktopApi.GetSettings());
+  }
+
   async function loadExportSettings() {
     try {
-      const s = await desktopApi.GetSettings();
-      exportTheme = exportThemeValue(s.export_theme);
-      autoRepair = s.auto_repair;
-      certPath = s.cert_path ?? '';
-      signatureMethod = signatureMethodValue(s.signature_method, s.signature_enabled);
-      gpgKeyID = s.gpg_key_id ?? '';
-      timestampEnabled = s.timestamp_enabled ?? false;
-      tsaEndpoint = s.tsa_endpoint ?? '';
-      tsaPolicyOID = s.tsa_policy_oid ?? '';
-      tsaRootCertPath = s.tsa_root_cert_path ?? '';
-      complianceMode = s.compliance_mode ?? false;
+      await showStoredSettings();
       settingsLoadError = '';
     } catch (err: any) {
       settingsLoadError = t('projectSettings.exportSettings.loadFailed', { error: String(err?.message ?? err) });
@@ -412,9 +471,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     settingsStatus = '';
     settingsError = '';
     try {
-      const current = await desktopApi.GetSettings();
-      await desktopApi.SaveSettings({
-        ...current,
+      settingsBase = await desktopApi.SaveSettings({
+        ...settingsBase,
         export_theme: exportTheme,
         auto_repair: autoRepair,
         cert_path: certPath,
@@ -428,10 +486,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         tsa_policy_oid: tsaPolicyOID,
         tsa_root_cert_path: tsaRootCertPath,
         compliance_mode: complianceMode,
-      });
+      }, settingsBase);
+      staleSettings.clear();
       settingsStatus = 'Saved.';
     } catch (err: any) {
-      settingsError = `Save failed: ${err}`;
+      if (!staleSettings.note(err)) settingsError = `Save failed: ${err}`;
     } finally {
       settingsBusy = false;
     }
@@ -443,16 +502,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     settingsError = '';
     try {
       const defaults = await desktopApi.ResetProjectSettings();
-      exportTheme = exportThemeValue(defaults.export_theme || 'modern');
-      autoRepair = defaults.auto_repair;
-      certPath = defaults.cert_path ?? '';
-      signatureMethod = signatureMethodValue(defaults.signature_method, defaults.signature_enabled);
-      gpgKeyID = defaults.gpg_key_id ?? '';
-      timestampEnabled = defaults.timestamp_enabled ?? false;
-      tsaEndpoint = defaults.tsa_endpoint ?? '';
-      tsaPolicyOID = defaults.tsa_policy_oid ?? '';
-      tsaRootCertPath = defaults.tsa_root_cert_path ?? '';
-      complianceMode = defaults.compliance_mode ?? false;
+      showSettings(defaults);
+      staleSettings.clear();
       // An empty saved font means IBM Plex Sans, as GetDefaultFont reports.
       defaultFont = defaults.default_font || DEFAULT_DOCUMENT_FONT;
       fontStatus = '';
@@ -796,13 +847,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       overrides: formatCapacityPairs(c.overrides),
       skill_tags: (c.skill_tags ?? []).join(', '),
       notes: formatNotePairs(c.notes),
+      created_at: c.created_at,
+      updated_at: c.updated_at,
     };
+    staleCalendar.clear();
     resourceCalendarStatus = '';
     resourceCalendarError = '';
   }
 
   function resetResourceCalendarDraft() {
     resourceCalendarDraft = emptyResourceCalendarDraft();
+    staleCalendar.clear();
     resourceCalendarStatus = '';
     resourceCalendarError = '';
   }
@@ -833,9 +888,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
           .map((tag) => tag.trim())
           .filter(Boolean),
         notes: parseNotePairs(resourceCalendarDraft.notes),
-        created_at: '',
-        updated_at: '',
+        created_at: resourceCalendarDraft.created_at,
+        updated_at: resourceCalendarDraft.updated_at,
       }));
+      staleCalendar.clear();
       resourceCalendars = [
         ...resourceCalendars.filter((c) => c.id !== saved.id),
         saved,
@@ -843,10 +899,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
       resourceCalendarDraft = emptyResourceCalendarDraft();
       resourceCalendarStatus = 'Saved.';
     } catch (err: any) {
-      resourceCalendarError = `Save failed: ${err?.message ?? err}`;
+      if (!staleCalendar.note(err)) resourceCalendarError = `Save failed: ${err?.message ?? err}`;
     } finally {
       resourceCalendarBusy = false;
     }
+  }
+
+  async function storedCalendar(): Promise<ResourceCalendar | undefined> {
+    const id = resourceCalendarDraft.id;
+    resourceCalendars = ((await desktopApi.ListResourceCalendars()) ?? []).map(normaliseResourceCalendar);
+    return resourceCalendars.find((c) => c.id === id);
+  }
+
+  async function showStoredCalendar(): Promise<boolean> {
+    const stored = await storedCalendar();
+    if (stored) editResourceCalendar(stored);
+    return stored !== undefined;
+  }
+
+  async function rebaseCalendar() {
+    const stored = await storedCalendar();
+    if (stored) resourceCalendarDraft.updated_at = stored.updated_at; // else saving says it is deleted
   }
 
   async function deleteResourceCalendar(id: string) {
@@ -856,7 +929,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       await desktopApi.DeleteResourceCalendar(id);
       resourceCalendars = resourceCalendars.filter((c) => c.id !== id);
-      if (resourceCalendarDraft.id === id) resourceCalendarDraft = emptyResourceCalendarDraft();
+      if (resourceCalendarDraft.id === id) resetResourceCalendarDraft();
       resourceCalendarStatus = 'Deleted.';
     } catch (err: any) {
       resourceCalendarError = `Delete failed: ${err}`;
@@ -984,13 +1057,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
       source_baseline_id: s.source_baseline_id ?? '',
       description: s.description ?? '',
       is_active: s.is_active,
+      updated_at: s.updated_at,
     };
+    staleScenario.clear();
     scenarioStatus = '';
     scenarioError = '';
   }
 
   function resetScenarioDraft() {
     scenarioDraft = emptyScenarioDraft();
+    staleScenario.clear();
     scenarioStatus = '';
     scenarioError = '';
   }
@@ -1010,8 +1086,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         description: scenarioDraft.description.trim(),
         is_active: scenarioDraft.is_active,
         created_at: '',
-        updated_at: '',
+        updated_at: scenarioDraft.updated_at,
       });
+      staleScenario.clear();
       const next = [
         saved,
         ...scenarios.filter((s) => s.id !== saved.id).map((s) => ({
@@ -1025,11 +1102,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
       }
       scenarioDraft = emptyScenarioDraft();
       scenarioStatus = 'Saved.';
+      // Making one active changed the others as stored; an edit of one of
+      // them has to start from that.
+      if (saved.is_active) await loadScenarios();
     } catch (err: any) {
-      scenarioError = `Save failed: ${err?.message ?? err}`;
+      if (!staleScenario.note(err)) scenarioError = `Save failed: ${err?.message ?? err}`;
     } finally {
       scenarioBusy = false;
     }
+  }
+
+  async function storedScenario(): Promise<Scenario | undefined> {
+    const id = scenarioDraft.id;
+    scenarios = (await desktopApi.ListScenarios()) ?? [];
+    return scenarios.find((s) => s.id === id);
+  }
+
+  async function showStoredScenario(): Promise<boolean> {
+    const stored = await storedScenario();
+    if (stored) editScenario(stored);
+    return stored !== undefined;
+  }
+
+  async function rebaseScenario() {
+    const stored = await storedScenario();
+    if (stored) scenarioDraft.updated_at = stored.updated_at; // else saving says it is deleted
   }
 
   async function deleteScenario(id: string) {
@@ -1042,7 +1139,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const remainingCopies = { ...scenarioChartCopies };
       delete remainingCopies[id];
       scenarioChartCopies = remainingCopies;
-      if (scenarioDraft.id === id) scenarioDraft = emptyScenarioDraft();
+      if (scenarioDraft.id === id) resetScenarioDraft();
       normalizeScenarioCopyDraft(scenarios, scenarioSourceCharts);
       scenarioStatus = 'Deleted.';
     } catch (err: any) {
@@ -1084,8 +1181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
     try {
-      // The backend keeps the copy's baseline whatever a save sends.
-      scenarioChartDraft = { ...(await desktopApi.GetScenarioChart(copy.id)), baseline_data: '' };
+      await showStoredScenarioChart(copy.id);
     } catch (err: any) {
       scenarioChartEditError = `Could not open the copy: ${err?.message ?? err}`;
     } finally {
@@ -1093,7 +1189,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  async function showStoredScenarioChart(id = scenarioChartDraft.id) {
+    // The backend keeps the copy's baseline whatever a save sends.
+    scenarioChartDraft = { ...(await desktopApi.GetScenarioChart(id)), baseline_data: '' };
+    staleScenarioChart.clear();
+  }
+
+  async function rebaseScenarioChart() {
+    const stored = await desktopApi.GetScenarioChart(scenarioChartDraft.id);
+    scenarioChartDraft.updated_at = stored.updated_at;
+  }
+
   function cancelScenarioChartEdit() {
+    staleScenarioChart.clear();
     scenarioChartDraft = emptyScenarioChartDraft();
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
@@ -1111,6 +1219,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         data: compactJSON(scenarioChartDraft.data || '{}'),
         config: compactJSON(scenarioChartDraft.config || '{}'),
       });
+      staleScenarioChart.clear();
       scenarioChartCopies = {
         ...scenarioChartCopies,
         [saved.scenario_id]: [
@@ -1124,6 +1233,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       scenarioChartDraft = emptyScenarioChartDraft();
       scenarioChartEditStatus = 'Scenario edits saved.';
     } catch (err: any) {
+      if (staleScenarioChart.note(err)) return;
       const shown: any = explainTooLarge(err);
       scenarioChartEditError = `Save failed: ${shown?.message ?? shown}`;
     } finally {
@@ -1202,6 +1312,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 max-w-3xl mx-auto space-y-6">
+    <StaleSaveNotice stale={staleProject} load={showStoredProject} rebase={rebaseProject} {save} />
     {#if error}
       <p class="text-xs text-red-400" role="alert">{error}</p>
     {/if}
@@ -1511,6 +1622,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {#if scenarioStatus}
             <p class="text-xs text-cyan-400">{scenarioStatus}</p>
           {/if}
+          <StaleSaveNotice stale={staleScenario} load={showStoredScenario} rebase={rebaseScenario} save={saveScenario} />
           {#if scenarioError}
             <p class="text-xs text-red-400" role="alert">{scenarioError}</p>
           {/if}
@@ -1680,6 +1792,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
                               class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded focus:border-cyan-500 outline-none disabled:opacity-50 font-mono text-[11px]"
                             ></textarea>
                           </label>
+                          <StaleSaveNotice
+                            stale={staleScenarioChart}
+                            load={showStoredScenarioChart}
+                            rebase={rebaseScenarioChart}
+                            save={saveScenarioChart}
+                          />
                           <div class="flex flex-wrap gap-2">
                             <button
                               onclick={saveScenarioChart}
@@ -1865,6 +1983,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
            {#if resourceCalendarStatus}
              <p class="text-xs text-cyan-400">{resourceCalendarStatus}</p>
            {/if}
+           <StaleSaveNotice stale={staleCalendar} load={showStoredCalendar} rebase={rebaseCalendar} save={saveResourceCalendar} />
            {#if resourceCalendarError}
              <p class="text-xs text-red-400" role="alert">{resourceCalendarError}</p>
            {/if}
@@ -2291,6 +2410,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
            {#if settingsStatus}
              <p class="text-xs text-cyan-400">{settingsStatus}</p>
            {/if}
+           <StaleSaveNotice stale={staleSettings} load={showStoredSettings} rebase={readSettingsBase} save={saveExportSettings} />
            {#if settingsError}
              <p class="text-xs text-red-400 break-words" role="alert">{settingsError}</p>
            {/if}

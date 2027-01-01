@@ -65,5 +65,5 @@ it('shows a solution description and saves what is typed', async () => {
   expect(field).toHaveValue('Steel');
   await fireEvent.input(field, { target: { value: 'Carbide insert' } });
   await fireEvent.click(ui.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(app.SigmaSaveSolutions).toHaveBeenCalledWith('sigma-1', [{ ...solution, description: 'Carbide insert' }]));
+  await waitFor(() => expect(app.SigmaSaveSolutions).toHaveBeenCalledWith('sigma-1', [{ ...solution, description: 'Carbide insert' }], [{ ...solution, description: 'Steel' }]));
 });

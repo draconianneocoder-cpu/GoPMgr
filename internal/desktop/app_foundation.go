@@ -185,13 +185,8 @@ func applyLaunchpadSeeds(d *db.Database, projectID string, seeds []string) ([]te
 	// seedErr == nil: Apply short-circuits on its first error, so a partial
 	// failure must not enable a pack around artifacts that didn't all land.
 	if seedErr == nil && seedsRequestAgilePack(seeds) {
-		if s, err := d.GetSettings(); err != nil {
+		if err := d.ChangeSettings(func(s *db.UserSettings) { s.AgileEnabled = true }); err != nil {
 			seedErr = fmt.Errorf("seeded but could not enable the software-dev pack: %w", err)
-		} else {
-			s.AgileEnabled = true
-			if err := d.SaveSettings(s); err != nil {
-				seedErr = fmt.Errorf("seeded but could not enable the software-dev pack: %w", err)
-			}
 		}
 	}
 	return receipts, seedErr
@@ -249,12 +244,10 @@ func (a *App) SaveStakeholder(s db.Stakeholder) (db.Stakeholder, error) {
 	if err != nil {
 		return db.Stakeholder{}, err
 	}
-	if s.ID != "" {
-		if _, err := stakeholderForProject(d, p.ID, s.ID); err != nil {
-			return db.Stakeholder{}, err
-		}
-	}
 	s.ProjectID = p.ID
+	if s.ID != "" {
+		return d.UpdateStakeholder(s)
+	}
 	return d.SaveStakeholder(s)
 }
 
@@ -315,12 +308,10 @@ func (a *App) SaveResourceCalendar(c db.ResourceCalendar) (db.ResourceCalendar, 
 	if err != nil {
 		return db.ResourceCalendar{}, err
 	}
-	if c.ID != "" {
-		if _, err := resourceCalendarForProject(d, p.ID, c.ID); err != nil {
-			return db.ResourceCalendar{}, err
-		}
-	}
 	c.ProjectID = p.ID
+	if c.ID != "" {
+		return d.UpdateResourceCalendar(c)
+	}
 	return d.SaveResourceCalendar(c)
 }
 
@@ -391,16 +382,10 @@ func (a *App) SaveScenario(s db.Scenario) (db.Scenario, error) {
 	if err != nil {
 		return db.Scenario{}, err
 	}
-	if s.ID != "" {
-		stored, err := d.GetScenario(s.ID)
-		if err != nil {
-			return db.Scenario{}, err
-		}
-		if stored.ProjectID != p.ID {
-			return db.Scenario{}, db.ErrNoScenario
-		}
-	}
 	s.ProjectID = p.ID
+	if s.ID != "" {
+		return d.UpdateScenario(s)
+	}
 	return d.SaveScenario(s)
 }
 
@@ -507,11 +492,11 @@ func (a *App) SaveScenarioChart(c db.ScenarioChart) (db.ScenarioChart, error) {
 		return db.ScenarioChart{}, err
 	}
 	existing, err := d.GetScenarioChart(c.ID)
+	if errors.Is(err, db.ErrNoScenarioChart) || err == nil && existing.ProjectID != p.ID {
+		return db.ScenarioChart{}, db.RecordDeleted("scenario chart", db.ErrNoScenarioChart)
+	}
 	if err != nil {
 		return db.ScenarioChart{}, err
-	}
-	if existing.ProjectID != p.ID {
-		return db.ScenarioChart{}, db.ErrNoScenarioChart
 	}
 	if err := checkChartContent(charts.Kind(existing.Kind), &c.Data, &c.Config); err != nil {
 		return db.ScenarioChart{}, err
@@ -625,46 +610,33 @@ func (a *App) MoveTimelineEntry(kind, sourceID, dateISO string) ([]timeline.Entr
 	}
 	store := agile.NewStore(d.Conn, p.ID)
 
-	switch timeline.EntryKind(kind) {
-	case timeline.KindProjectStart:
+	// The other boundary is read, and the range checked, in the transaction
+	// that stores the new one, so that a move made meanwhile in another
+	// window is kept.
+	move := func(scope string, isStart bool) func(start, end string) (string, string, error) {
+		return func(start, end string) (string, string, error) {
+			if isStart {
+				start = date
+			} else {
+				end = date
+			}
+			return start, end, validateTimelineDateRange(start, end, scope)
+		}
+	}
+
+	switch entry := timeline.EntryKind(kind); entry {
+	case timeline.KindProjectStart, timeline.KindProjectEnd:
 		if sourceID != "" && sourceID != p.ID {
 			return nil, errTimelineSourceMismatch
 		}
-		p.StartDate = date
-		if err := validateTimelineDateRange(p.StartDate, p.EndDate, "project"); err != nil {
-			return nil, err
-		}
-		if _, err := d.UpsertProject(p); err != nil {
-			return nil, err
-		}
-	case timeline.KindProjectEnd:
-		if sourceID != "" && sourceID != p.ID {
-			return nil, errTimelineSourceMismatch
-		}
-		p.EndDate = date
-		if err := validateTimelineDateRange(p.StartDate, p.EndDate, "project"); err != nil {
-			return nil, err
-		}
-		if _, err := d.UpsertProject(p); err != nil {
+		if err := d.MoveProjectDates(p.ID, move("project", entry == timeline.KindProjectStart)); err != nil {
 			return nil, err
 		}
 	case timeline.KindSprintStart, timeline.KindSprintEnd:
 		if sourceID == "" {
 			return nil, errors.New("timeline: sprint move requires a source id")
 		}
-		sp, err := store.GetSprint(sourceID)
-		if err != nil {
-			return nil, err
-		}
-		if timeline.EntryKind(kind) == timeline.KindSprintStart {
-			sp.StartDate = date
-		} else {
-			sp.EndDate = date
-		}
-		if err := validateTimelineDateRange(sp.StartDate, sp.EndDate, "sprint"); err != nil {
-			return nil, err
-		}
-		if _, err := store.SaveSprint(sp); err != nil {
+		if err := store.MoveSprintDates(sourceID, move("sprint", entry == timeline.KindSprintStart)); err != nil {
 			return nil, err
 		}
 	default:

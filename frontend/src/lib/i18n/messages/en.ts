@@ -37,6 +37,16 @@ export const en = {
   'chartConflict.failed': 'Could not save this chart.',
   'chartConflict.deleted': 'This chart was deleted elsewhere, so it can no longer be reloaded or overwritten.',
   'chartConflict.leave': 'Back to dashboard',
+  // The same rule for every other form (StaleSaveNotice).
+  'staleSave.changed':
+    'Not saved: this was changed in another window after you opened it. What you typed is still here. Reload shows the stored version and discards what you typed. Overwrite saves your version over it.',
+  'staleSave.deleted':
+    'Not saved: this was deleted in another window after you opened it. What you typed is still here, so you can copy it.',
+  'staleSave.again': 'It was saved again while you were overwriting it. Choose Reload or Overwrite again.',
+  // In the unsaved-changes prompt, which covers the notice.
+  'staleSave.held':
+    'Not saved: this was changed in another window after you opened it. Cancel, then choose Reload or Overwrite, or Discard to leave.',
+  'staleSave.heldDeleted': 'Not saved: this was deleted in another window. Discard to leave.',
   'help.sigma.phases.title': 'Moving between phases',
   'help.sigma.phases.body':
     'The bar at the top of a project shows the phase it is in. Select a finished phase to read or change its tools; the project stays where it is. Advance Phase moves the project on once the tollgate checks pass.',

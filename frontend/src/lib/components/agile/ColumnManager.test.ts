@@ -139,7 +139,7 @@ describe('ColumnManager unsaved edits', () => {
     expect(navigation.pending?.view).toBe('dashboard');
 
     await saveAndContinueNavigation();
-    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: 'todo', name: 'Backlog', order_idx: 0 }));
+    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: 'todo', name: 'Backlog', order_idx: 0 }), initial[0]);
     expect(navigation.pending).toBeNull();
     expect(navSession.view).toBe('dashboard');
   });
@@ -209,13 +209,13 @@ describe('ColumnManager save that fails part-way', () => {
     await utils.findByText(/disk full/);
     expect(names()).toEqual(['To Do', 'In Progress', 'Blocked', 'QA', 'Done']);
     expect(autosave.hasDirty()).toBe(true);
-    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: '', name: 'QA', order_idx: 3 }));
+    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: '', name: 'QA', order_idx: 3 }), null);
 
     app.SaveColumn.mockClear();
     app.SaveColumn.mockImplementation(async (c: AgileColumn) => ({ ...c, id: c.id || 'col-duplicate' }));
     await fireEvent.click(utils.getByRole('button', { name: /save columns/i }));
     await waitFor(() => expect(app.SaveColumn).toHaveBeenCalledTimes(5));
-    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: 'col-new', name: 'QA', order_idx: 3 }));
-    expect(app.SaveColumn).not.toHaveBeenCalledWith(expect.objectContaining({ id: '' }));
+    expect(app.SaveColumn).toHaveBeenCalledWith(expect.objectContaining({ id: 'col-new', name: 'QA', order_idx: 3 }), col('col-new', 'QA', 3));
+    expect(app.SaveColumn).not.toHaveBeenCalledWith(expect.objectContaining({ id: '' }), null);
   });
 });

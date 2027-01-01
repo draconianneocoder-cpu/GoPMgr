@@ -69,11 +69,11 @@ func TestGetToolStatus_DefinePhase_NothingSaved_BothNotStarted(t *testing.T) {
 func TestGetToolStatus_DefinePhase_PartialContent_Active(t *testing.T) {
 	svc := newStatusTestSvc(t)
 	// ProblemStatement under the 20-char completion threshold.
-	if err := svc.SaveCharter(domain.Charter{ProjectID: "p1", ProblemStatement: "short"}); err != nil {
+	if err := overwriteCharter(svc, domain.Charter{ProjectID: "p1", ProblemStatement: "short"}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
 	}
 	// Enough elements, but no output and no customer.
-	if err := svc.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
+	if err := overwriteSIPOC(svc, "p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
 		{Category: "supplier"}, {Category: "input"}, {Category: "process"},
 		{Category: "process"}, {Category: "process"},
 	}}); err != nil {
@@ -95,7 +95,7 @@ func TestGetToolStatus_DefinePhase_PartialContent_Active(t *testing.T) {
 func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
 	// At-or-over the 20-char completion threshold.
-	if err := svc.SaveCharter(domain.Charter{
+	if err := overwriteCharter(svc, domain.Charter{
 		ProjectID:        "p1",
 		ProblemStatement: "Twelve panels a day leave the line scratched.",
 		BusinessCase:     "Rework costs two hours a day.",
@@ -105,13 +105,13 @@ func TestGetToolStatus_DefinePhase_FullContent_Completed(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
 	}
-	if err := svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{
+	if err := overwriteVoC(svc, "p1", domain.VoCData{Entries: []domain.VoCEntry{
 		{CustomerNeed: "No scratches", CTQ: "Scratch depth", UpperSpec: 0.1},
 	}}); err != nil {
 		t.Fatalf("SaveVoC: %v", err)
 	}
 	// An element in every category.
-	if err := svc.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
+	if err := overwriteSIPOC(svc, "p1", domain.SIPOCData{Elements: []domain.SIPOCElement{
 		{Category: "supplier"}, {Category: "input"}, {Category: "process"},
 		{Category: "output"}, {Category: "customer"},
 	}}); err != nil {
@@ -141,22 +141,22 @@ func TestGetToolStatus_PartWayToTheTollgate_Active(t *testing.T) {
 		save              func(*ProjectService) error
 	}{
 		{"charter with only a problem statement", "define", "Project Charter", func(svc *ProjectService) error {
-			return svc.SaveCharter(domain.Charter{ProjectID: "p1", ProblemStatement: "Twelve panels a day leave the line scratched."})
+			return overwriteCharter(svc, domain.Charter{ProjectID: "p1", ProblemStatement: "Twelve panels a day leave the line scratched."})
 		}},
 		{"charter without a problem statement", "define", "Project Charter", func(svc *ProjectService) error {
-			return svc.SaveCharter(domain.Charter{ProjectID: "p1", ScopeOut: []string{"Paint shop"}})
+			return overwriteCharter(svc, domain.Charter{ProjectID: "p1", ScopeOut: []string{"Paint shop"}})
 		}},
 		{"customer need without limits", "define", "Voice of Customer", func(svc *ProjectService) error {
-			return svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "No scratches", CTQ: "Scratch depth"}}})
+			return overwriteVoC(svc, "p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "No scratches", CTQ: "Scratch depth"}}})
 		}},
 		{"two whys", "analyze", "5 Whys", func(svc *ProjectService) error {
-			return svc.SaveFishbone(fishboneWithWhys("worn belt", "no inspection"), "p1")
+			return overwriteFishbone(svc, fishboneWithWhys("worn belt", "no inspection"), "p1")
 		}},
 		{"one solution, selected but not scored", "improve", "Solution Matrix", func(svc *ProjectService) error {
-			return svc.SaveSolutions("p1", []domain.Solution{{Title: "Automate handoff", Selected: true}})
+			return overwriteSolutions(svc, "p1", []domain.Solution{{Title: "Automate handoff", Selected: true}})
 		}},
 		{"control item without a response plan", "control", "Control Plan", func(svc *ProjectService) error {
-			return svc.SaveControlPlan("p1", []domain.ControlPlanItem{{ProcessStep: "Calibration check", Owner: "QA Lead"}})
+			return overwriteControlPlan(svc, "p1", []domain.ControlPlanItem{{ProcessStep: "Calibration check", Owner: "QA Lead"}})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,7 +200,7 @@ func TestGetToolStatus_AnalyzePhase_UnsavedFishbone_NotStarted(t *testing.T) {
 
 func TestGetToolStatus_AnalyzePhase_BranchWithNoCauses_NotStarted(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveFishbone(domain.FishboneData{
+	if err := overwriteFishbone(svc, domain.FishboneData{
 		Branches: []domain.FishboneBranch{{Category: "Method"}},
 	}, "p1"); err != nil {
 		t.Fatalf("SaveFishbone: %v", err)
@@ -216,7 +216,7 @@ func TestGetToolStatus_AnalyzePhase_BranchWithNoCauses_NotStarted(t *testing.T) 
 
 func TestGetToolStatus_AnalyzePhase_BranchWithCause_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveFishbone(domain.FishboneData{
+	if err := overwriteFishbone(svc, domain.FishboneData{
 		Branches: []domain.FishboneBranch{
 			{Category: "Method"},
 			{Category: "Machine", Causes: []domain.Cause{{ID: "c1", Description: "worn tooling"}}},
@@ -235,7 +235,7 @@ func TestGetToolStatus_AnalyzePhase_BranchWithCause_Completed(t *testing.T) {
 		t.Errorf("5 Whys = %q, want not_started (no cause has a why)", got)
 	}
 
-	if err := svc.SaveFishbone(fishboneWithWhys("worn belt", "no inspection", "no schedule"), "p1"); err != nil {
+	if err := overwriteFishbone(svc, fishboneWithWhys("worn belt", "no inspection", "no schedule"), "p1"); err != nil {
 		t.Fatalf("SaveFishbone: %v", err)
 	}
 	result, err = svc.GetToolStatus("p1", "analyze")
@@ -262,7 +262,7 @@ func TestGetToolStatus_ImprovePhase_NoSolutions_NotStarted(t *testing.T) {
 
 func TestGetToolStatus_ImprovePhase_SolutionsNoneSelected_Active(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveSolutions("p1", []domain.Solution{
+	if err := overwriteSolutions(svc, "p1", []domain.Solution{
 		{Title: "Add inspection step", Selected: false},
 	}); err != nil {
 		t.Fatalf("SaveSolutions: %v", err)
@@ -278,7 +278,7 @@ func TestGetToolStatus_ImprovePhase_SolutionsNoneSelected_Active(t *testing.T) {
 
 func TestGetToolStatus_ImprovePhase_ScoredAndSelected_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveSolutions("p1", []domain.Solution{
+	if err := overwriteSolutions(svc, "p1", []domain.Solution{
 		{Title: "Add inspection step", Selected: false},
 		{Title: "Automate handoff", Selected: true, Impact: 8, Effort: 3},
 	}); err != nil {
@@ -308,7 +308,7 @@ func TestGetToolStatus_ControlPhase_NoControlPlan_NotStarted(t *testing.T) {
 
 func TestGetToolStatus_ControlPhase_ItemsNoOwner_Active(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveControlPlan("p1", []domain.ControlPlanItem{
+	if err := overwriteControlPlan(svc, "p1", []domain.ControlPlanItem{
 		{ProcessStep: "Final inspection", Metric: "Defect rate"},
 	}); err != nil {
 		t.Fatalf("SaveControlPlan: %v", err)
@@ -324,7 +324,7 @@ func TestGetToolStatus_ControlPhase_ItemsNoOwner_Active(t *testing.T) {
 
 func TestGetToolStatus_ControlPhase_OwnerAndResponsePlan_Completed(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveControlPlan("p1", []domain.ControlPlanItem{
+	if err := overwriteControlPlan(svc, "p1", []domain.ControlPlanItem{
 		{ProcessStep: "Final inspection", Metric: "Defect rate"},
 		{ProcessStep: "Calibration check", Owner: "QA Lead", ResponsePlan: "Stop the line"},
 	}); err != nil {
@@ -345,14 +345,14 @@ func TestGetProjectReportData_AssemblesAllPhaseData(t *testing.T) {
 	// newStatusTestSvc already seeds a "p1" project row directly, so this
 	// test only needs to attach phase data and read it back.
 	svc := newStatusTestSvc(t)
-	if err := svc.SaveCharter(domain.Charter{ProjectID: "p1", ProblemStatement: "widgets ship late"}); err != nil {
+	if err := overwriteCharter(svc, domain.Charter{ProjectID: "p1", ProblemStatement: "widgets ship late"}); err != nil {
 		t.Fatalf("SaveCharter: %v", err)
 	}
-	if err := svc.SaveSolutions("p1", []domain.Solution{{Title: "Automate handoff", Selected: true}}); err != nil {
+	if err := overwriteSolutions(svc, "p1", []domain.Solution{{Title: "Automate handoff", Selected: true}}); err != nil {
 		t.Fatalf("SaveSolutions: %v", err)
 	}
 
-	if err := svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "on-time widgets"}}}); err != nil {
+	if err := overwriteVoC(svc, "p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "on-time widgets"}}}); err != nil {
 		t.Fatalf("SaveVoC: %v", err)
 	}
 

@@ -418,7 +418,7 @@ func TestSaveScenarioChart_BlankFieldBehaviorDiffersByField(t *testing.T) {
 		t.Fatalf("fixture precondition failed, expected non-blank branched fields: %+v", branched)
 	}
 
-	saved, err := d.SaveScenarioChart(ScenarioChart{ID: branched.ID}) // every editable field left blank
+	saved, err := d.SaveScenarioChart(ScenarioChart{ID: branched.ID, UpdatedAt: branched.UpdatedAt}) // every editable field left blank
 	if err != nil {
 		t.Fatalf("SaveScenarioChart with all fields blank: %v", err)
 	}

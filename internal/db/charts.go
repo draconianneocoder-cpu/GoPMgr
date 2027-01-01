@@ -180,7 +180,7 @@ func (db *Database) saveChart(c Chart, imported *importedChartSave) (Chart, erro
 		}
 	}
 	if imported != nil && imported.adoptedStartDate != "" {
-		if err := adoptImportedStartDate(tx, project, imported.adoptedStartDate, now); err != nil {
+		if err := setProjectDatesTx(tx, project, imported.adoptedStartDate, project.EndDate); err != nil {
 			return Chart{}, err
 		}
 	}

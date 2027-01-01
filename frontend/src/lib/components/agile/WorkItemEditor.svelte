@@ -22,6 +22,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import { t, tParts } from '../../i18n/i18n.svelte';
   import { estimateLabelKey } from '../../i18n/methodology';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave, withStoredFields } from '../../stale-save.svelte';
 
   type Status = 'idle' | 'saving' | 'deleting';
 
@@ -60,6 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Skip when only inner fields changed (parent's optimistic update).
   let lastItemID: string | null = null;
   let stopDirtyGuard: (() => void) | null = null;
+  const stale = new StaleSave();
   $effect(() => {
     const currentItem = item;
     if (!currentItem) {
@@ -71,28 +74,44 @@ SPDX-License-Identifier: GPL-3.0-or-later
       return;
     }
     if (currentItem.id !== lastItemID) {
-      stopDirtyGuard?.();
-      stopDirtyGuard = null;
-      const nextDraft = untrack(() => ({ ...currentItem }));
-      draft = nextDraft;
-      original = JSON.stringify(nextDraft);
       lastItemID = currentItem.id;
-      error = '';
       // register() snapshots immediately. Keep that read untracked so typing
       // into the draft does not tear down and recreate the per-item guard.
-      stopDirtyGuard = untrack(() => autosave.register(
-        () => JSON.stringify(draft),
-        async () => {
-          if (status === 'saving') throw new Error(STILL_SAVING);
-          if (!draft || status !== 'idle') return false;
-          const result = await save();
-          if (result === false && error) throw new Error(error);
-          return result;
-        },
-        false,
-      ));
+      untrack(() => open({ ...currentItem }));
     }
   });
+
+  function open(nextDraft: AgileWorkItem) {
+    stopDirtyGuard?.();
+    draft = nextDraft;
+    original = JSON.stringify(nextDraft);
+    error = '';
+    stale.clear();
+    stopDirtyGuard = autosave.register(
+      () => JSON.stringify(draft),
+      async () => {
+        if (status === 'saving') throw new Error(STILL_SAVING);
+        if (!draft || status !== 'idle') return false;
+        const result = await save();
+        if (result === false && (error || stale.reason)) throw new Error(error || stale.reason);
+        return result;
+      },
+      false,
+    );
+  }
+
+  async function showStored() {
+    const stored = await desktopApi.GetWorkItem(draft!.id);
+    open(stored);
+    onSaved(stored); // the list behind shows it too
+  }
+
+  async function rebase() {
+    const stored = await desktopApi.GetWorkItem(draft!.id);
+    if (!draft) return;
+    original = JSON.stringify(stored);
+    draft = withStoredFields(draft, stored, WORK_ITEM_BACKEND_OWNED_KEYS);
+  }
 
   // Fields the backend owns/mutates independently of this form -- always
   // taken from the server response, never diffed against a stale draft
@@ -131,6 +150,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       };
       if (payload.closed_at === '') payload.closed_at = zeroTime;
       const saved = await desktopApi.SaveWorkItem(workItemPayload(payload));
+      stale.clear();
       // Mark clean before the callbacks run: `onSaved` can trigger a
       // parent refresh that awaits before this modal actually unmounts,
       // and a stale `original` would make a post-save `requestClose`
@@ -148,7 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       onClose();
       return true;
     } catch (err: any) {
-      error = String(err?.message ?? err);
+      if (!stale.note(err)) error = String(err?.message ?? err);
       return false;
     } finally {
       status = 'idle';
@@ -374,6 +394,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
       </main>
 
+      <StaleSaveNotice {stale} class="mx-6 mb-3" load={showStored} {rebase} {save} />
       {#if error}
         <p class="px-6 pb-3 text-xs text-red-400" role="alert">{error}</p>
       {/if}

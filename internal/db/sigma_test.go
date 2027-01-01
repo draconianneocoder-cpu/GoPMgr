@@ -127,7 +127,7 @@ func TestSigmaFishboneRoundTripPreservesBranches(t *testing.T) {
 		},
 	}
 
-	if err := d.SigmaSaveFishbone(want, "p1"); err != nil {
+	if _, err := d.SigmaSaveFishbone("p1", want, emptyFishbone()); err != nil {
 		t.Fatalf("save fishbone: %v", err)
 	}
 	got, err := d.SigmaGetFishbone("p1")
@@ -145,6 +145,14 @@ func TestSigmaFishboneRoundTripPreservesBranches(t *testing.T) {
 	}
 }
 
+// emptyFishbone is what a project without a saved diagram opens with.
+func emptyFishbone() domain.FishboneData {
+	return domain.FishboneData{Branches: []domain.FishboneBranch{
+		{Category: "Man"}, {Category: "Machine"}, {Category: "Method"},
+		{Category: "Material"}, {Category: "Measurement"}, {Category: "Environment"},
+	}}
+}
+
 // TestSigmaSaveFishbone_SecondSaveOverwritesFirst exercises the
 // ON CONFLICT(project_id) DO UPDATE path -- the round trip test above
 // only ever saves once (a create), never a second time against an
@@ -155,7 +163,7 @@ func TestSigmaSaveFishbone_SecondSaveOverwritesFirst(t *testing.T) {
 		ProblemStatement: "late delivery",
 		Branches:         []domain.FishboneBranch{{Category: "Method"}},
 	}
-	if err := d.SigmaSaveFishbone(first, "p1"); err != nil {
+	if _, err := d.SigmaSaveFishbone("p1", first, emptyFishbone()); err != nil {
 		t.Fatalf("save first: %v", err)
 	}
 
@@ -163,7 +171,7 @@ func TestSigmaSaveFishbone_SecondSaveOverwritesFirst(t *testing.T) {
 		ProblemStatement: "quality defects",
 		Branches:         []domain.FishboneBranch{{Category: "Machine"}, {Category: "Material"}},
 	}
-	if err := d.SigmaSaveFishbone(second, "p1"); err != nil {
+	if _, err := d.SigmaSaveFishbone("p1", second, first); err != nil {
 		t.Fatalf("save second: %v", err)
 	}
 

@@ -1488,17 +1488,14 @@ func (a *App) applyGlobalDefaults(d *db.Database) {
 	if g.DefaultFont == "" && g.DefaultTheme == "" {
 		return
 	}
-	s, err := d.GetSettings()
-	if err != nil {
-		return
-	}
-	if g.DefaultFont != "" {
-		s.DefaultFont = g.DefaultFont
-	}
-	if g.DefaultTheme != "" {
-		s.ExportTheme = g.DefaultTheme
-	}
-	_ = d.SaveSettings(s)
+	_ = d.ChangeSettings(func(s *db.UserSettings) {
+		if g.DefaultFont != "" {
+			s.DefaultFont = g.DefaultFont
+		}
+		if g.DefaultTheme != "" {
+			s.ExportTheme = g.DefaultTheme
+		}
+	})
 }
 
 // OpenProject loads a project file (.gopmgr, or legacy .pmforge) as the
@@ -1707,7 +1704,7 @@ func (a *App) UpdateProjectMeta(wire ProjectMetaWire) (ProjectMetaWire, error) {
 	if !calendar.ValidTimeZone(p.CountryCode, p.TimeZone) {
 		return ProjectMetaWire{}, fmt.Errorf("time zone %q is not supported by the %s business-calendar policy", p.TimeZone, p.CountryCode)
 	}
-	saved, err := d.UpsertProject(p)
+	saved, err := d.UpdateProject(p)
 	if err != nil {
 		return ProjectMetaWire{}, err
 	}

@@ -10,15 +10,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { showToast } from '../../toast.svelte';
   import Button from '../Button.svelte';
   import { createSectionDraft } from './section-draft';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
+  import { normaliseFishbone } from '../../desktop-dtos';
   import { fishboneFontSize, layoutFishbone } from './fishbone-layout';
+
+  type Stored = Awaited<ReturnType<typeof desktopApi.SigmaGetFishbone>>;
 
   let {
     projectId = '',
     data = $bindable<FishboneData>({ problem_statement: '', branches: [] }),
+    stored,
     onSaved,
   }: {
     projectId?: string;
     data?: FishboneData;
+    // The diagram that data shows, as the backend returned it.
+    stored: Stored;
     onSaved?: () => void | Promise<void>;
   } = $props();
 
@@ -30,12 +38,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const defaultCategories = ['Man', 'Machine', 'Method', 'Material', 'Measurement', 'Environment'];
 
-  onMount(async () => {
+  const stale = new StaleSave();
+  // The diagram as stored when it was read or last saved here.
+  let base: Stored;
+
+  onMount(() => {
+    base = stored;
+    show();
+  });
+
+  function show() {
     if (data.branches.length === 0) {
       data.branches = defaultCategories.map(c => ({ category: c, causes: [] }));
     }
     draft.open();
-  });
+  }
+
+  async function readBase() {
+    base = await desktopApi.SigmaGetFishbone(projectId);
+  }
+
+  async function showStored() {
+    await readBase();
+    selectedCause = null;
+    addingTo = null;
+    data = normaliseFishbone(base);
+    show();
+  }
 
   function nextCauseID(): string {
     const usedIDs = new Set(data.branches.flatMap((branch) => branch.causes.map((cause) => cause.id)));
@@ -106,9 +135,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const draft = createSectionDraft(
     () => JSON.stringify(diagram()),
     async () => {
-      await desktopApi.SigmaSaveFishbone(projectId, diagram());
+      base = await desktopApi.SigmaSaveFishbone(projectId, diagram(), base);
       void onSaved?.();
     },
+    stale,
   );
 
   function activateSvgAction(event: KeyboardEvent, action: () => void) {
@@ -124,7 +154,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await draft.save();
       showToast('Fishbone diagram saved', 'success');
     } catch (err: any) {
-      showToast(`Save failed: ${err?.message ?? err}`, 'error');
+      if (!stale.kind) showToast(`Save failed: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -138,6 +168,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400">Fishbone Diagram</h2>
     <Button variant="primary" size="lg" onclick={saveAll} disabled={saving}>{saving ? 'Saving...' : 'Save Diagram'}</Button>
   </div>
+
+  <StaleSaveNotice {stale} class="mb-4" load={showStored} rebase={readBase} save={saveAll} />
 
   <input
     bind:value={data.problem_statement}

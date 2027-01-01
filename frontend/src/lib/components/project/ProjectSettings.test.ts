@@ -85,7 +85,7 @@ beforeEach(() => {
     ListChartSummaries: vi.fn(async () => []),
     ListScheduleBaselineSummaries: vi.fn(async () => []),
     ListScenarios: vi.fn(async () => []),
-    SaveSettings: vi.fn(async () => undefined),
+    SaveSettings: vi.fn(async (next: object) => next),
   };
   desktopApiMock.current = app;
   session.projectPath = null;
@@ -132,6 +132,7 @@ describe('project PAdES timestamp settings', () => {
         timestamp_enabled: false,
         tsa_endpoint: 'https://tsa.example.test/timestamp',
       }),
+      timestampSettings,
     );
   });
 });
@@ -163,6 +164,7 @@ describe('export settings that failed to load', () => {
     await waitFor(() => expect(app.SaveSettings).toHaveBeenCalledOnce());
     expect(app.SaveSettings).toHaveBeenCalledWith(
       expect.objectContaining({ cert_path: '/keys/signer.p12', compliance_mode: true, timestamp_enabled: true }),
+      stored,
     );
   });
 });
@@ -1332,5 +1334,53 @@ describe('what-if scenarios', () => {
       await fireEvent.click(getByRole('button', { name: 'Promote to baseline' }));
       await waitFor(() => expect(options(source).some((o) => o?.startsWith('Recovery · '))).toBe(true));
     });
+  });
+});
+
+// Go reads '' as no time at all and refuses the whole save, so no calendar
+// could be stored from this screen.
+describe('a new resource calendar', () => {
+  it('is sent with times Go can read', async () => {
+    app.SaveResourceCalendar = vi.fn(async (c: object) => ({ ...c, id: 'rc-1' }));
+    const { container, findByLabelText, findByRole, getByRole } = render(ProjectSettings);
+    await findByRole('tablist');
+    await switchTab(container, /^resources$/i);
+    await fireEvent.input(await findByLabelText('Calendar name'), { target: { value: 'Ann' } });
+    await fireEvent.input(await findByLabelText('Resource'), { target: { value: 'Ann' } });
+    await fireEvent.click(getByRole('button', { name: 'Add calendar' }));
+    await waitFor(() => expect(app.SaveResourceCalendar).toHaveBeenCalledWith(expect.objectContaining({
+      id: '', name: 'Ann', created_at: '0001-01-01T00:00:00Z', updated_at: '0001-01-01T00:00:00Z',
+    })));
+  });
+});
+
+// Making a scenario active changes the one that was active, so an edit of
+// that one has to start from its new state.
+describe('a scenario that another one replaced as the active one', () => {
+  it('can be saved without reopening the settings', async () => {
+    const scenario = (id: string, name: string, is_active: boolean, updated_at: string) => ({
+      id, name, is_active, updated_at, project_id: 'project-1', source_baseline_id: '', description: '', created_at: '',
+    });
+    const stored = [scenario('s1', 'Early', true, 'a'), scenario('s2', 'Late', false, 'b')];
+    app.ListScenarios = vi.fn(async () => structuredClone(stored));
+    app.ListScenarioCharts = vi.fn(async () => []);
+    app.SaveScenario = vi.fn(async (next: (typeof stored)[number]) => {
+      stored[0] = { ...stored[0], is_active: false, updated_at: 'c' };
+      stored[1] = { ...next, updated_at: 'd' };
+      return stored[1];
+    });
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, /^scenarios$/i);
+    await fireEvent.click((await ui.findAllByRole('button', { name: 'Edit' }))[1]);
+    await fireEvent.click(ui.getByRole('checkbox', { name: 'Set as active scenario' }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Update scenario' }));
+    await ui.findByText('Saved.');
+    await waitFor(() => expect(app.ListScenarios.mock.calls.length).toBeGreaterThan(1));
+
+    await waitFor(() => expect(ui.getAllByRole('button', { name: 'Edit' })[0]).toBeEnabled());
+    await fireEvent.click(ui.getAllByRole('button', { name: 'Edit' })[0]);
+    await fireEvent.click(ui.getByRole('button', { name: 'Update scenario' }));
+    await waitFor(() => expect(app.SaveScenario).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1', updated_at: 'c' })));
   });
 });
