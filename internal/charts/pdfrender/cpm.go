@@ -79,6 +79,11 @@ func renderCPM(pdf *pdfdoc.PDF, body json.RawMessage, capacityUnread bool, frame
 	}
 
 	scale, ox, oy := fit(layout.Width, layout.Height, frame.W, frame.H)
+	// The figures are set at 9 units, below the title's 11.
+	if 9*scale*72/25.4 < smallestType || titlesTooSmall(pdf, layout.Nodes, scale, cpmTitle) {
+		frame.H -= drawPageNotice(pdf, frame, tooSmallNotice)
+		scale, ox, oy = fit(layout.Width, layout.Height, frame.W, frame.H)
+	}
 	drawDAGEdges(pdf, "cpm", layout, frame, scale, ox, oy)
 	for _, n := range layout.Nodes {
 		drawCPMBox(pdf, n, tasks[n.ID], frame.X+ox+n.X*scale, frame.Y+oy+n.Y*scale, scale)
@@ -86,6 +91,12 @@ func renderCPM(pdf *pdfdoc.PDF, body json.RawMessage, capacityUnread bool, frame
 	pdf.SetTextColor(0, 0, 0)
 	pdf.SetFillColor(255, 255, 255)
 	return nil
+}
+
+// cpmTitle is the height of a task name, and the width it has, in a box.
+func cpmTitle(w, h float64) (height, width float64) {
+	unit := h / cpmBoxH
+	return 11 * unit, w - 16*unit
 }
 
 func drawCPMBox(pdf *pdfdoc.PDF, n nodeLayout, task cpmNode, x, y, scale float64) {
@@ -162,12 +173,18 @@ func dayNumber(v float64) string {
 // drawFitted draws one line of text with its baseline at y, height mm high,
 // and sets it smaller when it is wider than w, so nothing of it is cut.
 func drawFitted(pdf *pdfdoc.PDF, x, y, w, height float64, style, text string) {
+	pdf.SetFont("Helvetica", style, fittedSize(pdf, w, height, style, text))
+	pdf.Text(x, y, text)
+}
+
+// fittedSize is the size in points drawFitted sets text at.
+func fittedSize(pdf *pdfdoc.PDF, w, height float64, style, text string) float64 {
 	size := height * 72 / 25.4
 	pdf.SetFont("Helvetica", style, size)
 	if width := pdf.GetStringWidth(text); width > w {
-		pdf.SetFont("Helvetica", style, size*w/width)
+		return size * w / width
 	}
-	pdf.Text(x, y, text)
+	return size
 }
 
 // fitted cuts text to w in the current font and ends a cut text with "…".

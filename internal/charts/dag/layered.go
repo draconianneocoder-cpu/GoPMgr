@@ -6,6 +6,7 @@ package dag
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"sort"
 
 	"gopmgr/internal/charts/itemid"
@@ -382,8 +383,8 @@ func LayoutLayered(doc LayeredDocument, opt LayeredLayoutOptions) (Layout, error
 		}
 	}
 
-	// Edges pass through unchanged. The frontend renders the routing
-	// (orthogonal or curved) based on the node positions.
+	// The renderers route each link from the positions of its boxes and its
+	// lane (setLinkLanes).
 	for _, e := range doc.Edges {
 		out.Edges = append(out.Edges, EdgeLayout{From: e.From, To: e.To})
 	}
@@ -396,7 +397,57 @@ func LayoutLayered(doc LayeredDocument, opt LayeredLayoutOptions) (Layout, error
 
 	out.Width = maxX
 	out.Height = maxY
+	setLinkLanes(&out, layer, layers, opt)
 	return out, nil
+}
+
+// setLinkLanes gives each link that skips a column the height at which it
+// passes the columns between: that of its target or source if no box is there,
+// else a gap between two rows beside them, else below the boxes, where the
+// chart gets room for it. Each column is centred and evenly spaced, so a
+// height is checked without looking at each box.
+func setLinkLanes(out *Layout, layer map[string]int, layers [][]string, opt LayeredLayoutOptions) {
+	stride := opt.NodeHeight + opt.RowGap
+	tops := make([]float64, len(layers))
+	middle := make(map[string]float64, len(out.Nodes))
+	for _, n := range out.Nodes { // column by column, each from the top
+		if layers[n.Depth][0] == n.ID {
+			tops[n.Depth] = n.Y
+		}
+		middle[n.ID] = n.Y + n.Height/2
+	}
+	// Includes the edge of a box, and a fraction for rounding.
+	isFree := func(y float64, from, to int) bool {
+		for li := from; li < to; li++ {
+			if d := y - tops[li]; d > -1 && d < float64(len(layers[li]))*stride-opt.RowGap+1 && math.Mod(d+1, stride) < opt.NodeHeight+2 {
+				return false
+			}
+		}
+		return true
+	}
+	bottom := out.Height
+	for i, e := range out.Edges {
+		source, ok := middle[e.From]
+		target, ok2 := middle[e.To]
+		from, to := layer[e.From]+1, layer[e.To]
+		if !ok || !ok2 || to <= from {
+			continue
+		}
+		lane := 0.0
+		for _, y := range []float64{target, source, target + stride/2, target - stride/2, source + stride/2, source - stride/2} {
+			if y > 0 && y < bottom && isFree(y, from, to) {
+				lane = y
+				break
+			}
+		}
+		if lane == 0 {
+			for li := from; li < to; li++ {
+				lane = max(lane, tops[li]+float64(len(layers[li]))*stride-opt.RowGap/2)
+			}
+			out.Height = max(out.Height, lane)
+		}
+		out.Edges[i].LaneY = lane
+	}
 }
 
 // barycenter returns the mean position-within-layer of `id`'s

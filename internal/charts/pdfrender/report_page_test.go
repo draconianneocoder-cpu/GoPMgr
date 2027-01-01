@@ -361,3 +361,54 @@ func TestReportPage_CPMSaysThatALinkLabelWasNotRead(t *testing.T) {
 		t.Error("the page says that FS+2 was not read")
 	}
 }
+
+// In A→B→C with A→C, the three boxes stand in a row, and the link A→C was
+// drawn behind B.
+func TestReportPage_ALinkPastABoxGoesAroundIt(t *testing.T) {
+	out := drawOnReportPage(t, "cpm", `{"nodes":[{"id":"A","label":"A","duration":1},{"id":"B","label":"B","duration":1},{"id":"C","label":"C","duration":1}],"edges":[{"from":"A","to":"B"},{"from":"B","to":"C"},{"from":"A","to":"C"}]}`)
+	const middle = 105 * 72 / 25.4 // of the page, and so of B
+	strokes := strokeOp.FindAllSubmatch(out, -1)
+	rowY := string(strokes[0][2])
+	past := 0
+	for _, m := range strokes {
+		x1, _ := strconv.ParseFloat(string(m[1]), 64)
+		x2, _ := strconv.ParseFloat(string(m[3]), 64)
+		if min(x1, x2) < middle && max(x1, x2) > middle {
+			past++
+			if string(m[2]) == rowY {
+				t.Error("a link runs through B")
+			}
+		}
+	}
+	if past != 1 {
+		t.Errorf("%d links pass B, want 1", past)
+	}
+}
+
+// Small type is flagged: a large chart keeps every box, but not legibly on
+// paper.
+func TestReportPage_SaysWhenTextIsTooSmallToRead(t *testing.T) {
+	const notice = "too small to read on paper"
+	chain := func(n int) string {
+		var edges []string
+		for i := 2; i <= n; i++ {
+			edges = append(edges, fmt.Sprintf(`{"from":"n%d","to":"n%d"}`, i-1, i))
+		}
+		return `{"nodes":[` + numbered(n, `{"id":"n#","label":"Task #","duration":1}`) + `],"edges":[` + strings.Join(edges, ",") + `]}`
+	}
+	wbs := func(n int) string {
+		return `{"root":{"id":"r","title":"Root","children":[` + numbered(n, `{"id":"c#","title":"Package #"}`) + `]}}`
+	}
+	for _, tc := range []struct {
+		kind, data string
+		small      bool
+	}{
+		{"cpm", chain(3), false}, {"cpm", chain(12), true},
+		{"network", chain(3), false}, {"network", chain(40), true},
+		{"wbs", wbs(4), false}, {"wbs", wbs(30), true},
+	} {
+		if got := bytes.Contains(drawOnReportPage(t, tc.kind, tc.data), []byte(notice)); got != tc.small {
+			t.Errorf("%s with %d bytes of data: the page says %q = %v, want %v", tc.kind, len(tc.data), notice, got, tc.small)
+		}
+	}
+}

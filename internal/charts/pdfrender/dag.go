@@ -29,9 +29,10 @@ type nodeLayout struct {
 }
 
 type edgeLayout struct {
-	From        string `json:"from"`
-	To          string `json:"to"`
-	UnreadLabel string `json:"unread_label"`
+	From        string  `json:"from"`
+	To          string  `json:"to"`
+	UnreadLabel string  `json:"unread_label"`
+	LaneY       float64 `json:"lane_y"`
 }
 
 type layoutPayload struct {
@@ -65,6 +66,10 @@ func renderDAG(pdf *pdfdoc.PDF, kind string, body json.RawMessage, frame Frame) 
 	}
 
 	scale, ox, oy := fit(layout.Width, layout.Height, frame.W, frame.H)
+	if titlesTooSmall(pdf, layout.Nodes, scale, dagTitle) {
+		frame.H -= drawPageNotice(pdf, frame, tooSmallNotice)
+		scale, ox, oy = fit(layout.Width, layout.Height, frame.W, frame.H)
+	}
 
 	// Draw edges first so nodes overlay them.
 	drawDAGEdges(pdf, kind, layout, frame, scale, ox, oy)
@@ -109,10 +114,22 @@ func drawDAGEdges(pdf *pdfdoc.PDF, kind string, layout layoutPayload, frame Fram
 		y1 := frame.Y + oy + (from.Y+from.Height/2)*scale
 		x2 := frame.X + ox + to.X*scale
 		y2 := frame.Y + oy + (to.Y+to.Height/2)*scale
-		midX := (x1 + x2) / 2
-		pdf.Line(x1, y1, midX, y1)
-		pdf.Line(midX, y1, midX, y2)
-		pdf.Line(midX, y2, x2, y2)
+		if e.LaneY > 0 {
+			// Up or down in the gaps beside the two boxes, which are 56
+			// units wide (dag.DefaultLayeredOptions).
+			lane := frame.Y + oy + e.LaneY*scale
+			out, in := x1+28*scale, x2-28*scale
+			pdf.Line(x1, y1, out, y1)
+			pdf.Line(out, y1, out, lane)
+			pdf.Line(out, lane, in, lane)
+			pdf.Line(in, lane, in, y2)
+			pdf.Line(in, y2, x2, y2)
+		} else {
+			midX := (x1 + x2) / 2
+			pdf.Line(x1, y1, midX, y1)
+			pdf.Line(midX, y1, midX, y2)
+			pdf.Line(midX, y2, x2, y2)
+		}
 		head := min(1.6, (x2-x1)/3)
 		pdf.Polygon([]fpdf.PointType{{X: x2, Y: y2}, {X: x2 - head, Y: y2 - head/2}, {X: x2 - head, Y: y2 + head/2}}, "F")
 	}
@@ -157,15 +174,38 @@ func drawDAGNode(pdf *pdfdoc.PDF, kind string, n nodeLayout, frame Frame, scale,
 	pdf.RoundedRect(x, y, w, h, min(1.2, h/8), "1234", "FD")
 
 	pdf.SetTextColor(241, 245, 249) // slate-100
-	// 7 and 6 points in a box of the usual size, and smaller in a smaller box.
-	pad := min(1, w/10)
+	titleH, titleW := dagTitle(w, h)
+	pad := (w - titleW) / 2
 	if n.Number != "" {
-		drawFitted(pdf, x+pad, y+h*0.3, w-2*pad, min(2.1, h*0.22), "B", n.Number)
+		drawFitted(pdf, x+pad, y+h*0.3, titleW, min(2.1, h*0.22), "B", n.Number)
 	}
-	drawFitted(pdf, x+pad, y+h*0.64, w-2*pad, min(2.47, h*0.3), "B", n.Title)
+	drawFitted(pdf, x+pad, y+h*0.64, titleW, titleH, "B", n.Title)
 
 	pdf.SetTextColor(0, 0, 0)
 	pdf.SetFillColor(255, 255, 255)
+}
+
+// dagTitle is the height of a title, and the width it has, in a box: 7 points
+// in one of the usual size, and smaller in a smaller one.
+func dagTitle(w, h float64) (height, width float64) {
+	return min(2.47, h*0.3), w - 2*min(1, w/10)
+}
+
+// Type smaller than this many points is flagged as too small for paper.
+const smallestType = 5.0
+
+const tooSmallNotice = "Some text here is too small to read on paper. Zoom in, or open the chart in GoPMgr."
+
+// titlesTooSmall reports whether a title is set below smallestType at scale.
+// place gives the height and width of a title in a box of w by h.
+func titlesTooSmall(pdf *pdfdoc.PDF, nodes []nodeLayout, scale float64, place func(w, h float64) (float64, float64)) bool {
+	for _, n := range nodes {
+		height, width := place(n.Width*scale, n.Height*scale)
+		if fittedSize(pdf, width, height, "B", n.Title) < smallestType {
+			return true
+		}
+	}
+	return false
 }
 
 // truncatePDF trims a label to roughly fit a given pixel width in
