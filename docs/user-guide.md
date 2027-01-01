@@ -1118,7 +1118,9 @@ other's work unasked. When the other copy has saved a chart, document or form
 since you opened it, your save is refused and what you typed stays. **Reload**
 shows the stored version and discards what you typed; **Overwrite** saves yours
 over it. Something deleted in the other copy is not created again; you can
-still copy your text from the form.
+still copy your text from the form. The columns of a Kanban board are saved one
+after another, so those before the refused one are already stored, and
+Overwrite adds a column again that the other copy deleted.
 
 Document editors show an unsaved-changes indicator and a status dropdown
 for `draft`, `review`, `approved`, and `archived`.
