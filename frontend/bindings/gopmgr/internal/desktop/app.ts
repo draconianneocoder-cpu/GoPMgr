@@ -726,8 +726,8 @@ export function DeleteWorkItem(id: string): $CancellablePromise<void> {
 }
 
 /**
- * DiscardRecoveryCodes drops prepared codes without storing them; the old
- * codes keep working.
+ * DiscardRecoveryCodes drops prepared codes, and any still being made,
+ * without storing them; the old codes keep working.
  */
 export function DiscardRecoveryCodes(): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.DiscardRecoveryCodes");
@@ -1474,7 +1474,9 @@ export function PreflightCombinedReport(sections: documents$0.ReportSection[] | 
  * PrepareRecoveryCodes makes a new set of recovery codes for the signed-in
  * user, after checking their current password, and returns them to show
  * once. Nothing is stored and the old codes keep working until
- * ConfirmRecoveryCodes; DiscardRecoveryCodes or signing out drops them.
+ * ConfirmRecoveryCodes; DiscardRecoveryCodes or signing out drops them. If
+ * they are discarded, or asked for again, while being made, it returns an
+ * error: ConfirmRecoveryCodes must only store the codes the user last saw.
  */
 export function PrepareRecoveryCodes(currentPassword: string): $CancellablePromise<string[] | null> {
     return $Call.ByName("gopmgr/internal/desktop.App.PrepareRecoveryCodes", currentPassword);

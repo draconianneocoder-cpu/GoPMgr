@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import RecoveryCodesPanel from './RecoveryCodesPanel.svelte';
   import type { RecoveryGate } from '../../recovery-gate';
   import { t } from '../../i18n/i18n.svelte';
@@ -24,6 +24,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // heading for keyboard and screen-reader users.
   let heading = $state<HTMLHeadingElement>();
   onMount(() => heading?.focus());
+  let left = false;
+  onDestroy(() => { left = true; });
   let busy = $state(false);
   let error = $state('');
 
@@ -33,7 +35,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       await desktopApi.AcceptEncryptionWithoutRecoveryCodes();
-      onready();
+      if (!left) onready();
     } catch (err: any) {
       error = t('recoveryGate.error', { error: String(err?.message ?? err) });
     } finally {

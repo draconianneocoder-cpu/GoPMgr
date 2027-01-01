@@ -153,7 +153,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       canTakeOver = false;
       protections = [];
     }
-    standbyChoice = keptStandby !== null && standbyCandidates.some((u) => u.username === keptStandby) ? keptStandby : standby;
+    const canKeep = keptStandby === '' || standbyCandidates.some((u) => u.username === keptStandby);
+    standbyChoice = keptStandby !== null && canKeep ? keptStandby : standby;
     daysChoice = keptDays ?? takeoverDays;
     await loadEvents();
   }

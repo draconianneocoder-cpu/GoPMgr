@@ -143,8 +143,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let nativeCloseLocked = $state(false);
   let unlockPage: (() => void) | null = null;
 
-  // For a failure of the app, not the page. It stays until it is dismissed:
-  // without the close guard, for example, closing the window asks nothing.
+  // For a failure of the app, not the page. It waits to be dismissed, though
+  // five newer messages push it out: without the close guard, for example,
+  // closing the window asks nothing.
   const UNTIL_DISMISSED = 24 * 60 * 60 * 1000;
   function reportAppFailure(message: string): void {
     showToast(message, { type: 'error', duration: UNTIL_DISMISSED });

@@ -31,6 +31,20 @@ afterEach(() => {
 });
 
 describe('RecoveryCodesGate', () => {
+  // onready creates or encrypts a project.
+  it('goes on with nothing when the user left before the acceptance was recorded', async () => {
+    let accepted!: () => void;
+    app.AcceptEncryptionWithoutRecoveryCodes = vi.fn(() => new Promise<void>((resolve) => { accepted = resolve; }));
+    const onready = vi.fn();
+    const utils = render(RecoveryCodesGate, { props: { variant: 'none', onready, oncancel: vi.fn() } });
+    await fireEvent.click(utils.getByLabelText(/projects I create or encrypt until I sign out/));
+    await fireEvent.click(utils.getByRole('button', { name: 'Continue without recovery codes' }));
+    utils.unmount();
+    accepted();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(onready).not.toHaveBeenCalled();
+  });
+
   it('lets a user with no codes continue only after ticking that they understand', async () => {
     const onready = vi.fn();
     const utils = render(RecoveryCodesGate, { props: { variant: 'none', onready, oncancel: vi.fn() } });

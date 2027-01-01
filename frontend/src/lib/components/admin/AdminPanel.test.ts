@@ -504,17 +504,17 @@ describe('AdminPanel succession', () => {
     expect(text(after)).toContain("If you don't sign in for 45 days, bob, your standby successor, can become the super administrator.");
   });
 
-  it('keeps an unsaved standby and period when another change reloads the page', async () => {
-    app.AdminRoles.mockResolvedValue(roles());
+  it.each([['', 'bob'], ['bob', '']])('keeps an unsaved change of the standby from "%s" to "%s", and of the period, when another change reloads the page', async (stored, chosen) => {
+    app.AdminRoles.mockResolvedValue(roles({ standby: stored, standby_holds_key: true, takeover_days: 45 }));
     const utils = render(AdminPanel);
-    const section = await utils.findByRole('region', { name: 'Succession' });
-    await fireEvent.change(within(section).getByLabelText('Standby successor'), { target: { value: 'bob' } });
-    await fireEvent.input(within(section).getByLabelText('Days without signing in'), { target: { value: '60' } });
+    await waitFor(() => expect(utils.getByLabelText('Days without signing in')).toHaveValue(45));
+    expect(utils.getByLabelText('Standby successor')).toHaveValue(stored);
+    await fireEvent.change(utils.getByLabelText('Standby successor'), { target: { value: chosen } });
+    await fireEvent.input(utils.getByLabelText('Days without signing in'), { target: { value: '60' } });
     await fireEvent.click(utils.getByRole('button', { name: 'Disable account carol' }));
     await fireEvent.click(utils.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(app.AdminRoles).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(app.AdminListAccountEvents).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(utils.getByLabelText('Standby successor')).toHaveValue('bob'));
+    await waitFor(() => expect(utils.getByLabelText('Standby successor')).toHaveValue(chosen));
     expect(utils.getByLabelText('Days without signing in')).toHaveValue(60);
   });
 
