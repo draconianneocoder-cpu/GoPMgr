@@ -352,9 +352,17 @@ func TestGetProjectReportData_AssemblesAllPhaseData(t *testing.T) {
 		t.Fatalf("SaveSolutions: %v", err)
 	}
 
-	project, charter, sipoc, fishbone, solutions, controlPlan, err := svc.GetProjectReportData("p1")
+	if err := svc.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{CustomerNeed: "on-time widgets"}}}); err != nil {
+		t.Fatalf("SaveVoC: %v", err)
+	}
+
+	data, err := svc.GetProjectReportData("p1")
 	if err != nil {
 		t.Fatalf("GetProjectReportData: %v", err)
+	}
+	project, charter, sipoc, fishbone, solutions, controlPlan := data.Project, data.Charter, data.SIPOC, data.Fishbone, data.Solutions, data.ControlPlan
+	if data.VoC == nil || len(data.VoC.Entries) != 1 || data.VoC.Entries[0].CustomerNeed != "on-time widgets" {
+		t.Errorf("voc = %#v, want the saved entry", data.VoC)
 	}
 	if project.ID != "p1" {
 		t.Errorf("project.ID = %q, want p1", project.ID)
@@ -387,7 +395,7 @@ func TestGetProjectReportData_AssemblesAllPhaseData(t *testing.T) {
 
 func TestGetProjectReportData_UnknownProject_ReturnsError(t *testing.T) {
 	svc := newStatusTestSvc(t)
-	if _, _, _, _, _, _, err := svc.GetProjectReportData("does-not-exist"); err == nil {
+	if _, err := svc.GetProjectReportData("does-not-exist"); err == nil {
 		t.Fatal("GetProjectReportData(unknown) returned nil error, want error")
 	}
 }

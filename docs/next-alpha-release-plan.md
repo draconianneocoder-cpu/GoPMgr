@@ -75,6 +75,7 @@ or publication.
 | Large numbers in Word and OpenDocument files (REL-82, 2026-12-31) | A number of a million or more in a list, such as a Project Budget's cost categories, prints in full; earlier versions printed `1.25e+06`. |
 | Monte Carlo risk report (REL-83, REL-84, 2026-12-31) | Long project, chart and task names stay in their place, and a schedule in which no duration varies no longer has a leading risk driver. |
 | Six Sigma report file name (REL-85, 2026-12-31) | The file keeps the title's own letters, with spaces, and a long title is cut. |
+| Six Sigma report contents (REL-86, 2026-12-31) | The report now prints everything entered, including the Voice of Customer and the measurement methods, so it can be longer. Export again a report made with an earlier version. |
 | Signed reports (2026-11-18) | PAdES and GnuPG signed reports can include a schedule audit. PAdES signed reports now run report preflight and write the provenance manifest, as unsigned exports do. |
 | Replacing the administrator key (ESC-02, 2026-12-08) | A replacement that is to keep a standby who has no account key is now refused and changes nothing; earlier versions replaced the key and left the standby without it. The standby signs in once, or the standby is changed first. |
 | Refused first administrator key (ESC-01, 2026-12-08) | If GoPMgr's records were changed outside it so that the first administrator key cannot be made, the account history now says so. Sign-in still works. |

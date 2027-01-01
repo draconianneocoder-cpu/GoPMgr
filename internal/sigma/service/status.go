@@ -134,32 +134,29 @@ func charterStarted(c domain.Charter) bool {
 }
 
 // GetProjectReportData assembles all phase data for export.
-func (s *ProjectService) GetProjectReportData(projectID string) (domain.Project, *domain.Charter, *domain.SIPOCData, *domain.FishboneData, []domain.Solution, []domain.ControlPlanItem, error) {
+func (s *ProjectService) GetProjectReportData(projectID string) (domain.ReportData, error) {
 	project, err := s.GetProject(projectID)
 	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+		return domain.ReportData{}, err
 	}
-
-	charter, err := s.GetCharter(projectID)
-	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+	data := domain.ReportData{Project: *project}
+	if data.Charter, err = s.GetCharter(projectID); err != nil {
+		return domain.ReportData{}, err
 	}
-	sipoc, err := s.GetSIPOC(projectID)
-	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+	if data.SIPOC, err = s.GetSIPOC(projectID); err != nil {
+		return domain.ReportData{}, err
 	}
-	fishbone, err := s.GetFishbone(projectID)
-	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+	if data.VoC, err = s.GetVoC(projectID); err != nil {
+		return domain.ReportData{}, err
 	}
-	solutions, err := s.GetSolutions(projectID)
-	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+	if data.Fishbone, err = s.GetFishbone(projectID); err != nil {
+		return domain.ReportData{}, err
 	}
-	controlPlan, err := s.GetControlPlan(projectID)
-	if err != nil {
-		return domain.Project{}, nil, nil, nil, nil, nil, err
+	if data.Solutions, err = s.GetSolutions(projectID); err != nil {
+		return domain.ReportData{}, err
 	}
-
-	return *project, charter, sipoc, fishbone, solutions, controlPlan, nil
+	if data.ControlPlan, err = s.GetControlPlan(projectID); err != nil {
+		return domain.ReportData{}, err
+	}
+	return data, nil
 }
