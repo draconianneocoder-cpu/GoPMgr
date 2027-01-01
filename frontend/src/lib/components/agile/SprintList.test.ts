@@ -103,6 +103,26 @@ function nativeCloseController() {
   };
 }
 
+describe('the dates of a new sprint', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("start on the user's own day, not the next one in UTC, and end two weeks later", async () => {
+    process.env.TZ = 'America/Los_Angeles';
+    vi.useFakeTimers();
+    // Two weeks from here cross the end of daylight saving time.
+    vi.setSystemTime(new Date('2026-10-25T06:30:00Z'));
+    render(SprintList);
+    await openNewEditor();
+    const inputs = document.querySelectorAll<HTMLInputElement>('[role="dialog"] input');
+    expect([inputs[1].value, inputs[2].value]).toEqual(['2026-10-24', '2026-11-07']);
+  });
+});
+
 describe('SprintList timestamp boundary', () => {
   const newPayload: AgileSprint = {
     id: '', project_id: 'p1', name: 'New sprint', goal: 'Exact goal',
@@ -115,7 +135,7 @@ describe('SprintList timestamp boundary', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-08-15T00:00:00Z'));
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'));
   });
 
   async function newDraft() {
@@ -750,7 +770,7 @@ describe('SprintList close guard', () => {
     // 2026-09-01, which made rebaseEditableChanges's untouched-field
     // fallback silently mask a real edit; see the fixture note below).
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-08-15T00:00:00Z'));
+    vi.setSystemTime(new Date('2026-08-15T12:00:00Z'));
     let finishFirstSave!: (saved: AgileSprint) => void;
     const firstSaved: AgileSprint = {
       id: 'sp-server',

@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ProjectPicker from './ProjectPicker.svelte';
+import { requestNavigation, session } from '../../session.svelte';
+import { getToasts } from '../../toast.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -14,6 +16,9 @@ vi.mock('../../desktop-api', () => ({ get desktopApi() { return desktopApiMock.c
 
 afterEach(() => {
   cleanup();
+  session.project = null;
+  session.projectPath = null;
+  session.view = 'login';
   vi.restoreAllMocks();
 });
 
@@ -34,6 +39,9 @@ function deletion(overrides: Partial<ProjectDeletion>): ProjectDeletion {
     ...overrides,
   };
 }
+
+const alpha: ProjectFile = { path: '/p/a.gopmgr', name: 'Alpha', modified: '' };
+const beta: ProjectFile = { path: '/p/b.gopmgr', name: 'Beta', modified: '' };
 
 function installApp(opts: { projects?: ProjectFile[]; deletions?: () => Promise<ProjectDeletion[]> }) {
   const app = {
@@ -150,5 +158,112 @@ describe('ProjectPicker restore', () => {
     await fireEvent.click(getByRole('button', { name: 'Restore backup' }));
     await vi.waitFor(() => expect(queryByRole('alert')).toBeNull());
     expect(queryByRole('status')).toBeNull();
+  });
+});
+
+// Every later call reads and writes the project that the backend has open, so
+// the session has to name that one.
+describe('the project that is open', () => {
+  it('is the first one clicked, and nothing else starts while it opens', async () => {
+    session.view = 'project_picker';
+    const app = installApp({ projects: [alpha, beta] });
+    let opened!: (meta: unknown) => void;
+    const OpenProject = vi.fn<(path: string) => Promise<unknown>>(() => new Promise((resolve) => { opened = resolve; }));
+    Object.assign(app, { OpenProject });
+    const ui = render(ProjectPicker);
+    await fireEvent.click(await ui.findByText('Alpha'));
+    await fireEvent.click(ui.getByText('Beta'));
+    requestNavigation('app_settings');
+    expect(session.view).toBe('project_picker');
+    expect(await ui.findByText('Opening…')).toBeInTheDocument();
+
+    opened({ id: 'a', name: 'Alpha' });
+    await vi.waitFor(() => expect(session.view).toBe('dashboard'));
+    expect(OpenProject).toHaveBeenCalledExactlyOnceWith('/p/a.gopmgr');
+    expect(session.projectPath).toBe('/p/a.gopmgr');
+    expect(session.project?.id).toBe('a');
+  });
+
+  it('is forgotten when deleting it fails, because the backend closed it first', async () => {
+    const app = installApp({ projects: [alpha] });
+    app.DeleteProject.mockRejectedValue(new Error('disk full'));
+    const CloseProject = vi.fn(async () => undefined);
+    Object.assign(app, { CloseProject });
+    session.project = { id: 'a', name: 'Alpha' } as unknown as typeof session.project;
+    session.projectPath = alpha.path;
+    const ui = render(ProjectPicker);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Delete Alpha' }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Confirm delete Alpha' }));
+    expect(await ui.findByRole('alert')).toHaveTextContent('Delete failed: Error: disk full');
+    expect(CloseProject).toHaveBeenCalledOnce();
+    expect(session.project).toBeNull();
+    expect(session.projectPath).toBeNull();
+  });
+
+  it('cannot be opened or left while it is being deleted', async () => {
+    session.view = 'project_picker';
+    const app = installApp({ projects: [alpha] });
+    let done!: () => void;
+    app.DeleteProject.mockImplementation(() => new Promise<void>((resolve) => { done = resolve; }));
+    const ui = render(ProjectPicker);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Delete Alpha' }));
+    await fireEvent.click(ui.getByRole('button', { name: 'Confirm delete Alpha' }));
+    requestNavigation('dashboard');
+    expect(session.view).toBe('project_picker');
+    done();
+    await vi.waitFor(() => expect(document.body.inert).toBe(false));
+  });
+});
+
+describe('ProjectPicker project list', () => {
+  it('does not say that there are no projects before or when it cannot read them', async () => {
+    const app = installApp({});
+    let fail!: (err: Error) => void;
+    app.ListProjects.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    const ui = render(ProjectPicker);
+    expect(ui.queryByText(/No projects yet/)).toBeNull();
+    fail(new Error('disk'));
+    expect(await ui.findByRole('alert')).toHaveTextContent('Could not list projects');
+    expect(ui.queryByText(/No projects yet/)).toBeNull();
+  });
+
+  it('says that signing is switched off also when the user left during the restore', async () => {
+    const app = installApp({});
+    let restored!: (file: ProjectFile) => void;
+    Object.assign(app, { RestoreProjectArchive: vi.fn(() => new Promise((resolve) => { restored = resolve; })) });
+    const ui = render(ProjectPicker);
+    await fireEvent.click(ui.getByRole('button', { name: 'Restore backup' }));
+    ui.unmount();
+    restored(alpha);
+    await vi.waitFor(() => expect(getToasts().at(-1)?.message).toContain('Signing is switched off'));
+  });
+});
+
+describe('a project that is not encrypted', () => {
+  it('is offered for encryption, because GoPMgr opens only encrypted ones', async () => {
+    session.view = 'project_picker';
+    const app = installApp({ projects: [alpha] });
+    Object.assign(app, { OpenProject: vi.fn(async () => { throw new Error('project requires encryption migration'); }) });
+    const ui = render(ProjectPicker);
+    await fireEvent.click(await ui.findByText('Alpha'));
+    const offer = await ui.findByRole('region', { name: 'Alpha is not encrypted' });
+    expect(within(offer).getByRole('button', { name: 'Encrypt and open' })).toBeEnabled();
+    expect(ui.queryByRole('alert')).toBeNull();
+  });
+
+  it('puts the focus on the offer, which appears while the page is still locked', async () => {
+    // A browser ignores focus() on a page that is inert; jsdom does not.
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (!document.body.inert) focus.call(this);
+    });
+    session.view = 'project_picker';
+    const app = installApp({ projects: [alpha] });
+    Object.assign(app, { OpenProject: vi.fn(async () => { throw new Error('project requires encryption migration'); }) });
+    const ui = render(ProjectPicker);
+    const row = (await ui.findByText('Alpha')).closest('button')!;
+    row.focus();
+    await fireEvent.click(row);
+    await vi.waitFor(() => expect(ui.getByRole('heading', { name: 'Alpha is not encrypted' })).toHaveFocus());
   });
 });

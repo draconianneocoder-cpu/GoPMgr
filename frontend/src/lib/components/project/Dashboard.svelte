@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { methodologyName } from '../../methodologies';
 import { onMount } from 'svelte';
 import ProjectHealthNotice from './ProjectHealthNotice.svelte';
-import { session, goto, leaveProject } from '../../session.svelte';
+import { session, goto, holdPage, leaveProject } from '../../session.svelte';
 import { showToast } from '../../toast.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { projectStatusLabel, projectStatusStyle } from '../../project-status';
@@ -129,7 +129,9 @@ import Button from '../Button.svelte';
         if (s?.signature_method) preferredSignatureMethod = signatureMethodValue(s.signature_method);
         if (s?.gpg_key_id) signGPGKeyID = s.gpg_key_id;
         signatureSettingsLoaded = true;
-      } catch {}
+      } catch (err: any) {
+        showToast(t('dashboard.sign.settingsFailed', { error: String(err?.message ?? err) }), 'error');
+      }
     }
 
     pendingCertPathForDash = signCertPath;
@@ -142,35 +144,35 @@ import Button from '../Button.svelte';
   function handleDashboardSignedConfirm(options: SignatureExportOptions) {
     showSignModal = false;
     if (!pendingDocForSign) return;
+    // Another document's dialog can open while this one is exported.
+    const { id } = pendingDocForSign;
+    pendingDocForSign = null;
 
-    signingDocId = pendingDocForSign.id;
+    signingDocId = id;
     (async () => {
       try {
         if (options.method === 'pades') {
           const path = await desktopApi.ExportDocumentPDFSigned(
-            pendingDocForSign!.id,
+            id,
             options.cert_path,
             options.cert_password,
           );
           showToast(`PAdES signed PDF exported to: ${path}`, 'success');
         } else if (options.method === 'gpg') {
           const result = await desktopApi.ExportDocumentPDFGnuPG(
-            pendingDocForSign!.id,
+            id,
             options.gpg_key_id,
           );
           showToast(`PDF exported to: ${result.pdf_path}; GnuPG signature: ${result.signature_path}`, 'success');
         } else {
-          const path = await desktopApi.ExportDocumentPDF(pendingDocForSign!.id);
+          const path = await desktopApi.ExportDocumentPDF(id);
           showToast(`PDF exported without digital signature to: ${path}`, 'success');
         }
       } catch (e: any) {
         if (String(e).includes('export cancelled')) return;
         showToast(`Export failed: ${e}`, 'error');
       } finally {
-        signingDocId = null;
-        pendingDocForSign = null;
-        pendingCertPathForDash = '';
-        pendingGPGKeyIDForDash = '';
+        if (signingDocId === id) signingDocId = null;
       }
     })();
   }
@@ -197,24 +199,22 @@ import Button from '../Button.svelte';
   }
 
   async function confirmDeleteChart(id: string) {
+    deletingChartId = null; // takes the button away, so a double click deletes once
     try {
       await desktopApi.DeleteChart(id);
       charts = charts.filter((c) => c.id !== id);
     } catch (err: any) {
       showToast(`Delete failed: ${err}`, 'error');
-    } finally {
-      deletingChartId = null;
     }
   }
 
   async function confirmDeleteDoc(id: string) {
+    deletingDocId = null; // takes the button away, so a double click deletes once
     try {
       await desktopApi.DeleteDocument(id);
       docs = docs.filter((d) => d.id !== id);
     } catch (err: any) {
       showToast(`Delete failed: ${err}`, 'error');
-    } finally {
-      deletingDocId = null;
     }
   }
 
@@ -279,15 +279,24 @@ import Button from '../Button.svelte';
   };
 
   // A new chart or document gets its ID from the backend, so a second
-  // click while one is being created would make a duplicate.
+  // click while one is being created would make a duplicate. The page is held
+  // meanwhile, or the new one would open over the view the user went to.
   let creating = false;
+
+  // The prompt for an unsaved cost entry can keep the user here, so the new
+  // chart is listed too.
+  function openNewChart(chart: ChartSummary) {
+    const { id, title, kind, updated_at } = chart;
+    charts = [{ id, title, kind, updated_at }, ...charts];
+    goto(chartRoutes[kind] ?? 'charts', id);
+  }
 
   async function newChart(kind: string, title: string) {
     if (creating) return;
     creating = true;
     try {
       const starter = chartStarters[kind]?.() ?? {};
-      const c = await desktopApi.SaveChart({
+      const c = await holdPage(() => desktopApi.SaveChart({
         id: '',
         project_id: session.project!.id,
         kind,
@@ -298,8 +307,8 @@ import Button from '../Button.svelte';
         created_at: '',
         updated_at: '',
         version: 0,
-      });
-      goto(chartRoutes[kind] ?? 'charts', c.id);
+      }));
+      openNewChart(c);
     } catch (err: any) {
       showToast(`Could not create chart: ${err}`, 'error');
     } finally {
@@ -315,19 +324,23 @@ import Button from '../Button.svelte';
   let importLevelingDelay = $state(true);
 
   async function importMSPDI() {
+    if (creating) return;
+    creating = true;
     importMsg = '';
     try {
-      const c = await desktopApi.ImportMSPDIChartWithOptions({
+      const c = await holdPage(() => desktopApi.ImportMSPDIChartWithOptions({
         include_dependencies: importDependencies,
         include_progress: importProgress,
         include_assignments: importAssignments,
         include_constraints: importConstraints,
         include_leveling_delay: importLevelingDelay,
-      });
-      goto(chartRoutes['cpm'] ?? 'charts', c.id);
+      }));
+      openNewChart(c);
     } catch (err: any) {
       const msg = String(err?.message ?? err);
       if (msg !== 'import cancelled') importMsg = msg;
+    } finally {
+      creating = false;
     }
   }
 
@@ -335,7 +348,9 @@ import Button from '../Button.svelte';
     if (creating) return;
     creating = true;
     try {
-      const d = await desktopApi.NewDocument(kind, defaultTitle);
+      const d = await holdPage(() => desktopApi.NewDocument(kind, defaultTitle));
+      const { id, title, version, status, updated_at } = d;
+      docs = [{ id, kind: d.kind, title, version, status, updated_at }, ...docs];
       // Both routes use the structured document editor today, but retaining
       // the charter route preserves its specific screen-reader route label.
       goto(kind.startsWith('charter') ? 'charter' : 'documents', d.id);

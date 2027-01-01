@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import type { ChartSummary, DocumentSummary } from '../../desktop-api';
 import Dashboard from './Dashboard.svelte';
 import { getToasts } from '../../toast.svelte';
-import { cancelNavigation, discardAndContinueNavigation, navigation, saveAndContinueNavigation, session } from '../../session.svelte';
+import { autosave } from '../../autosave.svelte';
+import { cancelNavigation, discardAndContinueNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -81,7 +82,7 @@ function makeApp(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
     DeleteDocument: vi.fn(async () => undefined),
     SaveChart: vi.fn(async (c: ChartRecord) => ({ ...c, id: 'new-chart-1' })),
     NewDocument: vi.fn(async (kind: string) => ({ id: 'new-doc-1', kind })),
-    ImportMSPDIChartWithOptions: vi.fn(async () => ({ id: 'imported-cpm-1' })),
+    ImportMSPDIChartWithOptions: vi.fn(async () => ({ id: 'imported-cpm-1', kind: 'cpm', title: 'Imported plan' })),
     CloseProject: vi.fn(async () => undefined),
     GetSettings: vi.fn(async () => ({ cert_path: '', signature_method: 'pades', gpg_key_id: '' })),
     ExportDocumentPDF: vi.fn(async () => '/tmp/out.pdf'),
@@ -796,5 +797,85 @@ describe('Dashboard damage notice', () => {
     const utils = await renderLoaded();
     await waitFor(() => expect(app.CheckOpenProject).toHaveBeenCalled());
     expect(utils.queryByRole('heading', { name: 'This project may be damaged' })).not.toBeInTheDocument();
+  });
+});
+
+describe('leaving while something is being created', () => {
+  const later = () => {
+    let done!: (value: unknown) => void;
+    return { call: vi.fn(() => new Promise((resolve) => { done = resolve; })), finish: (value: unknown) => done(value) };
+  };
+
+  it('does not open an imported chart over another view, or import twice', async () => {
+    const importing = later();
+    const { getByRole } = await renderLoaded({ ImportMSPDIChartWithOptions: importing.call });
+    await switchTab(getByRole, /^charts$/i);
+    await fireEvent.click(getByRole('button', { name: /import schedule/i }));
+    await fireEvent.click(getByRole('button', { name: /import schedule/i }));
+    expect(importing.call).toHaveBeenCalledOnce();
+    requestNavigation('app_settings');
+    expect(session.view).toBe('dashboard');
+    importing.finish({ id: 'imported-cpm-1', kind: 'cpm', title: 'Imported' });
+    await waitFor(() => expect(session.view).toBe('cpm'));
+  });
+
+  it('lists the created chart when the user stays to finish a cost entry', async () => {
+    const { getByRole, findByText } = await renderLoaded();
+    let draft = '';
+    const unregister = autosave.register(() => draft, async () => true, false);
+    draft = 'typed';
+    await switchTab(getByRole, /^charts$/i);
+    await fireEvent.click(getByRole('button', { name: /import schedule/i }));
+    await waitFor(() => expect(navigation.pending?.view).toBe('cpm'));
+    cancelNavigation();
+    await switchTab(getByRole, /^overview$/i);
+    expect(await findByText('Imported plan')).toBeInTheDocument();
+    unregister();
+  });
+});
+
+describe('deleting', () => {
+  it('happens once for a double click on Yes', async () => {
+    const DeleteDocument = vi.fn(() => new Promise(() => {}));
+    const { getByRole } = await renderLoaded({ ListDocumentSummaries: vi.fn(async () => [doc]), DeleteDocument });
+    await fireEvent.click(getByRole('button', { name: `Delete ${doc.title}` }));
+    const yes = getByRole('button', { name: `Confirm delete ${doc.title}` });
+    await fireEvent.click(yes);
+    await fireEvent.click(yes);
+    expect(DeleteDocument).toHaveBeenCalledOnce();
+  });
+});
+
+describe('two signed exports', () => {
+  it('exports the second document while the first one is still running', async () => {
+    const second: DocumentSummary = { ...doc, id: 'doc-2', title: 'Second' };
+    let first!: (path: string) => void;
+    const exportPDF = vi.fn<(id: string) => Promise<string>>(async () => '/tmp/second.pdf').mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }));
+    const { getByRole, getAllByTitle } = await renderLoaded({
+      ListDocumentSummaries: vi.fn(async () => [doc, second]),
+      GetSettings: vi.fn(async () => ({ cert_path: '', signature_method: 'none', gpg_key_id: '' })),
+      ExportDocumentPDF: exportPDF,
+    });
+    const openFor = async (index: number) => {
+      await fireEvent.click(getAllByTitle('Choose PAdES, GnuPG, or no digital signature')[index]);
+      await waitFor(() => expect(getByRole('dialog')).toBeInTheDocument());
+    };
+    await openFor(0);
+    await fireEvent.click(getByRole('button', { name: /^export$/i }));
+    await openFor(1);
+    first('/tmp/first.pdf');
+    await waitFor(() => expect(getToasts().at(-1)?.message).toContain('/tmp/first.pdf'));
+    await fireEvent.click(getByRole('button', { name: /^export$/i }));
+    await waitFor(() => expect(exportPDF).toHaveBeenLastCalledWith('doc-2'));
+  });
+
+  it('says when the stored signing settings could not be read', async () => {
+    const { getByRole } = await renderLoaded({
+      ListDocumentSummaries: vi.fn(async () => [doc]),
+      GetSettings: vi.fn(async () => { throw new Error('disk'); }),
+    });
+    await fireEvent.click(getByRole('button', { name: /signature/i }));
+    await waitFor(() => expect(getByRole('dialog')).toBeInTheDocument());
+    expect(getToasts().at(-1)?.message).toBe('Could not read the stored signing settings: disk');
   });
 });

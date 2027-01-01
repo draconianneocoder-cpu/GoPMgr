@@ -4,7 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 
+import { autosave } from '../../autosave.svelte';
 import ProjectLaunchpad from './ProjectLaunchpad.svelte';
+import { cancelNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
   const state: { current: Record<string, ReturnType<typeof vi.fn>> } = { current: {} };
@@ -154,6 +156,10 @@ describe('project launchpad project that is only partly set up', () => {
     app.CreateProjectFromLaunchpad = vi.fn(async () => {
       throw new Error('project created but some starter artifacts were not added: disk full');
     });
+    // The backend has closed this project and opened the new one.
+    app.CloseProject = vi.fn(async () => undefined);
+    session.project = { id: 'old', name: 'Old plan' } as unknown as typeof session.project;
+    session.projectPath = '/tmp/old.gopmgr';
     const onCreated = vi.fn();
     const utils = await reachSetup(onCreated);
     await fireEvent.input(utils.getByLabelText(/project name/i), { target: { value: 'Tokyo Delivery' } });
@@ -164,6 +170,27 @@ describe('project launchpad project that is only partly set up', () => {
     );
     expect(utils.getByRole('button', { name: /create project/i })).toBeDisabled();
     expect(onCreated).not.toHaveBeenCalled();
+    expect(app.CloseProject).toHaveBeenCalledOnce();
+    expect(session.project).toBeNull();
+    expect(session.projectPath).toBeNull();
+  });
+});
+
+describe('leaving while the project is being created', () => {
+  it('waits until the new project is open', async () => {
+    session.view = 'launchpad';
+    let finish!: (result: unknown) => void;
+    app.CreateProjectFromLaunchpad = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    const onCreated = vi.fn();
+    const utils = await reachSetup(onCreated);
+    await fireEvent.input(utils.getByLabelText(/project name/i), { target: { value: 'Tokyo Delivery' } });
+    await fireEvent.click(utils.getByRole('button', { name: /create project/i }));
+    requestNavigation('project_picker');
+    expect(session.view).toBe('launchpad');
+    // App.svelte goes to the dashboard from here, so the page is free again.
+    onCreated.mockImplementation(() => requestNavigation('dashboard'));
+    finish({ project: { id: 'project-1' }, seeds: [], path: '/tmp/new.gopmgr' });
+    await waitFor(() => expect(session.view).toBe('dashboard'));
   });
 });
 
@@ -327,5 +354,43 @@ describe('ProjectLaunchpad blank project that cannot be opened', () => {
     await fireEvent.click(create);
     expect(app.CreateProject).toHaveBeenCalledOnce();
     expect(onCreated).not.toHaveBeenCalled();
+  });
+});
+
+describe('a typed name or description', () => {
+  afterEach(() => {
+    autosave.discardAll();
+    cancelNavigation();
+  });
+
+  it('is not dropped without asking when another page is opened', async () => {
+    session.view = 'launchpad';
+    const ui = await reachSetup();
+    requestNavigation('help');
+    expect(session.view).toBe('help'); // nothing typed yet
+    session.view = 'launchpad';
+
+    await fireEvent.input(ui.getByLabelText(/description/i), { target: { value: 'Three pages of scope' } });
+    requestNavigation('help');
+    expect(navigation.pending?.view).toBe('help');
+    await saveAndContinueNavigation();
+    expect(session.view).toBe('launchpad');
+    expect(navigation.error).toBe('Create the project, or discard the name and description typed for it.');
+  });
+
+  it('holds nothing once the project is created, or after Cancel', async () => {
+    const dirty: boolean[] = [];
+    const ui = await reachSetup(vi.fn(() => dirty.push(autosave.hasDirty())));
+    await fireEvent.input(ui.getByLabelText(/project name/i), { target: { value: 'Pier' } });
+    expect(autosave.hasDirty()).toBe(true);
+    await fireEvent.click(ui.getByRole('button', { name: /create project/i }));
+    await waitFor(() => expect(dirty).toEqual([false]));
+    ui.unmount();
+
+    const again = render(ProjectLaunchpad, { props: { onCreated: vi.fn(), onCancel: vi.fn(() => dirty.push(autosave.hasDirty())) } });
+    await fireEvent.click(again.getByRole('button', { name: /start with a blank project/i }));
+    await fireEvent.input(again.getByLabelText(/project name/i), { target: { value: 'Pier' } });
+    await fireEvent.click(again.getByRole('button', { name: 'Cancel' }));
+    expect(dirty).toEqual([false, false]);
   });
 });

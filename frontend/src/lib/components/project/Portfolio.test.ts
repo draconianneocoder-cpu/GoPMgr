@@ -204,4 +204,19 @@ describe('Portfolio', () => {
     await findByText('Import failed: analytics: line 3 has 3 fields, but the first line has 2');
     expect(queryByRole('table', { name: 'Imported data preview' })).toBeNull();
   });
+
+  it('opens one project at a time and offers to encrypt one that is not', async () => {
+    const summary = (path: string, name: string) => ({ path, name, status: '', phase: '', start_date: '', end_date: '', modified: '', charts: 0, documents: 0, readable: true });
+    let refuse!: (err: Error) => void;
+    const app = setApp({
+      ProjectsOverview: vi.fn(async () => [summary('/p/a', 'Alpha'), summary('/p/b', 'Beta')]),
+      OpenProject: vi.fn(() => new Promise((_, reject) => { refuse = reject; })),
+    });
+    const ui = render(Portfolio);
+    await fireEvent.click(await ui.findByText('Alpha'));
+    await fireEvent.click(ui.getByText('Beta'));
+    expect(app.OpenProject).toHaveBeenCalledExactlyOnceWith('/p/a');
+    refuse(new Error('project requires encryption migration'));
+    expect(await ui.findByRole('region', { name: 'Alpha is not encrypted' })).toBeTruthy();
+  });
 });

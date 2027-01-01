@@ -9,7 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // counts, sorted so in-progress work appears first. Clicking a card opens
   // the project and routes to its per-project dashboard.
   import { onMount } from 'svelte';
-  import { session, goto } from '../../session.svelte';
+  import { goto } from '../../session.svelte';
+  import { opening, openProject } from '../../open-project.svelte';
+  import EncryptProjectOffer from './EncryptProjectOffer.svelte';
   import AppHeader from '../AppHeader.svelte';
   import RecoveryReminder from '../auth/RecoveryReminder.svelte';
   import AccessNotice from '../auth/AccessNotice.svelte';
@@ -23,6 +25,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loading = $state(true);
   let loadError = $state(''); // failure loading the portfolio (retryable)
   let error = $state(''); // transient failure opening a specific project
+  // The project that was not opened because it is not encrypted.
+  let unencrypted = $state<ProjectSummary | null>(null);
   let query = $state('');
   let tab = $state<'all' | 'active' | 'done'>('all');
 
@@ -70,16 +74,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
 
-  async function open(p: ProjectSummary) {
+  function open(p: ProjectSummary) {
     error = '';
-    try {
-      const meta = await desktopApi.OpenProject(p.path);
-      session.project = meta;
-      session.projectPath = p.path;
-      goto('dashboard');
-    } catch (err: any) {
-      error = String(err?.message ?? err);
-    }
+    unencrypted = null;
+    openProject(p.path, (reason, needsEncryption) => {
+      if (needsEncryption) unencrypted = p;
+      else error = reason;
+    });
   }
 
   // ----- Portfolio analytics -----
@@ -144,6 +145,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
     {#if error}
       <p class="text-sm text-red-400 mb-4 break-words" role="alert">{error}</p>
+    {/if}
+    {#if unencrypted}
+      {#key unencrypted.path}
+        <EncryptProjectOffer path={unencrypted.path} name={unencrypted.name} onclose={() => { unencrypted = null; void load(); }} />
+      {/key}
     {/if}
 
     <section class="mb-5 p-4 bg-slate-900 border border-slate-800 rounded-lg">
@@ -379,6 +385,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 {#if p.phase}<span>Phase: {p.phase}</span>{/if}
                 {#if p.start_date}<span>Start: {p.start_date}</span>{/if}
                 {#if p.end_date}<span>End: {p.end_date}</span>{/if}
+                {#if opening.path === p.path}<span class="text-cyan-300">{t('projectOpen.opening')}</span>{/if}
                 <span>{p.charts} charts · {p.documents} docs</span>
               </div>
               {#if !p.readable}

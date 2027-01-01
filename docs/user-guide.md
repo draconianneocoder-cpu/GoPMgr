@@ -180,7 +180,10 @@ Every open project has a Project Settings view. Use it to edit:
   verification failure details separately.
 - Document font selection and per-project imported fonts.
 - Schedule reports and project interchange exports.
-- Database encryption migration for eligible plaintext project databases. The
+- The encryption state of the open project, and the deletion of an unencrypted
+  copy. GoPMgr opens only encrypted projects. When you open an unencrypted one,
+  from an older version or restored from such a project's backup, the project
+  list and the Portfolio offer **Encrypt and open**. The
   migration validates a private encrypted copy and preserves an independent,
   schema-migrated plaintext `.pre-encryption.bak` until the user removes it
   or deletes the project; Project Settings offers to delete it once the
@@ -847,9 +850,9 @@ this computer. To make new codes, open App Settings › Account and choose
 choose **Use the new codes**, so a file or sheet saved before that holds
 codes that won't work if you keep your current ones.
 
-After migrating an existing plaintext project database to encrypted
-storage, recovery codes must be reissued so active codes can unlock the
-DEK. If the password and all valid wrapped recovery codes are lost, you
+Before it creates a project or encrypts an older one, GoPMgr asks for
+working recovery codes, or for your agreement to go without. Codes from an
+older version cannot unlock encrypted projects and must be replaced first. If the password and all valid wrapped recovery codes are lost, you
 can't open your encrypted projects again. An administrator can view them
 read only through recorded access (below), but that doesn't give them back
 to you.
@@ -1097,14 +1100,17 @@ remains open for another Save before continuing.
 
 These forms ask the same way, also without timed auto-save: the scenario chart
 editor, Application Settings, the Kanban column manager, a deployment being
-recorded on the DORA dashboard, the Cost Control entry, reserve and
+recorded on the DORA dashboard, the export and signing settings, resource
+calendar, scenario and copied-chart forms of Project Settings, the Cost Control entry, reserve and
 approval-rationale fields, and the supplier and item dialogs of the procurement
 catalog. Closing the Kanban column manager with its Close button or the Columns
-button asks too. If a Cost Control entry cannot be saved, its tab comes
+button asks too, and so does putting another calendar, scenario or copied chart
+in a Project Settings form that holds unsaved text. If a Cost Control entry cannot be saved, its tab comes
 forward, the error appears above the form and your entry stays in it. An empty
 form, or one closed with Cancel, holds nothing to save. Save in the prompt never approves a cost
 baseline: a typed approval rationale can only be discarded there, so approve it
-from Cost Control. In the scenario chart editor, Compare to baseline and
+from Cost Control. In the same way, the name and description typed for a new
+project can only be discarded there. In the scenario chart editor, Compare to baseline and
 Promote to baseline are unavailable until your edits are saved, because both
 use the saved chart.
 

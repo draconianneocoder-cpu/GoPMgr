@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { baselineLabel } from '../../baseline-label';
   import { explainTooLarge } from '../../chart-conflict.svelte';
   import { compactJSON } from '../../json-text';
+  import { createDraftGuard } from '../../draft-guard';
   import { METHODOLOGIES } from '../../methodologies';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import Tabs from '../Tabs.svelte';
@@ -29,10 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StaleSaveNotice from '../StaleSaveNotice.svelte';
   import { StaleSave, withStoredFields } from '../../stale-save.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
-  import RecoveryCodesPanel from '../auth/RecoveryCodesPanel.svelte';
-  import RecoveryCodesGate from '../auth/RecoveryCodesGate.svelte';
   import ProjectRepairPanel from './ProjectRepairPanel.svelte';
-  import { recoveryGateNeeded, type RecoveryGate } from '../../recovery-gate';
 
   // Tab grouping (docs/design/project-settings-tab-restructuring.md §3):
   // General binds to `draft`/save()/revert() below; the other four tabs
@@ -161,10 +159,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Database encryption state
   let encryptionState = $state<'unknown' | 'plaintext' | 'encrypted'>('unknown');
-  let encryptionBusy = $state(false);
-  let encryptionStatus = $state('');
   let encryptionError = $state('');
-  let encryptionBackupPath = $state('');
   // SEC-04 item 2: the unencrypted copy encryption keeps, offered for
   // deletion only while the encrypted project is open (the backend checks).
   let plaintextCopyPath = $state('');
@@ -224,6 +219,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let resourceCalendarBusy = $state(false);
   let resourceCalendarStatus = $state('');
   let resourceCalendarError = $state('');
+  // The calendar whose deletion is being confirmed.
+  let calendarToDelete = $state<ResourceCalendar | null>(null);
+  const calendarGuard = createDraftGuard(
+    () => JSON.stringify({ ...resourceCalendarDraft, updated_at: '' }),
+    saveResourceCalendar,
+    () => staleCalendar.reason || resourceCalendarError,
+    () => resourceCalendarBusy,
+  );
 
   type ScenarioDraft = {
     id: string;
@@ -281,12 +284,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let scenarioBusy = $state(false);
   let scenarioStatus = $state('');
   let scenarioError = $state('');
+  // False until the list was read, so that the page does not say there are
+  // none before that, or when reading it failed.
+  let scenariosListed = $state(false);
+  // The scenario whose deletion is being confirmed.
+  let scenarioToDelete = $state<Scenario | null>(null);
+  const scenarioGuard = createDraftGuard(
+    () => JSON.stringify({ ...scenarioDraft, updated_at: '' }),
+    saveScenario,
+    () => staleScenario.reason || scenarioError,
+    () => scenarioBusy,
+  );
   let scenarioCopyBusy = $state(false);
   let scenarioCopyStatus = $state('');
   let scenarioCopyError = $state('');
   let scenarioChartEditBusy = $state(false);
   let scenarioChartEditStatus = $state('');
   let scenarioChartEditError = $state('');
+  const scenarioChartGuard = createDraftGuard(
+    () => JSON.stringify({ ...scenarioChartDraft, updated_at: '' }),
+    saveScenarioChart,
+    () => staleScenarioChart.reason || scenarioChartEditError,
+    () => scenarioChartEditBusy,
+  );
   let scenarioPromotionBusy = $state('');
   let scenarioPromotionName = $state('');
   let scenarioPromotionStatus = $state('');
@@ -296,6 +316,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let scenarioCompareError = $state('');
 
   onMount(async () => {
+    // Before the first answer, because text can be typed as soon as the
+    // details show, and the user can leave before the rest has loaded.
+    stopDirtyGuard = registerDetails();
+    for (const guard of [calendarGuard, scenarioGuard, scenarioChartGuard]) guard.arm();
     try {
       calendarPolicies = ((await desktopApi.ListCalendarPolicies()) ?? []).map((policy) => ({ ...policy, time_zones: policy.time_zones ?? [] }));
       if (calendarPolicies.length === 0) {
@@ -323,21 +347,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       fonts = ((await desktopApi.ListFonts()) ?? []).map(normaliseFont);
       defaultFont = (await desktopApi.GetDefaultFont()) ?? '';
-    } catch {
-      // non-fatal
+    } catch (err: any) {
+      fontError = t('projectSettings.fonts.loadFailed', { error: String(err?.message ?? err) });
     }
     await loadResourceCalendars();
     void loadChartKindNames();
     await loadScenarioSources();
     await loadScenarios();
     await loadEncryptionState();
+  });
+
+  function registerDetails() {
     // `updated_at` is server-stamped fresh on every UpdateProjectMeta
     // call (internal/db/project.go's UpsertProject), so a snapshot that
     // includes it never matches after even a fully successful save with no
     // further user edits — the shared guard's post-save hasDirty() recheck
     // would see a permanent, spurious diff and "Save and continue" would
     // never converge. Excluded here, not compared elsewhere.
-    stopDirtyGuard = autosave.register(
+    return autosave.register(
       () => JSON.stringify(draft && { ...draft, updated_at: '' }),
       () => {
         if (busy) throw new Error(STILL_SAVING);
@@ -346,7 +373,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       false,
       () => JSON.stringify(original && { ...original, updated_at: '' }),
     );
-  });
+  }
 
   async function saveOrExplain() {
     if (await save()) return true;
@@ -354,7 +381,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return false;
   }
 
-  onDestroy(() => stopDirtyGuard?.());
+  onDestroy(() => {
+    stopDirtyGuard?.();
+    for (const guard of [settingsGuard, calendarGuard, scenarioGuard, scenarioChartGuard]) guard.close();
+  });
+
+  // The answer can arrive after the user left and opened another project.
+  function showInSession(stored: ProjectMeta) {
+    if (session.project?.id === stored.id) session.project = stored;
+  }
 
   let dirty = $derived(
     draft !== null && original !== null && JSON.stringify(draft) !== JSON.stringify(original),
@@ -382,7 +417,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const merged = normaliseProjectMeta(await desktopApi.UpdateProjectMeta(savingDraft));
       const latestDraft = draft;
       original = merged;
-      session.project = merged;
+      showInSession(merged);
       staleProject.clear();
       if (latestDraft && JSON.stringify(latestDraft) !== JSON.stringify(savingDraft)) {
         draft = rebaseEditableChanges(merged, savingDraft, latestDraft, PROJECT_META_BACKEND_OWNED_KEYS);
@@ -406,7 +441,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function readStoredProject() {
     const stored = normaliseProjectMeta(await desktopApi.GetProjectMeta());
     original = stored;
-    session.project = stored;
+    showInSession(stored);
     return stored;
   }
 
@@ -433,6 +468,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   type StoredSettings = Awaited<ReturnType<typeof desktopApi.GetSettings>>;
   // The settings as stored when the form was filled or last saved.
   let settingsBase: StoredSettings;
+  // Until then the form shows defaults that are not the project's.
+  let settingsLoaded = $state(false);
+  const settingsGuard = createDraftGuard(
+    () => JSON.stringify([
+      exportTheme, autoRepair, certPath, signatureMethod, gpgKeyID, timestampEnabled,
+      tsaEndpoint, tsaPolicyOID, tsaRootCertPath, complianceMode,
+    ]),
+    saveExportSettings,
+    () => staleSettings.reason || settingsError,
+    () => settingsBusy || settingsResetting,
+  );
+
+  const settingsLocked = $derived(!settingsLoaded || settingsBusy || settingsResetting);
 
   async function readSettingsBase() {
     settingsBase = await desktopApi.GetSettings();
@@ -450,6 +498,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     tsaPolicyOID = s.tsa_policy_oid ?? '';
     tsaRootCertPath = s.tsa_root_cert_path ?? '';
     complianceMode = s.compliance_mode ?? false;
+    settingsLoaded = true;
+    settingsGuard.arm();
   }
 
   async function showStoredSettings() {
@@ -465,8 +515,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  async function saveExportSettings() {
-    if (settingsLoadError) return;
+  async function saveExportSettings(): Promise<boolean> {
+    if (!settingsLoaded) return false;
     settingsBusy = true;
     settingsStatus = '';
     settingsError = '';
@@ -488,13 +538,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
         compliance_mode: complianceMode,
       }, settingsBase);
       staleSettings.clear();
+      settingsGuard.arm();
       settingsStatus = 'Saved.';
+      return true;
     } catch (err: any) {
       if (!staleSettings.note(err)) settingsError = `Save failed: ${err}`;
+      return false;
     } finally {
       settingsBusy = false;
     }
   }
+
+  let resetConfirming = $state(false);
 
   async function resetProjectSettings() {
     settingsResetting = true;
@@ -514,6 +569,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       settingsError = `Reset failed: ${err}`;
     } finally {
       settingsResetting = false;
+      resetConfirming = false;
     }
   }
 
@@ -581,16 +637,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     await refreshPlaintextCopy();
     if (deleted) {
-      encryptionBackupPath = '';
       // The Delete button is gone; keep focus somewhere meaningful.
       copyStatusEl?.focus();
     }
   }
 
   async function loadEncryptionState() {
-    encryptionStatus = '';
     encryptionError = '';
-    encryptionBackupPath = '';
     copyDeleteStatus = '';
     copyDeleteError = '';
     if (!session.projectPath) {
@@ -608,61 +661,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     await refreshPlaintextCopy();
   }
 
-  async function encryptDatabase() {
-    if (!session.projectPath) {
-      encryptionError = 'Open this project from the project list before encrypting the database.';
-      return;
-    }
-    if (recoveryCodesPending) {
-      encryptionError = 'Save or discard your new recovery codes first.';
-      return;
-    }
-    encryptionBusy = true;
-    encryptionStatus = '';
-    encryptionError = '';
-    encryptionBackupPath = '';
-    // Encrypting needs a way back in: show the gate instead when the user
-    // has no working recovery codes and has not accepted going without.
-    encryptGate = await recoveryGateNeeded();
-    if (encryptGate) {
-      encryptionBusy = false;
-      return;
-    }
-    try {
-      const backupPath = await desktopApi.EncryptProjectAtRest(session.projectPath);
-      encryptionBackupPath = backupPath;
-      encryptionState = 'encrypted';
-      encryptionStatus = 'Database encrypted.';
-    } catch (err: any) {
-      // The backend refuses when codes changed since the check; ask again.
-      encryptGate = await recoveryGateNeeded();
-      if (!encryptGate) encryptionError = String(err?.message ?? err);
-      encryptionBusy = false;
-      return;
-    }
-    // Encrypting closes the project; open it again, encrypted, so the rest
-    // of GoPMgr keeps working on it. Its copy is offered for deletion only
-    // after this open succeeds.
-    try {
-      session.project = await desktopApi.OpenProject(session.projectPath);
-      await refreshPlaintextCopy();
-    } catch (err: any) {
-      encryptionError = t('projectSettings.encryption.reopenFailed', { error: String(err?.message ?? err) });
-      session.project = null;
-      session.projectPath = null;
-    } finally {
-      encryptionBusy = false;
-    }
-  }
-
-  // Called when the gate is satisfied: new codes were saved (the panel
-  // inside it is idle again) or the user accepted going without them.
-  function encryptAfterGate() {
-    encryptGate = null;
-    recoveryCodesPending = false;
-    void encryptDatabase();
-  }
-
   async function createBackup() {
     if (!session.projectPath) return;
     archiveBusy = true;
@@ -676,21 +674,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       archiveBusy = false;
     }
-  }
-
-  // New recovery codes go through the same password-checked, two-step flow
-  // as App Settings (RecoveryCodesPanel): the old codes keep working until
-  // the new ones are confirmed as saved. EncryptProjectAtRest checks again
-  // for legacy codes, so backing out still leaves encryption refused.
-  // True while the panel shows new codes the user has not saved yet:
-  // encrypting then would leave them without codes that work.
-  let recoveryCodesPending = $state(false);
-  // Set while the "save a way back in" step is shown for an Encrypt click.
-  let encryptGate = $state<RecoveryGate | null>(null);
-
-  function recoveryCodesRenewed() {
-    encryptionError = '';
-    encryptionStatus = 'New recovery codes are in use. You can encrypt the database now.';
   }
 
   // A cancelled picker returns an empty path, so an error here is a real
@@ -738,7 +721,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       defaultFont = fi.name;
       fontStatus = `Imported "${fi.name}" and selected it. Choose Apply font to use it.`;
     } catch (err: any) {
-      fontError = `Import failed: ${err}`;
+      // Closing the picker is not a failure.
+      if (String(err?.message ?? err) !== 'no file selected') fontError = `Import failed: ${err}`;
     } finally {
       fontBusy = false;
     }
@@ -850,6 +834,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       created_at: c.created_at,
       updated_at: c.updated_at,
     };
+    calendarGuard.arm();
     staleCalendar.clear();
     resourceCalendarStatus = '';
     resourceCalendarError = '';
@@ -857,12 +842,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function resetResourceCalendarDraft() {
     resourceCalendarDraft = emptyResourceCalendarDraft();
+    calendarGuard.arm();
     staleCalendar.clear();
     resourceCalendarStatus = '';
     resourceCalendarError = '';
   }
 
-  async function saveResourceCalendar() {
+  async function saveResourceCalendar(): Promise<boolean> {
     resourceCalendarBusy = true;
     resourceCalendarStatus = '';
     resourceCalendarError = '';
@@ -897,9 +883,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
         saved,
       ].sort((a, b) => `${a.resource}${a.name}`.localeCompare(`${b.resource}${b.name}`));
       resourceCalendarDraft = emptyResourceCalendarDraft();
+      calendarGuard.arm();
       resourceCalendarStatus = 'Saved.';
+      return true;
     } catch (err: any) {
       if (!staleCalendar.note(err)) resourceCalendarError = `Save failed: ${err?.message ?? err}`;
+      return false;
     } finally {
       resourceCalendarBusy = false;
     }
@@ -935,6 +924,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       resourceCalendarError = `Delete failed: ${err}`;
     } finally {
       resourceCalendarBusy = false;
+      calendarToDelete = null;
     }
   }
 
@@ -943,6 +933,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       const loaded = (await desktopApi.ListScenarios()) ?? [];
       scenarios = loaded;
+      scenariosListed = true;
       normalizeScenarioCopyDraft(loaded, scenarioSourceCharts);
       await loadScenarioChartCopies(loaded);
     } catch (err: any) {
@@ -1059,6 +1050,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       is_active: s.is_active,
       updated_at: s.updated_at,
     };
+    scenarioGuard.arm();
     staleScenario.clear();
     scenarioStatus = '';
     scenarioError = '';
@@ -1066,12 +1058,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function resetScenarioDraft() {
     scenarioDraft = emptyScenarioDraft();
+    scenarioGuard.arm();
     staleScenario.clear();
     scenarioStatus = '';
     scenarioError = '';
   }
 
-  async function saveScenario() {
+  async function saveScenario(): Promise<boolean> {
     scenarioBusy = true;
     scenarioStatus = '';
     scenarioError = '';
@@ -1101,12 +1094,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
         scenarioCopyDraft = { ...scenarioCopyDraft, scenario_id: saved.id };
       }
       scenarioDraft = emptyScenarioDraft();
+      scenarioGuard.arm();
       scenarioStatus = 'Saved.';
       // Making one active changed the others as stored; an edit of one of
       // them has to start from that.
       if (saved.is_active) await loadScenarios();
+      return true;
     } catch (err: any) {
       if (!staleScenario.note(err)) scenarioError = `Save failed: ${err?.message ?? err}`;
+      return false;
     } finally {
       scenarioBusy = false;
     }
@@ -1129,6 +1125,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (stored) scenarioDraft.updated_at = stored.updated_at; // else saving says it is deleted
   }
 
+  const scenarioDeleteText = $derived.by(() => {
+    if (!scenarioToDelete) return '';
+    const { id, name } = scenarioToDelete;
+    const count = scenarioCopiesFor(id).length;
+    return count
+      ? t('projectSettings.scenario.deleteBody', { name, count })
+      : t('projectSettings.scenario.deleteBodyEmpty', { name });
+  });
+
   async function deleteScenario(id: string) {
     scenarioBusy = true;
     scenarioStatus = '';
@@ -1140,12 +1145,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
       delete remainingCopies[id];
       scenarioChartCopies = remainingCopies;
       if (scenarioDraft.id === id) resetScenarioDraft();
+      // Its copies are deleted with it, also one that is being edited.
+      if (scenarioChartDraft.scenario_id === id) cancelScenarioChartEdit();
       normalizeScenarioCopyDraft(scenarios, scenarioSourceCharts);
       scenarioStatus = 'Deleted.';
     } catch (err: any) {
       scenarioError = `Delete failed: ${err}`;
     } finally {
       scenarioBusy = false;
+      scenarioToDelete = null;
     }
   }
 
@@ -1192,6 +1200,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function showStoredScenarioChart(id = scenarioChartDraft.id) {
     // The backend keeps the copy's baseline whatever a save sends.
     scenarioChartDraft = { ...(await desktopApi.GetScenarioChart(id)), baseline_data: '' };
+    scenarioChartGuard.arm();
     staleScenarioChart.clear();
   }
 
@@ -1203,12 +1212,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function cancelScenarioChartEdit() {
     staleScenarioChart.clear();
     scenarioChartDraft = emptyScenarioChartDraft();
+    scenarioChartGuard.arm();
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
   }
 
-  async function saveScenarioChart() {
-    if (!scenarioChartDraft.id) return;
+  async function saveScenarioChart(): Promise<boolean> {
+    if (!scenarioChartDraft.id) return false;
     scenarioChartEditBusy = true;
     scenarioChartEditStatus = '';
     scenarioChartEditError = '';
@@ -1231,11 +1241,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       delete remainingComparisons[saved.id];
       scenarioComparisons = remainingComparisons;
       scenarioChartDraft = emptyScenarioChartDraft();
+      scenarioChartGuard.arm();
       scenarioChartEditStatus = 'Scenario edits saved.';
+      return true;
     } catch (err: any) {
-      if (staleScenarioChart.note(err)) return;
+      if (staleScenarioChart.note(err)) return false;
       const shown: any = explainTooLarge(err);
       scenarioChartEditError = `Save failed: ${shown?.message ?? shown}`;
+      return false;
     } finally {
       scenarioChartEditBusy = false;
     }
@@ -1275,6 +1288,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     scenarioCompareError = '';
     try {
       const variances = await desktopApi.CompareScenarioChart(chart.id);
+      // The copy was saved or deleted meanwhile, so this describes the one before.
+      if (!scenarioCopiesFor(chart.scenario_id).includes(chart)) return;
       scenarioComparisons = { ...scenarioComparisons, [chart.id]: definedEntries(variances) };
     } catch (err: any) {
       scenarioCompareError = `Comparison failed: ${err?.message ?? err}`;
@@ -1538,14 +1553,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   </div>
                   <div class="flex items-start gap-2 md:justify-end">
                     <button
-                      onclick={() => editScenario(scenario)}
+                      onclick={() => scenarioGuard.replace(() => editScenario(scenario))}
                       disabled={scenarioBusy}
                       class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded"
                     >
                       Edit
                     </button>
                     <button
-                      onclick={() => deleteScenario(scenario.id)}
+                      onclick={() => (scenarioToDelete = scenario)}
                       disabled={scenarioBusy}
                       class="text-xs bg-red-950/60 hover:bg-red-900/70 disabled:opacity-50 text-red-100 px-3 py-1 rounded border border-red-900/70"
                     >
@@ -1555,13 +1570,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 </div>
               {/each}
             </div>
-          {:else}
+          {:else if scenariosListed}
             <p class="text-xs text-slate-500 border border-slate-800 rounded bg-slate-900/40 p-3">
               No what-if scenarios yet.
             </p>
           {/if}
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <ConfirmDialog
+            open={scenarioToDelete !== null}
+            title={t('projectSettings.scenario.deleteTitle')}
+            message={scenarioDeleteText}
+            confirmLabel={t('common.delete')}
+            busy={scenarioBusy}
+            onConfirm={() => { if (scenarioToDelete) void deleteScenario(scenarioToDelete.id); }}
+            onCancel={() => (scenarioToDelete = null)}
+          />
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3" inert={scenarioBusy}>
             <label class="block">
               <span class="text-xs text-slate-500 uppercase">Scenario name</span>
               <input
@@ -1611,7 +1636,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {scenarioBusy ? 'Saving…' : scenarioDraft.id ? 'Update scenario' : 'Add scenario'}
             </button>
             <button
-              onclick={resetScenarioDraft}
+              onclick={() => scenarioGuard.replace(resetScenarioDraft)}
               disabled={scenarioBusy}
               class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2 rounded"
             >
@@ -1742,7 +1767,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                             Open editor
                           </button>
                           <button
-                            onclick={() => editScenarioChart(chart)}
+                            onclick={() => scenarioChartGuard.replace(() => editScenarioChart(chart))}
                             disabled={scenarioChartEditBusy}
                             class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded"
                           >
@@ -1807,7 +1832,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                               {scenarioChartEditBusy ? 'Saving…' : 'Save scenario edits'}
                             </button>
                             <button
-                              onclick={cancelScenarioChartEdit}
+                              onclick={() => scenarioChartGuard.replace(cancelScenarioChartEdit)}
                               disabled={scenarioChartEditBusy}
                               class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2 rounded"
                             >
@@ -1874,14 +1899,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                    </div>
                    <div class="flex gap-2 md:justify-end">
                      <button
-                       onclick={() => editResourceCalendar(calendar)}
+                       onclick={() => calendarGuard.replace(() => editResourceCalendar(calendar))}
                        disabled={resourceCalendarBusy}
                        class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded"
                      >
                        Edit
                      </button>
                      <button
-                       onclick={() => deleteResourceCalendar(calendar.id)}
+                       onclick={() => (calendarToDelete = calendar)}
                        disabled={resourceCalendarBusy}
                        class="text-xs bg-red-950/60 hover:bg-red-900/70 disabled:opacity-50 text-red-100 px-3 py-1 rounded border border-red-900/70"
                      >
@@ -1893,7 +1918,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
              </div>
            {/if}
 
-           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+           <ConfirmDialog
+             open={calendarToDelete !== null}
+             title={t('projectSettings.calendar.deleteTitle')}
+             message={t('projectSettings.calendar.deleteBody', { name: calendarToDelete?.name || calendarToDelete?.resource || '' })}
+             confirmLabel={t('common.delete')}
+             busy={resourceCalendarBusy}
+             onConfirm={() => { if (calendarToDelete) void deleteResourceCalendar(calendarToDelete.id); }}
+             onCancel={() => (calendarToDelete = null)}
+           />
+
+           <div class="grid grid-cols-1 md:grid-cols-2 gap-3" inert={resourceCalendarBusy}>
              <label class="block">
                <span class="text-xs text-slate-500 uppercase">Calendar name</span>
                <input
@@ -1972,7 +2007,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                    : 'Add calendar'}
              </button>
              <button
-               onclick={resetResourceCalendarDraft}
+               onclick={() => calendarGuard.replace(resetResourceCalendarDraft)}
                disabled={resourceCalendarBusy}
                class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2 rounded"
              >
@@ -2039,46 +2074,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
                      : 'Unknown'}
                </p>
              </div>
-             {#if encryptionState === 'plaintext'}
-               <button
-                 onclick={encryptDatabase}
-                 disabled={encryptionBusy || recoveryCodesPending || encryptGate !== null}
-                 class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
-               >
-                 {encryptionBusy ? 'Encrypting…' : 'Encrypt database'}
-               </button>
-             {:else}
-               <button
-                 onclick={loadEncryptionState}
-                 disabled={encryptionBusy}
-                 class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2 rounded"
-               >
-                 Refresh
-               </button>
-             {/if}
+             <button
+               onclick={loadEncryptionState}
+               class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-4 py-2 rounded"
+             >
+               Refresh
+             </button>
            </div>
 
-           {#if encryptionState === 'plaintext'}
-             <p class="text-xs text-slate-400">
-               Encryption keeps project rows in a SQLCipher database and retains a plaintext backup
-               beside the project file.
-             </p>
-             {#if recoveryCodesPending}
-               <p class="text-xs text-amber-300">Save or discard your new recovery codes before encrypting.</p>
-             {/if}
-           {/if}
-
-           {#if plaintextCopyPath || encryptionBackupPath}
+           {#if plaintextCopyPath}
              <!-- SEC-04: the kept copy is the whole project unencrypted, so say
                   so, and offer to delete it once the encrypted project is open. -->
              <p class="text-xs text-amber-300" data-testid="encryption-backup-notice">
-               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath || encryptionBackupPath }) as part, i (i)}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
+               {#each tParts('projectSettings.encryption.plaintextCopyKept', { path: plaintextCopyPath }) as part, i (i)}{#if part.param === 'path'}<span class="font-mono break-all">{part.text}</span>{:else}{part.text}{/if}{/each}
              </p>
-             {#if plaintextCopyPath}
-               <Button variant="danger" size="compact" onclick={() => (copyDeleteConfirming = true)} disabled={copyDeleteBusy}>
-                 {t('projectSettings.encryption.deleteCopy')}
-               </Button>
-             {/if}
+             <Button variant="danger" size="compact" onclick={() => (copyDeleteConfirming = true)} disabled={copyDeleteBusy}>
+               {t('projectSettings.encryption.deleteCopy')}
+             </Button>
            {/if}
            <p class="text-xs text-cyan-400 min-h-[1rem]" role="status" tabindex="-1" bind:this={copyStatusEl}>{copyDeleteStatus}</p>
            {#if copyDeleteError}
@@ -2093,25 +2105,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
              onConfirm={deletePlaintextCopy}
              onCancel={() => (copyDeleteConfirming = false)}
            />
-           {#if encryptionStatus}
-             <p class="text-xs text-cyan-400">{encryptionStatus}</p>
-           {/if}
            {#if encryptionError}
              <p class="text-xs text-red-400" role="alert">{encryptionError}</p>
-           {/if}
-           {#if encryptionState === 'plaintext' && encryptGate}
-             <RecoveryCodesGate
-               variant={encryptGate}
-               onready={encryptAfterGate}
-               oncancel={() => (encryptGate = null)}
-             />
-           {:else if encryptionState === 'plaintext'}
-             <div class="border-t border-slate-800 pt-3">
-               <RecoveryCodesPanel
-                 onrenewed={recoveryCodesRenewed}
-                 onpendingchange={(pending) => (recoveryCodesPending = pending)}
-               />
-             </div>
            {/if}
          </div>
        </section>
@@ -2192,6 +2187,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
            Export &amp; Signature Settings
          </h2>
          <div class="space-y-3">
+           <div class="space-y-3" inert={settingsLocked}>
            <label class="block">
              <span class="text-xs text-slate-500 uppercase">Export Theme</span>
              <select
@@ -2226,6 +2222,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
              <span class="text-sm text-slate-300">Verify tamper-evident audit trail on open</span>
            </label>
 
+           </div>
+
            <div class="space-y-2">
              <div class="flex flex-wrap gap-2">
                <button
@@ -2257,6 +2255,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
              {/if}
            </div>
 
+           <div inert={settingsLocked}>
            {#if signatureMethod === 'pades'}
            <div class="space-y-3">
              <div>
@@ -2383,6 +2382,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
              Exports remain unsigned for print, wet-signature, or external signing workflows.
            </p>
            {/if}
+           </div>
 
            {#if settingsLoadError}
              <div class="rounded border border-red-900/70 bg-red-950/30 p-3 text-xs text-red-200" role="alert">
@@ -2394,18 +2394,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
            {/if}
            <button
              onclick={saveExportSettings}
-             disabled={settingsBusy || settingsResetting || settingsLoadError !== ''}
+             disabled={settingsLocked}
              class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-1.5 rounded"
            >
              {settingsBusy ? 'Saving…' : 'Save export settings'}
            </button>
            <button
-             onclick={resetProjectSettings}
+             onclick={() => (resetConfirming = true)}
              disabled={settingsBusy || settingsResetting}
              class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold uppercase px-4 py-1.5 rounded"
            >
              {settingsResetting ? 'Resetting…' : 'Reset defaults'}
            </button>
+           <ConfirmDialog
+             open={resetConfirming}
+             title={t('projectSettings.reset.title')}
+             message={t('projectSettings.reset.body')}
+             confirmLabel={t('projectSettings.reset.confirm')}
+             busy={settingsResetting}
+             onConfirm={resetProjectSettings}
+             onCancel={() => (resetConfirming = false)}
+           />
 
            {#if settingsStatus}
              <p class="text-xs text-cyan-400">{settingsStatus}</p>

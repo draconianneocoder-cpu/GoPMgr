@@ -404,3 +404,63 @@ describe('a timeline that cannot be loaded', () => {
     expect(getByText('1 event')).toBeInTheDocument();
   });
 });
+
+describe('moving an event', () => {
+  const end: TimelineEntry = { ...editableEntry, kind: 'project_end', title: 'Project end', date: '2026-04-15T00:00:00Z', edit_field: 'end_date' };
+
+  // jsdom has neither layout nor pointer capture. The strip is 1100 units wide,
+  // so one unit is one pixel here, and 90 days take 0.9 * 890 = 801 of them.
+  async function strip(last = end) {
+    app.BuildTimeline = vi.fn(async () => [editableEntry, last]);
+    app.MoveTimelineEntry = vi.fn(async () => [editableEntry, end]);
+    const ui = render(TimelineView);
+    const marker = await ui.findByRole('button', { name: 'Project start 2026-01-15' });
+    const svg = ui.getByRole('application') as unknown as SVGSVGElement;
+    Object.assign(svg, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() });
+    svg.getBoundingClientRect = () => ({ left: 0, width: 1100 }) as DOMRect;
+    const drag = async (from: number, to: number) => {
+      await fireEvent.pointerDown(marker, { clientX: from, pointerId: 1 });
+      await fireEvent.pointerMove(svg, { clientX: to, pointerId: 1 });
+      await fireEvent.pointerUp(svg, { clientX: to, pointerId: 1 });
+    };
+    return { ui, marker, drag };
+  }
+
+  it('by dragging moves it as many days as the pointer travelled, wherever it was grabbed', async () => {
+    const { drag } = await strip();
+    // The label, far to the right of the marker, can be grabbed too.
+    await drag(300, 389);
+    expect(app.MoveTimelineEntry).toHaveBeenCalledExactlyOnceWith('project_start', 'p1', '2026-01-25');
+  });
+
+  it('does not happen on a click that did not move the pointer', async () => {
+    // Ten years, so two pixels are more than a week.
+    const { drag } = await strip({ ...end, date: '2036-01-15T00:00:00Z' });
+    await drag(300, 300);
+    await drag(300, 302);
+    expect(app.MoveTimelineEntry).not.toHaveBeenCalled();
+  });
+
+  it('with a held arrow key waits for each move, so none starts from an old date', async () => {
+    const { ui, marker } = await strip();
+    let moved!: (entries: TimelineEntry[]) => void;
+    app.MoveTimelineEntry = vi.fn(() => new Promise((resolve) => { moved = resolve; }));
+    await fireEvent.keyDown(marker, { key: 'ArrowRight' });
+    await fireEvent.keyDown(marker, { key: 'ArrowRight' });
+    expect(app.MoveTimelineEntry).toHaveBeenCalledOnce();
+    expect(ui.getByLabelText('Project end date')).toBeDisabled();
+    moved([{ ...editableEntry, date: '2026-01-16T00:00:00Z' }, end]);
+    await waitFor(() => expect(ui.getByLabelText('Project end date')).toBeEnabled());
+  });
+
+  it('shows the stored date again when the typed one was refused or cleared', async () => {
+    const { ui } = await strip();
+    app.MoveTimelineEntry = vi.fn(async () => { throw new Error('start is after the end'); });
+    const box = ui.getByLabelText('Project start date');
+    await fireEvent.change(box, { target: { value: '2026-09-01' } });
+    await ui.findByText(/Move failed/);
+    await waitFor(() => expect(box).toHaveValue('2026-01-15'));
+    await fireEvent.change(box, { target: { value: '' } });
+    await waitFor(() => expect(box).toHaveValue('2026-01-15'));
+  });
+});

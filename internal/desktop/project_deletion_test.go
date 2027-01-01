@@ -188,6 +188,11 @@ func TestDeleteProjectKeepsProjectWhenLogUnavailable(t *testing.T) {
 	if _, err := os.Stat(file.Path); err != nil {
 		t.Fatalf("project removed without a record: %v", err)
 	}
+	// It was open, and a failed deletion leaves it closed, so the project list
+	// must not keep naming it as the open project.
+	if _, err := app.GetProjectMeta(); err == nil {
+		t.Fatal("the project is still open after a failed deletion")
+	}
 }
 
 // Opening the log is not enough: if the "requested" entry cannot be written,

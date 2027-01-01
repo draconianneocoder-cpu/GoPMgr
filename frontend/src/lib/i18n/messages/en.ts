@@ -881,10 +881,35 @@ export const en = {
     'Under Schedule audits, add the quality audit of a CPM chart and choose its thresholds and status date. The audit runs when you export, so the PDF shows the schedule as stored then, and the manifest records the chart revision and inputs it read. Signed exports can include one; certified reports cannot.',
   'projectPicker.restore.done':
     'Backup restored. Signing is switched off in a restored project. Set it up again in Project Settings if you need it.',
+  'projectOpen.opening': 'Opening…',
+  'launchpad.leave': 'Create the project, or discard the name and description typed for it.',
+  'encryptOffer.title': '{name} is not encrypted',
+  'encryptOffer.body':
+    'GoPMgr opens only encrypted projects. Encrypt this one to open it. Its unencrypted copy is kept beside it until you delete the copy in Project Settings, under Data Protection.',
+  'encryptOffer.confirm': 'Encrypt and open',
+  'encryptOffer.busy': 'Encrypting…',
+  'encryptOffer.failed': 'The project was not encrypted: {error}',
+  'encryptOffer.notOpened': 'The project was encrypted but did not open: {error}. Try to open it again from the list.',
+  'encryptOffer.done':
+    'Project encrypted. An unencrypted copy is at {path}. Delete it in Project Settings, under Data Protection, when you no longer need it.',
   'projectSettings.exportSettings.loadFailed':
     'Could not load the export and signing settings: {error}. Saving them is off until they load, so the stored settings are not overwritten.',
   'projectSettings.exportSettings.retry': 'Retry',
+  'projectSettings.reset.title': 'Reset the export and signing settings?',
+  'projectSettings.reset.body':
+    'This replaces this project’s export, signing, timestamp and audit settings and its document font with the defaults, including anything typed here and not saved.',
+  'projectSettings.reset.confirm': 'Reset defaults',
+  'projectSettings.fonts.loadFailed': 'Could not load the document fonts: {error}',
+  'projectSettings.scenario.deleteTitle': 'Delete this scenario?',
+  'projectSettings.scenario.deleteBodyEmpty': 'This deletes “{name}”, which has no copied charts.',
+  'projectSettings.scenario.deleteBody': {
+    one: 'This deletes “{name}” and its {count} copied chart. The project’s own charts stay as they are.',
+    other: 'This deletes “{name}” and its {count} copied charts. The project’s own charts stay as they are.',
+  },
+  'projectSettings.calendar.deleteTitle': 'Delete this resource calendar?',
+  'projectSettings.calendar.deleteBody': 'This deletes the calendar “{name}”. Leveling then no longer uses its capacity.',
   'projectSettings.exportSettings.pickFailed': 'Could not open the file picker: {error}',
+  'dashboard.sign.settingsFailed': 'Could not read the stored signing settings: {error}',
   'dashboard.agile.toggleFailed': 'Could not change the Software-Dev Pack: {error}',
   'projectSettings.backup.includeCert': 'Include my signing certificate file in this backup',
   'projectSettings.backup.includeCertHelp':
@@ -906,8 +931,6 @@ export const en = {
   'projectSettings.encryption.deleteCopyConfirm': 'Delete the copy',
   'projectSettings.encryption.copyDeleted': 'The unencrypted copy was deleted.',
   'projectSettings.encryption.copyDeleteFailed': 'The unencrypted copy was kept: {error}',
-  'projectSettings.encryption.reopenFailed':
-    'The project was encrypted but did not open again: {error}. Open it from the project list. Its unencrypted copy is kept.',
   // A newer build this Mac's macOS is too old to open; it is not offered.
   'appSettings.update.needsNewerMacOS':
     'GoPMgr {latest} needs macOS {required} or later. This Mac runs macOS {running}.',
