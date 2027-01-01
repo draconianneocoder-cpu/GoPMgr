@@ -29,7 +29,9 @@ import SigmaVoCCTQ from './sigma/SigmaVoCCTQ.svelte';
 const desktopApiMock = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../desktop-api', () => ({ get desktopApi() { return desktopApiMock.current; } }));
 
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
+// A stored record: an object, or a list of them.
+type Stored = Json | Json[];
 type UI = ReturnType<typeof render>;
 
 const day = (n: number) => `2026-12-01T00:00:${String(n).padStart(2, '0')}Z`;
@@ -37,13 +39,13 @@ const day = (n: number) => `2026-12-01T00:00:${String(n).padStart(2, '0')}Z`;
 // Store is the stored record, with the backend's check: a save has to start
 // from the record as it is stored, known by its marker or by its content.
 class Store {
-  record: any;
+  record: Stored | null;
   failNext = '';
   #changes = 1;
-  constructor(record: any, readonly marker?: 'version' | 'updated_at', readonly notFound = '') {
+  constructor(record: Stored, readonly marker?: 'version' | 'updated_at', readonly notFound = '') {
     this.record = this.#mark(structuredClone(record));
   }
-  #mark(record: any) {
+  #mark(record: Stored): Stored {
     if (!this.marker) return record;
     this.#changes += 1;
     return { ...record, [this.marker]: this.marker === 'version' ? this.#changes : day(this.#changes) };
@@ -53,21 +55,21 @@ class Store {
     return structuredClone(this.record);
   };
   list = async () => (this.record ? [structuredClone(this.record)] : []);
-  save = async (next: any, base?: any) => {
+  save = async (next: Stored, base?: unknown) => {
     const failure = this.failNext;
     this.failNext = '';
     if (failure) throw new Error(failure);
     if (!this.record) throw new Error(`this record was deleted in another window since you opened it, so your changes were not saved: ${this.notFound}`);
     const current = this.marker
-      ? next[this.marker] === this.record[this.marker]
+      ? (next as Json)[this.marker] === (this.record as Json)[this.marker]
       : JSON.stringify(base) === JSON.stringify(this.record);
     if (!current) throw new Error('this record was changed in another window since you opened it, so your changes were not saved');
     this.record = this.#mark(structuredClone(next));
     return structuredClone(this.record);
   };
   // Another window's save.
-  change(edit: (record: any) => void) {
-    const next = structuredClone(this.record);
+  change(edit: (record: Stored) => void) {
+    const next = structuredClone(this.record!);
     edit(next);
     this.record = this.#mark(next);
   }
@@ -77,14 +79,14 @@ interface Form {
   name: string;
   store: () => Store;
   api: (store: Store) => Json;
-  component: Component<any>;
+  component: unknown;
   props?: (store: Store) => Json;
   // Steps from the screen to the open form.
   open?: (ui: UI) => Promise<unknown>;
   field: string | RegExp;
   save: string | RegExp;
-  set: (record: any, text: string) => void;
-  get: (record: any) => string;
+  set: (record: Stored, text: string) => void;
+  get: (record: Stored | null) => string;
   // The form is not part of the unsaved-changes prompt.
   unguarded?: true;
   // Saving closes the form.
@@ -93,13 +95,14 @@ interface Form {
 }
 
 const named = (key: string) => ({
-  set: (record: any, text: string) => { record[key] = text; },
-  get: (record: any) => record[key] as string,
+  set: (record: Stored, text: string) => { (record as Json)[key] = text; },
+  get: (record: Stored | null) => (record as Json)[key] as string,
 });
 const firstNamed = (key: string) => ({
-  set: (record: any, text: string) => { record[0][key] = text; },
-  get: (record: any) => record[0][key] as string,
+  set: (record: Stored, text: string) => { (record as Json[])[0][key] = text; },
+  get: (record: Stored | null) => (record as Json[])[0][key] as string,
 });
+const entriesOf = (record: Stored | null) => (record as { entries: Json[] }).entries;
 const click = async (ui: UI, name: string | RegExp) => fireEvent.click(await ui.findByRole('button', { name }));
 const tab = (name: string) => async (ui: UI) => fireEvent.click(await ui.findByRole('tab', { name }));
 
@@ -114,7 +117,7 @@ const sigmaApi = (phase: string): Json => ({
   SigmaGetVoC: async () => ({ project_id: 'sig-1', entries: [] }),
 });
 // Sigma saves name the project first.
-const sigmaSave = (store: Store) => (_project: string, next: unknown, base: unknown) => store.save(next, base);
+const sigmaSave = (store: Store) => (_project: string, next: Stored, base: unknown) => store.save(next, base);
 const settingsApi = (): Json => ({
   ListCalendarPolicies: async () => [], GetProjectMeta: async () => ({ ...project }), GetSettings: async () => ({ export_theme: 'modern' }),
   ListFonts: async () => [], GetDefaultFont: async () => '', ListResourceCalendars: async () => [], ListChartSummaries: async () => [],
@@ -227,7 +230,7 @@ const forms: Form[] = [
   },
   {
     name: 'voice of the customer', component: SigmaVoCCTQ, field: /customer need/i, save: 'Save',
-    set: (r, text) => { r.entries[0].customer_need = text; }, get: (r) => r.entries[0].customer_need,
+    set: (r, text) => { entriesOf(r)[0].customer_need = text; }, get: (r) => entriesOf(r)[0].customer_need as string,
     store: () => new Store({ project_id: 's1', entries: [{ id: 'v1', customer_need: 'First', ctq: '', lower_spec: 0, upper_spec: 0, measurement: '', data_collection: '', priority: 3, source: '' }] }),
     api: (s) => ({ SigmaGetVoC: s.get, SigmaSaveVoC: sigmaSave(s) }),
     props: () => ({ projectID: 's1' }),
@@ -249,7 +252,7 @@ afterEach(() => {
 async function openForm(form: Form) {
   const store = form.store();
   desktopApiMock.current = form.api(store);
-  const ui = render(form.component, { props: form.props?.(store) ?? {} });
+  const ui = render(form.component as Component<Json>, { props: form.props?.(store) ?? {} });
   await form.open?.(ui);
   const field = () => ui.findByLabelText(form.field);
   await waitFor(async () => expect(await field()).toHaveValue('First'));
