@@ -19,7 +19,7 @@ label = "docs/branding.md"
 url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/2272ac482a21db449818fb257badfd950497bb89/docs/branding.md"
 [[params.sources]]
 label = "docs/user-guide.md"
-url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/439b9787daf5e037fd692e3f2fd47db71b1b7a62/docs/user-guide.md"
+url = "https://github.com/draconianneocoder-cpu/GoPMgr/blob/7c971f1c850d2821192e5618958940fc4a71206a/docs/user-guide.md"
 +++
 
 <!--
@@ -31,7 +31,7 @@ SPDX-License-Identifier: GFDL-1.3-or-later
 
 GoPMgr brings critical-path scheduling, cost control, earned value and archival reporting into a local-first desktop application. The source is under active development; the published installers are an older alpha released for limited evaluation.
 
-Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/439b9787daf5e037fd692e3f2fd47db71b1b7a62/docs/user-guide.md#portfolio-and-dashboard), follow [getting started](docs/getting-started/), or review the [evaluation release and its limits](downloads/) before choosing an installer.
+Read about project budgets, committed costs and earned value in the [canonical user guide](https://github.com/draconianneocoder-cpu/GoPMgr/blob/7c971f1c850d2821192e5618958940fc4a71206a/docs/user-guide.md#portfolio-and-dashboard), follow [getting started](docs/getting-started/), or review the [evaluation release and its limits](downloads/) before choosing an installer.
 
 ## Local-first, with clear limits
 
