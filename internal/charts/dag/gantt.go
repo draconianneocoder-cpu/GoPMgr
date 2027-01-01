@@ -43,6 +43,8 @@ type GanttDep struct {
 	From  string `json:"from"`
 	To    string `json:"to"`
 	Label string `json:"label,omitempty"`
+	// UnreadLabel is as in EdgeLayout.
+	UnreadLabel string `json:"unread_label,omitempty"`
 }
 
 // GanttLayout is the frontend-/pdfrender-ready Gantt shape.
@@ -135,7 +137,7 @@ func ganttFromDoc(doc LayeredDocument, tasks map[string]*kernel.Task, anchored b
 		return layout.Rows[i].ID < layout.Rows[j].ID
 	})
 	for _, e := range doc.Edges {
-		layout.Deps = append(layout.Deps, GanttDep(e))
+		layout.Deps = append(layout.Deps, GanttDep{From: e.From, To: e.To, Label: e.Label, UnreadLabel: unreadLabel(e.Label)})
 	}
 	return layout
 }

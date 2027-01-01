@@ -29,7 +29,7 @@ func LayoutCPM(doc LayeredDocument) (Layout, error) {
 	}
 	kernel.DetectOverallocations(tasks, kernel.ResourceCapacityPlan{}, nil)
 	copyCPMResults(doc, tasks)
-	return LayoutLayered(doc, DefaultLayeredOptions())
+	return layoutCPMBoxes(doc)
 }
 
 // scheduleWithoutDates runs the CPM passes on a document without a project
@@ -62,7 +62,20 @@ func LayoutCPMScheduledWithPlan(doc LayeredDocument, projectStart time.Time, isW
 	kernel.DetectOverallocations(tasks, plan, nil)
 	kernel.AnchorSchedule(tasks, projectStart, isWorkday)
 	copyCPMResults(doc, tasks)
-	return LayoutLayered(doc, DefaultLayeredOptions())
+	return layoutCPMBoxes(doc)
+}
+
+// layoutCPMBoxes places the boxes and names the link labels the schedule
+// could not read.
+func layoutCPMBoxes(doc LayeredDocument) (Layout, error) {
+	out, err := LayoutLayered(doc, DefaultLayeredOptions())
+	if err != nil {
+		return Layout{}, err
+	}
+	for i, e := range doc.Edges { // LayoutLayered keeps the edges in order
+		out.Edges[i].UnreadLabel = unreadLabel(e.Label)
+	}
+	return out, nil
 }
 
 // scheduleCPM runs the kernel's CPM passes and restores the working days
@@ -162,12 +175,26 @@ func copyCPMResults(doc LayeredDocument, tasks map[string]*kernel.Task) {
 // lag, which matches the historic behaviour of unlabeled edges. A
 // bare "+2" / "-1" is FS with that lag.
 func ParseLinkLabel(label string) (kernel.LinkType, float64) {
+	typ, lag, _ := readLinkLabel(label)
+	return typ, lag
+}
+
+// unreadLabel is label when ParseLinkLabel falls back because it cannot read
+// it, and "" otherwise.
+func unreadLabel(label string) string {
+	if _, _, ok := readLinkLabel(label); !ok {
+		return label
+	}
+	return ""
+}
+
+func readLinkLabel(label string) (typ kernel.LinkType, lag float64, ok bool) {
 	s := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(label), " ", ""))
 	if s == "" {
-		return kernel.FinishToStart, 0
+		return kernel.FinishToStart, 0, true
 	}
 
-	typ := kernel.FinishToStart
+	typ = kernel.FinishToStart
 	switch {
 	case strings.HasPrefix(s, "FS"):
 		s = s[2:]
@@ -180,18 +207,18 @@ func ParseLinkLabel(label string) (kernel.LinkType, float64) {
 	}
 
 	if s == "" {
-		return typ, 0
+		return typ, 0, true
 	}
 	if s[0] != '+' && s[0] != '-' {
 		// Unrecognised suffix (or a label that never was a link spec,
 		// e.g. a free-text annotation): fail soft to FS+0.
-		return kernel.FinishToStart, 0
+		return kernel.FinishToStart, 0, false
 	}
 	lag, err := strconv.ParseFloat(s, 64)
 	if err != nil {
-		return kernel.FinishToStart, 0
+		return kernel.FinishToStart, 0, false
 	}
-	return typ, lag
+	return typ, lag, true
 }
 
 // FormatLinkLabel is ParseLinkLabel's inverse: it renders a typed

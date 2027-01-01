@@ -305,14 +305,17 @@ func (a *App) DeleteDocument(id string) error {
 }
 
 // reportService is the combined-report service for the open project: linked
-// charts get their earned value, and schedule-audit sections run the PS-02
+// charts get their earned value and are laid out as their editors show them, and schedule-audit sections run the PS-02
 // audit with the same inputs as AuditSchedule.
 func reportService(d *db.Database) reporting.Service {
 	return reporting.Service{
 		Database:     d,
 		ResolveEVM:   resolvedEVMForCharts,
 		ResolveAudit: reportAuditResolver(d),
-		AppVersion:   update.CurrentVersion,
+		LayoutChart: func(proj db.Project, rc documents.ResolvedChart) (charts.LayoutResult, error) {
+			return layoutChartForProject(d, db.Chart{Kind: rc.Kind, Title: rc.Title, Data: rc.Data}, proj)
+		},
+		AppVersion: update.CurrentVersion,
 	}
 }
 

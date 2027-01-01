@@ -120,7 +120,9 @@
       "dir": "internal/charts",
       "imported_by_internal": [
         "gopmgr/internal/charts/pdfrender",
-        "gopmgr/internal/desktop"
+        "gopmgr/internal/desktop",
+        "gopmgr/internal/documents",
+        "gopmgr/internal/reporting"
       ],
       "imports_internal": [
         "gopmgr/internal/charts/dag",
@@ -353,6 +355,7 @@
         "gopmgr/internal/templates"
       ],
       "imports_internal": [
+        "gopmgr/internal/charts",
         "gopmgr/internal/charts/pdfrender",
         "gopmgr/internal/fonts",
         "gopmgr/internal/kernel",
@@ -605,6 +608,7 @@
         "gopmgr/internal/desktop"
       ],
       "imports_internal": [
+        "gopmgr/internal/charts",
         "gopmgr/internal/db",
         "gopmgr/internal/documents",
         "gopmgr/internal/exportfs",

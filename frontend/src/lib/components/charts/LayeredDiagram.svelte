@@ -35,6 +35,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   interface LayoutEdge {
     from: string;
     to: string;
+    /** The height at which a link that skips a column passes it. */
+    lane_y?: number;
   }
   interface Layout {
     nodes: LayoutNode[];
@@ -94,20 +96,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const from = placeOf(e.from), to = placeOf(e.to);
       if (!from || !to) return [];
       const near = area.holds(
-        Math.min(from.x, to.x), Math.min(from.y, to.y),
-        Math.max(from.x + from.width, to.x + to.width), Math.max(from.y + from.height, to.y + to.height),
+        Math.min(from.x, to.x), Math.min(from.y, to.y, e.lane_y || from.y),
+        Math.max(from.x + from.width, to.x + to.width), Math.max(from.y + from.height, to.y + to.height, e.lane_y ?? 0),
       );
-      return near ? [{ key: i, path: edgePath(from, to) }] : [];
+      return near ? [{ key: i, path: edgePath(from, to, e.lane_y) }] : [];
     }),
   );
 
-  // Edge routing: orthogonal path with a midpoint elbow. Simple but
-  // legible and avoids overlap with adjacent nodes.
-  function edgePath(from: LayoutNode, to: LayoutNode): string {
+  // Edge routing: orthogonal path with a midpoint elbow. A link that skips a
+  // column goes up or down in the gaps beside its two nodes, 56 wide
+  // (dag.DefaultLayeredOptions), and passes the nodes between in its lane.
+  function edgePath(from: LayoutNode, to: LayoutNode, lane?: number): string {
     const x1 = from.x + from.width;
     const y1 = from.y + from.height / 2;
     const x2 = to.x;
     const y2 = to.y + to.height / 2;
+    if (lane) return `M ${x1} ${y1} L ${x1 + 28} ${y1} L ${x1 + 28} ${lane} L ${x2 - 28} ${lane} L ${x2 - 28} ${y2} L ${x2} ${y2}`;
     const midX = (x1 + x2) / 2;
     return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
   }

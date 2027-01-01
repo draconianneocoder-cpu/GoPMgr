@@ -8,7 +8,7 @@ import LayeredDiagram from './LayeredDiagram.svelte';
 const box = (id: string, x: number, y: number) => ({ id, title: id, depth: 0, x, y, width: 160, height: 80 });
 type Box = ReturnType<typeof box>;
 
-function mount(nodes: Box[], edges: { from: string; to: string }[], selectedId: string | null = null) {
+function mount(nodes: Box[], edges: { from: string; to: string; lane_y?: number }[], selectedId: string | null = null) {
   const props = { layout: { nodes, edges, width: 40_000, height: 40_000 }, nodes: nodes.map((n) => ({ id: n.id, label: n.id })), selectedId };
   const { container, rerender } = render(LayeredDiagram, { props });
   return {
@@ -33,6 +33,18 @@ describe('LayeredDiagram', () => {
     const { links } = mount([box('A', 0, 0), box('B', 216, 0), box('C', 216, 108)], [{ from: 'A', to: 'C' }, { from: 'A', to: 'gone' }]);
     // From the right edge of A (160, 40) to the left edge of C (216, 148).
     expect(links()).toEqual(['M 160 40 L 188 40 L 188 148 L 216 148']);
+  });
+
+  // A→C lay behind B: the layout says at which height it passes B's column.
+  it('takes a link past the tasks between its ends', async () => {
+    const { links } = mount([box('A', 0, 0), box('B', 216, 0), box('C', 432, 0)], [{ from: 'A', to: 'C', lane_y: 94 }]);
+    expect(links()).toEqual(['M 160 40 L 188 40 L 188 94 L 404 94 L 404 40 L 432 40']);
+  });
+
+  it('draws a link whose lane alone crosses the window', async () => {
+    const { links } = mount([box('A', 0, 0), box('B', 20_000, 0), box('C', 40_000, 0)], [{ from: 'A', to: 'C', lane_y: 15_000 }]);
+    await scrollTo(10_000, 14_800);
+    expect(links()).toHaveLength(1);
   });
 
   // An imported schedule can link two tasks twice, as start-to-start and

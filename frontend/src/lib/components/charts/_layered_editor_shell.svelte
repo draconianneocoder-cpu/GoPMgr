@@ -23,6 +23,7 @@ not routed directly.
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
+  import { unreadLinks, unreadLinksMessage } from './link-labels';
   import { ChartTooLargeError, unlessChartChanged } from '../../chart-conflict.svelte';
   import LayeredDiagram from './LayeredDiagram.svelte';
   import { emptyDurationBoxes } from './no_duration';
@@ -221,6 +222,10 @@ not routed directly.
   }
 
   const withoutDuration = $derived(doc.nodes.filter((n) => emptyDurationBoxes(chartKind, n).length > 0).length);
+
+  // Set only for CPM: elsewhere a link label is free text.
+  const unread = $derived(unreadLinks(doc.edges, layout.edges));
+  const nameOf = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
 
   // The stale-levelling note can be dismissed; it returns the next time
   // the schedule goes stale after being current.
@@ -610,6 +615,7 @@ not routed directly.
       <div class="text-xs text-amber-300" role="status">
         {#if capacityUnread}<p class="mb-2">{t('leveling.capacityUnread')}</p>{/if}
         {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
+        {#if unread.size > 0}<p class="mb-2">{unreadLinksMessage(unread, nameOf)}</p>{/if}
       </div>
       {#if !chart}
         <p class="text-sm text-slate-500 text-center mt-12">{t('common.loading')}</p>
@@ -668,8 +674,9 @@ not routed directly.
                   <input
                     bind:value={edge.label}
                     placeholder="FS"
+                    aria-invalid={unread.has(edge)}
                     aria-label={t('a11y.fieldFor', { field: t('gantt.link.lagLabel'), item: doc.nodes.find((n) => n.id === edge.from)?.label ?? edge.from })}
-                    class="w-24 bg-slate-950 border border-slate-800 p-1 rounded text-xs font-mono focus:border-cyan-500 outline-none"
+                    class="w-24 bg-slate-950 border {unread.has(edge) ? 'border-amber-400' : 'border-slate-800'} p-1 rounded text-xs font-mono focus:border-cyan-500 outline-none"
                   />
                 </div>
               {/each}

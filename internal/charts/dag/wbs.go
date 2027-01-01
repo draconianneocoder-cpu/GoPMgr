@@ -108,6 +108,14 @@ type NodeLayout struct {
 type EdgeLayout struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+	// UnreadLabel is the label of a schedule link that ParseLinkLabel cannot
+	// read, so that the schedule counts it as FS with no lag. Only the CPM
+	// layout sets it: elsewhere a label is free text.
+	UnreadLabel string `json:"unread_label,omitempty"`
+	// LaneY is the height at which a link of a layered chart passes the
+	// columns between its ends without crossing a box. It is 0 for a link
+	// between neighbouring columns.
+	LaneY float64 `json:"lane_y,omitempty"`
 }
 
 // LayoutOptions controls the WBS layout.

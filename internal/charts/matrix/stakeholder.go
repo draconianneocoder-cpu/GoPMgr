@@ -125,7 +125,8 @@ func LayoutStakeholder(doc StakeholderDocument) StakeholderLayout {
 		"hh": "Manage Closely",
 	}
 
-	for key, sl := range buckets {
+	for _, key := range []string{"ll", "lh", "hl", "hh"} { // the order of Quadrants
+		sl := buckets[key]
 		centre := centres[key]
 		n := len(sl)
 		if n == 0 {
