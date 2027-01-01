@@ -208,8 +208,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     comparing = true;
     status = '';
     error = '';
+    const compared = chart;
     try {
-      variances = definedEntries(await desktopApi.CompareScenarioChart(chart.id));
+      const found = definedEntries(await desktopApi.CompareScenarioChart(compared.id));
+      // The chart was saved meanwhile, so this describes the one before.
+      if (chart !== compared) return;
+      variances = found;
       comparisonLoaded = true;
       status = 'Comparison refreshed.';
     } catch (err: any) {

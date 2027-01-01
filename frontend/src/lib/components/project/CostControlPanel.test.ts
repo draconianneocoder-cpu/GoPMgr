@@ -58,6 +58,43 @@ function installApp({ baselines = [], types = [{ id: 'labor', project_id: 'p', c
   return app;
 }
 
+describe('the date of a new cost entry', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("starts as the user's own day, not the next one in UTC", async () => {
+    process.env.TZ = 'America/Los_Angeles';
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-15T03:00:00Z') });
+    installApp();
+    const { findByLabelText } = render(CostControlPanel);
+    expect(await findByLabelText('Date')).toHaveValue('2026-08-14');
+  });
+});
+
+describe('a ledger search that is slower than the next load', () => {
+  it('does not put its older entries over the new ones', async () => {
+    const entry = (id: string, description: string) => ({ id, project_id: 'p', cost_type_id: 'labor', kind: 'planned', amount: '1.00', description, cost_date: '2026-08-01' });
+    const app = installApp({ entries: [entry('e1', 'First')] });
+    let answer!: (entries: unknown[]) => void;
+    app.SearchCostEntries.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve as typeof answer; }));
+    const ui = render(CostControlPanel);
+    await ui.findByText('First');
+    await fireEvent.click(ui.getByRole('button', { name: 'Search' }));
+    app.ListCostEntries.mockResolvedValue([entry('e1', 'First'), entry('e2', 'Second')]);
+    await fireEvent.input(ui.getAllByLabelText('Amount')[0], { target: { value: '5' } });
+    await fireEvent.input(ui.getByLabelText('Cost item or reference'), { target: { value: 'Second' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Add ledger entry' }));
+    await ui.findByText('Second');
+    answer([entry('e1', 'First')]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ui.getByText('Second')).toBeInTheDocument();
+  });
+});
+
 describe('CostControlPanel', () => {
   it('keeps codes, units and searches for them as typed', async () => {
     installApp();

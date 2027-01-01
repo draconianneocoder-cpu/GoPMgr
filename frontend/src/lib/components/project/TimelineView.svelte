@@ -40,6 +40,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     sourceID: string;
     originalISO: string;
     previewISO: string;
+    // Where the pointer took hold, which can be anywhere on the marker or its
+    // label.
+    grabX: number;
   };
   let dragging = $state<DragState | null>(null);
 
@@ -160,14 +163,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return e.end_date;
   }
 
-  function isoForPointer(clientX: number): string {
-    if (!timelineSvg) return new Date(minMS).toISOString().slice(0, 10);
-    const rect = timelineSvg.getBoundingClientRect();
-    const svgX = ((clientX - rect.left) / Math.max(rect.width, 1)) * W;
-    const pad = 0.05;
-    const normalized = (svgX - PAD_L) / innerW;
-    const fraction = Math.max(0, Math.min(1, (normalized - pad) / (1 - 2 * pad)));
-    return new Date(minMS + fraction * span).toISOString().slice(0, 10);
+  // A pointer that moved less than this, in pixels, was clicked and not
+  // dragged. On a long timeline one pixel is several days.
+  const DRAG_START = 4;
+
+  function isoForDrag(drag: DragState, clientX: number): string {
+    const moved = clientX - drag.grabX;
+    if (!timelineSvg || Math.abs(moved) < DRAG_START) return drag.originalISO;
+    const width = Math.max(timelineSvg.getBoundingClientRect().width, 1);
+    const fraction = ((moved / width) * W) / (innerW * 0.9);
+    const days = Math.round((fraction * span) / (86400 * 1000));
+    const to = addDays(drag.originalISO, days);
+    // Not past the ends of the strip.
+    const first = new Date(minMS).toISOString().slice(0, 10);
+    const last = new Date(maxMS).toISOString().slice(0, 10);
+    return to < first ? first : to > last ? last : to;
   }
 
   function addDays(dateISO: string, days: number): string {
@@ -186,13 +196,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       kind: e.kind,
       sourceID: e.source_id,
       originalISO: isoDate(e.date),
-      previewISO: isoForPointer(event.clientX),
+      previewISO: isoDate(e.date),
+      grabX: event.clientX,
     };
   }
 
   function updateDrag(event: PointerEvent) {
     if (!dragging) return;
-    dragging = { ...dragging, previewISO: isoForPointer(event.clientX) };
+    dragging = { ...dragging, previewISO: isoForDrag(dragging, event.clientX) };
   }
 
   function cancelDrag(event: PointerEvent) {
@@ -210,12 +221,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     await moveTimelineEntry(drag.kind, drag.sourceID, drag.previewISO, drag.key);
   }
 
-  async function moveEntryDate(e: TimelineEntry, dateISO: string) {
-    if (!canMove(e) || !e.source_id || !dateISO) return;
-    await moveTimelineEntry(e.kind, e.source_id, dateISO, entryKey(e));
+  async function moveEntryDate(e: TimelineEntry, dateISO: string): Promise<boolean> {
+    if (!canMove(e) || !e.source_id || !dateISO) return false;
+    return moveTimelineEntry(e.kind, e.source_id, dateISO, entryKey(e));
   }
 
-  async function moveTimelineEntry(kind: TimelineKind, sourceID: string, dateISO: string, key: string) {
+  // The box keeps what was typed in it, so a date that was not stored is taken
+  // out again.
+  async function moveToTypedDate(e: TimelineEntry, box: HTMLInputElement) {
+    if (!(await moveEntryDate(e, box.value))) box.value = isoDate(e.date);
+  }
+
+  async function moveTimelineEntry(kind: TimelineKind, sourceID: string, dateISO: string, key: string): Promise<boolean> {
+    // Each move answers with every date, and the next one starts from those.
+    if (movingKey) return false;
     movingKey = key;
     moveStatus = '';
     moveError = '';
@@ -224,9 +243,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       error = '';
       await refreshHolidays(entries);
       moveStatus = `Saved ${dateISO}.`;
+      return true;
     } catch (err: any) {
       moveError = `Move failed: ${err}`;
       await loadTimeline(false);
+      return false;
     } finally {
       movingKey = '';
     }
@@ -516,16 +537,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <!-- Detailed list below the strip -->
       <ul class="mt-6 divide-y divide-slate-800 border border-slate-800 rounded">
         {#each entries as e (e.source_id + e.kind + e.date)}
-          {@const key = entryKey(e)}
           <li class="px-3 py-2 flex items-center gap-3">
             {#if canMove(e)}
               <input
                 type="date"
                 value={isoDate(e.date)}
-                disabled={movingKey === key}
+                disabled={movingKey !== ''}
                 aria-label={`${e.title} date`}
                 class="w-32 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[10px] font-mono text-slate-300 disabled:opacity-50"
-                onchange={(event) => moveEntryDate(e, (event.currentTarget as HTMLInputElement).value)}
+                onchange={(event) => moveToTypedDate(e, event.currentTarget)}
               />
             {:else}
               <span class="text-[10px] font-mono text-slate-500 w-32">

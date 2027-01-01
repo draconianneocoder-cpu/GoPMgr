@@ -7,6 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
   import { formatAmount } from '../../amount';
+  import { latestRequest } from '../../latest-request';
+  import { localDateString } from '../../local-date';
   import { formatDateTime } from '../../i18n/i18n.svelte';
   import Spinner from '../Spinner.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
@@ -32,7 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let kind = $state<CostEntry['kind']>('planned');
   let amount = $state('');
   let description = $state('');
-  let costDate = $state(new Date().toISOString().slice(0, 10));
+  let costDate = $state(localDateString());
   let reserveKind = $state<CostReserve['kind']>('contingency');
   let reserveAmount = $state('');
   let reserveDescription = $state('');
@@ -65,6 +67,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let catalogSupplierRequest = 0;
   let searchQuery = $state('');
   let searching = $state(false);
+  // A load and a search both fill the ledger list; the one started last counts.
+  const ledgerRequest = latestRequest();
   let quantityAggregates = $state<CostQuantityAggregate[]>([]);
   let expandedEntryID = $state<string | null>(null);
   let attachmentsByEntry = $state<Record<string, CostEntryAttachment[]>>({});
@@ -77,11 +81,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function load() {
     loading = true; error = ''; loadError = '';
     const query = searchQuery;
+    const current = ledgerRequest();
     try {
       // ListCostTypes seeds a new project's taxonomy transactionally. Finish
       // that one-time write before the concurrent read models inspect it.
       types = (await desktopApi.ListCostTypes() ?? []);
-      [entries, reserves, summary, classifications, baselines, quantityAggregates] = await Promise.all([
+      let ledger: CostEntry[];
+      [ledger, reserves, summary, classifications, baselines, quantityAggregates] = await Promise.all([
         query ? desktopApi.SearchCostEntries(query).then((values) => values ?? []) : desktopApi.ListCostEntries().then((values) => values ?? []),
         desktopApi.ListCostReserves().then((values) => values ?? []),
         desktopApi.ComputeCostSummary(),
@@ -89,7 +95,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         desktopApi.ListCostBaselines().then((values) => values ?? []),
         desktopApi.AggregateCostEntryQuantities().then((values) => values ?? []),
       ]);
-      appliedSearchQuery = query.trim();
+      if (current()) { entries = ledger; appliedSearchQuery = query.trim(); }
       if (!activeTypes.some((type) => type.id === typeID)) typeID = activeTypes[0]?.id ?? '';
     } catch (err) { loadError = String(err); }
     finally { loading = false; }
@@ -99,7 +105,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (searching) return;
     searching = true; error = '';
     const query = searchQuery;
-    try { entries = (await desktopApi.SearchCostEntries(query) ?? []); appliedSearchQuery = query.trim(); }
+    const current = ledgerRequest();
+    try {
+      const found = await desktopApi.SearchCostEntries(query) ?? [];
+      if (current()) { entries = found; appliedSearchQuery = query.trim(); }
+    }
     catch (err) { error = String(err); } finally { searching = false; }
   }
 

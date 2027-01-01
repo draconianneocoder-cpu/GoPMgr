@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { localDateString } from '../../local-date';
   import { modalFocus } from '../../modal-focus';
   import { sprintPayload } from '../../desktop-dtos';
   import { desktopApi } from '../../desktop-api';
@@ -58,18 +59,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function openNew() {
-    const today = new Date().toISOString().slice(0, 10);
-    const inTwoWeeks = new Date(Date.now() + 14 * 86400 * 1000)
-      .toISOString()
-      .slice(0, 10);
+    const inTwoWeeks = new Date();
+    inTwoWeeks.setDate(inTwoWeeks.getDate() + 14);
     openEditor({
       id: '',
       project_id: session.project!.id,
       name: '',
       goal: '',
       status: 'planning',
-      start_date: today,
-      end_date: inTwoWeeks,
+      start_date: localDateString(),
+      end_date: localDateString(inTwoWeeks),
       capacity: 0,
       created_at: '',
     });

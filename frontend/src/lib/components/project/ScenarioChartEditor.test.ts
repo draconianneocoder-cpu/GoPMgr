@@ -244,6 +244,24 @@ describe('ScenarioChartEditor baseline comparison', () => {
 
 // Compare and Promote read the stored chart, so they wait while the editor
 // shows unsaved edits (owner decision 2026-11-24, "Disable until saved").
+describe('ScenarioChartEditor comparison that ends after a save', () => {
+  it('is dropped, because it describes the chart as it was before', async () => {
+    let answer!: (variances: unknown) => void;
+    app.CompareScenarioChart = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    app.SaveScenarioChart = vi.fn(async (chart: ScenarioChart) => chart);
+    const utils = render(ScenarioChartEditor);
+    const box = await utils.findByLabelText('Scenario chart data JSON');
+    await fireEvent.click(utils.getAllByRole('button', { name: 'Compare to baseline' })[0]);
+    await fireEvent.input(box, { target: { value: '{"tasks":[1]}' } });
+    await fireEvent.click(utils.getAllByRole('button', { name: /Save scenario edits/i })[0]);
+    await utils.findByText('Saved.');
+    answer({ n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 } });
+    await waitFor(() => expect(utils.getAllByRole('button', { name: 'Compare to baseline' })[0]).toBeEnabled());
+    expect(utils.queryByText('Pour slab')).toBeNull();
+    expect(utils.getByText('Saved.')).toBeInTheDocument();
+  });
+});
+
 describe('ScenarioChartEditor compare and promote with unsaved edits', () => {
   it('disables both until the edits are saved, then promotes the saved chart', async () => {
     app.SaveScenarioChart = vi.fn(async (chart: ScenarioChart) => chart);
