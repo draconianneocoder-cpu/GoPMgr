@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Decides whether App.svelte should fire an automatic update check on this
-// sign-in. Pulled out of App.svelte (which has no test harness) so the
+// sign-in. Kept apart from App.svelte so the
 // privacy-relevant part of that decision -- never checking without the
 // user's opt-in -- has a direct unit test instead of resting on an
 // untested conditional.

@@ -72,6 +72,8 @@ export const en = {
     'What you see may be incomplete or out of date. Open the page again to continue. If an editor has unsaved changes, GoPMgr asks about them first.',
   'pageFailure.detail': 'Details for a problem report: {view}, {error}',
   'pageFailure.reopen': 'Open the page again',
+  'pageFailure.loadFailed': 'This page could not be opened: {error}',
+  'pageFailure.exit.login': 'Go to the sign-in page',
   'pageFailure.exit.dashboard': 'Go to the project dashboard',
   'pageFailure.exit.portfolio': 'Go to the portfolio',
   'pageFailure.close': 'Close',
@@ -127,6 +129,8 @@ export const en = {
   'common.creating': 'Creating…',
   'common.saving': 'Saving…',
 
+  'adminPanel.rolesFailed':
+    'Could not read who the super administrator is, so their controls are hidden: {error}',
   'login.tagline': 'Local-first project controls',
   'login.noAccounts': "No accounts yet. The first account you create becomes this computer's GoPMgr administrator.",
   'login.noAdmin': 'No administrator is configured. Sign in, then use Become administrator in App Settings.',

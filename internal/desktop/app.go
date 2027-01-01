@@ -67,6 +67,9 @@ type App struct {
 	// pendingCodes holds recovery codes prepared in App Settings but not
 	// yet confirmed as saved; cleared on sign-out and shutdown.
 	pendingCodes *users.PendingRecoveryCodes
+	// codesRequest counts calls that prepare or discard recovery codes. Codes
+	// become pending only if none came after the call that made them.
+	codesRequest uint64
 	// importCapacity is this session's import-capacity measurement, which
 	// SetImportTaskLimit accepts as the basis for a measured limit. Cleared
 	// with the session.

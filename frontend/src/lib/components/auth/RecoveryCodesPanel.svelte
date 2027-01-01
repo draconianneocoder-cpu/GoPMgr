@@ -31,6 +31,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let codes = $state<string[]>([]);
   let saved = $state(false);
   let busy = $state(false);
+  // What `busy` waits for. Once the codes are being put in use, only the
+  // backend's answer tells whether they work, so leaving neither discards
+  // them nor calls their files unused.
+  let confirming = false;
+  let left = false;
   let error = $state('');
   // Files saved while new codes are on screen hold codes that work only once
   // they are confirmed. If they are dropped instead, each file looks like a
@@ -43,16 +48,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     onpendingchange?.(step === 'codes');
   });
   onDestroy(() => {
-    if (step === 'codes') {
+    left = true;
+    if (!confirming && (step === 'codes' || busy)) {
       void desktopApi.DiscardRecoveryCodes();
-      // The panel is gone, so only a toast can still reach the user.
-      if (savedFiles.length > 0) showToast(unusedFileWarning(savedFiles), 'error');
+      warnUnusedByToast();
     }
     onpendingchange?.(false);
   });
 
   function unusedFileWarning(files: string[]): string {
     return t('recoveryPanel.unusedFiles', { count: files.length, files: files.join(', ') });
+  }
+
+  // Once the panel is gone, only a toast can still reach the user.
+  function warnUnusedByToast() {
+    if (savedFiles.length > 0) showToast(unusedFileWarning(savedFiles), 'error');
   }
 
   function dropSavedFiles() {
@@ -81,7 +91,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     busy = true;
     error = '';
     try {
-      codes = (await desktopApi.PrepareRecoveryCodes(password)) ?? [];
+      const made = (await desktopApi.PrepareRecoveryCodes(password)) ?? [];
+      if (left) return;
+      codes = made;
       password = '';
       saved = false;
       step = 'codes';
@@ -97,6 +109,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (busy || !saved) return;
     let renewed = false;
     busy = true;
+    confirming = true;
     error = '';
     try {
       await desktopApi.ConfirmRecoveryCodes();
@@ -106,17 +119,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } catch (err: any) {
       const message = String(err?.message ?? err);
       error = message.charAt(0).toUpperCase() + message.slice(1) + '.';
+      if (left) {
+        showToast(error, 'error');
+        warnUnusedByToast();
+      }
       dropSavedFiles();
       step = 'idle';
       codes = [];
     } finally {
       busy = false;
-      await loadStatus();
+      confirming = false;
+      if (!left) await loadStatus();
     }
-    if (renewed) onrenewed?.();
+    // onrenewed goes on with what the user was doing, unless they left.
+    if (renewed && !left) onrenewed?.();
   }
 
   async function cancel() {
+    if (busy) return;
     if (step === 'codes') {
       await desktopApi.DiscardRecoveryCodes();
       dropSavedFiles();
@@ -184,7 +204,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           disabled={busy || !password}
           class="bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded"
         >{busy ? t('common.creating') : t('recoveryPanel.createCodes')}</button>
-        <button type="button" onclick={cancel} class="text-xs text-slate-400 hover:text-slate-200 underline">{t('common.cancel')}</button>
+        <button type="button" onclick={cancel} disabled={busy} class="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-50 underline">{t('common.cancel')}</button>
       </div>
     </form>
   {:else}
@@ -207,7 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           disabled={busy || !saved}
           class="bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded"
         >{busy ? t('common.saving') : t('recoveryPanel.useNew')}</button>
-        <button type="button" onclick={cancel} class="text-xs text-slate-400 hover:text-slate-200 underline">{t('recoveryPanel.keepCurrent')}</button>
+        <button type="button" onclick={cancel} disabled={busy} class="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-50 underline">{t('recoveryPanel.keepCurrent')}</button>
       </div>
     </div>
   {/if}

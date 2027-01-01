@@ -22,18 +22,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { autosave } from './lib/autosave.svelte';
   import { keepTypedText } from './lib/exact-typing';
   import { heavyWork } from './lib/heavy-work.svelte';
-  import { pageFailure } from './lib/page-failure.svelte';
+  import { pageExit, pageFailure } from './lib/page-failure.svelte';
+  import { t } from './lib/i18n/i18n.svelte';
   import { showToast } from './lib/toast.svelte';
   import { shouldAutoCheckForUpdates } from './lib/update-gate';
 
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import HeavyWorkNotice from './lib/components/HeavyWorkNotice.svelte';
   import PageFailureNotice from './lib/components/PageFailureNotice.svelte';
+  import Button from './lib/components/Button.svelte';
 
-  // Set once an automatic update check has run this session, so a second
-  // sign-in (e.g. after Logout -> Login without restarting the app)
-  // doesn't check again -- "once per session" as documented in
-  // AppSettings' toggle copy.
+  // Set once an automatic update check has run since the user signed in, so
+  // that it runs once per sign-in. Signing out clears it with
+  // session.updateStatus: the next user has their own setting.
   let autoUpdateCheckedThisSession = false;
 
   // On sign-in, load the user's app settings to apply the UI theme and the
@@ -133,11 +134,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let RouteComponent = $state<Component<any> | null>(null);
   let routeProps = $state<Record<string, unknown>>({});
+  // Set only when the page itself could not be loaded: its message takes the
+  // page's place, which would drop the unsaved text of a page that works.
   let routeError = $state('');
+  const exit = $derived(pageExit());
   let routeToken = 0;
   let nativeClose: NativeCloseController | null = null;
   let nativeCloseLocked = $state(false);
   let unlockPage: (() => void) | null = null;
+
+  // For a failure of the app, not the page. It waits to be dismissed, though
+  // five newer messages push it out: without the close guard, for example,
+  // closing the window asks nothing.
+  const UNTIL_DISMISSED = 24 * 60 * 60 * 1000;
+  function reportAppFailure(message: string): void {
+    showToast(message, { type: 'error', duration: UNTIL_DISMISSED });
+  }
 
   function cancelPendingNavigation(): void {
     if (nativeClose) {
@@ -285,7 +297,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           session.projectPath = null;
           return true;
         } catch (err: any) {
-          routeError = `Could not close project: ${err?.message ?? err}`;
+          reportAppFailure(`Could not close project: ${err?.message ?? err}`);
           return false;
         }
       });
@@ -302,12 +314,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const app = desktopApi;
     nativeClose = new NativeCloseController({
       app,
-      reportError: (message) => { routeError = message; },
+      reportError: reportAppFailure,
       setInteractionLocked: setNativeCloseInteractionLocked,
     });
-    stopEvents.push(installNativeCloseGuard(rt, app, nativeClose, (message) => {
-      routeError = message;
-    }));
+    stopEvents.push(installNativeCloseGuard(rt, app, nativeClose, reportAppFailure));
 
     void desktopApi.CurrentUser().then((u) => {
       if (u) {
@@ -328,15 +338,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <svelte:document onfocusincapture={keepTypedText} />
 
 {#if routeError}
-  <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
+  <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-4">
     <div class="text-center space-y-4">
-      <p class="text-sm text-red-400 break-words" role="alert">Failed to load view: {routeError}</p>
-      <button
-        onclick={() => goto('dashboard')}
-        class="text-xs bg-cyan-700 hover:bg-cyan-800 text-white font-bold uppercase px-3 py-2 rounded"
-      >
-        Back to dashboard
-      </button>
+      <p class="text-sm text-red-400 break-words" role="alert">{t('pageFailure.loadFailed', { error: routeError })}</p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <Button variant="primary" size="compact" onclick={() => (pageFailure.reopened += 1)}>{t('common.tryAgain')}</Button>
+        {#if exit}
+          <Button variant="secondary" size="compact" onclick={() => goto(exit)}>{t(`pageFailure.exit.${exit}`)}</Button>
+        {/if}
+      </div>
     </div>
   </div>
 {:else if RouteComponent}

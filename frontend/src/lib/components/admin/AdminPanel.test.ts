@@ -331,6 +331,16 @@ describe('AdminPanel super administrator', () => {
     await waitFor(() => expect(within(bobRow(utils)).getByText('Super administrator')).toBeInTheDocument());
   });
 
+  it('says that the roles could not be read, and reads them again on request', async () => {
+    app.AdminRoles.mockRejectedValueOnce(new Error('system database unavailable'));
+    const utils = render(AdminPanel);
+    expect(await utils.findByRole('alert')).toHaveTextContent('system database unavailable');
+
+    await fireEvent.click(utils.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(utils.queryByRole('alert')).not.toBeInTheDocument());
+    expect(utils.getByText('Super administrator')).toBeInTheDocument();
+  });
+
   it('offers the hand-over only for enabled administrators', async () => {
     app.AdminListUsers.mockResolvedValue([
       account('alice', { is_admin: true }),
@@ -411,6 +421,20 @@ describe('AdminPanel recorded access to user data', () => {
     expect(utils.queryByRole('region', { name: "Viewing bob's data" })).not.toBeInTheDocument();
   });
 
+  it('stops an access that opens after the panel was left', async () => {
+    let opened!: () => void;
+    app.AdminOpenUserData = vi.fn(() => new Promise<void>((resolve) => { opened = resolve; }));
+    const utils = render(AdminPanel);
+    await fireEvent.click(await utils.findByRole('button', { name: "Open bob's data" }));
+    const form = utils.getByRole('group', { name: "Open bob's data" });
+    await fireEvent.input(within(form).getByLabelText('Reason (required)'), { target: { value: 'Support' } });
+    await fireEvent.click(within(form).getByRole('button', { name: 'Open data' }));
+    utils.unmount();
+    expect(app.AdminStopUserData).not.toHaveBeenCalled(); // nothing is open yet
+    opened();
+    await waitFor(() => expect(app.AdminStopUserData).toHaveBeenCalledOnce());
+  });
+
   it('shows the reason for each recorded access in the account history', async () => {
     app.AdminListAccountEvents.mockResolvedValue([
       { id: 1, occurred_at: '2026-10-02T10:00:00Z', actor: 'alice', username: 'bob', action: 'admin_access', detail: 'Support ticket 42' },
@@ -478,6 +502,20 @@ describe('AdminPanel succession', () => {
     await waitFor(() => expect(within(bobRow(utils)).getByText('Standby')).toBeInTheDocument());
     const after = utils.getByRole('region', { name: 'Succession' });
     expect(text(after)).toContain("If you don't sign in for 45 days, bob, your standby successor, can become the super administrator.");
+  });
+
+  it.each([['', 'bob'], ['bob', '']])('keeps an unsaved change of the standby from "%s" to "%s", and of the period, when another change reloads the page', async (stored, chosen) => {
+    app.AdminRoles.mockResolvedValue(roles({ standby: stored, standby_holds_key: true, takeover_days: 45 }));
+    const utils = render(AdminPanel);
+    await waitFor(() => expect(utils.getByLabelText('Days without signing in')).toHaveValue(45));
+    expect(utils.getByLabelText('Standby successor')).toHaveValue(stored);
+    await fireEvent.change(utils.getByLabelText('Standby successor'), { target: { value: chosen } });
+    await fireEvent.input(utils.getByLabelText('Days without signing in'), { target: { value: '60' } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Disable account carol' }));
+    await fireEvent.click(utils.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(app.AdminListAccountEvents).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(utils.getByLabelText('Standby successor')).toHaveValue(chosen));
+    expect(utils.getByLabelText('Days without signing in')).toHaveValue(60);
   });
 
   it('refuses a period outside 7 to 365 days without calling the backend', async () => {
