@@ -5,6 +5,7 @@
 // logged in, which project is open. Uses Svelte 5 runes for
 // reactivity. Import once and read directly.
 
+import { tick } from 'svelte';
 import { autosave } from './autosave.svelte';
 
 export const session = $state<{
@@ -106,12 +107,12 @@ type PendingNavigation = {
 export const navigation = $state<{
   pending: PendingNavigation | null;
   saving: boolean;
-  // True while leaveProject's work runs.
+  // True while holdPage's work runs.
   leaving: boolean;
   error: string;
 }>({ pending: null, saving: false, leaving: false, error: '' });
 
-// The window close and leaveProject can both hold the page, so it is given
+// The window close and holdPage can both hold the page, so it is given
 // back only when neither does.
 let pageLocks = 0;
 
@@ -166,20 +167,40 @@ export function requestNavigation(
 // the page is locked while `work` runs: text typed, or a view opened,
 // meanwhile would be dropped without asking.
 export function leaveProject(view: typeof session.view, work: () => Promise<boolean>): void {
-  requestNavigation(view, null, async () => {
-    const focused = document.activeElement;
-    navigation.leaving = true;
-    const unlock = lockPage();
-    let left = false;
-    try {
-      left = await work();
-    } finally {
-      unlock();
-      navigation.leaving = false;
-      if (!left && focused instanceof HTMLElement) focused.focus();
-    }
-    return left;
-  });
+  requestNavigation(view, null, () => holdPage(work));
+}
+
+// holdPage locks the page and refuses navigation while `work` runs. Use it for
+// a change that closes or replaces the open project: a view opened meanwhile
+// would show a project that the backend no longer has open.
+export async function holdPage<T>(work: () => Promise<T>): Promise<T> {
+  const focused = document.activeElement;
+  navigation.leaving = true;
+  const unlock = lockPage();
+  try {
+    return await work();
+  } finally {
+    unlock();
+    navigation.leaving = false;
+    // After the tick, when a button that was disabled for the work is enabled
+    // again. By then the page may be gone, or have moved the focus itself.
+    void tick().then(() => {
+      const next = focusNext ?? focused;
+      focusNext = null;
+      if (next instanceof HTMLElement && next.isConnected && document.activeElement === document.body) next.focus();
+    });
+  }
+}
+
+// What shows up while the page is held, such as the offer to encrypt, cannot
+// take the focus yet: a browser ignores focus() on a locked page.
+let focusNext: HTMLElement | null = null;
+
+// focusWhenFree focuses an element that has just appeared, at once or when
+// holdPage gives the page back.
+export function focusWhenFree(element: HTMLElement | undefined): void {
+  if (navigation.leaving) focusNext = element ?? null;
+  else element?.focus();
 }
 
 export function goto(view: typeof session.view, editingId: string | null = null): void {

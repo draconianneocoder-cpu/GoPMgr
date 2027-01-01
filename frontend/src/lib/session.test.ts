@@ -6,6 +6,7 @@ import { autosave } from './autosave.svelte';
 import {
   cancelNavigation,
   discardAndContinueNavigation,
+  holdPage,
   leaveProject,
   navigation,
   requestNavigation,
@@ -120,5 +121,24 @@ describe('leaving a project', () => {
     expect(session.view).toBe('dashboard');
     expect(document.activeElement).toBe(field);
     field.remove();
+  });
+});
+
+// Encrypting, repairing or deleting a project closes it in the backend. A view
+// opened meanwhile would show a project that is not open any more.
+describe('holding the page during a change to the open project', () => {
+  it('refuses other navigation until the change ends, also when it fails', async () => {
+    let fail!: (err: Error) => void;
+    session.view = 'project_settings';
+    const held = holdPage(() => new Promise<void>((_, reject) => { fail = reject; }));
+    expect(document.body.inert).toBe(true);
+    requestNavigation('dashboard');
+    expect(session.view).toBe('project_settings');
+
+    fail(new Error('disk full'));
+    await expect(held).rejects.toThrow('disk full');
+    expect(document.body.inert).toBe(false);
+    requestNavigation('dashboard');
+    expect(session.view).toBe('dashboard');
   });
 });

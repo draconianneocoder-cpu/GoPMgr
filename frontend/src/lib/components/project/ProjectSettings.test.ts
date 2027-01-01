@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
 
 import { autosave } from '../../autosave.svelte';
-import { cancelNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
+import { cancelNavigation, discardAndContinueNavigation, navigation, requestNavigation, saveAndContinueNavigation, session } from '../../session.svelte';
 import ProjectSettings from './ProjectSettings.svelte';
 import { expectExactText } from '../__test_harness__/exact-text';
 
@@ -473,14 +473,13 @@ describe('guarded-navigation save convergence (updated_at exclusion)', () => {
       projectMeta({ description: 'Edited description', updated_at: '2026-01-01T00:00:05Z' }),
     );
 
-    const registerSpy = vi.spyOn(autosave, 'register');
     const { findByLabelText, findByRole } = render(ProjectSettings);
     await findByRole('tab', { name: /general/i });
     // register() runs at the tail of onMount's async chain (after the
     // calendar/font/scenario/encryption loads) -- later than the fields
     // themselves render. Editing before it captures its baseline snapshot
     // would bake the edit into the "clean" baseline instead of testing it.
-    await waitFor(() => expect(registerSpy).toHaveBeenCalled());
+    await waitFor(() => expect(app.ListScenarios).toHaveBeenCalledOnce());
 
     const description = await findByLabelText(/description/i);
     await fireEvent.input(description, { target: { value: 'Edited description' } });
@@ -503,11 +502,11 @@ describe('guarded-navigation save convergence (updated_at exclusion)', () => {
     app.GetProjectMeta = vi.fn(async () => projectMeta());
     const pending = pendingProjectSave();
     app.UpdateProjectMeta = vi.fn(() => pending.promise);
+    session.project = projectMeta();
 
-    const registerSpy = vi.spyOn(autosave, 'register');
     const { findByLabelText, findByRole } = render(ProjectSettings);
     await findByRole('tab', { name: /general/i });
-    await waitFor(() => expect(registerSpy).toHaveBeenCalled());
+    await waitFor(() => expect(app.ListScenarios).toHaveBeenCalledOnce());
 
     const description = await findByLabelText(/description/i);
     await fireEvent.input(description, { target: { value: 'First edit' } });
@@ -548,9 +547,8 @@ describe('General Save recovery', () => {
   });
 
   async function readySettings() {
-    const registerSpy = vi.spyOn(autosave, 'register');
     const view = render(ProjectSettings);
-    await waitFor(() => expect(registerSpy).toHaveBeenCalledOnce());
+    await waitFor(() => expect(app.ListScenarios).toHaveBeenCalledOnce());
     return view;
   }
 
@@ -765,172 +763,7 @@ describe('ProjectSettings migrated header "&larr; Dashboard" button', () => {
   });
 });
 
-// A fake of the recovery-code backend whose status follows the calls made,
-// so the gate's checks see what the real backend would report.
-function codesBackend(initial: { unused: number; legacy: boolean }) {
-  const state = { ...initial, accepted: false };
-  return {
-    RecoveryCodeStatus: vi.fn(async () => ({
-      unused: state.unused,
-      total: 8,
-      legacy: state.legacy,
-      encryption_ready: !state.legacy && (state.unused > 0 || state.accepted),
-    })),
-    PrepareRecoveryCodes: vi.fn(async () => ['AAAAAAAA-BBBBBBBB']),
-    ConfirmRecoveryCodes: vi.fn(async () => {
-      state.unused = 8;
-      state.legacy = false;
-    }),
-    DiscardRecoveryCodes: vi.fn(async () => undefined),
-    AcceptEncryptionWithoutRecoveryCodes: vi.fn(async () => {
-      state.accepted = true;
-    }),
-    IssueRecoveryCodes: vi.fn(async () => ['ONE-STEP']),
-  };
-}
-
 const COPY = '/tmp/gopmgr/plan.gopmgr.pre-encryption.bak';
-
-async function openProtection(backend: ReturnType<typeof codesBackend>, extra: Record<string, unknown> = {}) {
-  Object.assign(app, backend, {
-    IsProjectEncrypted: vi.fn(async () => false),
-    EncryptProjectAtRest: vi.fn(async () => COPY),
-    OpenProject: vi.fn(async () => ({ id: 'p1', name: 'Plan' })),
-    PlaintextCopyPath: vi.fn(async () => COPY),
-    DeletePlaintextCopy: vi.fn(async () => COPY),
-    ...extra,
-  });
-  session.projectPath = '/tmp/gopmgr/plan.gopmgr';
-  const utils = render(ProjectSettings);
-  await utils.findByRole('tab', { name: /data protection/i });
-  await switchTab(utils.container, /data protection/i);
-  return utils;
-}
-
-async function saveNewCodes(utils: ReturnType<typeof render>) {
-  await fireEvent.click(utils.getByRole('button', { name: 'Create new recovery codes' }));
-  await fireEvent.input(utils.getByLabelText('Current password'), { target: { value: 'current-password' } });
-  await fireEvent.click(utils.getByRole('button', { name: 'Create codes' }));
-  await utils.findByText('AAAAAAAA-BBBBBBBB');
-  await fireEvent.click(utils.getByLabelText('I have saved these codes somewhere safe.'));
-  await fireEvent.click(utils.getByRole('button', { name: 'Use the new codes' }));
-}
-
-describe('database encryption and recovery codes', () => {
-  it('encrypts at once for a user with working codes', async () => {
-    const utils = await openProtection(codesBackend({ unused: 8, legacy: false }));
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-    expect(await utils.findByText('Database encrypted.')).toBeInTheDocument();
-    expect(app.EncryptProjectAtRest).toHaveBeenCalledOnce();
-    expect(utils.queryByRole('region', { name: /save a way back in/i })).not.toBeInTheDocument();
-    // Encrypting closes the project; it is opened again, encrypted.
-    expect(app.OpenProject).toHaveBeenCalledWith('/tmp/gopmgr/plan.gopmgr');
-    // The kept copy is plaintext: the notice names the file and says so,
-    // and deleting it is offered once the encrypted project has opened.
-    const notice = await utils.findByTestId('encryption-backup-notice');
-    expect(notice).toHaveTextContent(COPY);
-    expect(notice).toHaveTextContent(/unencrypted copy/);
-    expect(notice).toHaveTextContent(/Delete the copy once/);
-    expect(await utils.findByRole('button', { name: 'Delete the unencrypted copy…' })).toBeInTheDocument();
-  });
-
-  it('when the encrypted project does not open again, says so, keeps the copy and closes the project', async () => {
-    const utils = await openProtection(codesBackend({ unused: 8, legacy: false }), {
-      OpenProject: vi.fn(async () => { throw new Error('audit verification failed'); }),
-    });
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-    const alert = await utils.findByText(/did not open again: audit verification failed/);
-    expect(alert).toHaveAttribute('role', 'alert');
-    expect(utils.getByTestId('encryption-backup-notice')).toHaveTextContent(COPY);
-    expect(utils.queryByRole('button', { name: 'Delete the unencrypted copy…' })).not.toBeInTheDocument();
-    expect(app.DeletePlaintextCopy).not.toHaveBeenCalled();
-    expect(session.projectPath).toBeNull();
-    expect(session.project).toBeNull();
-  });
-
-  it('with legacy codes, guides through new codes and then encrypts, never offering to skip', async () => {
-    const backend = codesBackend({ unused: 8, legacy: true });
-    const utils = await openProtection(backend);
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-
-    const gate = await utils.findByRole('region', { name: /save a way back in/i });
-    expect(gate).toHaveTextContent(/from an older version of GoPMgr/);
-    expect(within(gate).queryByRole('button', { name: 'Continue without recovery codes' })).not.toBeInTheDocument();
-    expect(app.EncryptProjectAtRest).not.toHaveBeenCalled();
-    expect(utils.getByRole('button', { name: 'Encrypt database' })).toBeDisabled();
-
-    await saveNewCodes(utils);
-    expect(await utils.findByText('Database encrypted.')).toBeInTheDocument();
-    expect(app.EncryptProjectAtRest).toHaveBeenCalledOnce();
-    expect(backend.IssueRecoveryCodes).not.toHaveBeenCalled();
-  });
-
-  it('with no codes, encrypts after the user accepts going without them', async () => {
-    const backend = codesBackend({ unused: 0, legacy: false });
-    const utils = await openProtection(backend);
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-
-    const gate = await utils.findByRole('region', { name: /save a way back in/i });
-    const skip = within(gate).getByRole('button', { name: 'Continue without recovery codes' });
-    expect(skip).toBeDisabled();
-    await fireEvent.click(skip);
-    expect(backend.AcceptEncryptionWithoutRecoveryCodes).not.toHaveBeenCalled();
-
-    await fireEvent.click(within(gate).getByLabelText(/projects I create or encrypt until I sign out/));
-    await fireEvent.click(skip);
-    expect(await utils.findByText('Database encrypted.')).toBeInTheDocument();
-    expect(backend.AcceptEncryptionWithoutRecoveryCodes).toHaveBeenCalledOnce();
-    expect(app.EncryptProjectAtRest).toHaveBeenCalledOnce();
-  });
-
-  it('does not encrypt when the guided step is cancelled', async () => {
-    const utils = await openProtection(codesBackend({ unused: 0, legacy: false }));
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-    await fireEvent.click(await utils.findByRole('button', { name: 'Cancel' }));
-
-    expect(utils.queryByRole('region', { name: /save a way back in/i })).not.toBeInTheDocument();
-    expect(utils.getByRole('button', { name: 'Encrypt database' })).toBeEnabled();
-    expect(app.EncryptProjectAtRest).not.toHaveBeenCalled();
-  });
-
-  it('renewing codes from the panel alone does not encrypt, and Encrypt waits for unsaved codes', async () => {
-    const utils = await openProtection(codesBackend({ unused: 0, legacy: false }));
-    expect(await utils.findByText(/You have no unused recovery codes/)).toBeInTheDocument();
-
-    await fireEvent.click(utils.getByRole('button', { name: 'Create new recovery codes' }));
-    await fireEvent.input(utils.getByLabelText('Current password'), { target: { value: 'current-password' } });
-    await fireEvent.click(utils.getByRole('button', { name: 'Create codes' }));
-    await utils.findByText('AAAAAAAA-BBBBBBBB');
-    const encrypt = utils.getByRole('button', { name: 'Encrypt database' });
-    expect(encrypt).toBeDisabled();
-    expect(utils.getByText('Save or discard your new recovery codes before encrypting.')).toBeInTheDocument();
-    await fireEvent.click(encrypt);
-    expect(app.EncryptProjectAtRest).not.toHaveBeenCalled();
-
-    await fireEvent.click(utils.getByLabelText('I have saved these codes somewhere safe.'));
-    await fireEvent.click(utils.getByRole('button', { name: 'Use the new codes' }));
-    expect(await utils.findByText('New recovery codes are in use. You can encrypt the database now.')).toBeInTheDocument();
-    expect(app.EncryptProjectAtRest).not.toHaveBeenCalled();
-
-    await fireEvent.click(utils.getByRole('button', { name: 'Encrypt database' }));
-    await waitFor(() => expect(app.EncryptProjectAtRest).toHaveBeenCalledOnce());
-  });
-
-  it('shows the guided step, not the raw error, when the backend refuses after a stale check', async () => {
-    const backend = codesBackend({ unused: 0, legacy: false });
-    backend.RecoveryCodeStatus
-      .mockResolvedValueOnce({ unused: 8, total: 8, legacy: false, encryption_ready: true })
-      .mockResolvedValueOnce({ unused: 8, total: 8, legacy: false, encryption_ready: true });
-    const refusal = 'Save recovery codes before creating or encrypting a project, or confirm that you understand it cannot be recovered if you forget your password.';
-    const utils = await openProtection(backend, {
-      EncryptProjectAtRest: vi.fn().mockRejectedValueOnce(new Error(refusal)),
-    });
-    await fireEvent.click(await utils.findByRole('button', { name: 'Encrypt database' }));
-
-    expect(await utils.findByRole('region', { name: /save a way back in/i })).toBeInTheDocument();
-    expect(utils.queryByText(refusal)).not.toBeInTheDocument();
-  });
-});
 
 describe('ProjectSettings opening tab', () => {
   it('opens a tab another screen asked for once, then General on later visits', async () => {
@@ -985,6 +818,8 @@ describe('document font picker', () => {
     app.ResetProjectSettings = vi.fn(async () => ({ ...timestampSettings, default_font: '' }));
 
     await fireEvent.click(getByRole('button', { name: /reset defaults/i }));
+    expect(app.ResetProjectSettings).not.toHaveBeenCalled();
+    await fireEvent.click(within(getByRole('alertdialog')).getByRole('button', { name: 'Reset defaults' }));
 
     await findByText('Defaults restored.');
     expect(select.value).toBe('IBM Plex Sans');
@@ -1051,10 +886,17 @@ describe('project backup and the signing certificate', () => {
 
 describe('deleting the unencrypted copy', () => {
   async function encryptedWithCopy(extra: Record<string, unknown> = {}) {
-    return openProtection(codesBackend({ unused: 8, legacy: false }), {
+    Object.assign(app, {
       IsProjectEncrypted: vi.fn(async () => true),
+      PlaintextCopyPath: vi.fn(async () => COPY),
+      DeletePlaintextCopy: vi.fn(async () => COPY),
       ...extra,
     });
+    session.projectPath = '/tmp/gopmgr/plan.gopmgr';
+    const utils = render(ProjectSettings);
+    await utils.findByRole('tab', { name: /data protection/i });
+    await switchTab(utils.container, /data protection/i);
+    return utils;
   }
 
   it('offers it for an open encrypted project that still has one, and not otherwise', async () => {
@@ -1192,6 +1034,30 @@ describe('what-if scenarios', () => {
       expect.objectContaining({ id: 'copy-1', title: 'Faster', data: '{"nodes":[1]}', config: '{}', baseline_data: '' }),
     );
     expect(await findByText('Faster')).toBeInTheDocument();
+  });
+
+  it('drops a comparison that ends after the copy was changed', async () => {
+    const summary = { id: 'copy-1', scenario_id: 'scenario-1', source_baseline_id: 'base-1', kind: 'cpm', title: 'Plan' };
+    const stored = { ...summary, project_id: 'project-1', source_chart_id: 'chart-1', data: '{}', config: '{}', baseline_data: '', created_at: '', updated_at: '' };
+    let answer!: (variances: unknown) => void;
+    Object.assign(app, {
+      ListScenarios: vi.fn(async () => [{ id: 'scenario-1', name: 'Late vendor', is_active: false }]),
+      ListScenarioCharts: vi.fn(async () => [summary]),
+      GetScenarioChart: vi.fn(async () => stored),
+      CompareScenarioChart: vi.fn(() => new Promise((resolve) => { answer = resolve; })),
+      SaveScenarioChart: vi.fn(async (c: Record<string, unknown>) => ({ ...stored, title: c.title })),
+    });
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tab', { name: /general/i });
+    await switchTab(ui.container, /^scenarios$/i);
+    await fireEvent.click(await ui.findByRole('button', { name: 'Compare to baseline' }));
+    await fireEvent.click(within(ui.getByRole('button', { name: 'Comparing…' }).parentElement!).getByRole('button', { name: 'Edit' }));
+    await fireEvent.input(await ui.findByLabelText('Scenario chart title'), { target: { value: 'Faster' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Save scenario edits' }));
+    await ui.findByText('Scenario edits saved.');
+    answer({ n_1: { task_id: 'n_1', task_title: 'Pour slab', start_var_days: 2, finish_var_days: 3 } });
+    await waitFor(() => expect(ui.getByRole('button', { name: 'Compare to baseline' })).toBeEnabled());
+    expect(ui.queryByText('Pour slab')).toBeNull();
   });
 
   describe('source baseline', () => {
@@ -1382,5 +1248,222 @@ describe('a scenario that another one replaced as the active one', () => {
     await fireEvent.click(ui.getAllByRole('button', { name: 'Edit' })[0]);
     await fireEvent.click(ui.getByRole('button', { name: 'Update scenario' }));
     await waitFor(() => expect(app.SaveScenario).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1', updated_at: 'c' })));
+  });
+});
+
+// Leaving drops what was typed in a form, so each asks first (REL-36).
+describe('leaving the settings with unsaved text', () => {
+  const scenario = (id: string, name: string) => ({
+    id, name, is_active: false, updated_at: 'a', project_id: 'project-1', source_baseline_id: '', description: '', created_at: '',
+  });
+  const calendar = (id: string, name: string) => ({
+    id, name, resource: name, default_capacity: 1, project_id: 'project-1', weekly_capacity: {}, overrides: {}, skill_tags: [], notes: {}, created_at: '', updated_at: 'a',
+  });
+  const copy = (id: string, title: string) => ({ id, scenario_id: 's1', source_baseline_id: '', kind: 'cpm', title });
+
+  async function open(tab: RegExp) {
+    Object.assign(app, {
+      ListScenarios: vi.fn(async () => [scenario('s1', 'Early'), scenario('s2', 'Late')]),
+      ListScenarioCharts: vi.fn(async (id: string) => (id === 's1' ? [copy('c1', 'Plan A'), copy('c2', 'Plan B')] : [])),
+      GetScenarioChart: vi.fn(async (id: string) => ({
+        ...copy(id, id === 'c1' ? 'Plan A' : 'Plan B'), project_id: 'project-1', source_chart_id: '', data: '{}', config: '{}', baseline_data: '', created_at: '', updated_at: 'a',
+      })),
+      SaveScenario: vi.fn(async (s: object) => ({ ...s, id: 's3' })),
+      SaveScenarioChart: vi.fn(async (c: object) => c),
+      DeleteScenario: vi.fn(async () => undefined),
+      ListResourceCalendars: vi.fn(async () => [calendar('r1', 'Ann'), calendar('r2', 'Bob')]),
+      SaveResourceCalendar: vi.fn(async (c: object) => ({ ...c, id: 'r3' })),
+      DeleteResourceCalendar: vi.fn(async () => undefined),
+    });
+    session.view = 'project_settings';
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, tab);
+    return ui;
+  }
+  const type = (box: HTMLElement, value: string) => fireEvent.input(box, { target: { value } });
+
+  const forms: [string, RegExp, (ui: Awaited<ReturnType<typeof open>>) => Promise<unknown>, string][] = [
+    ['export settings', /exports & signing/i, async (ui) => type(await ui.findByLabelText(/TSA policy OID/i), '1.2.3'), 'SaveSettings'],
+    ['resource calendar', /^resources$/i, async (ui) => type(await ui.findByLabelText('Calendar name'), 'Night shift'), 'SaveResourceCalendar'],
+    ['scenario', /^scenarios$/i, async (ui) => type(await ui.findByLabelText('Scenario name'), 'Fallback'), 'SaveScenario'],
+    ['copied chart', /^scenarios$/i, async (ui) => {
+      const row = (await ui.findByText('Plan A')).closest('.px-3') as HTMLElement;
+      await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+      await type(await ui.findByLabelText('Scenario chart title'), 'Plan C');
+    }, 'SaveScenarioChart'],
+  ];
+
+  it.each(forms)('asks for the %s, and Save stores it', async (_name, tab, edit, call) => {
+    const ui = await open(tab);
+    await waitFor(() => expect(autosave.hasDirty()).toBe(false));
+    await edit(ui);
+    requestNavigation('dashboard');
+    expect(navigation.pending?.view).toBe('dashboard');
+    await saveAndContinueNavigation();
+    expect(app[call]).toHaveBeenCalledOnce();
+    expect(session.view).toBe('dashboard');
+  });
+
+  it('says in the prompt why the form could not be saved', async () => {
+    const ui = await open(/^resources$/i);
+    await type(await ui.findByLabelText('Weekly capacity'), 'Monday');
+    requestNavigation('dashboard');
+    await saveAndContinueNavigation();
+    expect(navigation.error).toContain('Weekly capacity entry "Monday" must be day:capacity');
+    expect(session.view).toBe('project_settings');
+  });
+
+  it('asks before another scenario replaces the typed one, and only for that form', async () => {
+    const ui = await open(/^scenarios$/i);
+    const edit = async (name: string) => {
+      const row = (await ui.findByText(name, { selector: 'p' })).closest('.grid') as HTMLElement;
+      await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    };
+    await edit('Early');
+    expect(navigation.pending).toBeNull();
+    const name = ui.getByLabelText('Scenario name');
+    await type(name, 'Early, two crews');
+    await edit('Late');
+    expect(name).toHaveValue('Early, two crews');
+    expect(navigation.pending).not.toBeNull();
+    await discardAndContinueNavigation();
+    expect(session.view).toBe('project_settings');
+    await waitFor(() => expect(name).toHaveValue('Late'));
+    expect(autosave.hasDirty()).toBe(false);
+
+    await switchTab(ui.container, /general/i);
+    await type(ui.getByLabelText('Owner'), 'Ann');
+    await switchTab(ui.container, /^scenarios$/i);
+    await edit('Early');
+    expect(navigation.pending).toBeNull();
+    expect(ui.getByLabelText('Scenario name')).toHaveValue('Early');
+  });
+
+  it('asks before Clear empties a typed resource calendar', async () => {
+    const ui = await open(/^resources$/i);
+    const name = await ui.findByLabelText('Calendar name');
+    await type(name, 'Night shift');
+    await fireEvent.click(ui.getByRole('button', { name: 'Clear' }));
+    expect(name).toHaveValue('Night shift');
+    await discardAndContinueNavigation();
+    await waitFor(() => expect(name).toHaveValue(''));
+  });
+
+  // jsdom does not enforce `inert`, so this checks the property.
+  it('locks a form while it is saved, because text typed then would be cleared', async () => {
+    const ui = await open(/^resources$/i);
+    let saved!: (c: object) => void;
+    app.SaveResourceCalendar = vi.fn(() => new Promise((resolve) => { saved = resolve; }));
+    const name = await ui.findByLabelText('Calendar name');
+    const locked = () => name.closest<HTMLElement>('.grid')!.inert;
+    await type(name, 'Night shift');
+    await fireEvent.click(ui.getByRole('button', { name: 'Add calendar' }));
+    expect(locked()).toBe(true);
+    saved(calendar('r3', 'Night shift'));
+    await ui.findByText('Saved.');
+    expect(locked()).toBe(false);
+  });
+
+  it('asks also for details typed before the page has loaded everything', async () => {
+    let settled!: (s: object) => void;
+    app.GetSettings = vi.fn(() => new Promise((resolve) => { settled = resolve; }));
+    session.view = 'project_settings';
+    const ui = render(ProjectSettings);
+    await type(await ui.findByLabelText('Owner'), 'Ann');
+    requestNavigation('dashboard');
+    expect(navigation.pending?.view).toBe('dashboard');
+
+    // Nothing asks again once the page is gone.
+    await discardAndContinueNavigation();
+    expect(session.view).toBe('dashboard');
+    ui.unmount();
+    settled(timestampSettings);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  it('does not show the export settings as editable before they have loaded', async () => {
+    app.GetSettings = vi.fn(() => new Promise(() => {}));
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, /exports & signing/i);
+    expect(ui.getByLabelText('Export Theme').closest<HTMLElement>('.space-y-3')!.inert).toBe(true);
+    expect(ui.getByRole('button', { name: 'Save export settings' })).toBeDisabled();
+  });
+
+  it('asks before deleting a scenario, and says that its copies go too', async () => {
+    const ui = await open(/^scenarios$/i);
+    const row = (await ui.findByText('Plan A')).closest('.px-3') as HTMLElement;
+    await fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    await type(await ui.findByLabelText('Scenario chart title'), 'Plan C');
+    await fireEvent.click(ui.getAllByRole('button', { name: 'Delete' })[0]);
+    expect(app.DeleteScenario).not.toHaveBeenCalled();
+    const dialog = ui.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Early');
+    expect(dialog).toHaveTextContent('2 copied charts');
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await ui.findByText('Deleted.');
+    expect(app.DeleteScenario).toHaveBeenCalledExactlyOnceWith('s1');
+    // Its copy was being edited; nothing of it is left to save.
+    expect(autosave.hasDirty()).toBe(false);
+  });
+
+  it('asks before deleting a resource calendar', async () => {
+    const ui = await open(/^resources$/i);
+    await fireEvent.click((await ui.findAllByRole('button', { name: 'Delete' }))[0]);
+    expect(app.DeleteResourceCalendar).not.toHaveBeenCalled();
+    const dialog = ui.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Ann');
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await ui.findByText('Deleted.');
+    expect(app.DeleteResourceCalendar).toHaveBeenCalledExactlyOnceWith('r1');
+  });
+});
+
+describe('an answer that arrives after another project was opened', () => {
+  it('does not put the saved project in its place', async () => {
+    const pending = pendingProjectSave();
+    app.UpdateProjectMeta = vi.fn(() => pending.promise);
+    session.project = projectMeta();
+    const ui = render(ProjectSettings);
+    await fireEvent.input(await ui.findByLabelText('Owner'), { target: { value: 'Ann' } });
+    await fireEvent.click(ui.getByRole('button', { name: 'Save details' }));
+    ui.unmount();
+    const other = projectMeta({ id: 'project-2', name: 'Other' });
+    session.project = other;
+    pending.resolve(projectMeta({ owner: 'Ann' }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(session.project).toEqual(other);
+  });
+});
+
+describe('lists that could not be read', () => {
+  it('does not say that there are no scenarios', async () => {
+    app.ListScenarios = vi.fn(async () => { throw new Error('disk'); });
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, /^scenarios$/i);
+    expect(await ui.findByText(/Could not load scenarios: Error: disk/)).toHaveAttribute('role', 'alert');
+    expect(ui.queryByText('No what-if scenarios yet.')).toBeNull();
+  });
+
+  it('says that the fonts could not be read', async () => {
+    app.ListFonts = vi.fn(async () => { throw new Error('disk'); });
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, /exports & signing/i);
+    expect(await ui.findByText('Could not load the document fonts: disk')).toHaveAttribute('role', 'alert');
+  });
+
+  it('shows nothing when the user closes the font picker', async () => {
+    app.ImportFont = vi.fn(async () => { throw new Error('no file selected'); });
+    const ui = render(ProjectSettings);
+    await ui.findByRole('tablist');
+    await switchTab(ui.container, /exports & signing/i);
+    const button = ui.getByRole('button', { name: /import font/i });
+    await fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(ui.queryByText(/Import failed/)).toBeNull();
   });
 });

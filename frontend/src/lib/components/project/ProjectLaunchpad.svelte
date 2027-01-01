@@ -17,9 +17,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // a new industry/methodology row to the JDM auto-extends the GUI
   // suggestions.
 
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { createDraftGuard } from '../../draft-guard';
+  import { t } from '../../i18n/i18n.svelte';
   import { METHODOLOGIES } from '../../methodologies';
   import Button from '../Button.svelte';
+  import { holdPage, session } from '../../session.svelte';
   import RecoveryCodesGate from '../auth/RecoveryCodesGate.svelte';
   import { recoveryGateNeeded, type RecoveryGate } from '../../recovery-gate';
 
@@ -84,6 +87,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // no starter artifacts.
   let blank = $state(false);
   let created = $state(false);
+  // Saving would mean creating the project, which the leave prompt cannot do:
+  // it may need choices and recovery codes first.
+  const draftGuard = createDraftGuard(
+    () => (created ? '' : name + description).trim(),
+    async () => false,
+    () => t('launchpad.leave'),
+    () => busy,
+  );
+  onDestroy(() => draftGuard.close());
   // Set when creating needs recovery codes (or acceptance) first.
   let gate = $state<RecoveryGate | null>(null);
   let calendarError = $state('');
@@ -113,6 +125,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   };
 
   onMount(async () => {
+    draftGuard.arm();
     try {
       calendarPolicies = ((await desktopApi.ListCalendarPolicies()) ?? []).map((policy) => ({ ...policy, time_zones: policy.time_zones ?? [] }));
       // A time zone belongs to one country's policy, so the computer's zone
@@ -173,13 +186,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  async function create() {
+  // The created project and its file, for the parent to show.
+  type Created = { project: ProjectMeta; path: string };
+
+  // Creating a project also opens it, so the page is held until the session
+  // can name it: after Cancel, the dashboard would open by itself later.
+  async function createWith(work: () => Promise<Created | null>) {
+    if (busy) return;
+    const made = await holdPage(work);
+    if (!made) return;
+    draftGuard.disarm();
+    onCreated(made.project, made.path);
+  }
+
+  async function createFromSetup(): Promise<Created | null> {
     busy = true;
     error = '';
     gate = await recoveryGateNeeded();
     if (gate) {
       busy = false;
-      return;
+      return null;
     }
     try {
       const seeds = suggestedSeeds.filter((s) => seedsChecked[s]);
@@ -193,7 +219,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         timeZone,
         seeds,
       );
-      onCreated(res.project, res.path);
+      return { project: res.project, path: res.path };
     } catch (err: any) {
       // The backend can fail after it made the project. A retry would then
       // make a second copy.
@@ -201,11 +227,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (made) {
         created = true;
         error = `Project created, but ${made[1]}. Open it from the project list.`;
-        return;
+        // The backend may have opened it in place of the project that the
+        // session names. Close it, so nothing is saved into the wrong one.
+        session.project = null;
+        session.projectPath = null;
+        await desktopApi.CloseProject();
+        return null;
       }
       // The backend refuses when codes changed since the check; ask again.
       gate = await recoveryGateNeeded();
       if (!gate) error = `Create failed: ${err}`;
+      return null;
     } finally {
       busy = false;
     }
@@ -217,13 +249,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     if (step < 4) step = (step + 1) as Step;
   }
-  async function createBlank() {
+
+  async function createBlankProject(): Promise<Created | null> {
     busy = true;
     error = '';
     gate = await recoveryGateNeeded();
     if (gate) {
       busy = false;
-      return;
+      return null;
     }
     let file: ProjectFile;
     try {
@@ -233,16 +266,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
       gate = await recoveryGateNeeded();
       if (!gate) error = `Create failed: ${err}`;
       busy = false;
-      return;
+      return null;
     }
     // The project exists now, so a failure from here on must not offer to
     // create it again (a retry would make a second copy).
     try {
-      const project = await desktopApi.OpenProject(file.path);
-      onCreated(project, file.path);
+      return { project: await desktopApi.OpenProject(file.path), path: file.path };
     } catch (err: any) {
       created = true;
       error = `Project created, but it could not be opened: ${err}. Open it from the project list.`;
+      return null;
     } finally {
       busy = false;
     }
@@ -299,7 +332,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <h1 class="text-sm font-bold tracking-widest uppercase text-slate-50">
       {blank ? 'New Blank Project' : `New Project · Step ${step} of 4`}
     </h1>
-    <Button variant="nav" onclick={onCancel}>
+    <Button variant="nav" onclick={() => { draftGuard.disarm(); onCancel(); }}>
       Cancel
     </Button>
   </header>
@@ -342,7 +375,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         class="max-w-xl space-y-4"
         onsubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && !busy && !created && calendarsChecked) void createBlank();
+          if (name.trim() && !busy && !created && calendarsChecked) void createWith(createBlankProject);
         }}
       >
         <label class="block">
@@ -374,7 +407,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="mt-4">
           <RecoveryCodesGate
             variant={gate}
-            onready={() => { gate = null; void createBlank(); }}
+            onready={() => { gate = null; void createWith(createBlankProject); }}
             oncancel={() => (gate = null)}
           />
         </div>
@@ -529,7 +562,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           ← Back
         </Button>
         <button
-          onclick={create}
+          onclick={() => createWith(createFromSetup)}
           disabled={busy || created || !name || !countryCode || !timeZone}
           class="text-xs bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white font-bold uppercase px-4 py-2 rounded"
         >
@@ -540,7 +573,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="mt-4">
           <RecoveryCodesGate
             variant={gate}
-            onready={() => { gate = null; void create(); }}
+            onready={() => { gate = null; void createWith(createFromSetup); }}
             oncancel={() => (gate = null)}
           />
         </div>

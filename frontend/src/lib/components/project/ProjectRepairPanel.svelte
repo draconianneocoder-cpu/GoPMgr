@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { goto, session } from '../../session.svelte';
+  import { goto, holdPage, session } from '../../session.svelte';
 
   // RepairAndSwap checks the open project's database and, when it finds
   // damage, replaces it with a healed copy (the damaged file is kept beside
@@ -23,6 +23,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     busy = true;
     result = null;
     error = '';
+    await holdPage(repair);
+  }
+
+  async function repair() {
     try {
       const loaded = await desktopApi.RepairAndSwap();
       result = { ...loaded, log: loaded.log ?? [] };

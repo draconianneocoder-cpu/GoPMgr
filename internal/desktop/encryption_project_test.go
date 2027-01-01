@@ -479,8 +479,24 @@ func TestOpenProjectPlaintextRequiresMigration(t *testing.T) {
 		t.Fatalf("close legacy: %v", err)
 	}
 
-	if _, err := app.OpenProject(path); !errors.Is(err, ErrProjectRequiresEncryptionMigration) {
+	_, err = app.OpenProject(path)
+	if !errors.Is(err, ErrProjectRequiresEncryptionMigration) {
 		t.Fatalf("OpenProject plaintext err = %v, want ErrProjectRequiresEncryptionMigration", err)
+	}
+	// The project list knows this case by its text (open-project.svelte.ts),
+	// and offers to encrypt the file. Without that it cannot be opened at all.
+	if !strings.Contains(err.Error(), "project requires encryption migration") {
+		t.Fatalf("OpenProject plaintext err = %q, without the text the project list looks for", err)
+	}
+
+	// The offer: encrypt the file that is not open, then open it.
+	acceptNoRecoveryCodes(t, app)
+	if _, err := app.EncryptProjectAtRest(path); err != nil {
+		t.Fatalf("EncryptProjectAtRest of a project that is not open: %v", err)
+	}
+	opened, err := app.OpenProject(path)
+	if err != nil || opened.Name != "Legacy Plaintext" {
+		t.Fatalf("OpenProject after encrypting = %+v, %v", opened, err)
 	}
 }
 

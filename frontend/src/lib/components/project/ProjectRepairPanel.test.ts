@@ -4,12 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 
-const { goto, session } = vi.hoisted(() => ({
-  goto: vi.fn(),
-  session: { project: null as unknown, projectPath: null as string | null },
-}));
-vi.mock('../../session.svelte', () => ({ goto: (...args: unknown[]) => goto(...args), session }));
-
+import { requestNavigation, session } from '../../session.svelte';
 import ProjectRepairPanel from './ProjectRepairPanel.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -21,7 +16,9 @@ vi.mock('../../desktop-api', () => ({ get desktopApi() { return desktopApiMock.c
 let app: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
-  goto.mockReset();
+  session.view = 'project_settings';
+  session.project = null;
+  session.projectPath = null;
   app = { RepairAndSwap: vi.fn() };
   desktopApiMock.current = app;
 });
@@ -57,7 +54,7 @@ describe('ProjectRepairPanel', () => {
       'Repaired. The damaged copy was kept at /data/alice/projects/Plan/Plan.gopmgr.corrupt.',
     );
     await fireEvent.click(utils.getByRole('button', { name: 'Reload the project' }));
-    expect(goto).toHaveBeenCalledWith('dashboard');
+    expect(session.view).toBe('dashboard');
   });
 
   it('says when records may be missing after the repair', async () => {
@@ -100,7 +97,7 @@ describe('ProjectRepairPanel when the repair closed the project', () => {
     app.RepairAndSwap.mockRejectedValue(
       'The repair could not finish, so the project was closed. Reopen it from the project list. (swap: rename snapshot → live: disk full)',
     );
-    session.project = { id: 'p1', name: 'Plan' };
+    session.project = { id: 'p1', name: 'Plan' } as unknown as typeof session.project;
     session.projectPath = '/p/Plan.gopmgr';
     const utils = await run();
     expect(await utils.findByRole('alert')).toHaveTextContent(
@@ -110,6 +107,23 @@ describe('ProjectRepairPanel when the repair closed the project', () => {
     expect(session.projectPath).toBeNull();
     expect(utils.getByRole('button', { name: 'Check and repair' })).toBeDisabled();
     await fireEvent.click(utils.getByRole('button', { name: 'Back to projects' }));
-    expect(goto).toHaveBeenCalledWith('portfolio');
+    expect(session.view).toBe('portfolio');
+  });
+});
+
+// The result names the damaged copy and any missing records, and it is shown
+// only here. A failed swap closes the project, which no other view expects.
+describe('ProjectRepairPanel while the repair runs', () => {
+  it('keeps the user on the page until the result is there', async () => {
+    let finish!: (v: unknown) => void;
+    app.RepairAndSwap.mockReturnValue(new Promise((r) => (finish = r)));
+    const utils = await run();
+    requestNavigation('dashboard');
+    expect(session.view).toBe('project_settings');
+    finish({ success: true, swapped: false, log: [] });
+    expect(await utils.findByRole('status')).toHaveTextContent('No problems found.');
+    await vi.waitFor(() => expect(document.body.inert).toBe(false));
+    requestNavigation('dashboard');
+    expect(session.view).toBe('dashboard');
   });
 });

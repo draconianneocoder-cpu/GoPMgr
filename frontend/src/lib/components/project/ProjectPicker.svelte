@@ -4,12 +4,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
   import { desktopApi } from '../../desktop-api';
-  import { onMount } from 'svelte';
-  import { session, goto } from '../../session.svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { session, goto, holdPage } from '../../session.svelte';
+  import { opening, openProject } from '../../open-project.svelte';
+  import { showToast } from '../../toast.svelte';
   import AppHeader from '../AppHeader.svelte';
+  import EncryptProjectOffer from './EncryptProjectOffer.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let projects = $state<ProjectFile[]>([]);
+  // False until the list was read, so that the page does not say there are no
+  // projects before that, or when reading it failed.
+  let listed = $state(false);
   let error = $state('');
   let notice = $state('');
   let query = $state('');
@@ -20,7 +26,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Path of the project whose Delete button is awaiting a confirming second
   // click (two-step delete so a destructive action can't fire by accident).
   let confirmingDelete = $state<string | null>(null);
-  // Path of a project with a clone/delete request in flight (disables its row).
+  // The project that was not opened because it is not encrypted.
+  let unencrypted = $state<ProjectFile | null>(null);
+  // Path of a project with a clone/delete request in flight. Only one runs at a
+  // time.
   let busyPath = $state<string | null>(null);
   // The signed-in user's deletion log, newest first. Loaded separately so a
   // failure here never hides the project list.
@@ -28,10 +37,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let deletionsError = $state('');
 
   onMount(refresh);
+  let left = false;
+  onDestroy(() => { left = true; });
 
   async function refresh() {
     try {
       projects = (await desktopApi.ListProjects()) ?? [];
+      listed = true;
     } catch (err: any) {
       error = `Could not list projects: ${err}`;
     }
@@ -48,19 +60,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return Number.isNaN(when.getTime()) ? iso : when.toLocaleString();
   }
 
-  async function open(p: ProjectFile) {
+  function open(p: ProjectFile) {
     error = '';
-    try {
-      const meta = await desktopApi.OpenProject(p.path);
-      session.project = meta;
-      session.projectPath = p.path;
-      goto('dashboard');
-    } catch (err: any) {
-      error = String(err?.message ?? err);
-    }
+    unencrypted = null;
+    openProject(p.path, (reason, needsEncryption) => {
+      if (needsEncryption) unencrypted = p;
+      else error = reason;
+    });
   }
 
   async function clone(p: ProjectFile) {
+    if (busyPath) return;
     error = '';
     busyPath = p.path;
     try {
@@ -74,22 +84,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function confirmDelete(p: ProjectFile) {
+    if (busyPath) return;
     error = '';
     busyPath = p.path;
+    await holdPage(() => deleteProject(p));
+  }
+
+  async function deleteProject(p: ProjectFile) {
     try {
       await desktopApi.DeleteProject(p.path);
       confirmingDelete = null;
-      // If the deleted project was the open one, drop it from the session.
-      if (session.projectPath === p.path) {
-        session.project = null;
-        session.projectPath = null;
-      }
+      if (unencrypted?.path === p.path) unencrypted = null;
+      await forgetIfOpen(p);
       await refresh();
     } catch (err: any) {
       error = `Delete failed: ${err}`;
+      await forgetIfOpen(p);
     } finally {
       busyPath = null;
     }
+  }
+
+  // The backend closes the open project before it deletes it, and does not
+  // open it again when the deletion fails. Closing it here covers a refusal
+  // that came before that.
+  async function forgetIfOpen(p: ProjectFile) {
+    if (session.projectPath !== p.path) return;
+    session.project = null;
+    session.projectPath = null;
+    await desktopApi.CloseProject();
   }
 
   async function restoreBackup() {
@@ -98,11 +121,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     restoring = true;
     try {
       await desktopApi.RestoreProjectArchive();
+      if (left) {
+        showToast(t('projectPicker.restore.done'), { type: 'info', duration: 10000 });
+        return;
+      }
       await refresh();
       notice = t('projectPicker.restore.done');
     } catch (err: any) {
       const message = String(err?.message ?? err);
-      if (message !== 'restore cancelled') error = `Restore failed: ${message}`;
+      if (message === 'restore cancelled') return;
+      error = `Restore failed: ${message}`;
+      if (left) showToast(error, 'error');
     } finally {
       restoring = false;
     }
@@ -135,6 +164,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <p class="text-sm text-slate-300 mb-4" role="status">{notice}</p>
     {/if}
 
+    {#if unencrypted}
+      {#key unencrypted.path}
+        <EncryptProjectOffer path={unencrypted.path} name={unencrypted.name} onclose={() => { unencrypted = null; void refresh(); }} />
+      {/key}
+    {/if}
+
     {#if projects.length > 0}
       <label class="mb-4 block">
         <span class="sr-only">Search projects</span>
@@ -142,7 +177,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </label>
     {/if}
 
-    {#if projects.length === 0}
+    {#if !listed}
+      {#if !error}<p class="text-sm text-slate-500 text-center py-12">{t('common.loading')}</p>{/if}
+    {:else if projects.length === 0}
       <p class="text-sm text-slate-500 text-center py-12">
         No projects yet. Click <strong>+ New Project</strong> to get started.
       </p>
@@ -161,14 +198,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <div class="font-bold text-slate-50 truncate" title={p.name}>{p.name}</div>
                 <div class="text-xs text-slate-500 truncate" title={p.path}>{p.path}</div>
               </div>
-              <div class="text-xs text-slate-500 shrink-0">{formatWhen(p.modified)}</div>
+              <div class="text-xs text-slate-500 shrink-0">{opening.path === p.path ? t('projectOpen.opening') : formatWhen(p.modified)}</div>
             </button>
 
             <div class="flex flex-col justify-center gap-1 shrink-0">
               {#if confirmingDelete === p.path}
                 <button
                   onclick={() => confirmDelete(p)}
-                  disabled={busyPath === p.path}
+                  disabled={busyPath !== null}
                   class="text-[11px] font-bold uppercase tracking-wider px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 disabled:opacity-50 text-white"
                   aria-label={`Confirm delete ${p.name}`}
                 >
@@ -183,7 +220,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {:else}
                 <button
                   onclick={() => clone(p)}
-                  disabled={busyPath === p.path}
+                  disabled={busyPath !== null}
                   class="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300"
                   aria-label={`Clone ${p.name}`}
                 >
@@ -191,7 +228,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 </button>
                 <button
                   onclick={() => (confirmingDelete = p.path)}
-                  disabled={busyPath === p.path}
+                  disabled={busyPath !== null}
                   class="text-[11px] uppercase tracking-wider px-3 py-1.5 rounded bg-slate-800 hover:bg-red-700 hover:text-white disabled:opacity-50 text-slate-400"
                   aria-label={`Delete ${p.name}`}
                 >

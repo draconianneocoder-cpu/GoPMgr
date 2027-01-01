@@ -342,7 +342,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <ul class="space-y-1.5 text-sm text-slate-300 list-disc list-inside">
               <li>What-if scenarios are created and managed here — see <Button variant="link" onclick={() => nav('scenarios')}>Scenarios &amp; What-If</Button>.</li>
               <li><span class="font-medium text-slate-100">Compliance mode</span> verifies the tamper-evident audit chain before the project opens and blocks it if the chain was altered. Export a JSON verification report — or repair evidence before any manual fix — from this panel.</li>
-              <li>Eligible plaintext project databases can be migrated to encrypted storage — see <Button variant="link" onclick={() => nav('encryption')}>Database Encryption</Button>.</li>
+              <li>An unencrypted project from an older version is encrypted when you open it from the project list — see <Button variant="link" onclick={() => nav('encryption')}>Database Encryption</Button>.</li>
             </ul>
           </section>
 
@@ -557,8 +557,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Prerequisites</h3>
             <p class="text-sm text-slate-300 mb-2">Before encrypting, make sure you have working recovery codes; they are the only way back into encrypted projects if you forget your password:</p>
             <ol class="space-y-1 text-sm text-slate-300 list-decimal list-inside">
-              <li>The Data Protection tab shows your recovery codes next to the Encrypt button (the same panel as App Settings, under Account), and warns when none are left.</li>
-              <li>If you click Encrypt (or create a project) with no working codes, GoPMgr first shows "Before you continue: save a way back in". Create codes there and it carries on by itself once they're saved.</li>
+              <li>App Settings, under Account, shows how many recovery codes you have left, and warns when there are none.</li>
+              <li>If you click "Encrypt and open" (or create a project) with no working codes, GoPMgr first shows "Before you continue: save a way back in". Create codes there and it carries on by itself once they're saved.</li>
               <li>With no codes at all, you can instead tick that you understand projects you create or encrypt until you sign out can't be recovered if you forget your password, and continue without codes.</li>
               <li>Codes from an older version cannot recover encrypted projects, so they can't be skipped: GoPMgr asks you to create new ones first. Creating them asks for your password, shows the new codes once, and replaces the old ones only after you tick that you saved them.</li>
             </ol>
@@ -567,11 +567,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <section class="mb-5">
             <h3 class="text-sm font-semibold text-cyan-400 uppercase tracking-wide mb-2">Encrypting a Project</h3>
             <ol class="space-y-2 text-sm text-slate-300 list-decimal list-inside">
-              <li>Open the project you want to encrypt. The project must be opened from the project list (not just selected).</li>
-              <li>Go to Project Settings (File &rarr; Project Settings, or the gear icon).</li>
-              <li>Find the "Database Encryption" section. It shows the current state: Plaintext or Encrypted.</li>
-              <li>Click "Encrypt Database." GoPMgr keeps an unencrypted copy of the project beside it, shows where, and opens the project again, now encrypted. Anyone who can read that copy can read the project. While the encrypted project is open, "Delete the unencrypted copy…" deletes it after checking that the encrypted project opens with your key. GoPMgr never deletes it by itself, and deleting is not secure erasure: the file may remain recoverable from the disk or from other backups.</li>
-              <li>After encryption completes, the state badge changes to "Encrypted."</li>
+              <li>New projects are encrypted from the start. Only a project from an older version, or one restored from such a project's backup, can be unencrypted.</li>
+              <li>Open it from the project list or the Portfolio. GoPMgr opens only encrypted projects, so it offers "Encrypt and open" instead.</li>
+              <li>Click "Encrypt and open." GoPMgr keeps an unencrypted copy of the project beside it, shows where, and opens the encrypted project. Anyone who can read that copy can read the project.</li>
+              <li>When you no longer need the copy, go to Project Settings, Data Protection, and click "Delete the unencrypted copy…". GoPMgr first checks that the encrypted project opens with your key. It never deletes the copy by itself, and deleting is not secure erasure: the file may remain recoverable from the disk or from other backups.</li>
+              <li>"Database Encryption" on the same tab shows the state of the open project.</li>
             </ol>
           </section>
 
