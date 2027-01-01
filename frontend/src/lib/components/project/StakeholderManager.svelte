@@ -20,6 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Spinner from '../Spinner.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave, withStoredFields } from '../../stale-save.svelte';
   import Input from '../Input.svelte';
   import Select from '../Select.svelte';
   import Textarea from '../Textarea.svelte';
@@ -39,6 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let original = $state<string | null>(null);
   let dirty = $derived(editing !== null && original !== null && JSON.stringify(editing) !== original);
   let stopDirtyGuard: (() => void) | null = null;
+  const stale = new StaleSave();
 
   const startRequest = latestRequest();
 
@@ -98,6 +101,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     editing = null;
     original = null;
     error = '';
+    stale.clear();
   }
 
   function openEditor(next: Stakeholder) {
@@ -119,7 +123,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (busy) throw new Error(STILL_SAVING);
         if (!editing || busy) return false;
         const result = await save();
-        if (result === false && error) throw new Error(error);
+        if (result === false && (error || stale.reason)) throw new Error(error || stale.reason);
         return result;
       },
       false,
@@ -181,6 +185,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     error = '';
     try {
       const saved = await desktopApi.SaveStakeholder(stakeholderPayload(savePayload(savingStakeholder, baseline)));
+      stale.clear();
       const latestStakeholder = editing;
       original = JSON.stringify(saved);
       if (latestStakeholder && JSON.stringify(latestStakeholder) !== savingSnapshot) {
@@ -192,11 +197,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await refresh();
       return true;
     } catch (err: any) {
-      error = `Save failed: ${err}`;
+      if (!stale.note(err)) error = `Save failed: ${err}`;
       return false;
     } finally {
       busy = false;
     }
+  }
+
+  // The list on screen may be filtered to another category.
+  async function storedStakeholder(): Promise<Stakeholder | undefined> {
+    const id = editing?.id;
+    return ((await desktopApi.ListStakeholders('')) ?? []).find((s) => s.id === id);
+  }
+
+  async function showStored(): Promise<boolean> {
+    const stored = await storedStakeholder();
+    if (stored) {
+      stopEditing();
+      openExisting(stored);
+      void refresh();
+    }
+    return stored !== undefined;
+  }
+
+  async function rebase() {
+    const stored = await storedStakeholder();
+    if (!stored || !editing) return; // saving then says that it is deleted
+    original = JSON.stringify(stored); // also what savePayload compares with
+    editing = withStoredFields(editing, stored, STAKEHOLDER_BACKEND_OWNED_KEYS);
   }
 
   // Every path that discards `editing` (header close, Cancel, Escape) must
@@ -440,6 +468,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <Textarea bind:value={editing.notes} disabled={busy} rows={3} />
         </label>
       </div>
+      <StaleSaveNotice {stale} class="mx-5 mb-3" load={showStored} {rebase} {save} />
       {#if error}
         <p class="px-5 pb-3 text-xs text-red-400" role="alert">{error}</p>
       {/if}

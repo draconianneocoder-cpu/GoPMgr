@@ -142,11 +142,6 @@ func (a *App) SaveDocument(doc db.Document) (db.Document, error) {
 	if err != nil {
 		return db.Document{}, err
 	}
-	if doc.ID != "" {
-		if _, err := documentForProject(d, p.ID, doc.ID); err != nil {
-			return db.Document{}, err
-		}
-	}
 	doc.ProjectID = p.ID
 	if _, ok := documents.Get(documents.Kind(doc.Kind)); !ok {
 		return db.Document{}, fmt.Errorf("unknown document kind %q", doc.Kind)
@@ -163,6 +158,9 @@ func (a *App) SaveDocument(doc db.Document) (db.Document, error) {
 		if err := documents.Validate(documents.Kind(doc.Kind), doc.Content); err != nil {
 			return db.Document{}, err
 		}
+	}
+	if doc.ID != "" {
+		return d.UpdateDocument(doc)
 	}
 	return d.SaveDocument(doc)
 }

@@ -950,3 +950,18 @@ describe('WorkItemEditor dialog focus', () => {
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 });
+
+describe('WorkItemEditor after another window saved the item', () => {
+  it('shows the stored item in the list behind it too', async () => {
+    const theirs = makeItem({ title: 'Theirs', updated_at: '2026-12-02T00:00:00Z' });
+    app.SaveWorkItem.mockRejectedValue(new Error('this work item was changed in another window since you opened it, so your changes were not saved'));
+    app.GetWorkItem = vi.fn(async () => theirs);
+    const onSaved = vi.fn();
+    const onClose = vi.fn();
+    const utils = render(WorkItemEditor, { item: makeItem(), onSaved, onClose, onDeleted: vi.fn() });
+    await fireEvent.click(utils.getByRole('button', { name: 'Save', exact: true }));
+    await fireEvent.click(await utils.findByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(theirs));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

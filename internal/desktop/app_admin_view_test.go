@@ -204,7 +204,7 @@ func TestAdminViewWarnsAboutABrokenAuditTrail(t *testing.T) {
 		t.Fatalf("GetSettings: %v", err)
 	}
 	settings.ComplianceMode = true
-	if err := app.SaveSettings(settings); err != nil {
+	if err := overwriteSettings(app, settings); err != nil {
 		t.Fatalf("SaveSettings: %v", err)
 	}
 	if _, err := app.db.Conn.Exec(`UPDATE audit_events SET after_canonical_json = ? WHERE project_id = ? AND sequence_number = 1`,

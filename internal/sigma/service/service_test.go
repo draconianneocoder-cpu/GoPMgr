@@ -29,7 +29,7 @@ func TestCreateProject_EmptyTitle_ReturnsError(t *testing.T) {
 }
 
 func TestSaveCharter_EmptyProjectID_ReturnsError(t *testing.T) {
-	err := nilSvc.SaveCharter(domain.Charter{})
+	_, err := nilSvc.SaveCharter(domain.Charter{}, domain.Charter{})
 	if err == nil {
 		t.Fatal("SaveCharter({}) returned nil error, want error")
 	}
@@ -39,7 +39,7 @@ func TestSaveCharter_EmptyProjectID_ReturnsError(t *testing.T) {
 }
 
 func TestSaveSolutions_EmptyProjectID_ReturnsError(t *testing.T) {
-	err := nilSvc.SaveSolutions("", nil)
+	_, err := nilSvc.SaveSolutions("", nil, nil)
 	if err == nil {
 		t.Fatal("SaveSolutions(\"\") returned nil error, want error")
 	}
@@ -49,7 +49,7 @@ func TestSaveSolutions_EmptyProjectID_ReturnsError(t *testing.T) {
 }
 
 func TestSaveControlPlan_EmptyProjectID_ReturnsError(t *testing.T) {
-	err := nilSvc.SaveControlPlan("", nil)
+	_, err := nilSvc.SaveControlPlan("", nil, nil)
 	if err == nil {
 		t.Fatal("SaveControlPlan(\"\") returned nil error, want error")
 	}
@@ -59,7 +59,7 @@ func TestSaveControlPlan_EmptyProjectID_ReturnsError(t *testing.T) {
 }
 
 func TestSaveSIPOC_EmptyProjectID_ReturnsError(t *testing.T) {
-	err := nilSvc.SaveSIPOC("", domain.SIPOCData{})
+	_, err := nilSvc.SaveSIPOC("", domain.SIPOCData{}, domain.SIPOCData{})
 	if err == nil {
 		t.Fatal("SaveSIPOC(\"\") returned nil error, want error")
 	}
@@ -69,7 +69,7 @@ func TestSaveSIPOC_EmptyProjectID_ReturnsError(t *testing.T) {
 }
 
 func TestSaveVoC_EmptyProjectID_ReturnsError(t *testing.T) {
-	err := nilSvc.SaveVoC("", domain.VoCData{})
+	_, err := nilSvc.SaveVoC("", domain.VoCData{}, domain.VoCData{})
 	if err == nil {
 		t.Fatal("SaveVoC(\"\") returned nil error, want error")
 	}

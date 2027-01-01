@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"gopmgr/internal/agile"
 	"gopmgr/internal/calendar"
+	"gopmgr/internal/db"
 	"gopmgr/internal/documents"
 	"gopmgr/internal/export"
 	"gopmgr/internal/fonts"
@@ -105,12 +106,7 @@ func (a *App) SetDefaultFont(family string) error {
 	if !available {
 		return fmt.Errorf("font %q is not available", family)
 	}
-	s, err := d.GetSettings()
-	if err != nil {
-		return err
-	}
-	s.DefaultFont = family
-	if err := d.SaveSettings(s); err != nil {
+	if err := d.ChangeSettings(func(s *db.UserSettings) { s.DefaultFont = family }); err != nil {
 		return err
 	}
 	// Apply immediately so the next export uses the new font.

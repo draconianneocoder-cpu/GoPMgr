@@ -37,7 +37,7 @@ func TestSaveSettingsRejectsEnabledTimestampingOutsidePAdES(t *testing.T) {
 	settings.SignatureMethod = db.SignatureMethodGnuPG
 	settings.TimestampEnabled = true
 	settings.TSAEndpoint = "https://tsa.example.test/timestamp"
-	err = app.SaveSettings(settings)
+	err = overwriteSettings(app, settings)
 	if err == nil || !strings.Contains(err.Error(), "PAdES") {
 		t.Fatalf("SaveSettings() error = %v, want PAdES-only rejection", err)
 	}
@@ -57,7 +57,7 @@ func TestSaveSettingsPersistsValidatedTimestampConfiguration(t *testing.T) {
 	settings.TimestampEnabled = true
 	settings.TSAEndpoint = " https://tsa.example.test/timestamp "
 	settings.TSAPolicyOID = " 1.3.6.1.4.1.55555.7 "
-	if err := app.SaveSettings(settings); err != nil {
+	if err := overwriteSettings(app, settings); err != nil {
 		t.Fatalf("SaveSettings() error = %v", err)
 	}
 

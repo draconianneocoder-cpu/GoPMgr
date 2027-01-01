@@ -115,6 +115,14 @@ export function AcknowledgeDataAccessNotices(throughID: number): $CancellablePro
 }
 
 /**
+ * ActivateSprint makes a sprint the active one and completes any other that
+ * is active.
+ */
+export function ActivateSprint(id: string): $CancellablePromise<agile$0.Sprint> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ActivateSprint", id);
+}
+
+/**
  * AdminConfirmEscrowRecoveryCode marks the recovery code as kept once the
  * super administrator types it back.
  */
@@ -344,6 +352,14 @@ export function ApproveCostBaseline(note: string): $CancellablePromise<$models.C
 }
 
 /**
+ * AssignWorkItemSprint puts a work item in a sprint, or in none for "", and
+ * changes nothing else of it.
+ */
+export function AssignWorkItemSprint(id: string, sprintID: string): $CancellablePromise<agile$0.WorkItem> {
+    return $Call.ByName("gopmgr/internal/desktop.App.AssignWorkItemSprint", id, sprintID);
+}
+
+/**
  * AttachCostEntryFile prompts the user to pick a file through the native
  * file dialog and stores it as a bounded attachment on an existing ledger
  * row.
@@ -502,6 +518,13 @@ export function CompleteFirstSignIn(username: string, currentPassword: string, n
  */
 export function CompleteNativeClose(): $CancellablePromise<void> {
     return $Call.ByName("gopmgr/internal/desktop.App.CompleteNativeClose");
+}
+
+/**
+ * CompleteSprint completes a sprint.
+ */
+export function CompleteSprint(id: string): $CancellablePromise<agile$0.Sprint> {
+    return $Call.ByName("gopmgr/internal/desktop.App.CompleteSprint", id);
 }
 
 /**
@@ -1511,6 +1534,14 @@ export function RecoveryCodeStatus(): $CancellablePromise<$models.RecoveryCodeSt
 }
 
 /**
+ * ReorderWorkItems numbers work items in the order given and changes nothing
+ * else of them.
+ */
+export function ReorderWorkItems(ids: string[] | null): $CancellablePromise<void> {
+    return $Call.ByName("gopmgr/internal/desktop.App.ReorderWorkItems", ids);
+}
+
+/**
  * RepairAndSwap checks the open project and, if it is damaged, swaps in a
  * copy rebuilt from what can be read and refreshes `a.db`. It holds the write
  * lock throughout, so no call can open another project or read the handle
@@ -1614,9 +1645,11 @@ export function SaveChart(c: db$0.Chart): $CancellablePromise<db$0.Chart> {
  * SaveColumn upserts a column on the project's board (rename, change WIP,
  * reorder, or add); agile.Store.SaveColumn validates it. It returns the
  * column as stored, so a caller learns a new column's ID.
+ * base is the column as it was opened, and nil for a new one; a save from an
+ * older state is refused with db.ErrRecordChanged.
  */
-export function SaveColumn(c: agile$0.Column): $CancellablePromise<agile$0.Column> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SaveColumn", c);
+export function SaveColumn(c: agile$0.Column, base: agile$0.Column | null): $CancellablePromise<agile$0.Column> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SaveColumn", c, base);
 }
 
 export function SaveCostEntry(input: $models.CostEntryWire): $CancellablePromise<$models.CostEntryWire> {
@@ -1691,15 +1724,23 @@ export function SaveScenarioChart(c: db$0.ScenarioChart): $CancellablePromise<db
     return $Call.ByName("gopmgr/internal/desktop.App.SaveScenarioChart", c);
 }
 
-export function SaveSettings(s: db$0.UserSettings): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SaveSettings", s);
+/**
+ * SaveSettings stores the project's export and signing settings, opened as
+ * base, and returns all settings as stored. A save from an older state is
+ * refused with db.ErrRecordChanged. The document font and the Software-Dev
+ * Pack switch are left as stored: SetDefaultFont and SetAgileEnabled set them.
+ */
+export function SaveSettings(s: db$0.UserSettings, base: db$0.UserSettings): $CancellablePromise<db$0.UserSettings> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SaveSettings", s, base);
 }
 
 /**
- * SaveSprint upserts a sprint.
+ * SaveSprint adds a sprint, or saves the one that was opened as base; a save
+ * from an older state is refused with db.ErrRecordChanged. The status of a
+ * stored sprint changes only through ActivateSprint and CompleteSprint.
  */
-export function SaveSprint(sp: agile$0.Sprint): $CancellablePromise<agile$0.Sprint> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SaveSprint", sp);
+export function SaveSprint(sp: agile$0.Sprint, base: agile$0.Sprint | null): $CancellablePromise<agile$0.Sprint> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SaveSprint", sp, base);
 }
 
 /**
@@ -1771,8 +1812,12 @@ export function SetScheduleBaseline(chartID: string, name: string): $Cancellable
     return $Call.ByName("gopmgr/internal/desktop.App.SetScheduleBaseline", chartID, name);
 }
 
-export function SigmaAdvancePhase(projectID: string, phase: string): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaAdvancePhase", projectID, phase);
+/**
+ * SigmaAdvancePhase moves a project on from the phase its screen shows. It is
+ * refused when the project has meanwhile left that phase.
+ */
+export function SigmaAdvancePhase(projectID: string, $from: string, phase: string): $CancellablePromise<void> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaAdvancePhase", projectID, $from, phase);
 }
 
 /**
@@ -1870,43 +1915,48 @@ export function SigmaListProjects(): $CancellablePromise<domain$0.Project[] | nu
     return $Call.ByName("gopmgr/internal/desktop.App.SigmaListProjects");
 }
 
-export function SigmaSaveCharter(c: domain$0.Charter): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveCharter", c);
+/**
+ * SigmaSaveCharter stores the charter that was opened as base and returns it
+ * as stored. This and the other section saves are refused with
+ * db.ErrRecordChanged when another save came first.
+ */
+export function SigmaSaveCharter(c: domain$0.Charter, base: domain$0.Charter): $CancellablePromise<domain$0.Charter> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveCharter", c, base);
 }
 
 /**
  * SigmaSaveControlPlan persists the Control Plan data.
  */
-export function SigmaSaveControlPlan(projectID: string, items: domain$0.ControlPlanItem[] | null): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveControlPlan", projectID, items);
+export function SigmaSaveControlPlan(projectID: string, items: domain$0.ControlPlanItem[] | null, base: domain$0.ControlPlanItem[] | null): $CancellablePromise<domain$0.ControlPlanItem[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveControlPlan", projectID, items, base);
 }
 
 /**
  * SigmaSaveFishbone persists the Fishbone diagram data.
  */
-export function SigmaSaveFishbone(projectID: string, fb: domain$0.FishboneData): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveFishbone", projectID, fb);
+export function SigmaSaveFishbone(projectID: string, fb: domain$0.FishboneData, base: domain$0.FishboneData): $CancellablePromise<domain$0.FishboneData> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveFishbone", projectID, fb, base);
 }
 
 /**
  * SigmaSaveSIPOC persists the SIPOC diagram data.
  */
-export function SigmaSaveSIPOC(projectID: string, data: domain$0.SIPOCData): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveSIPOC", projectID, data);
+export function SigmaSaveSIPOC(projectID: string, data: domain$0.SIPOCData, base: domain$0.SIPOCData): $CancellablePromise<domain$0.SIPOCData> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveSIPOC", projectID, data, base);
 }
 
 /**
  * SigmaSaveSolutions persists the Solution Selection Matrix data.
  */
-export function SigmaSaveSolutions(projectID: string, solutions: domain$0.Solution[] | null): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveSolutions", projectID, solutions);
+export function SigmaSaveSolutions(projectID: string, solutions: domain$0.Solution[] | null, base: domain$0.Solution[] | null): $CancellablePromise<domain$0.Solution[] | null> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveSolutions", projectID, solutions, base);
 }
 
 /**
  * SigmaSaveVoC persists the Voice of Customer data.
  */
-export function SigmaSaveVoC(projectID: string, data: domain$0.VoCData): $CancellablePromise<void> {
-    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveVoC", projectID, data);
+export function SigmaSaveVoC(projectID: string, data: domain$0.VoCData, base: domain$0.VoCData): $CancellablePromise<domain$0.VoCData> {
+    return $Call.ByName("gopmgr/internal/desktop.App.SigmaSaveVoC", projectID, data, base);
 }
 
 /**

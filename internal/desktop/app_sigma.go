@@ -115,12 +115,15 @@ func (a *App) SigmaGetProject(id string) (domain.Project, error) {
 	return *p, nil
 }
 
-func (a *App) SigmaSaveCharter(c domain.Charter) error {
+// SigmaSaveCharter stores the charter that was opened as base and returns it
+// as stored. This and the other section saves are refused with
+// db.ErrRecordChanged when another save came first.
+func (a *App) SigmaSaveCharter(c, base domain.Charter) (domain.Charter, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(c.ProjectID); err != nil {
-		return err
+		return domain.Charter{}, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveCharter(c)
+	return svc.SaveCharter(c, base)
 }
 
 func (a *App) SigmaGetCharter(projectID string) (domain.Charter, error) {
@@ -135,7 +138,9 @@ func (a *App) SigmaGetCharter(projectID string) (domain.Charter, error) {
 	return *c, nil
 }
 
-func (a *App) SigmaAdvancePhase(projectID, phase string) error {
+// SigmaAdvancePhase moves a project on from the phase its screen shows. It is
+// refused when the project has meanwhile left that phase.
+func (a *App) SigmaAdvancePhase(projectID, from, phase string) error {
 	svc := a.requireSigmaSvc()
 	if svc == nil {
 		return fmt.Errorf("sigma: no project open")
@@ -170,7 +175,7 @@ func (a *App) SigmaAdvancePhase(projectID, phase string) error {
 		}
 	}
 
-	return svc.AdvancePhase(projectID, domain.Phase(phase))
+	return svc.AdvancePhase(projectID, domain.Phase(from), domain.Phase(phase))
 }
 
 // SigmaCalculateDescriptive returns mean, median, std dev, min, max for a dataset.
@@ -222,12 +227,12 @@ func (a *App) SigmaCheckReadiness(projectID, phase string) (tollgate.Result, err
 }
 
 // SigmaSaveFishbone persists the Fishbone diagram data.
-func (a *App) SigmaSaveFishbone(projectID string, fb domain.FishboneData) error {
+func (a *App) SigmaSaveFishbone(projectID string, fb, base domain.FishboneData) (domain.FishboneData, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(projectID); err != nil {
-		return err
+		return domain.FishboneData{}, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveFishbone(fb, projectID)
+	return svc.SaveFishbone(projectID, fb, base)
 }
 
 // SigmaGetFishbone retrieves the Fishbone diagram data.
@@ -244,12 +249,12 @@ func (a *App) SigmaGetFishbone(projectID string) (domain.FishboneData, error) {
 }
 
 // SigmaSaveSolutions persists the Solution Selection Matrix data.
-func (a *App) SigmaSaveSolutions(projectID string, solutions []domain.Solution) error {
+func (a *App) SigmaSaveSolutions(projectID string, solutions, base []domain.Solution) ([]domain.Solution, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(projectID); err != nil {
-		return err
+		return nil, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveSolutions(projectID, solutions)
+	return svc.SaveSolutions(projectID, solutions, base)
 }
 
 // SigmaGetSolutions retrieves the Solution Selection Matrix data.
@@ -262,12 +267,12 @@ func (a *App) SigmaGetSolutions(projectID string) ([]domain.Solution, error) {
 }
 
 // SigmaSaveControlPlan persists the Control Plan data.
-func (a *App) SigmaSaveControlPlan(projectID string, items []domain.ControlPlanItem) error {
+func (a *App) SigmaSaveControlPlan(projectID string, items, base []domain.ControlPlanItem) ([]domain.ControlPlanItem, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(projectID); err != nil {
-		return err
+		return nil, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveControlPlan(projectID, items)
+	return svc.SaveControlPlan(projectID, items, base)
 }
 
 // SigmaGetControlPlan retrieves the Control Plan data.
@@ -280,12 +285,12 @@ func (a *App) SigmaGetControlPlan(projectID string) ([]domain.ControlPlanItem, e
 }
 
 // SigmaSaveSIPOC persists the SIPOC diagram data.
-func (a *App) SigmaSaveSIPOC(projectID string, data domain.SIPOCData) error {
+func (a *App) SigmaSaveSIPOC(projectID string, data, base domain.SIPOCData) (domain.SIPOCData, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(projectID); err != nil {
-		return err
+		return domain.SIPOCData{}, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveSIPOC(projectID, data)
+	return svc.SaveSIPOC(projectID, data, base)
 }
 
 // SigmaGetSIPOC retrieves the SIPOC diagram data.
@@ -302,12 +307,12 @@ func (a *App) SigmaGetSIPOC(projectID string) (domain.SIPOCData, error) {
 }
 
 // SigmaSaveVoC persists the Voice of Customer data.
-func (a *App) SigmaSaveVoC(projectID string, data domain.VoCData) error {
+func (a *App) SigmaSaveVoC(projectID string, data, base domain.VoCData) (domain.VoCData, error) {
 	if _, err := a.requireSigmaProjectInOpenFile(projectID); err != nil {
-		return err
+		return domain.VoCData{}, err
 	}
 	svc := a.requireSigmaSvc()
-	return svc.SaveVoC(projectID, data)
+	return svc.SaveVoC(projectID, data, base)
 }
 
 // SigmaGetVoC retrieves the Voice of Customer data.

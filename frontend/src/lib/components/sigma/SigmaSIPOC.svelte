@@ -10,6 +10,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
   import { createSectionDraft } from './section-draft';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -44,25 +46,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { key: 'customer', label: 'Customers', color: 'border-red-500' },
   ];
 
+  const stale = new StaleSave();
+  // The section as stored when it was read or last saved here.
+  let base: Awaited<ReturnType<typeof desktopApi.SigmaGetSIPOC>>;
+
   const draft = createSectionDraft(
     () => JSON.stringify(sipocData),
     async () => {
-      await desktopApi.SigmaSaveSIPOC(projectID, $state.snapshot(sipocData));
+      base = await desktopApi.SigmaSaveSIPOC(projectID, $state.snapshot(sipocData), base);
       void onSaved?.();
     },
+    stale,
   );
 
   onMount(async () => {
     await loadSIPOC();
   });
 
+  async function showStored() {
+    await readBase();
+    sipocData = { ...base, elements: base.elements ?? [] };
+    draft.open();
+  }
+
+  async function readBase() {
+    base = await desktopApi.SigmaGetSIPOC(projectID);
+  }
+
   async function loadSIPOC() {
     loading = true;
     loadError = '';
     try {
-      const data = await desktopApi.SigmaGetSIPOC(projectID);
-      sipocData = { ...data, elements: data.elements ?? [] };
-      draft.open();
+      await showStored();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -76,7 +91,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await draft.save();
       showToast('SIPOC saved', 'success');
     } catch (err: any) {
-      showToast(`Failed to save SIPOC: ${err?.message ?? err}`, 'error');
+      if (!stale.kind) showToast(`Failed to save SIPOC: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -120,6 +135,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
     {/if}
   </div>
+
+  <StaleSaveNotice {stale} class="mb-3" load={showStored} rebase={readBase} save={saveSIPOC} />
 
   {#if loading}
     <p>Loading...</p>

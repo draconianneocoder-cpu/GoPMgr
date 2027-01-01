@@ -57,12 +57,7 @@ func (a *App) SetAgileEnabled(enabled bool) error {
 	if d == nil {
 		return errors.New("agile: no project open")
 	}
-	s, err := d.GetSettings()
-	if err != nil {
-		return fmt.Errorf("SetAgileEnabled: %w", err)
-	}
-	s.AgileEnabled = enabled
-	if err := d.SaveSettings(s); err != nil {
+	if err := d.ChangeSettings(func(s *db.UserSettings) { s.AgileEnabled = enabled }); err != nil {
 		return fmt.Errorf("SetAgileEnabled: %w", err)
 	}
 	agile.PackEnabled.Store(enabled)
@@ -99,12 +94,20 @@ func (a *App) EnsureDefaultBoard() (BoardWithColumns, error) {
 // SaveColumn upserts a column on the project's board (rename, change WIP,
 // reorder, or add); agile.Store.SaveColumn validates it. It returns the
 // column as stored, so a caller learns a new column's ID.
-func (a *App) SaveColumn(c agile.Column) (agile.Column, error) {
+// base is the column as it was opened, and nil for a new one; a save from an
+// older state is refused with db.ErrRecordChanged.
+func (a *App) SaveColumn(c agile.Column, base *agile.Column) (agile.Column, error) {
 	s, err := a.agileStore()
 	if err != nil {
 		return agile.Column{}, err
 	}
-	return s.SaveColumn(c)
+	if c.ID == "" {
+		return s.SaveColumn(c)
+	}
+	if base == nil {
+		base = &agile.Column{} // matches no stored column, so the save is refused
+	}
+	return s.UpdateColumn(c, *base)
 }
 
 // DeleteColumn removes an empty column the user added; built-in columns
@@ -122,6 +125,9 @@ func (a *App) SaveWorkItem(wi agile.WorkItem) (agile.WorkItem, error) {
 	s, err := a.agileStore()
 	if err != nil {
 		return agile.WorkItem{}, err
+	}
+	if wi.ID != "" {
+		return s.UpdateWorkItem(wi)
 	}
 	return s.SaveWorkItem(wi)
 }
@@ -173,6 +179,26 @@ func (a *App) MoveWorkItem(id, newState string, newOrder int) error {
 	return s.MoveWorkItem(id, newState, newOrder)
 }
 
+// AssignWorkItemSprint puts a work item in a sprint, or in none for "", and
+// changes nothing else of it.
+func (a *App) AssignWorkItemSprint(id, sprintID string) (agile.WorkItem, error) {
+	s, err := a.agileStore()
+	if err != nil {
+		return agile.WorkItem{}, err
+	}
+	return s.AssignWorkItemSprint(id, sprintID)
+}
+
+// ReorderWorkItems numbers work items in the order given and changes nothing
+// else of them.
+func (a *App) ReorderWorkItems(ids []string) error {
+	s, err := a.agileStore()
+	if err != nil {
+		return err
+	}
+	return s.ReorderWorkItems(ids)
+}
+
 // WIPCounts returns the current count of work items per column,
 // for the WIP-breach indicators on the Kanban board.
 func (a *App) WIPCounts() (map[string]int, error) {
@@ -183,13 +209,40 @@ func (a *App) WIPCounts() (map[string]int, error) {
 	return s.WIPCountByColumn()
 }
 
-// SaveSprint upserts a sprint.
-func (a *App) SaveSprint(sp agile.Sprint) (agile.Sprint, error) {
+// SaveSprint adds a sprint, or saves the one that was opened as base; a save
+// from an older state is refused with db.ErrRecordChanged. The status of a
+// stored sprint changes only through ActivateSprint and CompleteSprint.
+func (a *App) SaveSprint(sp agile.Sprint, base *agile.Sprint) (agile.Sprint, error) {
 	s, err := a.agileStore()
 	if err != nil {
 		return agile.Sprint{}, err
 	}
-	return s.SaveSprint(sp)
+	if sp.ID == "" {
+		return s.SaveSprint(sp)
+	}
+	if base == nil {
+		base = &agile.Sprint{} // matches no stored sprint, so the save is refused
+	}
+	return s.UpdateSprint(sp, *base)
+}
+
+// ActivateSprint makes a sprint the active one and completes any other that
+// is active.
+func (a *App) ActivateSprint(id string) (agile.Sprint, error) {
+	s, err := a.agileStore()
+	if err != nil {
+		return agile.Sprint{}, err
+	}
+	return s.ActivateSprint(id)
+}
+
+// CompleteSprint completes a sprint.
+func (a *App) CompleteSprint(id string) (agile.Sprint, error) {
+	s, err := a.agileStore()
+	if err != nil {
+		return agile.Sprint{}, err
+	}
+	return s.CompleteSprint(id)
 }
 
 // ListSprints returns every sprint for the open project.

@@ -198,7 +198,19 @@ func isBuiltInColumn(id string) bool {
 // moves it. The board must belong to this store's project, and an existing
 // column cannot move to another board. It returns the column as stored:
 // with its new ID when created, and its name trimmed.
+// It does not ask which stored state c was made from; saves of an existing
+// column from a screen use UpdateColumn.
 func (s *Store) SaveColumn(c Column) (Column, error) {
+	return s.saveColumn(c, nil)
+}
+
+// UpdateColumn saves a stored column that was opened as base.
+// db.ErrRecordChanged means that it has been changed since.
+func (s *Store) UpdateColumn(c, base Column) (Column, error) {
+	return s.saveColumn(c, &base)
+}
+
+func (s *Store) saveColumn(c Column, base *Column) (Column, error) {
 	// A create under a generated ID must not update an existing row (BL-2):
 	// the upsert's guard below binds !generated.
 	generated := c.ID == ""
@@ -216,8 +228,13 @@ func (s *Store) SaveColumn(c Column) (Column, error) {
 	if c.WIPLimit < 0 {
 		return Column{}, ErrColumnWIPLimit
 	}
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return Column{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var owned int
-	if err := s.Conn.QueryRow(
+	if err := tx.QueryRow(
 		`SELECT COUNT(*) FROM agile_boards WHERE id = ? AND project_id = ?`, c.BoardID, s.ProjectID,
 	).Scan(&owned); err != nil {
 		return Column{}, err
@@ -225,7 +242,24 @@ func (s *Store) SaveColumn(c Column) (Column, error) {
 	if owned == 0 {
 		return Column{}, ErrColumnNotOnBoard
 	}
-	res, err := s.Conn.Exec(`
+	if base != nil {
+		stored := Column{ID: c.ID, BoardID: c.BoardID}
+		err := tx.QueryRow(`SELECT name, order_idx, wip_limit FROM agile_columns WHERE id = ? AND board_id = ?`, c.ID, c.BoardID).
+			Scan(&stored.Name, &stored.OrderIdx, &stored.WIPLimit)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Column{}, db.RecordDeleted("board column", ErrColumnNotOnBoard)
+		}
+		if err != nil {
+			return Column{}, err
+		}
+		if c == stored {
+			return stored, nil
+		}
+		if *base != stored {
+			return Column{}, db.RecordChanged("board column")
+		}
+	}
+	res, err := tx.Exec(`
 		INSERT INTO agile_columns (id, board_id, name, order_idx, wip_limit)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -238,6 +272,9 @@ func (s *Store) SaveColumn(c Column) (Column, error) {
 		return Column{}, err
 	}
 	if err := requireOneRow(res, createOr(generated, ErrColumnNotOnBoard)); err != nil {
+		return Column{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Column{}, err
 	}
 	return c, nil
@@ -293,17 +330,33 @@ var (
 	ErrSprintStatus     = errors.New("agile: unsupported sprint status")
 )
 
-const workItemByIDQuery = `
+const workItemColumns = `
 	SELECT id, project_id, type, title, description, state, points,
 	       assignee, sprint_id, priority, order_idx,
 	       created_at, updated_at, closed_at
-	FROM agile_work_items WHERE id = ? AND project_id = ?`
+	FROM agile_work_items `
+
+const workItemByIDQuery = workItemColumns + `WHERE id = ? AND project_id = ?`
 
 // SaveWorkItem inserts or updates a work item. If `wi.State` is
 // "done" and `wi.ClosedAt` is zero, the current time is stamped on
 // closed_at so DORA can compute lead times. The write and readback are atomic;
 // success is returned only after commit, and a readback failure rolls back.
+// It does not ask which stored state wi was made from; saves of an existing
+// item from a screen use UpdateWorkItem.
 func (s *Store) SaveWorkItem(wi WorkItem) (WorkItem, error) {
+	return s.saveWorkItem(wi, false)
+}
+
+// UpdateWorkItem saves a stored work item, made from the state that
+// wi.UpdatedAt names. db.ErrRecordChanged means that it has been saved or
+// moved since. The item keeps its stored place in its column or the backlog,
+// and its closing time while it stays done: moves and the store decide those.
+func (s *Store) UpdateWorkItem(wi WorkItem) (WorkItem, error) {
+	return s.saveWorkItem(wi, true)
+}
+
+func (s *Store) saveWorkItem(wi WorkItem, checked bool) (WorkItem, error) {
 	// A create under a generated ID must not update an existing row (BL-2):
 	// the upsert's guard below binds !generated.
 	generated := wi.ID == ""
@@ -334,6 +387,33 @@ func (s *Store) SaveWorkItem(wi WorkItem) (WorkItem, error) {
 		return WorkItem{}, fmt.Errorf("%w: %q", ErrWorkItemPriority, wi.Priority)
 	}
 
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return WorkItem{}, fmt.Errorf("begin work item save: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored, err := scanWorkItem(tx.QueryRow(workItemByIDQuery, wi.ID, s.ProjectID))
+	if err != nil && !errors.Is(err, ErrNoWorkItem) {
+		return WorkItem{}, fmt.Errorf("read stored work item: %w", err)
+	}
+	if checked {
+		if err != nil {
+			return WorkItem{}, db.RecordDeleted("work item", ErrNoWorkItem)
+		}
+		wi.OrderIdx, wi.ClosedAt = stored.OrderIdx, time.Time{}
+		if stored.State == "done" && wi.State == "done" {
+			wi.ClosedAt = stored.ClosedAt
+		}
+		sent := wi
+		sent.CreatedAt, sent.UpdatedAt = stored.CreatedAt, stored.UpdatedAt
+		unchanged, err := db.CheckRevision("work item", wi.UpdatedAt.Format(time.RFC3339Nano), stored.UpdatedAt.Format(time.RFC3339Nano), sent, stored)
+		if err != nil {
+			return WorkItem{}, err
+		}
+		if unchanged {
+			return stored, nil
+		}
+	}
 	closedAt := ""
 	if wi.State == "done" {
 		if wi.ClosedAt.IsZero() {
@@ -341,13 +421,7 @@ func (s *Store) SaveWorkItem(wi WorkItem) (WorkItem, error) {
 		}
 		closedAt = wi.ClosedAt.Format(time.RFC3339Nano)
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-
-	tx, err := s.Conn.Begin()
-	if err != nil {
-		return WorkItem{}, fmt.Errorf("begin work item save: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	now := db.TimestampAfter(stored.UpdatedAt.Format(time.RFC3339Nano))
 	res, err := tx.Exec(`
 		INSERT INTO agile_work_items
 			(id, project_id, type, title, description, state, points,
@@ -398,10 +472,7 @@ func (s *Store) GetWorkItem(id string) (WorkItem, error) {
 // ListWorkItems returns every item for the configured project. Pass
 // non-empty filters to constrain by sprint, state, or assignee.
 func (s *Store) ListWorkItems(sprintID, state, assignee string) ([]WorkItem, error) {
-	q := `SELECT id, project_id, type, title, description, state, points,
-	             assignee, sprint_id, priority, order_idx,
-	             created_at, updated_at, closed_at
-	      FROM agile_work_items WHERE project_id = ?`
+	q := workItemColumns + `WHERE project_id = ?`
 	args := []interface{}{s.ProjectID}
 	if sprintID != "" {
 		q += ` AND sprint_id = ?`
@@ -416,8 +487,10 @@ func (s *Store) ListWorkItems(sprintID, state, assignee string) ([]WorkItem, err
 		args = append(args, assignee)
 	}
 	q += ` ORDER BY order_idx ASC, created_at ASC`
+	return scanWorkItems(s.Conn.Query(q, args...))
+}
 
-	rows, err := s.Conn.Query(q, args...)
+func scanWorkItems(rows *sql.Rows, err error) ([]WorkItem, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -464,19 +537,86 @@ func (s *Store) DeleteWorkItem(id string, actions ...db.AuditAction) error {
 // SaveWorkItem. ErrNoWorkItem means that the project has no such item.
 func (s *Store) MoveWorkItem(id, newState string, newOrder int) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	res, err := s.Conn.Exec(`
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored, err := scanWorkItem(tx.QueryRow(workItemByIDQuery, id, s.ProjectID))
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
 		UPDATE agile_work_items
-		SET state = ?, order_idx = ?,
-		    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+		SET state = ?, order_idx = ?, updated_at = ?,
 		    closed_at = CASE WHEN ? <> 'done' THEN ''
 		                     WHEN state = 'done' AND closed_at <> '' THEN closed_at
 		                     ELSE ? END
 		WHERE id = ? AND project_id = ?
-	`, newState, newOrder, newState, now, id, s.ProjectID)
+	`, newState, newOrder, workItemStampAfter(stored), newState, now, id, s.ProjectID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// workItemStampAfter is the updated_at of a change to the stored item.
+func workItemStampAfter(stored WorkItem) string {
+	return db.TimestampAfter(stored.UpdatedAt.Format(time.RFC3339Nano))
+}
+
+// AssignWorkItemSprint puts an item in a sprint, or in none for "", and
+// changes nothing else. ErrNoSprint means that the sprint is gone.
+func (s *Store) AssignWorkItemSprint(id, sprintID string) (WorkItem, error) {
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return WorkItem{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored, err := scanWorkItem(tx.QueryRow(workItemByIDQuery, id, s.ProjectID))
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if sprintID != "" {
+		if _, err := scanSprint(tx.QueryRow(sprintByIDQuery, sprintID, s.ProjectID)); err != nil {
+			return WorkItem{}, err
+		}
+	}
+	if stored.SprintID == sprintID {
+		return stored, nil
+	}
+	if err := setWorkItemSprintTx(tx, stored, sprintID); err != nil {
+		return WorkItem{}, err
+	}
+	saved, err := scanWorkItem(tx.QueryRow(workItemByIDQuery, id, s.ProjectID))
+	if err != nil {
+		return WorkItem{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return WorkItem{}, err
+	}
+	return saved, nil
+}
+
+func setWorkItemSprintTx(tx *sql.Tx, stored WorkItem, sprintID string) error {
+	_, err := tx.Exec(`UPDATE agile_work_items SET sprint_id = ?, updated_at = ? WHERE id = ? AND project_id = ?`,
+		sprintID, workItemStampAfter(stored), stored.ID, stored.ProjectID)
+	return err
+}
+
+// ReorderWorkItems numbers the items in the order given. Nothing else of an
+// item changes, so its updated_at stays. An ID that is gone is skipped.
+func (s *Store) ReorderWorkItems(ids []string) error {
+	tx, err := s.Conn.Begin()
 	if err != nil {
 		return err
 	}
-	return requireOneRow(res, ErrNoWorkItem)
+	defer func() { _ = tx.Rollback() }()
+	for i, id := range ids {
+		if _, err := tx.Exec(`UPDATE agile_work_items SET order_idx = ? WHERE id = ? AND project_id = ?`, i, id, s.ProjectID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // WIPCountByColumn returns the number of items currently in each
@@ -542,11 +682,23 @@ const sprintByIDQuery = `
 	       start_date, end_date, capacity, created_at
 	FROM agile_sprints WHERE id = ? AND project_id = ?`
 
-// SaveSprint upserts a sprint. Activating a sprint (status →
-// "active") is a normal save; the caller is responsible for ensuring
-// only one sprint is active at a time (the GUI enforces this).
+// SaveSprint upserts a sprint with the status given. ActivateSprint and
+// CompleteSprint change the status of a stored sprint.
 // The write and scoped readback are atomic; success follows commit.
+// It does not ask which stored state sp was made from; saves of an existing
+// sprint from a screen use UpdateSprint.
 func (s *Store) SaveSprint(sp Sprint) (Sprint, error) {
+	return s.saveSprint(sp, nil)
+}
+
+// UpdateSprint saves a stored sprint that was opened as base.
+// db.ErrRecordChanged means that it has been changed since. The sprint keeps
+// its stored status, which has its own controls.
+func (s *Store) UpdateSprint(sp, base Sprint) (Sprint, error) {
+	return s.saveSprint(sp, &base)
+}
+
+func (s *Store) saveSprint(sp Sprint, base *Sprint) (Sprint, error) {
 	// A create under a generated ID must not update an existing row (BL-2):
 	// the upsert's guard below binds !generated.
 	generated := sp.ID == ""
@@ -569,6 +721,24 @@ func (s *Store) SaveSprint(sp Sprint) (Sprint, error) {
 		return Sprint{}, fmt.Errorf("begin sprint save: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if base != nil {
+		stored, err := scanSprint(tx.QueryRow(sprintByIDQuery, sp.ID, s.ProjectID))
+		if errors.Is(err, ErrNoSprint) {
+			return Sprint{}, db.RecordDeleted("sprint", ErrNoSprint)
+		}
+		if err != nil {
+			return Sprint{}, fmt.Errorf("read stored sprint: %w", err)
+		}
+		sp.Status, sp.CreatedAt = stored.Status, stored.CreatedAt
+		opened := *base
+		opened.ProjectID, opened.Status, opened.CreatedAt = stored.ProjectID, stored.Status, stored.CreatedAt
+		if sp == stored {
+			return stored, nil
+		}
+		if opened != stored {
+			return Sprint{}, db.RecordChanged("sprint")
+		}
+	}
 	res, err := tx.Exec(`
 		INSERT INTO agile_sprints
 			(id, project_id, name, goal, status, start_date, end_date, capacity)
@@ -631,6 +801,69 @@ func (s *Store) ListSprints() ([]Sprint, error) {
 	return out, rows.Err()
 }
 
+// ErrSprintComplete refuses to start a sprint that was completed.
+var ErrSprintComplete = errors.New("this sprint is already complete, so it was not activated")
+
+// ActivateSprint makes a sprint the project's active one and completes any
+// other that is active. Nothing else of a sprint changes.
+func (s *Store) ActivateSprint(id string) (Sprint, error) {
+	return s.changeSprint(id, func(tx *sql.Tx, sp *Sprint) error {
+		if sp.Status == SprintComplete {
+			return ErrSprintComplete
+		}
+		if _, err := tx.Exec(`UPDATE agile_sprints SET status = ? WHERE project_id = ? AND id <> ? AND status = ?`,
+			string(SprintComplete), s.ProjectID, id, string(SprintActive)); err != nil {
+			return err
+		}
+		sp.Status = SprintActive
+		return nil
+	})
+}
+
+// CompleteSprint completes a sprint and changes nothing else of it.
+func (s *Store) CompleteSprint(id string) (Sprint, error) {
+	return s.changeSprint(id, func(_ *sql.Tx, sp *Sprint) error {
+		sp.Status = SprintComplete
+		return nil
+	})
+}
+
+// MoveSprintDates changes a sprint's start and end date and nothing else.
+// move gets the stored dates and returns the new ones, or why they are
+// refused; it runs inside the transaction and must do no I/O.
+func (s *Store) MoveSprintDates(id string, move func(start, end string) (string, string, error)) error {
+	_, err := s.changeSprint(id, func(_ *sql.Tx, sp *Sprint) (err error) {
+		sp.StartDate, sp.EndDate, err = move(sp.StartDate, sp.EndDate)
+		return err
+	})
+	return err
+}
+
+// changeSprint reads a sprint, applies change to its status or dates and
+// stores those, in one transaction.
+func (s *Store) changeSprint(id string, change func(*sql.Tx, *Sprint) error) (Sprint, error) {
+	tx, err := s.Conn.Begin()
+	if err != nil {
+		return Sprint{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	sp, err := scanSprint(tx.QueryRow(sprintByIDQuery, id, s.ProjectID))
+	if err != nil {
+		return Sprint{}, err
+	}
+	if err := change(tx, &sp); err != nil {
+		return Sprint{}, err
+	}
+	if _, err := tx.Exec(`UPDATE agile_sprints SET status = ?, start_date = ?, end_date = ? WHERE id = ? AND project_id = ?`,
+		string(sp.Status), sp.StartDate, sp.EndDate, id, s.ProjectID); err != nil {
+		return Sprint{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Sprint{}, err
+	}
+	return sp, nil
+}
+
 // DeleteSprint removes a sprint and clears the sprint_id on any
 // work items that referenced it (those items return to the backlog
 // conceptually; their state column is preserved).
@@ -641,10 +874,16 @@ func (s *Store) DeleteSprint(id string) error {
 	}
 	defer func() { _ = tx.Rollback() }() // no-op if Commit succeeds
 
-	if _, err := tx.Exec(
-		`UPDATE agile_work_items SET sprint_id = '' WHERE sprint_id = ? AND project_id = ?`, id, s.ProjectID,
-	); err != nil {
+	// The items get a new updated_at: an editor opened before this would
+	// otherwise write the deleted sprint's ID back.
+	items, err := scanWorkItems(tx.Query(workItemColumns+`WHERE project_id = ? AND sprint_id = ?`, s.ProjectID, id))
+	if err != nil {
 		return err
+	}
+	for _, item := range items {
+		if err := setWorkItemSprintTx(tx, item, ""); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(`DELETE FROM agile_sprints WHERE id = ? AND project_id = ?`, id, s.ProjectID); err != nil {
 		return err

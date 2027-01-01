@@ -504,7 +504,7 @@ func TestOpenProjectComplianceModeRejectsTamperedAuditChain(t *testing.T) {
 		t.Fatalf("GetSettings: %v", err)
 	}
 	settings.ComplianceMode = true
-	if err := app.SaveSettings(settings); err != nil {
+	if err := overwriteSettings(app, settings); err != nil {
 		t.Fatalf("SaveSettings compliance mode: %v", err)
 	}
 	if _, err := app.db.Conn.Exec(

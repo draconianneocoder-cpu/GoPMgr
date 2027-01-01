@@ -7,6 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { createDraftGuard } from '../../draft-guard';
   import ConfirmDialog from '../ConfirmDialog.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
 
   // Rename, reorder, add, and set WIP limits on the board's columns, then
   // save them together; delete an empty column the user added. Every save
@@ -41,18 +43,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saved = $state<Row[]>([]);
   let busy = $state(false);
   let error = $state('');
+  const stale = new StaleSave();
+  // What each column held when the draft was made from it, by its ID. A
+  // failed save shows the board as stored but leaves these, or the next save
+  // would replace another window's change unasked.
+  let bases = new Map<string, AgileColumn>();
+  // The columns that `saved` shows.
+  let stored: AgileColumn[] = [];
+  const setBases = (cols: AgileColumn[]) => (bases = new Map(cols.map((c) => [c.id, c])));
   // Unsaved column edits are protected by the unsaved-changes guard:
   // leaving the view or closing the window asks before discarding them.
   const draftGuard = createDraftGuard(
     () => JSON.stringify(rows),
     () => save(),
-    () => error,
+    () => error || stale.reason,
     () => busy,
   );
   onMount(() => {
-    rows = toRows(columns);
-    saved = toRows(columns);
-    draftGuard.arm();
+    show(columns);
   });
   onDestroy(() => draftGuard.close());
   let pendingDelete = $state<Row | null>(null);
@@ -71,12 +79,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
     rows = [...rows, { id: '', name: '', wip_limit: 0 }];
   }
 
-  async function reload() {
-    const res = await desktopApi.EnsureDefaultBoard();
-    rows = toRows(res.columns ?? []);
-    saved = toRows(res.columns ?? []);
+  function show(cols: AgileColumn[]) {
+    stored = cols;
+    setBases(cols);
+    rows = toRows(cols);
+    saved = toRows(cols);
     draftGuard.arm();
-    onchange(res.columns ?? []);
+  }
+
+  async function storedColumns(): Promise<AgileColumn[]> {
+    return (await desktopApi.EnsureDefaultBoard()).columns ?? [];
+  }
+
+  async function reload() {
+    const cols = await storedColumns();
+    show(cols);
+    onchange(cols);
+  }
+
+  // For Overwrite. A column deleted in another window is added again.
+  async function rebase() {
+    setBases(await storedColumns());
+    for (const r of rows) if (!bases.has(r.id)) r.id = '';
+  }
+
+  function discard() {
+    setBases(stored);
+    rows = saved.map((r) => ({ ...r }));
+    stale.clear();
   }
 
   async function save(): Promise<boolean> {
@@ -94,28 +124,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
     let saveFailed = false;
     try {
       for (const [i, r] of rows.entries()) {
-        const stored = await desktopApi.SaveColumn({
+        const column = await desktopApi.SaveColumn({
           id: r.id,
           board_id: boardId,
           name: r.name.trim(),
           order_idx: i,
           wip_limit: r.wip_limit,
-        });
+        }, bases.get(r.id) ?? null);
         // Recorded on the row itself, wherever it has moved, so a retry
         // after a later failure updates this column instead of creating
         // it again.
-        r.id = stored.id;
+        r.id = column.id;
+        bases.set(column.id, column);
       }
+      stale.clear();
     } catch (err: any) {
-      error = String(err?.message ?? err);
+      if (!stale.note(err)) error = String(err?.message ?? err);
+      // Only one column of the board is gone, so the board can still be
+      // reloaded or overwritten.
+      if (stale.kind === 'deleted') stale.kind = 'changed';
       saveFailed = true;
     }
     try {
       if (saveFailed) {
         // Keep the draft for another Save; show the board as stored.
-        const res = await desktopApi.EnsureDefaultBoard();
-        saved = toRows(res.columns ?? []);
-        onchange(res.columns ?? []);
+        stored = await storedColumns();
+        saved = toRows(stored);
+        onchange(stored);
       } else {
         await reload();
       }
@@ -124,7 +159,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       busy = false;
     }
-    return error === '';
+    return !saveFailed && error === '';
   }
 
   async function confirmDelete() {
@@ -216,12 +251,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     >{busy ? 'Saving…' : 'Save columns'}</button>
     <button
       type="button"
-      onclick={() => (rows = saved.map((r) => ({ ...r })))}
+      onclick={discard}
       disabled={!dirty || busy}
       class="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-40 underline"
     >Discard changes</button>
   </div>
 
+  <StaleSaveNotice {stale} load={reload} {rebase} {save} />
   {#if error}
     <p class="text-xs text-red-400" role="alert">{error}</p>
   {/if}

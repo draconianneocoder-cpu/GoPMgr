@@ -10,6 +10,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
   import { createSectionDraft } from './section-draft';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -25,24 +27,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
   let saving = $state(false);
 
+  const stale = new StaleSave();
+  // The section as stored when it was read or last saved here.
+  let base: Awaited<ReturnType<typeof desktopApi.SigmaGetControlPlan>>;
+
   const draft = createSectionDraft(
     () => JSON.stringify(items),
     async () => {
-      await desktopApi.SigmaSaveControlPlan(projectID, $state.snapshot(items));
+      base = await desktopApi.SigmaSaveControlPlan(projectID, $state.snapshot(items), base);
       void onSaved?.();
     },
+    stale,
   );
 
   onMount(async () => {
     await loadControlPlan();
   });
 
+  async function showStored() {
+    await readBase();
+    items = base ?? [];
+    draft.open();
+  }
+
+  async function readBase() {
+    base = await desktopApi.SigmaGetControlPlan(projectID);
+  }
+
   async function loadControlPlan() {
     loading = true;
     loadError = '';
     try {
-      items = (await desktopApi.SigmaGetControlPlan(projectID) ?? []);
-      draft.open();
+      await showStored();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -56,7 +72,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await draft.save();
       showToast('Control Plan saved', 'success');
     } catch (err: any) {
-      showToast(`Failed to save control plan: ${err?.message ?? err}`, 'error');
+      if (!stale.kind) showToast(`Failed to save control plan: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -103,6 +119,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
     {/if}
   </div>
+
+  <StaleSaveNotice {stale} class="mb-3" load={showStored} rebase={readBase} save={saveControlPlan} />
 
   {#if loading}
     <p>Loading...</p>

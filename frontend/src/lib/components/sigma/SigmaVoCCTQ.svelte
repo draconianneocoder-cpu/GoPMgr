@@ -10,6 +10,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import SigmaLoadError from './SigmaLoadError.svelte';
   import { createSectionDraft } from './section-draft';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave } from '../../stale-save.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   let {
@@ -32,25 +34,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
   let saving = $state(false);
 
+  const stale = new StaleSave();
+  // The section as stored when it was read or last saved here.
+  let base: Awaited<ReturnType<typeof desktopApi.SigmaGetVoC>>;
+
   const draft = createSectionDraft(
     () => JSON.stringify(vocData),
     async () => {
-      await desktopApi.SigmaSaveVoC(projectID, $state.snapshot(vocData));
+      base = await desktopApi.SigmaSaveVoC(projectID, $state.snapshot(vocData), base);
       void onSaved?.();
     },
+    stale,
   );
 
   onMount(async () => {
     await loadVoC();
   });
 
+  async function showStored() {
+    await readBase();
+    vocData = { ...base, entries: base.entries ?? [] };
+    draft.open();
+  }
+
+  async function readBase() {
+    base = await desktopApi.SigmaGetVoC(projectID);
+  }
+
   async function loadVoC() {
     loading = true;
     loadError = '';
     try {
-      const data = await desktopApi.SigmaGetVoC(projectID);
-      vocData = { ...data, entries: data.entries ?? [] };
-      draft.open();
+      await showStored();
     } catch (err: any) {
       loadError = String(err?.message ?? err);
     } finally {
@@ -64,7 +79,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       await draft.save();
       showToast('VoC data saved', 'success');
     } catch (err: any) {
-      showToast(`Failed to save VoC data: ${err?.message ?? err}`, 'error');
+      if (!stale.kind) showToast(`Failed to save VoC data: ${err?.message ?? err}`, 'error');
     } finally {
       saving = false;
     }
@@ -118,6 +133,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
     {/if}
   </div>
+
+  <StaleSaveNotice {stale} class="mb-3" load={showStored} rebase={readBase} save={saveVoC} />
 
   {#if loading}
     <p>Loading...</p>

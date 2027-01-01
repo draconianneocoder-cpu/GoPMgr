@@ -18,6 +18,8 @@ import SigmaSIPOC from './SigmaSIPOC.svelte';
 import SigmaVoCCTQ from './SigmaVoCCTQ.svelte';
 import SigmaLoadError from './SigmaLoadError.svelte';
 import { createSectionDraft } from './section-draft';
+import StaleSaveNotice from '../StaleSaveNotice.svelte';
+import { StaleSave } from '../../stale-save.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import TollgateChecklist from './TollgateChecklist.svelte';
 import { phaseIndex, phaseLabel, sigmaPhases } from './phases';
@@ -54,6 +56,8 @@ import Button from '../Button.svelte';
 
   // Analyze phase: Fishbone data
   let fishboneData = $state<FishboneData | null>(null);
+  // As returned by the backend, for the diagram's save.
+  let storedFishbone = $state.raw<Awaited<ReturnType<typeof desktopApi.SigmaGetFishbone>> | null>(null);
 
   // Tollgate
   let readiness = $state<TollgateResult | null>(null);
@@ -89,19 +93,38 @@ import Button from '../Button.svelte';
     return text.split('\n').map((line) => line.trim()).filter(Boolean);
   }
 
+  const staleCharter = new StaleSave();
+  // The charter as stored when it was read or last saved here.
+  let charterBase: Awaited<ReturnType<typeof desktopApi.SigmaGetCharter>>;
+
   const charterDraft = createSectionDraft(
     () => JSON.stringify([charter, scopeIn, scopeOut]),
     async () => {
       if (!charter || !project) return;
-      await desktopApi.SigmaSaveCharter({
+      charterBase = await desktopApi.SigmaSaveCharter({
         ...$state.snapshot(charter),
         project_id: project.id,
         scope_in: lines(scopeIn),
         scope_out: lines(scopeOut),
-      });
+      }, charterBase);
       void loadToolStatus();
     },
+    staleCharter,
   );
+
+  async function readCharterBase() {
+    charterBase = await desktopApi.SigmaGetCharter(project!.id);
+  }
+
+  async function showStoredCharter() {
+    await readCharterBase();
+    const loaded = normaliseCharter(charterBase);
+    scopeIn = loaded.scope_in.join('\n');
+    scopeOut = loaded.scope_out.join('\n');
+    charter = loaded;
+    charterDraft.open();
+  }
+
 
   async function saveCharter() {
     saving = true;
@@ -111,6 +134,7 @@ import Button from '../Button.svelte';
       status = 'Charter saved.';
       showToast('Charter saved successfully', 'success');
     } catch (err: any) {
+      if (staleCharter.kind) return; // the notice says why
       status = `Save failed: ${err?.message ?? err}`;
       showToast(`Charter save failed: ${err?.message ?? err}`, 'error');
     } finally {
@@ -121,14 +145,11 @@ import Button from '../Button.svelte';
   async function loadCharter() {
     if (!project) return;
     charterError = '';
+    staleCharter.clear();
     charterDraft.close();
     charter = null;
     try {
-      const loaded = normaliseCharter(await desktopApi.SigmaGetCharter(project.id));
-      scopeIn = loaded.scope_in.join('\n');
-      scopeOut = loaded.scope_out.join('\n');
-      charter = loaded;
-      charterDraft.open();
+      await showStoredCharter();
     } catch (err: any) {
       charterError = String(err?.message ?? err);
     }
@@ -139,7 +160,8 @@ import Button from '../Button.svelte';
     fishboneError = '';
     fishboneData = null;
     try {
-      fishboneData = normaliseFishbone(await desktopApi.SigmaGetFishbone(project.id));
+      storedFishbone = await desktopApi.SigmaGetFishbone(project.id);
+      fishboneData = normaliseFishbone(storedFishbone);
     } catch (err: any) {
       fishboneError = String(err?.message ?? err);
     }
@@ -324,7 +346,7 @@ import Button from '../Button.svelte';
       }
       if (nextPhase) {
         const next = nextPhase.id;
-        await desktopApi.SigmaAdvancePhase(project.id, next);
+        await desktopApi.SigmaAdvancePhase(project.id, project.phase, next);
         showToast(`Advanced to ${next} phase`, 'success');
         viewed = next;
         showTollgate = false;
@@ -333,6 +355,7 @@ import Button from '../Button.svelte';
       }
     } catch (err: any) {
       showToast(`Advance failed: ${err}`, 'error');
+      reload = true; // another window may have moved the project on
     } finally {
       if (reload) await loadProject();
       moving = false;
@@ -462,6 +485,7 @@ import Button from '../Button.svelte';
         {:else if charter}
         <section class="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <h2 class="text-sm font-bold uppercase tracking-widest text-cyan-400 mb-4">Project Charter</h2>
+          <StaleSaveNotice stale={staleCharter} class="mb-4" load={showStoredCharter} rebase={readCharterBase} save={saveCharter} />
 
           <label class="block mb-4">
             <span class="text-xs text-slate-500 uppercase">Problem Statement</span>
@@ -688,7 +712,7 @@ import Button from '../Button.svelte';
           {#if fishboneError}
             <SigmaLoadError what={t('sigma.load.fishbone')} error={fishboneError} onretry={loadFishbone} />
           {:else if fishboneData}
-            <SigmaFishbone bind:data={fishboneData} projectId={project.id} onSaved={loadToolStatus} />
+            <SigmaFishbone bind:data={fishboneData} stored={storedFishbone!} projectId={project.id} onSaved={loadToolStatus} />
           {/if}
         </section>
       {/if}

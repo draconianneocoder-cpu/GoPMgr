@@ -29,7 +29,7 @@ func TestSaveGivesNewRowsUnusedIDs(t *testing.T) {
 			name: "control plan",
 			left: "cp-p1-1",
 			save: func(s *ProjectService, id string) error {
-				return s.SaveControlPlan("p1", []domain.ControlPlanItem{{ID: id, Metric: "kept"}, {Metric: "added"}})
+				return overwriteControlPlan(s, "p1", []domain.ControlPlanItem{{ID: id, Metric: "kept"}, {Metric: "added"}})
 			},
 			ids: func(t *testing.T, s *ProjectService) []string {
 				items, err := s.GetControlPlan("p1")
@@ -45,7 +45,7 @@ func TestSaveGivesNewRowsUnusedIDs(t *testing.T) {
 			name: "solutions",
 			left: "sol-p1-1",
 			save: func(s *ProjectService, id string) error {
-				return s.SaveSolutions("p1", []domain.Solution{{ID: id, Title: "kept"}, {Title: "added"}})
+				return overwriteSolutions(s, "p1", []domain.Solution{{ID: id, Title: "kept"}, {Title: "added"}})
 			},
 			ids: func(t *testing.T, s *ProjectService) []string {
 				items, err := s.GetSolutions("p1")
@@ -61,7 +61,7 @@ func TestSaveGivesNewRowsUnusedIDs(t *testing.T) {
 			name: "SIPOC",
 			left: "sipoc-p1-1",
 			save: func(s *ProjectService, id string) error {
-				return s.SaveSIPOC("p1", domain.SIPOCData{Elements: []domain.SIPOCElement{{ID: id, Description: "kept"}, {Description: "added"}}})
+				return overwriteSIPOC(s, "p1", domain.SIPOCData{Elements: []domain.SIPOCElement{{ID: id, Description: "kept"}, {Description: "added"}}})
 			},
 			ids: func(t *testing.T, s *ProjectService) []string {
 				data, err := s.GetSIPOC("p1")
@@ -77,7 +77,7 @@ func TestSaveGivesNewRowsUnusedIDs(t *testing.T) {
 			name: "VoC",
 			left: "voc-p1-1",
 			save: func(s *ProjectService, id string) error {
-				return s.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{ID: id, CustomerNeed: "kept"}, {CustomerNeed: "added"}}})
+				return overwriteVoC(s, "p1", domain.VoCData{Entries: []domain.VoCEntry{{ID: id, CustomerNeed: "kept"}, {CustomerNeed: "added"}}})
 			},
 			ids: func(t *testing.T, s *ProjectService) []string {
 				data, err := s.GetVoC("p1")
@@ -151,7 +151,7 @@ func TestSaveFillsFreeIDNumbers(t *testing.T) {
 	t.Parallel()
 	s := newStatusTestSvc(t)
 	save := func() []string {
-		mustNot(t, s.SaveVoC("p1", domain.VoCData{Entries: []domain.VoCEntry{{ID: "voc-p1-0"}, {}, {ID: "voc-p1-2"}, {}}}))
+		mustNot(t, overwriteVoC(s, "p1", domain.VoCData{Entries: []domain.VoCEntry{{ID: "voc-p1-0"}, {}, {ID: "voc-p1-2"}, {}}}))
 		data, err := s.GetVoC("p1")
 		mustNot(t, err)
 		out := []string{}

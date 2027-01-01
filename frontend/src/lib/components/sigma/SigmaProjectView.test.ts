@@ -385,7 +385,7 @@ describe('SigmaProjectView unsaved text', () => {
     app.SigmaSaveSIPOC = vi.fn(async () => undefined);
     app.SigmaGetVoC = vi.fn(async () => ({ project_id: 'sig-1', entries: [] }));
     app.SigmaCheckReadiness = vi.fn(async () => ({ score: 0, can_advance: ready, checks: [], missing_list: 'SIPOC Diagram' }));
-    app.SigmaAdvancePhase = vi.fn(async (_id: string, next: string) => { phase = next; });
+    app.SigmaAdvancePhase = vi.fn(async (_id: string, _from: string, next: string) => { phase = next; });
   });
 
   async function typeGoal() {
@@ -423,7 +423,7 @@ describe('SigmaProjectView unsaved text', () => {
 
     await saveAndContinueNavigation();
     expect(checked).toBe('Typed goal');
-    expect(app.SigmaAdvancePhase).toHaveBeenCalledWith('sig-1', 'measure');
+    expect(app.SigmaAdvancePhase).toHaveBeenCalledWith('sig-1', 'define', 'measure');
     expect(await ui.findByText('Descriptive Statistics & Capability')).toBeInTheDocument();
     expect(session.view).toBe('sigma_project');
     expect(session.editingId).toBe('sig-1');
@@ -561,7 +561,7 @@ describe('SigmaProjectView phases', () => {
     app.SigmaGetSolutions = vi.fn(async () => []);
     app.SigmaGetControlPlan = vi.fn(async () => []);
     app.SigmaCheckReadiness = vi.fn(async () => ({ score: 100, can_advance: true, checks: [], missing_list: '' }));
-    app.SigmaAdvancePhase = vi.fn(async (_id: string, next: string) => { phase = next; });
+    app.SigmaAdvancePhase = vi.fn(async (_id: string, _from: string, next: string) => { phase = next; });
   });
 
   it('opens a finished phase, but none the project has not reached', async () => {

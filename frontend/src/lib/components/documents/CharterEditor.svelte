@@ -16,6 +16,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import DocumentFieldEditor from './DocumentFieldEditor.svelte';
   import { withEmptyValues } from './empty-value';
   import Button from '../Button.svelte';
+  import StaleSaveNotice from '../StaleSaveNotice.svelte';
+  import { StaleSave, withStoredFields } from '../../stale-save.svelte';
 
   let doc = $state<DocumentRecord | null>(null);
   let definition = $state<DocumentDefinition | null>(null);
@@ -53,33 +55,53 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onMount(async () => {
     window.addEventListener('keydown', handleKeyDown);
-    if (!session.editingId) return;
     try {
-      const loaded = await desktopApi.GetDocument(session.editingId);
-      if (!active) return;
-      const stored = storedObject<Record<string, unknown>>(loaded.content, {});
-      const all = (await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition);
-      if (!active) return;
-      doc = loaded;
-      definition = all.find((d) => d.kind === loaded.kind) ?? null;
-      // charter_excel and plan_excel carry empty fields; borrow the paired _word schema.
-      if (definition && definition.fields.length === 0 && loaded.kind.endsWith('_excel')) {
-        const wordKind = loaded.kind.replace('_excel', '_word');
-        definition = all.find((d) => d.kind === wordKind) ?? definition;
-      }
-      content = withEmptyValues(stored, definition?.fields ?? []);
-      lastSavedSnapshot = snapshot();
-      stopAutosave = autosave.register(snapshot, persist);
-      try {
-        const meta = await desktopApi.GetProjectMeta();
-        if (active) currency = meta.currency_code ?? '';
-      } catch {
-        // Amount labels then name no currency; editing is unaffected.
-      }
+      await showStored();
     } catch (err: any) {
       if (active) loadError = t('document.loadFailed', { error: String(err?.message ?? err) });
+      return;
+    }
+    if (!active || !doc) return;
+    try {
+      const meta = await desktopApi.GetProjectMeta();
+      if (active) currency = meta.currency_code ?? '';
+    } catch {
+      // Amount labels then name no currency; editing is unaffected.
     }
   });
+
+  async function showStored() {
+    if (!session.editingId) return;
+    const loaded = await desktopApi.GetDocument(session.editingId);
+    if (!active) return;
+    const stored = storedObject<Record<string, unknown>>(loaded.content, {});
+    const all = (await desktopApi.ListDocumentKinds() ?? []).map(normaliseDocumentDefinition);
+    if (!active) return;
+    doc = loaded;
+    definition = all.find((d) => d.kind === loaded.kind) ?? null;
+    // charter_excel and plan_excel carry empty fields; borrow the paired _word schema.
+    if (definition && definition.fields.length === 0 && loaded.kind.endsWith('_excel')) {
+      const wordKind = loaded.kind.replace('_excel', '_word');
+      definition = all.find((d) => d.kind === wordKind) ?? definition;
+    }
+    content = withEmptyValues(stored, definition?.fields ?? []);
+    lastSavedSnapshot = snapshot();
+    stopAutosave?.();
+    stopAutosave = autosave.register(snapshot, persist);
+  }
+
+  const stale = new StaleSave();
+
+  // The fields no one edits here; the version says which save was opened.
+  const BACKEND_OWNED_KEYS: readonly (keyof DocumentRecord)[] = [
+    'id', 'project_id', 'kind', 'template_id', 'version', 'created_at', 'updated_at',
+  ];
+
+  async function rebase() {
+    if (!doc) return;
+    const stored = await desktopApi.GetDocument(doc.id);
+    if (active && doc) doc = withStoredFields(doc, stored, BACKEND_OWNED_KEYS);
+  }
 
   onDestroy(() => {
     active = false;
@@ -103,14 +125,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (!active) return false;
       const acknowledgedContent = JSON.parse(updated.content);
       doc = rebaseEditableChanges(updated, submission, { ...doc, content: JSON.stringify(content) },
-        ['id', 'project_id', 'kind', 'template_id', 'version', 'created_at', 'updated_at']);
+        BACKEND_OWNED_KEYS);
       content = JSON.parse(doc.content);
+      stale.clear();
       lastSavedSnapshot = JSON.stringify({ c: acknowledgedContent, t: updated.title, s: updated.status });
       status = dirty ? 'Saved earlier changes. Newer edits remain unsaved.'
         : `Saved. Version ${updated.version} at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
-      if (active) status = `Save failed: ${err}`;
+      if (!active) return false;
+      if (stale.note(err)) throw new Error(stale.reason);
+      status = `Save failed: ${err}`;
       return false;
     } finally {
       if (active) saving = false;
@@ -323,6 +348,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if status}
       <p class="text-xs text-cyan-400" role="status">{status}</p>
     {/if}
+    <StaleSaveNotice {stale} load={showStored} {rebase} save={() => autosave.saveRegisteredNow(snapshot)} />
 
     {#if definition}
       <p class="text-xs text-slate-500">{definition.description}</p>

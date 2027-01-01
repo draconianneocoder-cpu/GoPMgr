@@ -122,8 +122,21 @@ func (db *Database) GetProject() (Project, error) {
 }
 
 // UpsertProject inserts or updates the project row. If p.ID is empty,
-// a new project is created and its ID returned via the result.
+// a new project is created and its ID returned via the result. It does not
+// ask which stored state p was made from: it is for creating a project and
+// for a copy that nothing else has open. Saves from a screen use
+// UpdateProject.
 func (db *Database) UpsertProject(p Project) (Project, error) {
+	return db.saveProject(p, false)
+}
+
+// UpdateProject saves the stored project's metadata, made from the state that
+// p.UpdatedAt names. ErrRecordChanged means that it has been saved since.
+func (db *Database) UpdateProject(p Project) (Project, error) {
+	return db.saveProject(p, true)
+}
+
+func (db *Database) saveProject(p Project, checked bool) (Project, error) {
 	// generated records whether this save creates a record under a new ID;
 	// such a create must not update an existing record (BL-2).
 	generated := p.ID == ""
@@ -149,7 +162,6 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 		p.BudgetMinorUnits = money.FromMajorFloat(p.Budget).MinorUnits
 	}
 	p.Budget = money.Amount{MinorUnits: p.BudgetMinorUnits}.MajorFloat()
-	now := captureTimestamp()
 
 	tx, err := db.Conn.Begin()
 	if err != nil {
@@ -168,6 +180,21 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 		err = ErrGeneratedIDCollision
 		return Project{}, err
 	}
+	if checked {
+		if isCreate {
+			return Project{}, RecordDeleted("project", ErrNoProject)
+		}
+		sent := p
+		sent.CreatedAt, sent.UpdatedAt = before.CreatedAt, before.UpdatedAt
+		unchanged, err := CheckRevision("project", p.UpdatedAt, before.UpdatedAt, sent, before)
+		if err != nil {
+			return Project{}, err
+		}
+		if unchanged {
+			return before, nil
+		}
+	}
+	now := timestampAfter(before.UpdatedAt)
 	if !isCreate && before.CurrencyCode != p.CurrencyCode {
 		var count, reserveCount, baselineCount int
 		if err = tx.QueryRow(`SELECT COUNT(*) FROM cost_entries WHERE project_id = ?`, p.ID).Scan(&count); err != nil {
@@ -250,11 +277,38 @@ func (db *Database) UpsertProject(p Project) (Project, error) {
 	return after, nil
 }
 
-// adoptImportedStartDate changes only the date and revision timestamps. The
-// chart transaction has already checked the date against the import snapshot.
-func adoptImportedStartDate(tx *sql.Tx, before Project, date string, now timestampCapture) error {
-	_, err := tx.Exec(`UPDATE project SET start_date = ?, updated_at = ?, updated_at_unixnano = ? WHERE id = ?`,
-		date, now.text, now.unixNano, before.ID)
+// MoveProjectDates changes the project's start and end date and nothing else.
+// move gets the stored dates and returns the new ones, or why they are
+// refused; it runs inside the transaction and must do no I/O.
+func (db *Database) MoveProjectDates(projectID string, move func(start, end string) (string, string, error)) error {
+	tx, err := db.Conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	before, err := getProjectByIDTx(tx, projectID)
+	if err != nil {
+		return err
+	}
+	start, end, err := move(before.StartDate, before.EndDate)
+	if err != nil {
+		return err
+	}
+	if start == before.StartDate && end == before.EndDate {
+		return nil
+	}
+	if err := setProjectDatesTx(tx, before, start, end); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// setProjectDatesTx changes only the dates and revision timestamps, and
+// records the change.
+func setProjectDatesTx(tx *sql.Tx, before Project, start, end string) error {
+	now := timestampAfter(before.UpdatedAt)
+	_, err := tx.Exec(`UPDATE project SET start_date = ?, end_date = ?, updated_at = ?, updated_at_unixnano = ? WHERE id = ?`,
+		start, end, now.text, now.unixNano, before.ID)
 	if err != nil {
 		return err
 	}
