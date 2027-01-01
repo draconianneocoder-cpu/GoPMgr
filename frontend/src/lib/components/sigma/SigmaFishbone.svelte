@@ -24,6 +24,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let selectedCause = $state<{ branchIdx: number; causeIdx: number } | null>(null);
   let whysInput = $state('');
+  let rootCause = $state(false);
+  let evidence = $state('');
   let saving = $state(false);
 
   const defaultCategories = ['Man', 'Machine', 'Method', 'Material', 'Measurement', 'Environment'];
@@ -66,26 +68,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function openFiveWhys(branchIdx: number, causeIdx: number) {
     selectedCause = { branchIdx, causeIdx };
-    whysInput = data.branches[branchIdx].causes[causeIdx].five_whys.join('\n');
+    const cause = data.branches[branchIdx].causes[causeIdx];
+    whysInput = cause.five_whys.join('\n');
+    rootCause = cause.is_root_cause;
+    evidence = cause.evidence;
   }
 
   function saveFiveWhys() {
     if (selectedCause) {
       const { branchIdx, causeIdx } = selectedCause;
-      data.branches[branchIdx].causes[causeIdx].five_whys = typedWhys();
+      Object.assign(data.branches[branchIdx].causes[causeIdx], drillDown());
       selectedCause = null;
     }
   }
 
-  function typedWhys(): string[] {
-    return whysInput.split(/[→\n]/).map(s => s.trim()).filter(Boolean);
+  // What the open drill-down dialog holds for its cause.
+  function drillDown(): Pick<FishboneCause, 'five_whys' | 'is_root_cause' | 'evidence'> {
+    return {
+      five_whys: whysInput.split(/[→\n]/).map(s => s.trim()).filter(Boolean),
+      is_root_cause: rootCause,
+      evidence,
+    };
   }
 
   // The diagram to store: as shown, with what is typed in an open dialog.
   function diagram(): FishboneData {
     const result = $state.snapshot(data);
     if (selectedCause) {
-      result.branches[selectedCause.branchIdx].causes[selectedCause.causeIdx].five_whys = typedWhys();
+      Object.assign(result.branches[selectedCause.branchIdx].causes[selectedCause.causeIdx], drillDown());
     }
     if (addingTo !== null && newCause.trim()) {
       result.branches[addingTo].causes.push(newCauseNamed(newCause.trim()));
@@ -170,7 +180,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               class={['cursor-pointer hover:underline', cause.is_root_cause ? 'fill-red-400' : 'fill-slate-200']}
               role="button"
               tabindex="0"
-              aria-label={cause.description}
+              aria-label={cause.is_root_cause ? t('sigma.fishbone.rootCause.named', { cause: cause.description }) : cause.description}
               onclick={() => openFiveWhys(bIdx, cIdx)}
               onkeydown={(event) => activateSvgAction(event, () => openFiveWhys(bIdx, cIdx))}
             >
@@ -244,6 +254,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
           class="w-full bg-slate-950 border border-slate-800 p-3 rounded text-sm focus:border-amber-500 outline-none"
           placeholder={t('sigma.fishbone.whys.placeholder')}
         ></textarea>
+
+        <label class="mt-3 flex items-center gap-2 text-sm text-slate-200">
+          <input type="checkbox" bind:checked={rootCause} />
+          {t('sigma.fishbone.rootCause')}
+        </label>
+        <label class="mt-3 block text-xs text-slate-400">
+          {t('sigma.fishbone.evidence')}
+          <textarea
+            bind:value={evidence}
+            rows="3"
+            class="mt-1 w-full bg-slate-950 border border-slate-800 p-3 rounded text-sm text-slate-100 focus:border-amber-500 outline-none"
+            placeholder={t('sigma.fishbone.evidence.placeholder')}
+          ></textarea>
+        </label>
 
         <div class="flex justify-end gap-3 mt-4">
           <button onclick={() => selectedCause = null} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded">Cancel</button>

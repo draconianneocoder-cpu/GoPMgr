@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import SigmaSolutionMatrix from './SigmaSolutionMatrix.svelte';
 
 const desktopApiMock = vi.hoisted(() => {
@@ -54,4 +54,16 @@ describe('SigmaSolutionMatrix cost column', () => {
     expect(await findByRole('columnheader', { name: 'Cost' })).toBeInTheDocument();
     expect(queryByRole('columnheader', { name: /\$/ })).toBeNull();
   });
+});
+
+// The report prints a solution's description; no screen could enter it (REL-87).
+it('shows a solution description and saves what is typed', async () => {
+  app.SigmaGetSolutions = vi.fn(async () => [{ ...solution, description: 'Steel' }]);
+  app.SigmaSaveSolutions = vi.fn(async () => undefined);
+  const ui = render(SigmaSolutionMatrix, { props: { projectID: 'sigma-1' } });
+  const field = await ui.findByRole('textbox', { name: 'Description for New fixture' });
+  expect(field).toHaveValue('Steel');
+  await fireEvent.input(field, { target: { value: 'Carbide insert' } });
+  await fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(app.SigmaSaveSolutions).toHaveBeenCalledWith('sigma-1', [{ ...solution, description: 'Carbide insert' }]));
 });

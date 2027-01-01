@@ -367,13 +367,30 @@ import Button from '../Button.svelte';
     }
   }
 
-  async function exportProjectReport() {
+  // The report is made from what is stored, so unsaved text is saved or
+  // discarded first, as before a phase is advanced.
+  function exportProjectReport() {
+    if (moving) return;
+    const hadDraft = autosave.hasDirty();
+    requestNavigation(session.view, session.editingId, async () => {
+      await writeReport(hadDraft);
+      return false; // this view stays, or the one opened meanwhile
+    });
+  }
+
+  async function writeReport(hadDraft: boolean) {
     if (!project) return;
+    moving = true;
+    await autosave.settle();
     try {
       const path = await desktopApi.SigmaExportProjectReport(project.id);
       showToast(`Report exported: ${path}`, 'success');
     } catch (err: any) {
       if (!String(err).includes('export cancelled')) showToast(`Export failed: ${err}`, 'error');
+    } finally {
+      // Discarded text is still on screen and would look saved.
+      if (hadDraft) await loadProject();
+      moving = false;
     }
   }
 

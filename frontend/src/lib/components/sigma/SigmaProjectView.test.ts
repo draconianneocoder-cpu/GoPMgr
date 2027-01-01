@@ -444,6 +444,27 @@ describe('SigmaProjectView unsaved text', () => {
     expect(autosave.hasDirty()).toBe(false);
   });
 
+  // The report is made from what is stored, so it left typed text out
+  // without a word (REL-88).
+  it.each([
+    ['saved', saveAndContinueNavigation, 'Typed goal'],
+    ['discarded', discardAndContinueNavigation, 'Stored goal'],
+  ])('is asked about before the report is exported, and %s first', async (_how, answer, goal) => {
+    let exported: unknown;
+    app.SigmaExportProjectReport = vi.fn(async () => { exported = storedCharter.goal_statement; return '/tmp/report.pdf'; });
+    const ui = await typeGoal();
+    await fireEvent.click(ui.getByRole('button', { name: 'Export Report' }));
+    expect(navigation.pending).not.toBeNull();
+    expect(app.SigmaExportProjectReport).not.toHaveBeenCalled();
+
+    await answer();
+    expect(app.SigmaExportProjectReport).toHaveBeenCalledTimes(1);
+    expect(exported).toBe(goal);
+    expect(await ui.findByLabelText('Goal Statement')).toHaveValue(goal);
+    expect(autosave.hasDirty()).toBe(false);
+    expect(session.view).toBe('sigma_project');
+  });
+
   // The reload could read the charter before the save, and then show text
   // that is no longer the stored text.
   it('that is still being saved is stored before the phase is checked', async () => {

@@ -147,6 +147,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   placeholder="Solution title"
                   aria-label={t('a11y.rowField', { field: t('sigma.solutions.title'), row: index + 1 })}
                 />
+                <textarea
+                  rows="2"
+                  bind:value={solution.description}
+                  placeholder={t('sigma.solutions.description')}
+                  aria-label={t('a11y.fieldFor', { field: t('sigma.solutions.description'), item: solution.title || String(index + 1) })}
+                ></textarea>
               </td>
               <td>
                 <input
@@ -268,12 +274,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   input[type="text"],
   input[type="number"],
+  textarea,
   select {
     width: 100%;
     padding: 0.25rem;
     border: 1px solid rgb(var(--slate-700));
     border-radius: 4px;
     background: rgb(var(--slate-950));
+  }
+  textarea {
+    display: block;
+    margin-top: 0.25rem;
+    resize: vertical;
   }
   .score {
     font-weight: bold;
