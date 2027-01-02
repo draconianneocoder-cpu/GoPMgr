@@ -194,27 +194,40 @@ not routed directly.
     'overallocated',
   ] as const;
 
-  // The backend leaves a calculated 0 out of its reply, and the charts showed
-  // it as a dash, like a value that was not calculated.
-  function withCalculatedZeros(laidOut: LayeredDoc): LayeredDoc {
-    for (const node of laidOut.nodes) {
-      const calculated =
-        chartKind === 'cpm' ? ['es', 'ef', 'ls', 'lf', 'float']
-        : chartKind === 'pert' && emptyDurationBoxes('pert', node).length < 3 ? ['expected', 'variance', 'std_dev']
-        : [];
-      for (const key of calculated) node[key] ??= 0;
-    }
-    return laidOut;
+  // withResults adds what a layout calculated to the document it was asked
+  // for. Nothing else is taken from the reply: it leaves out every empty field
+  // and every 0, so the chart then looked edited, and a 0 being typed went.
+  function withResults(sent: LayeredDoc, laidOut: LayeredDoc): LayeredDoc {
+    const results = new Map(laidOut.nodes.map((node) => [node.id, node]));
+    return {
+      ...sent,
+      nodes: sent.nodes.map((node) => {
+        const shown: LayeredNode = { ...node };
+        const result = results.get(node.id);
+        for (const key of layoutOutputKeys) if (result?.[key] !== undefined) shown[key as string] = result[key];
+        // A calculated 0 is left out too, and the charts showed it as a dash,
+        // like a value that was not calculated.
+        const calculated =
+          chartKind === 'cpm' ? ['es', 'ef', 'ls', 'lf', 'float']
+          : chartKind === 'pert' && emptyDurationBoxes('pert', node).length < 3 ? ['expected', 'variance', 'std_dev']
+          : [];
+        for (const key of calculated) shown[key] ??= 0;
+        return shown;
+      }),
+      levelling_stale: laidOut.levelling_stale,
+    };
+  }
+
+  function storedNode(node: LayeredNode): LayeredNode {
+    const stored = { ...node };
+    for (const key of layoutOutputKeys) delete stored[key];
+    return stored;
   }
 
   function storedDoc(): LayeredDoc {
     const plain = $state.snapshot(doc);
     return {
-      nodes: plain.nodes.map((node) => {
-        const stored: LayeredNode = { ...node };
-        for (const key of layoutOutputKeys) delete stored[key];
-        return stored;
-      }),
+      nodes: plain.nodes.map(storedNode),
       edges: plain.edges,
       // Keep levelling's stored digest; levelling_stale is a layout output.
       ...(plain.levelled_inputs ? { levelled_inputs: plain.levelled_inputs } : {}),
@@ -251,7 +264,7 @@ not routed directly.
     registerAutosave();
     // Through auto-save, so an edit made meanwhile still counts as unsaved.
     if (repaired && !(await autosave.saveRegisteredNow(snapshotDoc))) return;
-    await refreshLayout(!repaired);
+    await refreshLayout();
   });
 
   // levelling is set while runLevelling runs. The editing controls are
@@ -315,20 +328,23 @@ not routed directly.
   }
 
   // Each layout request is numbered, and only the newest applies. A layout
-  // replaces the document (PERT and CPM annotate nodes), so one requested
-  // before an edit and answered after it put the old text back on screen,
-  // and auto-save could then write the old document over the new one
-  // (REL-03). A response for a document that has changed since its save is
-  // dropped, and the newer document is laid out instead.
+  // replaces the document (it annotates nodes), so one requested before an
+  // edit and answered after it put the old text back on screen, and auto-save
+  // could then write the old document over the new one (REL-03). A response
+  // for a document or stored version that has changed since is dropped, and
+  // the newer document is laid out instead.
   const writer = createChartWriter();
+  // The text of the document that the drawing shows.
+  let drawnText = '';
 
-  async function refreshLayout(initial = false) {
+  async function refreshLayout() {
     if (destroyed || !chart) return;
     const current = writer.begin();
     layoutOwed = false;
     failure = '';
     try {
-      const sent = snapshotDoc();
+      const sentDoc = storedDoc();
+      const sent = JSON.stringify(sentDoc);
       // Opening a chart does not save. After registration, persist a user
       // edit through auto-save before layout reads the stored chart.
       if (stopAutosave) {
@@ -339,9 +355,10 @@ not routed directly.
           return;
         }
       }
-      const res = await desktopApi.LayoutChart(chart.id);
+      const { id, version } = chart;
+      const res = await desktopApi.LayoutChart(id);
       if (destroyed || !current()) return;
-      if (snapshotDoc() !== sent) {
+      if (saving || chart.version !== version || snapshotDoc() !== sent) {
         void refreshLayout();
         return;
       }
@@ -350,16 +367,11 @@ not routed directly.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
         layout = body.layout;
-        if (body.doc) doc = withCalculatedZeros(body.doc); // display backend annotations (PERT, CPM)
+        if (body.doc) doc = withResults(sentDoc, body.doc);
       } else {
         layout = body;
       }
-      if (initial) {
-        // Only an accepted initial layout can normalize the clean document.
-        // The writer token and snapshot check above reject intervening edits.
-        stopAutosave?.();
-        registerAutosave();
-      }
+      drawnText = sent;
       onLaidOut?.();
     } catch (err: any) {
       if (destroyed || !current()) return;
@@ -521,22 +533,23 @@ not routed directly.
     selectedId ? doc.nodes.find((n) => n.id === selectedId) : null,
   );
 
-  // Re-layout when the selected node's user-editable fields change.
-  // (PERT/CPM annotations come back from the backend.)
+  // What the user can edit in the inspector, as text: each layout puts new
+  // objects in the document, and following those asked for the next layout,
+  // without end, for as long as a node was selected.
+  const inspectorText = $derived(
+    selectedNode
+      ? JSON.stringify([storedNode($state.snapshot(selectedNode)), doc.edges.filter((e) => e.to === selectedId)])
+      : '',
+  );
+
+  // Draw the chart again once an edit in the inspector pauses.
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
-    if (!selectedNode) return;
-    selectedNode.label;
-    selectedNode.duration;
-    selectedNode.duration_estimate?.optimistic;
-    selectedNode.duration_estimate?.most_likely;
-    selectedNode.duration_estimate?.pessimistic;
-    selectedNode.duration_estimate?.distribution;
-    selectedNode.o;
-    selectedNode.m;
-    selectedNode.p;
+    if (!inspectorText) return;
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => void refreshLayout(), 300);
+    debounceTimer = setTimeout(() => {
+      if (layoutOwed || snapshotDoc() !== drawnText) void refreshLayout();
+    }, 300);
   });
 
   // Concurrency hardening: cancel pending debounce on unmount so

@@ -122,7 +122,10 @@ describe('PERTEditor task without a full estimate', () => {
       { id: 'sure', label: 'Close', o: 5, m: 5, p: 5, duration: 5, expected: 5 },
     ];
     const layout = { nodes: nodes.map((n, i) => ({ id: n.id, title: n.label, depth: 0, x: 0, y: i * 108, width: 160, height: 80 })), edges: [], width: 160, height: 296 };
-    const app = installApp({ LayoutChart: vi.fn(async () => ({ body: { layout, doc: { nodes: structuredClone(nodes), edges: [] } } })) });
+    const app = installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'pert', title: 'P', data: JSON.stringify({ nodes, edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout, doc: { nodes: structuredClone(nodes), edges: [] } } })),
+    });
     const { findByRole, getByRole, getByLabelText, getByText } = render(PERTEditor);
     await waitFor(() => expect(app.LayoutChart).toHaveBeenCalled());
 

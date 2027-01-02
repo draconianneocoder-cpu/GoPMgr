@@ -61,13 +61,13 @@ describe('CPMEditor schedule audit saving', () => {
     await waitFor(() => expect(app.AuditSchedule).toHaveBeenCalledTimes(1));
     expect(app.SaveChart).toHaveBeenCalledTimes(savesAtLoad);
 
-    // Add a task, then rename it. Adding refreshes the layout at once and,
-    // because it selects the new node, again 300 ms later; wait for both.
+    // Add a task, then rename it. Adding refreshes the layout at once; wait
+    // for it.
     // The rename is saved only by a re-layout 300 ms after it, so the audit,
     // run at once, must save it itself.
     const layoutsBeforeAdd = app.LayoutChart.mock.calls.length;
     await fireEvent.click(getByRole('button', { name: '+ Node' }));
-    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBe(layoutsBeforeAdd + 2), { timeout: 2000 });
+    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBe(layoutsBeforeAdd + 1));
     const layoutsBeforeRename = app.LayoutChart.mock.calls.length;
     await fireEvent.input(getByLabelText('Label'), { target: { value: 'Renamed task' } });
     await fireEvent.click(getByRole('button', { name: 'Run audit' }));
@@ -88,7 +88,7 @@ describe('CPMEditor schedule audit saving', () => {
     await settle(50);
     const layoutsBeforeAdd = app.LayoutChart.mock.calls.length;
     await fireEvent.click(getByRole('button', { name: '+ Node' }));
-    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBe(layoutsBeforeAdd + 2), { timeout: 2000 });
+    await waitFor(() => expect(app.LayoutChart.mock.calls.length).toBe(layoutsBeforeAdd + 1));
     await fireEvent.input(getByLabelText('Label'), { target: { value: 'Saved by hand' } });
     await fireEvent.click(getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(app.SaveChart.mock.calls.some(([c]) => String((c as { data: string }).data).includes('Saved by hand'))).toBe(true));

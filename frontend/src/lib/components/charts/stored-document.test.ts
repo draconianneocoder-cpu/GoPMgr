@@ -9,14 +9,18 @@ import { autosave } from '../../autosave.svelte';
 import { session } from '../../session.svelte';
 import ActivityEditor from './ActivityEditor.svelte';
 import CauseEffectEditor from './CauseEffectEditor.svelte';
+import CPMEditor from './CPMEditor.svelte';
 import FishboneEditor from './FishboneEditor.svelte';
 import GanttEditor from './GanttEditor.svelte';
 import LineEditor from './LineEditor.svelte';
 import MatrixEditor from './MatrixEditor.svelte';
+import NetworkEditor from './NetworkEditor.svelte';
+import PERTEditor from './PERTEditor.svelte';
 import RACIEditor from './RACIEditor.svelte';
 import RiskMatrixEditor from './RiskMatrixEditor.svelte';
 import StakeholderEditor from './StakeholderEditor.svelte';
 import SWOTEditor from './SWOTEditor.svelte';
+import WBSEditor from './WBSEditor.svelte';
 import WorkflowEditor from './WorkflowEditor.svelte';
 
 const backend = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -30,18 +34,25 @@ afterEach(() => {
   session.editingId = null;
 });
 
+// A task with fields that the backend leaves out of its answer: they are empty.
+const task = { nodes: [{ id: 'n', label: 'Before', owner: '', duration: 2, percent_complete: 0 }], edges: [] };
+
 // LineEditor stands for the editors that share _stats_editor_shell.
 const editors = [
   ['activity', ActivityEditor, { swimlanes: [{ id: 'l', name: 'Before' }], nodes: [], edges: [] }],
+  ['cpm', CPMEditor, task, /Before/],
   ['cause and effect', CauseEffectEditor, { effect: 'Before', root: { id: 'r', label: 'Root', children: [] } }],
   ['fishbone', FishboneEditor, { effect: 'Before', categories: [] }],
   ['gantt', GanttEditor, { nodes: [{ id: 'A', label: 'Before', duration: 2 }], edges: [] }],
   ['line', LineEditor, { title: 'Before', x_label: '', y_label: '', x_str: [], series: [] }],
   ['matrix', MatrixEditor, { title: 'Before', rows_label: '', cols_label: '', rows: [], cols: [], cells: [] }],
+  ['network', NetworkEditor, task, /Before/],
+  ['pert', PERTEditor, task, /Before/],
   ['raci', RACIEditor, { roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }], assignments: {} }],
   ['risk matrix', RiskMatrixEditor, { items: [{ id: 'R-1', title: 'Before', probability: 1, impact: 1 }] }, /R-1/],
   ['stakeholder', StakeholderEditor, { stakeholders: [{ id: 's', name: 'Before', power: 'low', interest: 'low' }] }, /Before/],
   ['swot', SWOTEditor, { title: 'Before', strengths: [], weaknesses: [], opportunities: [], threats: [] }],
+  ['wbs', WBSEditor, { root: { id: 'n', title: 'Before', children: [] } }, /Before/],
   ['workflow', WorkflowEditor, { nodes: [{ id: 'n', label: 'Before', shape: 'process' }], edges: [] }, /Before/],
 ] as [string, Component, unknown, RegExp?][];
 
@@ -56,7 +67,10 @@ async function open(kind: string, Editor: Component, doc: unknown, select?: RegE
     points: [{ id: 's', name: 'Before', x: 0, y: 0 }], cells: [{ probability: 1, impact: 1, score: 1, band: 'low', items: [risk] }],
     categories: [], critical_path: [], layout: { rows: [{ id: 'A', label: 'Before', es: 0, ef: 2, percent_complete: 0 }], deps: [], horizon: 0, anchored: false }, x: [], series: [], width: 100, height: 100, validation: { error_count: 0 },
   };
-  const LayoutChart = vi.fn(async () => ({ body }));
+  // The three layered charts answer with the stored document too, less its empty fields.
+  const omitEmpty = (_: string, value: unknown) => (value === 0 || value === '' || value === false || value === null ? undefined : value);
+  const answer = () => ({ layout: body, doc: JSON.parse(SaveChart.mock.lastCall?.[0].data ?? chart.data, omitEmpty) });
+  const LayoutChart = vi.fn(async () => ({ body: ['cpm', 'network', 'pert'].includes(kind) ? answer() : body }));
   backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart } as Record<string, unknown>, {
     get: (target, name: string) => target[name] ?? vi.fn(async () => []),
   });
@@ -126,4 +140,35 @@ it.each(editors)('%s: an edit is laid out once', async (kind, Editor, doc, selec
   await vi.advanceTimersByTimeAsync(5000);
   expect(SaveChart).toHaveBeenCalledTimes(1);
   expect(LayoutChart).toHaveBeenCalledTimes(kind === 'matrix' ? 0 : 1); // a matrix draws itself
+});
+
+// A task's other fields were drawn again only because CPM and PERT asked for a
+// layout over and over while one was selected (REL-110).
+it.each([
+  ['cpm', '% Complete', CPMEditor],
+  ['cpm', 'Owner', CPMEditor],
+  ['network', 'Owner', NetworkEditor],
+  ['pert', 'Most likely', PERTEditor],
+] as [string, string, Component][])('%s: selecting a task asks for no layout, and an edit of "%s" for one', async (kind, label, Editor) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { ui, SaveChart, LayoutChart } = await open(kind, Editor, task, /Before/);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(LayoutChart).toHaveBeenCalledTimes(1); // opening
+  expect(SaveChart).not.toHaveBeenCalled();
+  await fireEvent.input(ui.getByLabelText(label), { target: { value: '7' } });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(LayoutChart).toHaveBeenCalledTimes(2);
+  expect(SaveChart.mock.lastCall?.[0].data).toMatch(/:"?7"?[,}]/);
+});
+
+// The layout's reply leaves out a 0, so a pause after the 0 of 0.5 emptied the
+// box being typed in (REL-110).
+it('cpm: a 0 stays in its box when the chart is laid out', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { ui } = await open('cpm', CPMEditor, task, /Before/);
+  const box = ui.getByLabelText('Duration (days)') as HTMLInputElement;
+  await fireEvent.input(box, { target: { value: '0' } });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(box.value).toBe('0');
+  expect(autosave.hasDirty()).toBe(false);
 });
