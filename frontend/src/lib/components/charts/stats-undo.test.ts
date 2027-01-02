@@ -116,6 +116,22 @@ it.each([
   expect(await stored()).toEqual(expected);
 });
 
+// Two offers can show at once, and each finds its values among what the other
+// put back.
+it.each([
+  ['line', 'Remove series', 'Remove row', LineEditor, line],
+  ['line', 'Remove row', 'Remove series', LineEditor, line],
+  ['bar', 'Remove series', 'Remove category', BarEditor, bar],
+  ['bar', 'Remove category', 'Remove series', BarEditor, bar],
+  ['cumulative flow', 'Remove state', 'Remove day', CumulativeFlowEditor, flow],
+] as [string, string, string, Component, unknown][])('%s: "%s" and "%s" can both be undone', async (kind, first, second, Editor, doc) => {
+  const { ui, stored } = await open(kind, Editor, doc);
+  await fireEvent.click(ui.getAllByRole('button', { name: first })[0]);
+  await fireEvent.click(ui.getAllByRole('button', { name: second })[0]);
+  for (const toast of getToasts().reverse()) toast.undo!();
+  expect(await stored()).toEqual(doc);
+});
+
 it('cumulative flow: a state is not put back over a new one of that name', async () => {
   const { ui, stored } = await open('cumulative flow', CumulativeFlowEditor, flow);
   await fireEvent.click(ui.getAllByRole('button', { name: 'Remove state' })[0]);

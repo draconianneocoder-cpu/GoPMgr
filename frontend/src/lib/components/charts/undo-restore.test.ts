@@ -86,12 +86,12 @@ describe('ItemKeys', () => {
   it('finds each item again after others were removed, added and put back', () => {
     const keys = new ItemKeys();
     const then = keys.now(3); // a b c
-    const a = keys.remove(0, 3); // b c
-    const c = keys.remove(1, 2); // b
-    keys.insert(a, 0, 2); // b and a new d, then a before them
-    expect(valuesFor(then, [1, 2, 3], keys.now(3), null)).toEqual([1, 2, null]);
-    keys.insert(c, 2, 3);
-    expect(valuesFor(then, [1, 2, 3], keys.now(4), null)).toEqual([1, 2, 3, null]);
+    const c = keys.remove(2, 3); // a b
+    const a = keys.remove(0, 2); // b
+    keys.insert(c, 2, 2); // b, and a new d before c
+    expect(valuesFor(then, [1, 2, 3], keys.now(3), null)).toEqual([2, null, 3]);
+    keys.insert(a, 0, 3);
+    expect(valuesFor(then, [1, 2, 3], keys.now(4), null)).toEqual([1, 2, null, 3]);
   });
 });
 

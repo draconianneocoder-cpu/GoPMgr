@@ -155,4 +155,17 @@ describe('MatrixEditor undo keeps a later edit (REL-09)', () => {
     getToasts().at(-1)!.undo!();
     await waitFor(() => expect(saved(u.app)).toEqual({ ...names, cells: [['1', '2'], ['3', '4']] }));
   });
+
+  it.each([['row', 'column'], ['column', 'row']])('restores a %s and a %s that were both removed', async (first, second) => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: 'Remove row' })).toHaveLength(2));
+    const offers: (() => void)[] = [];
+    for (const kind of [first, second]) {
+      await fireEvent.click(u.getAllByRole('button', { name: `Remove ${kind}` })[0]);
+      offers.unshift(getToasts().at(-1)!.undo!);
+    }
+
+    for (const undo of offers) undo();
+    await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2'], cols: ['A', 'B'], cells: [['1', '2'], ['3', '4']] }));
+  });
 });

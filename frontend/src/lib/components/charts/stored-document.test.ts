@@ -314,6 +314,14 @@ it.each(connecting)('%s: deleting the task a link starts from ends the link', as
   await ui.findByDisplayValue('Other'); // selected, not linked
   await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data)).toMatchObject({ nodes: [{ id: 'm' }], edges: [] }));
 });
+// The drawing shows a deleted task until the next layout.
+it.each(connecting)('%s: a deleted task cannot be selected again', async (kind, Editor, doc) => {
+  const { ui } = await open(kind, Editor, doc, /Before/);
+  await fireEvent.click(ui.getByRole('button', { name: 'Delete node' }));
+  await fireEvent.click(ui.getByRole('button', { name: /Before/ }));
+  expect(ui.getByRole('button', { name: 'Connect…' })).toBeDisabled();
+});
+
 it.each(connecting)('%s: connect mode is shown until it is used or left', async (kind, Editor, doc) => {
   const { ui, SaveChart } = await open(kind, Editor, doc, /Before/);
   await fireEvent.click(ui.getByRole('button', { name: 'Connect…' }));
