@@ -60,7 +60,7 @@ const editors = [
 function start(kind: string, Editor: Component, doc: unknown) {
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
-  const node = { id: 'n', label: 'Before', title: 'Before', shape: 'process', x: 0, y: 0, width: 10, height: 10 };
+  const node = { id: doc === plan ? 'A' : 'n', label: 'Before', title: 'Before', shape: 'process', x: 0, y: 0, width: 10, height: 10 };
   const risk = { id: 'R-1', title: 'Before', probability: 1, impact: 1 };
   const body = {
     nodes: [node], edges: [], lanes: [], swimlanes: [], quadrants: [], roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }],
@@ -81,12 +81,12 @@ function start(kind: string, Editor: Component, doc: unknown) {
 // open shows a stored chart and returns the field that holds 'Before'.
 async function open(kind: string, Editor: Component, doc: unknown, select?: RegExp) {
   const register = vi.spyOn(autosave, 'register');
-  const { ui, chart, SaveChart, LayoutChart } = start(kind, Editor, doc);
+  const { ui, chart, app, SaveChart, LayoutChart } = start(kind, Editor, doc);
   await waitFor(() => expect(register).toHaveBeenCalled()); // an edit before this is part of the baseline
   expect(autosave.hasDirty()).toBe(false); // or the timer would store an untouched chart
   if (select) await fireEvent.click((await ui.findAllByText(select))[0]);
   const field = await ui.findByDisplayValue('Before');
-  return { ui, field, SaveChart, LayoutChart, stored: chart.data };
+  return { ui, field, app, SaveChart, LayoutChart, stored: chart.data };
 }
 
 // Every editor must tell the unsaved-changes guard what its own Save button
@@ -212,4 +212,54 @@ it('activity: text typed during the first layout is unsaved', async () => {
   LayoutChart.mockImplementation(() => new Promise(() => {}));
   await fireEvent.input(await ui.findByDisplayValue('Before'), { target: { value: 'After' } });
   expect(autosave.hasDirty()).toBe(true);
+});
+
+// These read the stored chart, which did not hold the last edit yet: a
+// baseline set just after a change kept the old plan (REL-112).
+const readers = [
+  ['cpm', 'Set baseline', CPMEditor, 'SetScheduleBaseline'],
+  ['cpm', 'Preview splitting', CPMEditor, 'PreviewSplitLeveling'],
+  ['cpm', 'Histogram', CPMEditor, 'GenerateResourceHistogram'],
+  ['cpm', 'Compute', CPMEditor, 'ComputeScheduleEVM'],
+  ['gantt', 'Set baseline', GanttEditor, 'SetScheduleBaseline'],
+  ['gantt', 'Preview splitting', GanttEditor, 'PreviewSplitLeveling'],
+] as [string, string, Component, string][];
+
+// The ID is that of the row in the Gantt layout above.
+const plan = { nodes: [{ id: 'A', label: 'Before', duration: 2 }], edges: [] };
+it.each(readers)('%s: "%s" stores the last edit first', async (kind, button, Editor, method) => {
+  const { ui, field, app, SaveChart } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  let stored = '';
+  app[method] = vi.fn(async () => {
+    stored = SaveChart.mock.lastCall?.[0].data ?? 'nothing';
+    throw new Error('enough');
+  });
+  await fireEvent.input(field, { target: { value: 'After' } });
+  await fireEvent.click(ui.getByRole('button', { name: button }));
+  await waitFor(() => expect(app[method]).toHaveBeenCalledWith('c', ...(app[method].mock.lastCall?.slice(1) ?? [])));
+  expect(stored).toContain('After');
+});
+
+it.each(readers)('%s: "%s" does not run when the last edit cannot be stored', async (kind, button, Editor, method) => {
+  const { ui, field, app, SaveChart } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  app[method] = vi.fn(async () => ({}));
+  SaveChart.mockImplementation(async () => {
+    throw new Error('disk full');
+  });
+  await fireEvent.input(field, { target: { value: 'After' } });
+  await fireEvent.click(ui.getByRole('button', { name: button }));
+  await waitFor(() => expect(ui.getAllByRole('alert').map((a) => a.textContent).join()).toMatch(/could not be saved|Save failed/));
+  expect(app[method]).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['cpm', CPMEditor, 'Level'],
+  ['gantt', GanttEditor, 'Level (split)'],
+] as [string, Component, string][])('%s: no baseline can be set while the chart is levelled', async (kind, Editor, level) => {
+  const { ui, app } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  app.LevelChartResources = vi.fn(() => new Promise(() => {}));
+  await fireEvent.click(ui.getByRole('button', { name: level }));
+  await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
+  expect(ui.getByRole('button', { name: 'Set baseline' })).toBeDisabled();
+  if (kind === 'cpm') expect(ui.getByRole('button', { name: 'Compute' })).toBeDisabled();
 });

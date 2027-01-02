@@ -362,6 +362,7 @@ export const en = {
   'chart.saveFailed': 'Save failed: {error}',
   'chart.layoutFailed': 'Layout failed: {error}',
   'chart.baselineSet': 'Baseline set',
+  'chart.editsNotStored': 'Your latest edits could not be saved, so nothing was done. Save the chart, then try again.',
   'chart.taskDeleted': 'Task deleted',
   'chart.repeatedID': '{name} had the same internal ID as another item, so it was given its own.',
   'chart.repeatedIDs': 'These items had the same internal ID as another item, so each was given its own: {names}.',

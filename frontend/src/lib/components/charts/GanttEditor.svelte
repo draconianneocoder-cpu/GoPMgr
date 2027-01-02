@@ -157,17 +157,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // storeEdits stores the edits shown, for a call that reads the stored chart,
+  // and reports whether it holds them now. `failure` says why not: the answer
+  // would be about an older chart (REL-112).
+  async function storeEdits(): Promise<boolean> {
+    if (JSON.stringify(doc) === writer.storedText() || (await refreshLayout())) return true;
+    failure ||= t('chart.editsNotStored');
+    return false;
+  }
+
   async function setBaseline() {
     const chartId = baselineChartId;
-    if (!chartId) return;
+    if (!chartId || saving || levelling) return;
+    saving = true;
     failure = '';
     try {
+      if (!(await storeEdits())) return;
       await desktopApi.SetScheduleBaseline(chartId, '');
       await baseline.load();
       status = t('chart.baselineSet');
       clearStatusAfter(2000);
     } catch (err: any) {
       failure = String(err?.message ?? err);
+    } finally {
+      saving = false;
     }
   }
 
@@ -175,12 +188,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // non-contiguous days would resolve overallocation, without changing the
   // saved schedule — the non-destructive counterpart to levelSplit.
   async function previewSplit() {
-    if (!session.editingId || saving) return;
+    if (!chart || saving || levelling) return;
     saving = true;
     status = '';
     failure = '';
     try {
-      const p = await desktopApi.PreviewSplitLeveling(session.editingId);
+      if (!(await storeEdits())) return;
+      const p = await desktopApi.PreviewSplitLeveling(chart.id);
       status = splitPreviewMessage(p).msg;
       clearStatusAfter(4000);
     } catch (err: any) {
@@ -436,7 +450,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <SavedAt at={lastSavedAt} />
       <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
-      <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
+      <button onclick={setBaseline} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
       {#if baselineChartId}
         <BaselineList chartId={baselineChartId} problem={baseline.problem} onchange={baseline.load} />
       {/if}
