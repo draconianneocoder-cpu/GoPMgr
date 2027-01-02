@@ -28,6 +28,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   let newStateName = $state('');
+  // The name that was refused because a state has it, while it is in the box.
+  let refusedName = $state('');
 
   function addDay() {
     const next = nextRowNumber(doc.days, 1);
@@ -46,7 +48,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function addState() {
     const name = newStateName.trim();
-    if (!name || doc.state_order.includes(name)) return;
+    if (!name) return;
+    if (doc.state_order.includes(name)) {
+      refusedName = name;
+      return;
+    }
     doc.state_order = [...doc.state_order, name];
     doc.states[name] = new Array(doc.days.length).fill(null);
     doc.states = { ...doc.states };
@@ -117,6 +123,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         />
         <button class="bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs rounded">+ State</button>
       </form>
+      {#if refusedName && refusedName === newStateName.trim()}
+        <p class="mt-1 text-xs text-red-400" role="alert">{t('cfd.stateExists', { name: refusedName })}</p>
+      {/if}
     </section>
 
     <!-- Daily counts grid -->

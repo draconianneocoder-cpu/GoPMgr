@@ -205,6 +205,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       .filter(Boolean);
   }
 
+  // The list as typed, until the box is left: written from the tags at each
+  // key, the box lost its last comma and moved the cursor to its end.
+  let typedSkills = $state<{ box: string; text: string } | null>(null);
+
   function seedDurationEstimate(node: any) {
     // Without a duration there is nothing to estimate from: start empty.
     const days = (factor: number) =>
@@ -407,7 +411,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {baseline.count > 0 ? t('cpm.rebaseline', { count: baseline.count }) : t('chart.setBaseline')}
     </Button>
     {#if chartId}
-      <BaselineList chartId={chartId} problem={baseline.problem} onchange={baseline.load} />
+      <BaselineList chartId={chartId} count={baseline.count} problem={baseline.problem} onchange={baseline.load} />
     {/if}
   {/snippet}
   {#snippet nodeContent(data, n)}
@@ -707,8 +711,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
               class="bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-cyan-500 outline-none"
             />
             <input
-              value={skillTagsText(assignment)}
-              oninput={(e) => setSkillTags(assignment, (e.target as HTMLInputElement).value)}
+              value={typedSkills?.box === `${node.id} ${i}` ? typedSkills.text : skillTagsText(assignment)}
+              oninput={(e) => {
+                typedSkills = { box: `${node.id} ${i}`, text: e.currentTarget.value };
+                setSkillTags(assignment, e.currentTarget.value);
+              }}
+              onblur={() => (typedSkills = null)}
               autocapitalize="none"
               autocorrect="off"
               spellcheck="false"

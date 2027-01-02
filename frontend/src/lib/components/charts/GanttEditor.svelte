@@ -16,11 +16,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // overlay, and baseline ghost bars.
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
   import { DrawnArea } from './drawn-area.svelte';
@@ -388,29 +390,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return t('common.sentence', { text: formatList(parts) });
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      if (levelling) return;
-      void save();
-    }
-  }
-
   let stopAutosave: (() => void) | null = null;
 
   onMount(() => {
-    window.addEventListener('keydown', handleKeyDown);
     void loadChart();
   });
   onDestroy(() => {
     destroyed = true;
-    window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     // Levelling that has not started must not change the chart later.
     if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (statusTimer) clearTimeout(statusTimer);
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(() => !levelling && save())} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -421,6 +415,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('gantt.title')} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
   <header class="editor-bar bg-slate-950 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -457,7 +453,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
       <button onclick={setBaseline} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
       {#if baselineChartId}
-        <BaselineList chartId={baselineChartId} problem={baseline.problem} onchange={baseline.load} />
+        <BaselineList chartId={baselineChartId} count={baseline.count} problem={baseline.problem} onchange={baseline.load} />
       {/if}
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>

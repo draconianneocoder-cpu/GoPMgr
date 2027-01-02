@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 James L. Burns and The GoPMgr Contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
+
   import { desktopApi, type BaselineSummary } from '../../desktop-api';
   import { baselineLabel } from '../../baseline-label';
   import ConfirmDialog from '../ConfirmDialog.svelte';
@@ -12,8 +14,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // baseline set from the editor since the last look always appears.
   // onchange lets the editor refresh its variance view, which follows the
   // newest remaining baseline. problem says why the newest baseline could not
-  // be compared with the chart.
-  let { chartId, problem = '', onchange }: { chartId: string; problem?: string; onchange?: () => void } = $props();
+  // be compared with the chart. count is the number of baselines: an open list
+  // is read again when it changes.
+  let { chartId, count, problem = '', onchange }: { chartId: string; count?: number; problem?: string; onchange?: () => void } = $props();
 
   let open = $state(false);
   let loading = $state(false);
@@ -33,6 +36,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       loading = false;
     }
   }
+
+  $effect(() => {
+    count;
+    if (untrack(() => open)) void load();
+  });
 
   async function toggle() {
     open = !open;
@@ -85,7 +93,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if loading}
         <p class="text-xs text-slate-500">Loading…</p>
       {:else if baselines.length === 0}
-        <p class="text-xs text-slate-500">No baselines yet. Use "Set baseline" to take one.</p>
+        {#if !error}<p class="text-xs text-slate-500">No baselines yet. Use "Set baseline" to take one.</p>{/if}
       {:else}
         <ul class="space-y-1">
           {#each baselines as b, i (b.id)}

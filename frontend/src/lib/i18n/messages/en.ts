@@ -523,6 +523,7 @@ export const en = {
   'a11y.col.value': 'Value',
   'a11y.col.color': 'Color',
   'cfd.newState': 'New state name',
+  'cfd.stateExists': 'State {name} already exists.',
   'activity.edgeCondition': 'Edge condition',
   'workflow.edgeLabel': 'Edge label',
   'report.sectionIntro': 'Intro for {section}',

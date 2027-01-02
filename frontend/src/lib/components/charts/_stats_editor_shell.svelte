@@ -29,9 +29,11 @@ JSON.stringified back to db.charts.data.
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import StatsChart from './StatsChart.svelte';
   import ResourceChoice from './ResourceChoice.svelte';
   import { DRAWN_WHOLE, histogramResources, onlyChosen, startingChoice, type ResourceChoice as Choice } from './histogram-resources';
@@ -101,19 +103,11 @@ JSON.stringified back to db.charts.data.
     doc = initialDocValue();
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      void save();
-    }
-  }
-
   let stopAutosave: (() => void) | null = null;
   // Set when the editor closes, which can be before its chart is there.
   let closed = false;
 
   onMount(async () => {
-    window.addEventListener('keydown', handleKeyDown);
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
@@ -194,7 +188,6 @@ JSON.stringified back to db.charts.data.
   // (DEVELOPER_HANDBOOK.md §10.5 — every editor with a setTimeout MUST clean up.)
   onDestroy(() => {
     closed = true;
-    window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -202,6 +195,8 @@ JSON.stringified back to db.charts.data.
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -212,6 +207,8 @@ JSON.stringified back to db.charts.data.
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={headingLabel} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">

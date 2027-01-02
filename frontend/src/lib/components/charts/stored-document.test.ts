@@ -7,10 +7,11 @@ import type { Component } from 'svelte';
 
 import { autosave } from '../../autosave.svelte';
 import { dismissToast, getToasts } from '../../toast.svelte';
-import { session } from '../../session.svelte';
+import { navigation, session } from '../../session.svelte';
 import ActivityEditor from './ActivityEditor.svelte';
 import CauseEffectEditor from './CauseEffectEditor.svelte';
 import CPMEditor from './CPMEditor.svelte';
+import CumulativeFlowEditor from './CumulativeFlowEditor.svelte';
 import FishboneEditor from './FishboneEditor.svelte';
 import GanttEditor from './GanttEditor.svelte';
 import LineEditor from './LineEditor.svelte';
@@ -59,7 +60,7 @@ const editors = [
 ] as [string, Component, unknown, RegExp?][];
 
 // start shows a stored chart, and does not wait for its first layout.
-function start(kind: string, Editor: Component, doc: unknown) {
+function start(kind: string, Editor: Component, doc: unknown, overrides: Record<string, unknown> = {}) {
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
   const place = { shape: 'process', x: 0, y: 0, width: 10, height: 10 };
@@ -75,7 +76,7 @@ function start(kind: string, Editor: Component, doc: unknown) {
   const omitEmpty = (_: string, value: unknown) => (value === 0 || value === '' || value === false || value === null ? undefined : value);
   const answer = () => ({ layout: body, doc: JSON.parse(SaveChart.mock.lastCall?.[0].data ?? chart.data, omitEmpty) });
   const LayoutChart = vi.fn(async (): Promise<unknown> => ({ body: ['cpm', 'network', 'pert'].includes(kind) ? answer() : body }));
-  backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart } as Record<string, unknown>, {
+  backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart, ...overrides } as Record<string, unknown>, {
     get: (target, name: string) => target[name] ?? vi.fn(async () => []),
   });
   session.editingId = 'c';
@@ -359,4 +360,95 @@ it('risk matrix: an item typed with a space in its ID opens from its cell', asyn
   const { ui } = start('risk matrix', RiskMatrixEditor, { items: [{ id: 'R-1 ', title: 'Spaced', probability: 1, impact: 1 }] });
   await fireEvent.click(await ui.findByTitle('Before')); // the cell's button
   expect(ui.getByLabelText('ID')).toHaveValue('R-1 ');
+});
+
+// The help promises Ctrl/Cmd+S in every chart editor; ten of them ignored it
+// (REL-114).
+const press = (init: KeyboardEventInit) => fireEvent.keyDown(window, { key: 's', ...init });
+it.each(editors)('%s: Ctrl+S saves at once', async (kind, Editor, doc, select) => {
+  const { field, SaveChart } = await open(kind, Editor, doc, select);
+  await fireEvent.input(field, { target: { value: 'After' } });
+  expect(SaveChart).not.toHaveBeenCalled(); // no editor stores on its own this soon
+  expect(await press({ ctrlKey: true })).toBe(false); // the web view's own Save is not opened
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(SaveChart.mock.lastCall?.[0].data).toContain('After');
+});
+
+it('the save key does nothing while the app asks about unsaved text', async () => {
+  const [kind, Editor, doc] = editors[0];
+  const { field, SaveChart } = await open(kind, Editor, doc);
+  await fireEvent.input(field, { target: { value: 'After' } });
+  navigation.pending = { view: 'dashboard', editingId: null };
+  await press({ metaKey: true });
+  navigation.pending = null;
+  await press({ metaKey: true, altKey: true }); // another shortcut, or a letter on some keyboards
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(SaveChart).not.toHaveBeenCalled();
+});
+
+// An editor was usable before its chart was there. What was added then went
+// into an empty chart that the real one replaced (REL-115).
+it.each(editors)('%s: nothing can be edited before the chart is read', async (kind, Editor, doc) => {
+  let read: (chart: unknown) => void = () => {};
+  const GetChart = () => new Promise((resolve) => (read = resolve));
+  const { ui, chart } = start(kind, Editor, doc, { GetChart });
+  expect(ui.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['← Dashboard']);
+  expect(ui.queryAllByRole('textbox')).toEqual([]);
+  expect(ui.getByText('Loading…')).toBeInTheDocument();
+  read(chart);
+  await ui.findByRole('button', { name: 'Save' });
+});
+
+it('cause and effect: the effect is stored when no cause is selected', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const root = { id: 'r', label: 'Root', children: [{ id: 'n', label: 'Before' }] };
+  const { ui, SaveChart } = await open('cause and effect', CauseEffectEditor, { effect: 'Late', root }, /Before/);
+  await fireEvent.click(ui.getByRole('button', { name: 'Delete' }));
+  await vi.advanceTimersByTimeAsync(1000);
+  await fireEvent.input(ui.getByDisplayValue('Late'), { target: { value: 'Too late' } });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(SaveChart.mock.lastCall?.[0].data).toContain('Too late');
+});
+
+it.each([
+  ['cause and effect', CauseEffectEditor, { effect: '', root: { id: 'n', label: 'Before', children: [] } }],
+  ['wbs', WBSEditor, { root: { id: 'n', title: 'Before', children: [] } }],
+] as [string, Component, unknown][])('%s: the top item has no sibling', async (kind, Editor, doc) => {
+  const { ui } = await open(kind, Editor, doc, /Before/);
+  expect(ui.getByRole('button', { name: '+ Sibling' })).toBeDisabled();
+});
+
+it('cumulative flow: a state name in use is refused with a reason', async () => {
+  const { ui } = start('cfd', CumulativeFlowEditor, { days: [], states: { Doing: [] }, state_order: ['Doing'] });
+  const box = await ui.findByPlaceholderText(/./);
+  await fireEvent.input(box, { target: { value: 'Doing' } });
+  await fireEvent.click(ui.getByRole('button', { name: '+ State' }));
+  expect(ui.getByRole('alert')).toHaveTextContent('Doing');
+  await fireEvent.input(box, { target: { value: 'Done' } });
+  expect(ui.queryByRole('alert')).toBeNull();
+});
+
+it('raci: a refused role is no longer reported once another is added', async () => {
+  const { ui } = await open('raci', RACIEditor, { roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }], assignments: {} });
+  const add = async (name: string) => {
+    await fireEvent.input(ui.getByLabelText('New role'), { target: { value: name } });
+    await fireEvent.click(ui.getByRole('button', { name: '+ Role' }));
+  };
+  await add('Lead');
+  expect(ui.getByText(/already/)).toBeInTheDocument();
+  await add('Tester');
+  expect(ui.queryByText(/already/)).toBeNull();
+});
+
+it('cpm: deleting the end of a list of skills leaves its comma', async () => {
+  const doc = { nodes: [{ ...task.nodes[0], assignments: [{ resource: 'Ann', units: 1 }] }], edges: [] };
+  const { ui, SaveChart } = await open('cpm', CPMEditor, doc, /Before/);
+  const box = ui.getByLabelText('Skills') as HTMLInputElement;
+  for (const value of ['welding, c', 'welding, ', 'welding,cutting']) {
+    await fireEvent.input(box, { target: { value } });
+    expect(box.value).toBe(value);
+  }
+  await fireEvent.blur(box);
+  expect(box.value).toBe('welding, cutting');
+  await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toContain('"skill_tags":["welding","cutting"]'));
 });

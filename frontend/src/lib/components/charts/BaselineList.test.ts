@@ -53,6 +53,25 @@ describe('BaselineList', () => {
     await waitFor(() => expect(app.ListScheduleBaselineSummaries).toHaveBeenCalledTimes(2));
   });
 
+  // A baseline set while the list was open was missing from it, and an older one
+  // was still marked as compared (REL-115).
+  it('reloads an open list when the number of baselines changes', async () => {
+    app.ListScheduleBaselineSummaries.mockResolvedValueOnce([older]);
+    const utils = render(BaselineList, { props: { chartId: 'c1', count: 1 } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Baselines' }));
+    await utils.findByText('(compared)');
+    await utils.rerender({ count: 2 });
+    await waitFor(() => expect(utils.getAllByRole('listitem')[0]).toHaveTextContent(/Replan.*\(compared\)/));
+  });
+
+  it('does not say that there are no baselines when they could not be read', async () => {
+    app.ListScheduleBaselineSummaries.mockRejectedValue(new Error('locked'));
+    const utils = render(BaselineList, { props: { chartId: 'c1', count: 1 } });
+    await fireEvent.click(utils.getByRole('button', { name: 'Baselines' }));
+    expect(await utils.findByRole('alert')).toHaveTextContent('locked');
+    expect(utils.queryByText(/No baselines yet/)).toBeNull();
+  });
+
   it('deletes only after confirmation, then reloads and tells the editor', async () => {
     const { utils, onchange } = await openList();
     await fireEvent.click(utils.getByRole('button', { name: /Delete baseline Replan/ }));

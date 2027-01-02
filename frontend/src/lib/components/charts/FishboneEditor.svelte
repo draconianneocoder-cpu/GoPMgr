@@ -21,11 +21,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface FishboneCategory {
     name: string;
@@ -254,6 +256,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -263,6 +267,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.fishbone')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">

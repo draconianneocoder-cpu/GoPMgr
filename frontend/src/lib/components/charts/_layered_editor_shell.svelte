@@ -15,6 +15,7 @@ not routed directly.
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
   import { once, refuseUndo, restoreEdges, restoreNode, undoToasts } from './undo-restore';
@@ -28,6 +29,7 @@ not routed directly.
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import type { Snippet } from 'svelte';
 
   interface LayeredNode {
@@ -146,13 +148,6 @@ not routed directly.
   // The next save that works draws it again.
   let layoutOwed = false;
   let pendingEdge = $state<string | null>(null); // ID of from-node when picking the to-node
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      void save();
-    }
-  }
 
   let destroyed = false;
 
@@ -563,7 +558,7 @@ not routed directly.
   });
 </script>
 
-<svelte:window onkeydown={handleKeyDown} />
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -574,6 +569,8 @@ not routed directly.
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={headingLabel} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <!-- flex-wrap: at narrow widths (WCAG 1.4.10 reflow) the toolbar drops
@@ -626,9 +623,7 @@ not routed directly.
         {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
         {#if unread.size > 0}<p class="mb-2">{unreadLinksMessage(unread, nameOf)}</p>{/if}
       </div>
-      {#if !chart}
-        <p class="text-sm text-slate-500 text-center mt-12">{t('common.loading')}</p>
-      {:else if doc.nodes.length === 0}
+      {#if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Click <strong>+ Node</strong> to start.
         </p>

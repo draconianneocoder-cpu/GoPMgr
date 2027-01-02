@@ -15,10 +15,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { autosave } from '../../autosave.svelte';
   import { goto, session } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface RiskItem {
     id: string;
@@ -189,6 +191,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -196,6 +200,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="primary" size="md" onclick={() => goto('dashboard')}>Back to dashboard</Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.riskMatrix')} />
 {:else}
   <div class="min-h-screen bg-slate-950 text-slate-200">
     <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">

@@ -24,11 +24,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
   import { once, refuseUndo, restoreChild, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface CauseNode {
     id: string;
@@ -219,9 +221,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
     doc.effect;
-    if (!selectedNode) return;
-    selectedNode.label;
-    selectedNode.note;
+    selectedNode?.label;
+    selectedNode?.note;
     untrack(() => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => void refreshLayout(), 350);
@@ -239,6 +240,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -248,6 +251,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.causeEffect')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -260,7 +265,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="flex items-center gap-2">
       <SavedAt at={lastSavedAt} />
       <Button variant="secondary" size="sm" onclick={addChild}>+ Child cause</Button>
-      <Button variant="secondary" size="sm" onclick={addSibling}>+ Sibling</Button>
+      <Button variant="secondary" size="sm" onclick={addSibling} disabled={!selectedId || selectedId === doc.root?.id}>+ Sibling</Button>
       <Button
         variant="canvas-danger"
         size="sm"
