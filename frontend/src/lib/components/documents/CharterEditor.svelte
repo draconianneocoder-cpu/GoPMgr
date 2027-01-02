@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
   import { rebaseEditableChanges } from '../../rebase-editable-changes';
   import { showToast } from '../../toast.svelte';
@@ -43,18 +44,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       : '',
   );
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      save();
-    }
-  }
-
   let stopAutosave: (() => void) | null = null;
   let active = true;
 
   onMount(async () => {
-    window.addEventListener('keydown', handleKeyDown);
     try {
       await showStored();
     } catch (err: any) {
@@ -105,7 +98,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   onDestroy(() => {
     active = false;
-    window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
   });
 
@@ -277,6 +269,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     })();
   }
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
