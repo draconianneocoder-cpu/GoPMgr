@@ -30,9 +30,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
   import { autosave } from '../../autosave.svelte';
@@ -75,6 +74,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'subprocess', label: 'Subprocess' },
   ];
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WfDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -172,8 +172,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
+    pendingEdge = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
@@ -186,20 +187,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     });
   }
 
-  function startConnect() {
-    if (!selectedId) return;
-    pendingEdge = selectedId;
-    status = 'Connect mode: click the destination node.';
+  function toggleConnect() {
+    pendingEdge = pendingEdge ? null : selectedId;
   }
 
   function handleNodeClick(id: string) {
+    // A deleted node stays in the drawing until the next layout.
+    if (!doc.nodes.some((n) => n.id === id)) return;
     if (pendingEdge && pendingEdge !== id) {
       if (!doc.edges.some((e) => e.from === pendingEdge && e.to === id)) {
         doc.edges.push({ from: pendingEdge, to: id });
         doc.edges = [...doc.edges];
       }
       pendingEdge = null;
-      status = '';
       void refreshLayout();
     } else {
       selectedId = id;
@@ -305,8 +305,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {/each}
         </div>
       </details>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={!selectedId}>
-        Connect…
+      <Button variant="canvas" size="sm" onclick={toggleConnect} disabled={!selectedId}>
+        {pendingEdge ? t('chart.connect.cancel') : t('chart.connect')}
       </Button>
       <Button variant="canvas-danger" size="sm" onclick={deleteNode} disabled={!selectedId}>
         Delete node
@@ -316,7 +316,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : status} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6">

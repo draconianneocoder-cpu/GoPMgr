@@ -26,9 +26,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import ChartMessages from './ChartMessages.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -69,6 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'I', label: 'I', tone: 'bg-slate-700 text-slate-200' },
   ];
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<RACIDoc>({ roles: [], tasks: [], assignments: {} });
   let layout = $state<RACILayout>({ roles: [], tasks: [], cells: [], validation: { error_count: 0 } });
@@ -168,7 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (row) delete row[name];
     }
     void refreshLayout();
-    showToast(t('raci.roleDeleted', { name }), {
+    offerUndo(t('raci.roleDeleted', { name }), {
       type: 'info',
       undo: once(() => {
         if (doc.roles.includes(name)) return refuseUndo('conflict');
@@ -200,7 +200,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.tasks = doc.tasks.filter((task) => task.id !== id);
     delete doc.assignments[id];
     void refreshLayout();
-    showToast(t('chart.taskDeleted'), {
+    offerUndo(t('chart.taskDeleted'), {
       type: 'info',
       // Put back only this task and its row, keeping later edits (REL-09).
       undo: once(() => {

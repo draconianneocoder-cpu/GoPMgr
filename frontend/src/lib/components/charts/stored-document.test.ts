@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi, type Mock } from 'vitest';
 import type { Component } from 'svelte';
 
 import { autosave } from '../../autosave.svelte';
+import { dismissToast, getToasts } from '../../toast.svelte';
 import { session } from '../../session.svelte';
 import ActivityEditor from './ActivityEditor.svelte';
 import CauseEffectEditor from './CauseEffectEditor.svelte';
@@ -32,6 +33,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   autosave.discardAll();
   session.editingId = null;
+  for (const toast of getToasts()) dismissToast(toast.id);
 });
 
 // A task with fields that the backend leaves out of its answer: they are empty.
@@ -60,12 +62,14 @@ const editors = [
 function start(kind: string, Editor: Component, doc: unknown) {
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
-  const node = { id: doc === plan ? 'A' : 'n', label: 'Before', title: 'Before', shape: 'process', x: 0, y: 0, width: 10, height: 10 };
+  const place = { shape: 'process', x: 0, y: 0, width: 10, height: 10 };
+  const nodes = (doc as Partial<typeof task>).nodes?.map(({ id, label }) => ({ id, label, title: label, ...place }));
+  const node = { id: 'n', label: 'Before', title: 'Before', ...place };
   const risk = { id: 'R-1', title: 'Before', probability: 1, impact: 1 };
   const body = {
-    nodes: [node], edges: [], lanes: [], swimlanes: [], quadrants: [], roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }],
+    nodes: nodes?.length ? nodes : [node], edges: [], lanes: [], swimlanes: [], quadrants: kind === 'swot' ? [{ key: 'S', title: 'Strengths', items: [], tone: 'positive', row: 0, col: 0 }] : [], roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }],
     points: [{ id: 's', name: 'Before', x: 0, y: 0 }], cells: [{ probability: 1, impact: 1, score: 1, band: 'low', items: [risk] }],
-    categories: [], critical_path: [], layout: { rows: [{ id: 'A', label: 'Before', es: 0, ef: 2, percent_complete: 0 }], deps: [], horizon: 0, anchored: false }, x: [], series: [], width: 100, height: 100, validation: { error_count: 0 },
+    categories: [], critical_path: [], layout: { rows: (nodes ?? []).map(({ id, label }) => ({ id, label, es: 0, ef: 2, percent_complete: 0 })), deps: [], horizon: 0, anchored: false }, x: [], series: [], width: 100, height: 100, validation: { error_count: 0 },
   };
   // The three layered charts answer with the stored document too, less its empty fields.
   const omitEmpty = (_: string, value: unknown) => (value === 0 || value === '' || value === false || value === null ? undefined : value);
@@ -225,10 +229,8 @@ const readers = [
   ['gantt', 'Preview splitting', GanttEditor, 'PreviewSplitLeveling'],
 ] as [string, string, Component, string][];
 
-// The ID is that of the row in the Gantt layout above.
-const plan = { nodes: [{ id: 'A', label: 'Before', duration: 2 }], edges: [] };
 it.each(readers)('%s: "%s" stores the last edit first', async (kind, button, Editor, method) => {
-  const { ui, field, app, SaveChart } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  const { ui, field, app, SaveChart } = await open(kind, Editor, task, kind === 'cpm' ? /Before/ : undefined);
   let stored = '';
   app[method] = vi.fn(async () => {
     stored = SaveChart.mock.lastCall?.[0].data ?? 'nothing';
@@ -241,7 +243,7 @@ it.each(readers)('%s: "%s" stores the last edit first', async (kind, button, Edi
 });
 
 it.each(readers)('%s: "%s" does not run when the last edit cannot be stored', async (kind, button, Editor, method) => {
-  const { ui, field, app, SaveChart } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  const { ui, field, app, SaveChart } = await open(kind, Editor, task, kind === 'cpm' ? /Before/ : undefined);
   app[method] = vi.fn(async () => ({}));
   SaveChart.mockImplementation(async () => {
     throw new Error('disk full');
@@ -256,10 +258,105 @@ it.each([
   ['cpm', CPMEditor, 'Level'],
   ['gantt', GanttEditor, 'Level (split)'],
 ] as [string, Component, string][])('%s: no baseline can be set while the chart is levelled', async (kind, Editor, level) => {
-  const { ui, app } = await open(kind, Editor, plan, kind === 'cpm' ? /Before/ : undefined);
+  const { ui, app } = await open(kind, Editor, task, kind === 'cpm' ? /Before/ : undefined);
   app.LevelChartResources = vi.fn(() => new Promise(() => {}));
   await fireEvent.click(ui.getByRole('button', { name: level }));
   await waitFor(() => expect(app.LevelChartResources).toHaveBeenCalled());
   expect(ui.getByRole('button', { name: 'Set baseline' })).toBeDisabled();
   if (kind === 'cpm') expect(ui.getByRole('button', { name: 'Compute' })).toBeDisabled();
+});
+
+// Undo stays on screen for a few seconds, also after its editor is closed.
+// Pressed then, it did nothing and said nothing (REL-113).
+it.each([
+  ['activity', ActivityEditor, { swimlanes: [{ id: 'l', name: 'Before' }], nodes: [], edges: [] }, 'Remove swimlane'],
+  ['activity', ActivityEditor, { swimlanes: [], ...task }, 'Delete node', 'Before'],
+  ['cause and effect', CauseEffectEditor, { effect: '', root: { id: 'r', label: 'Root', children: [{ id: 'n', label: 'Before' }] } }, 'Delete', 'Before'],
+  ['fishbone', FishboneEditor, { effect: '', categories: [{ name: 'Before', causes: [] }] }, 'Remove category'],
+  ['fishbone', FishboneEditor, { effect: '', categories: [{ name: 'Before', causes: ['x'] }] }, 'Remove cause'],
+  ['gantt', GanttEditor, task, 'Delete task'],
+  ['matrix', MatrixEditor, { rows: ['a'], cols: ['b'], cells: [['']] }, 'Remove row'],
+  ['matrix', MatrixEditor, { rows: ['a'], cols: ['b'], cells: [['']] }, 'Remove column'],
+  ['network', NetworkEditor, task, 'Delete node', 'Before'],
+  ['network', NetworkEditor, task, 'Clear edges', 'Before'],
+  ['raci', RACIEditor, { roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }], assignments: {} }, 'Remove task'],
+  ['raci', RACIEditor, { roles: ['Lead'], tasks: [{ id: 't', title: 'Before' }], assignments: {} }, 'Remove role Lead'],
+  ['risk matrix', RiskMatrixEditor, { items: [{ id: 'R-1', title: 'Before', probability: 1, impact: 1 }] }, 'Remove item', /R-1.*Before/],
+  ['stakeholder', StakeholderEditor, { stakeholders: [{ id: 's', name: 'Before', power: 'low', interest: 'low' }] }, 'Remove stakeholder', /Before/],
+  ['swot', SWOTEditor, { strengths: ['Before'], weaknesses: [], opportunities: [], threats: [] }, 'Remove item'],
+  ['wbs', WBSEditor, { root: { id: 'r', title: 'Root', children: [{ id: 'n', title: 'Before' }] } }, 'Delete', /Before/],
+  ['workflow', WorkflowEditor, task, 'Delete node', 'Before'],
+] as [string, Component, unknown, string, (string | RegExp)?][])('%s: Undo is not offered once the editor is closed', async (kind, Editor, doc, remove, select) => {
+  const { ui } = start(kind, Editor, doc);
+  if (select) await fireEvent.click((await ui.findAllByRole('button', { name: select }))[0]);
+  await fireEvent.click(await ui.findByRole('button', { name: remove }));
+  const offered = () => getToasts().filter((toast) => toast.undo);
+  expect(offered()).toHaveLength(1);
+  ui.unmount();
+  expect(offered()).toHaveLength(0);
+});
+
+// Connect mode kept the task it started from when that was deleted, and then
+// stored a link from a task that was gone. It could not be left, and a save
+// took its message away (REL-113).
+const two = { nodes: [{ id: 'n', label: 'Before' }, { id: 'm', label: 'Other' }], edges: [] };
+const connecting = [
+  ['network', NetworkEditor, two],
+  ['workflow', WorkflowEditor, two],
+  ['activity', ActivityEditor, { swimlanes: [], ...two }],
+] as [string, Component, unknown][];
+it.each(connecting)('%s: deleting the task a link starts from ends the link', async (kind, Editor, doc) => {
+  const { ui, SaveChart } = await open(kind, Editor, doc, /Before/);
+  await fireEvent.click(ui.getByRole('button', { name: 'Connect…' }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Delete node' }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Other' }));
+  await ui.findByDisplayValue('Other'); // selected, not linked
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data)).toMatchObject({ nodes: [{ id: 'm' }], edges: [] }));
+});
+it.each(connecting)('%s: connect mode is shown until it is used or left', async (kind, Editor, doc) => {
+  const { ui, SaveChart } = await open(kind, Editor, doc, /Before/);
+  await fireEvent.click(ui.getByRole('button', { name: 'Connect…' }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(SaveChart).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(ui.getByText(/^Connect mode/)).toBeInTheDocument();
+  await fireEvent.click(ui.getByRole('button', { name: 'Cancel connect' }));
+  expect(ui.queryByText(/^Connect mode/)).toBeNull();
+  await fireEvent.click(ui.getByRole('button', { name: 'Other' }));
+  await ui.findByDisplayValue('Other');
+  await fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(SaveChart).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(SaveChart.mock.lastCall![0].data).edges).toEqual([]);
+});
+
+it('gantt: a link cannot start from a deleted task', async () => {
+  const { ui, SaveChart } = await open('gantt', GanttEditor, two);
+  await fireEvent.change(ui.getByLabelText('Link from task'), { target: { value: 'n' } });
+  await fireEvent.change(ui.getByLabelText('Link to task'), { target: { value: 'm' } });
+  const add = ui.getByRole('button', { name: 'Add link' });
+  expect(add).toBeEnabled();
+  await fireEvent.click(ui.getAllByRole('button', { name: 'Delete task' })[0]);
+  expect(add).toBeDisabled();
+  await fireEvent.click(add);
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data)).toMatchObject({ nodes: [{ id: 'm' }], edges: [] }));
+});
+
+// The selection is a place in the list, so putting an item back above it
+// moved it to another item, and the next text typed went there (REL-113).
+it('risk matrix: Undo keeps the selected item selected', async () => {
+  const items = ['R-1', 'R-2', 'R-3'].map((id) => ({ id, title: `Risk ${id}`, probability: 1, impact: 1 }));
+  const { ui } = start('risk matrix', RiskMatrixEditor, { items });
+  await fireEvent.click(await ui.findByRole('button', { name: /R-1.*Risk/ }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Remove item' }));
+  await fireEvent.click(ui.getByRole('button', { name: /R-3.*Risk/ }));
+  getToasts().at(-1)!.undo!();
+  await ui.findByRole('button', { name: /R-1.*Risk/ });
+  expect(ui.getByLabelText('ID')).toHaveValue('R-3');
+});
+
+// The layout gives an ID without the spaces around it.
+it('risk matrix: an item typed with a space in its ID opens from its cell', async () => {
+  const { ui } = start('risk matrix', RiskMatrixEditor, { items: [{ id: 'R-1 ', title: 'Spaced', probability: 1, impact: 1 }] });
+  await fireEvent.click(await ui.findByTitle('Before')); // the cell's button
+  expect(ui.getByLabelText('ID')).toHaveValue('R-1 ');
 });

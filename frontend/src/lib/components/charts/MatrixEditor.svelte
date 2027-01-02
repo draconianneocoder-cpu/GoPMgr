@@ -26,8 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, matchByLabel, once } from './undo-restore';
+  import { insertAt, matchByLabel, once, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -41,6 +40,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cells: string[][];
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<MatrixDoc>({
     title: '',
@@ -143,7 +143,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.rows = doc.rows.filter((_, i) => i !== idx);
     doc.cells = doc.cells.filter((_, i) => i !== idx);
     void refreshLayout();
-    showToast('Row deleted', {
+    offerUndo('Row deleted', {
       type: 'info',
       // Put back only this row, its cells lined up with the columns the
       // matrix has now by column name (REL-09).
@@ -175,7 +175,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     doc.cells = [...doc.cells];
     void refreshLayout();
-    showToast('Column deleted', {
+    offerUndo('Column deleted', {
       type: 'info',
       // Put back only this column, its cells lined up with the rows the
       // matrix has now by row name (REL-09).

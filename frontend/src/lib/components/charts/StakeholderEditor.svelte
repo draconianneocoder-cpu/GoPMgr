@@ -26,9 +26,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -66,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     quadrants: QuadrantLabel[];
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<StakeholderDoc>({ stakeholders: [] });
   let layout = $state<StakeholderLayout>({ points: [], quadrants: [] });
@@ -148,7 +148,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.stakeholders = doc.stakeholders.filter((s) => s.id !== id);
     if (selectedId === id) selectedId = null;
     void refreshLayout();
-    showToast('Stakeholder deleted', {
+    offerUndo('Stakeholder deleted', {
       type: 'info',
       // Put back only this stakeholder, keeping later edits (REL-09).
       undo: once(() => {

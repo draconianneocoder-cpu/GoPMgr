@@ -21,8 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
@@ -63,6 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The canonical Ishikawa "6 Ms" preset users can apply with one click.
   const SIX_MS = ['People', 'Process', 'Equipment', 'Materials', 'Environment', 'Measurement'];
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
   let layout = $state.raw<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
@@ -168,7 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const category = $state.snapshot(doc.categories[i]);
     doc.categories = doc.categories.filter((_, idx) => idx !== i);
     void refreshLayout();
-    showToast('Category deleted', {
+    offerUndo('Category deleted', {
       type: 'info',
       undo: once(() => {
         doc.categories = insertAt(doc.categories, category, i);
@@ -187,7 +187,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.categories[catIdx].causes = doc.categories[catIdx].causes.filter((_, idx) => idx !== cIdx);
     doc.categories = [...doc.categories];
     void refreshLayout();
-    showToast('Cause deleted', {
+    offerUndo('Cause deleted', {
       type: 'info',
       // Put back only this cause, into its category (REL-09): the one in the
       // same place if it still has that name; else the only category with

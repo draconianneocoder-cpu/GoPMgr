@@ -36,10 +36,11 @@ const timeoutMap = new Map<number, number>();
 // Map of toastId -> target dismiss timestamp (for accurate resume)
 const dismissAtMap = new Map<number, number>();
 
+// showToast returns the toast's ID, for dismissToast.
 export function showToast(
 	message: string,
 	arg: ToastType | ToastOptions = 'success',
-) {
+): number {
 	let options: ToastOptions = {};
 	if (typeof arg === 'string') {
 		options.type = arg;
@@ -71,6 +72,7 @@ export function showToast(
 	}, duration) as unknown as number;
 
 	timeoutMap.set(toast.id, timeoutId);
+	return toast.id;
 }
 
 export function dismissToast(id: number) {

@@ -8,8 +8,10 @@
 // ('conflict'), or the parent it belonged to is gone ('parentGone'). It
 // never overwrites or duplicates.
 
+import { onDestroy } from 'svelte';
+
 import { t } from '../../i18n/i18n.svelte';
-import { showToast } from '../../toast.svelte';
+import { dismissToast, showToast } from '../../toast.svelte';
 
 export type UndoOutcome = 'restored' | 'conflict' | 'parentGone';
 
@@ -104,6 +106,19 @@ export function once(fn: () => void): () => void {
     if (done) return;
     done = true;
     fn();
+  };
+}
+
+// undoToasts returns showToast for an editor's Undo offers, and takes them off
+// the screen when the editor closes: an Undo pressed after that has no chart to
+// change (REL-113). Call it while the editor is set up.
+export function undoToasts(): typeof showToast {
+  const shown: number[] = [];
+  onDestroy(() => shown.forEach(dismissToast));
+  return (message, options) => {
+    const id = showToast(message, options);
+    shown.push(id);
+    return id;
   };
 }
 

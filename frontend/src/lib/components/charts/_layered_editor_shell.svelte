@@ -16,9 +16,8 @@ not routed directly.
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreEdges, restoreNode, undoToasts } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
@@ -124,6 +123,7 @@ not routed directly.
   } = $props();
 
   // State
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<LayeredDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its entries need not be followed one by one.
@@ -401,8 +401,9 @@ not routed directly.
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
+    pendingEdge = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
@@ -416,12 +417,12 @@ not routed directly.
   }
 
   // Edge CRUD via two-click "connect" mode
-  function startConnect() {
-    if (!selectedId) return;
-    pendingEdge = selectedId;
-    status = 'Connect mode: click the destination node.';
+  function toggleConnect() {
+    pendingEdge = pendingEdge ? null : selectedId;
   }
   function handleNodeClick(id: string) {
+    // A deleted node stays in the drawing until the next layout.
+    if (!doc.nodes.some((n) => n.id === id)) return;
     if (pendingEdge && pendingEdge !== id) {
       // Avoid duplicates and self-loops.
       const exists = doc.edges.some((e) => e.from === pendingEdge && e.to === id);
@@ -430,7 +431,6 @@ not routed directly.
         doc.edges = [...doc.edges];
       }
       pendingEdge = null;
-      status = '';
       void refreshLayout();
     } else {
       selectedId = id;
@@ -442,7 +442,7 @@ not routed directly.
     const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     void refreshLayout();
-    showToast('Edges cleared', {
+    offerUndo('Edges cleared', {
       type: 'info',
       // Put back only these links, where both ends still exist (REL-09).
       undo: once(() => {
@@ -520,11 +520,7 @@ not routed directly.
   // false when the chart has no node with that ID.
   export function selectNode(id: string): boolean {
     if (!hasNode(id)) return false;
-    if (pendingEdge) {
-      // Leave connect mode rather than linking to the selected task.
-      pendingEdge = null;
-      status = '';
-    }
+    pendingEdge = null; // leave connect mode rather than link to this task
     selectedId = id;
     return true;
   }
@@ -597,8 +593,8 @@ not routed directly.
       <button onclick={addNode} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">
         + Node
       </button>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={levelling || !selectedId}>
-        Connect…
+      <Button variant="canvas" size="sm" onclick={toggleConnect} disabled={levelling || !selectedId}>
+        {pendingEdge ? t('chart.connect.cancel') : t('chart.connect')}
       </Button>
       <Button variant="canvas" size="sm" onclick={clearEdgesFromSelected} disabled={levelling || !selectedId}>
         Clear edges
@@ -615,7 +611,7 @@ not routed directly.
       </button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : status} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>

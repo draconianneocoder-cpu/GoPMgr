@@ -11,9 +11,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
-  import { once, refuseUndo, restoreChild } from './undo-restore';
+  import { once, refuseUndo, restoreChild, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import { currentEpoch, saveVersionedChart, unlessChartChanged } from '../../chart-conflict.svelte';
   import Button from '../Button.svelte';
@@ -55,6 +54,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     height: number;
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WBSDoc>({ root: { id: 'r', title: 'Project', children: [] } });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -196,7 +196,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     parent.children = parent.children!.filter((c) => c.id !== id);
     selectedId = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       undo: once(() => {
         const outcome = restoreChild(doc.root, parentID, subtree, index);

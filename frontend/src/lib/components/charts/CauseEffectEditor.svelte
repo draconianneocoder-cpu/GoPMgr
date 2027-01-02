@@ -24,9 +24,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
-  import { once, refuseUndo, restoreChild } from './undo-restore';
+  import { once, refuseUndo, restoreChild, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -62,6 +61,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     height: number;
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<CausalDoc>({
     effect: '',
@@ -178,7 +178,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     parent.children = parent.children.filter((c) => c.id !== id);
     selectedId = null;
     void refreshLayout();
-    showToast('Cause deleted', {
+    offerUndo('Cause deleted', {
       type: 'info',
       // Put the cause and its children back under its parent, keeping later
       // edits (REL-09).

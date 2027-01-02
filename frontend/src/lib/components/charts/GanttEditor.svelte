@@ -17,9 +17,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
   import { autosave } from '../../autosave.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
   import GanttBars from './GanttBars.svelte';
@@ -49,6 +48,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     edges: { from: string; to: string; label?: string }[];
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<GDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its rows need not be followed one by one.
@@ -297,8 +297,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
+    if (linkFrom === id) linkFrom = '';
+    if (linkTo === id) linkTo = '';
     onEdit();
-    showToast(t('chart.taskDeleted'), {
+    offerUndo(t('chart.taskDeleted'), {
       type: 'info',
       // Put back only this task and its links, keeping later edits and a
       // later levelling run (REL-09). A newer task given the same ID wins.
@@ -317,9 +319,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let linkTo = $state('');
   let linkLabel = $state('');
 
+  const canLink = $derived(
+    !!linkFrom && !!linkTo && linkFrom !== linkTo && !doc.edges.some((e) => e.from === linkFrom && e.to === linkTo),
+  );
+
   function addLink() {
-    if (!linkFrom || !linkTo || linkFrom === linkTo) return;
-    if (doc.edges.some((e) => e.from === linkFrom && e.to === linkTo)) return;
+    if (!canLink) return;
     doc.edges.push({ from: linkFrom, to: linkTo, label: linkLabel || undefined });
     linkLabel = '';
     onEdit();
@@ -570,7 +575,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {@render taskOptions()}
           </select>
           <input bind:value={linkLabel} placeholder={LINK_LAG_EXAMPLE} aria-label={t('gantt.link.lagLabel')} class="w-16 bg-slate-900 border border-slate-800 rounded p-1 text-xs font-mono outline-none" />
-          <button onclick={addLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded">+</button>
+          <button onclick={addLink} disabled={!canLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-2 py-1 rounded">+</button>
         </div>
       </div>
     </aside>

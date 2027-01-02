@@ -15,8 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { autosave } from '../../autosave.svelte';
   import { goto, session } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -45,6 +44,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     validation: { issues?: string[]; error_count: number };
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<RiskDocument>({ items: [] });
   let layout = $state<RiskLayout>({ cells: [], validation: { error_count: 0 } });
@@ -142,13 +142,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.items = doc.items.filter((_, itemIndex) => itemIndex !== index);
     selectedIndex = null;
     void refreshLayout();
-    showToast('Risk item deleted', {
+    offerUndo('Risk item deleted', {
       type: 'info',
       // Put back only this item, keeping later edits; a newer item given
       // the same ID wins (REL-09).
       undo: once(() => {
         if (doc.items.some((other) => other.id === item.id)) return refuseUndo('conflict');
         doc.items = insertAt(doc.items, item, index);
+        // Keep the same item selected.
+        if (selectedIndex !== null && selectedIndex >= index) selectedIndex += 1;
         void refreshLayout();
       }),
     });
@@ -267,7 +269,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <span class="absolute right-2 top-1 text-[10px] text-slate-300">{cell.score}</span>
                   <div class="mt-4 flex flex-wrap gap-1">
                     {#each cell.items as item (item.id)}
-                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-slate-100 ring-1 ring-slate-100/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
+                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id.trim() === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-slate-100 ring-1 ring-slate-100/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
                     {/each}
                   </div>
                 </div>
