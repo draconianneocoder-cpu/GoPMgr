@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // backend and rendered in the StatsChart tooltip.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts } from './undo-restore';
 
   interface Slice {
     label: string;
@@ -19,13 +20,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     slices: Slice[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<PieDoc>({ title: '', slices: [] });
 
   function addSlice() {
     doc.slices = [...doc.slices, { label: 'Slice ' + (doc.slices.length + 1), value: 1 }];
   }
   function removeSlice(i: number) {
+    const removed = $state.snapshot(doc.slices[i]);
     doc.slices = doc.slices.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.sliceDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        doc.slices = insertAt(doc.slices, removed, i);
+      }),
+    });
   }
   // The layout leaves out a slice that is empty or negative; name it here so
   // a slice never disappears without a reason.

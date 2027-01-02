@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // overlays the 80% reference line.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts } from './undo-restore';
 
   interface Item {
     label: string;
@@ -20,13 +21,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     items: Item[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<ParetoDoc>({ title: '', y_label: 'Count', items: [] });
 
   function addItem() {
     doc.items = [...doc.items, { label: '', count: 0 }];
   }
   function removeItem(i: number) {
+    const removed = $state.snapshot(doc.items[i]);
     doc.items = doc.items.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.itemDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        doc.items = insertAt(doc.items, removed, i);
+      }),
+    });
   }
   // The layout leaves out an item whose count is empty or negative; name it
   // here so an item never disappears without a reason.

@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts, valuesFor } from './undo-restore';
   import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
@@ -29,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // one. `$state` would follow each value of a resource histogram by itself
   // (KRN-05). The types refuse such a change in script, but not a plain
   // `bind:value={doc.title}`.
+  const offerUndo = undoToasts();
   let doc = $state.raw<BarDoc>({
     title: '',
     x_label: '',
@@ -77,9 +79,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     categoryPage = lastPage(doc.categories.length, CATEGORIES_SHOWN);
   }
   function removeCategory(i: number) {
+    const { categories, series } = doc;
     change({
       categories: without(doc.categories, i),
       series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
+    });
+    offerUndo(t('chart.categoryDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const back = valuesFor(series.map((s) => s.name), series.map((s) => s.values[i] ?? null), doc.series.map((s) => s.name));
+        change({
+          categories: insertAt(doc.categories, categories[i], i),
+          series: doc.series.map((s, n) => ({ ...s, values: insertAt(aligned(s.values, doc.categories.length), back[n], i) })),
+        });
+      }),
     });
   }
   function addSeries() {
@@ -88,7 +101,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     seriesPage = lastPage(doc.series.length, SERIES_SHOWN);
   }
   function removeSeries(i: number) {
+    const { categories, series } = doc;
     change({ series: without(doc.series, i) });
+    offerUndo(t('chart.seriesDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const values = valuesFor(categories, aligned(series[i].values, categories.length), doc.categories);
+        change({ series: insertAt(doc.series, { ...series[i], values }, i) });
+      }),
+    });
   }
 </script>
 

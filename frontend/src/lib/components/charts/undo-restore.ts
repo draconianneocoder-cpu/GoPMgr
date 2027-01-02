@@ -97,6 +97,12 @@ export function matchByLabel(then: readonly string[], now: readonly string[]): n
   });
 }
 
+// valuesFor lines the values of a removed row or column up with the labels
+// there are now, as matchByLabel pairs them. A new label gets an empty value.
+export function valuesFor<L>(then: readonly L[], values: readonly (number | null)[], now: readonly L[]): (number | null)[] {
+  return matchByLabel(then.map(String), now.map(String)).map((i) => values[i] ?? null);
+}
+
 // once wraps an Undo so a second press does nothing: whether it has run is
 // the toast's own state, not something read back from the chart, where a
 // list of strings may hold the same text twice.

@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // have the same length; the editor enforces this when adding rows.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface BurnUpDoc {
@@ -20,6 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     scope: (number | null)[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<BurnUpDoc>({ title: '', y_label: 'Story points', days: [], completed: [], scope: [] });
 
   function addRow() {
@@ -30,9 +32,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.days = [...doc.days, nextDay];
   }
   function removeRow(i: number) {
+    const removed = { days: doc.days[i], completed: aligned(doc.completed, doc.days.length)[i], scope: aligned(doc.scope, doc.days.length)[i] };
     doc.completed = aligned(doc.completed, doc.days.length).filter((_, idx) => idx !== i);
     doc.scope = aligned(doc.scope, doc.days.length).filter((_, idx) => idx !== i);
     doc.days = doc.days.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.dayDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        doc.completed = insertAt(aligned(doc.completed, doc.days.length), removed.completed, i);
+        doc.scope = insertAt(aligned(doc.scope, doc.days.length), removed.scope, i);
+        doc.days = insertAt(doc.days, removed.days, i);
+      }),
+    });
   }
 </script>
 

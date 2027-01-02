@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // in the rendered chart automatically.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface ControlDoc {
@@ -22,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     lcl?: number | null;
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<ControlDoc>({
     title: '',
     y_label: '',
@@ -38,8 +40,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.x = [...doc.x, next];
   }
   function removeRow(i: number) {
+    const removed = { x: doc.x[i], y: aligned(doc.y, doc.x.length)[i] };
     doc.y = aligned(doc.y, doc.x.length).filter((_, idx) => idx !== i);
     doc.x = doc.x.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.sampleDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        doc.y = insertAt(aligned(doc.y, doc.x.length), removed.y, i);
+        doc.x = insertAt(doc.x, removed.x, i);
+      }),
+    });
   }
   function resetLimits() {
     doc.mean = 0;

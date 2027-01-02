@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // stack) is editable via the up/down arrows on each state header.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts, valuesFor } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface CumFlowDoc {
@@ -19,6 +20,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     state_order: string[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<CumFlowDoc>({
     title: '',
     y_label: 'WIP',
@@ -40,11 +42,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.states = { ...doc.states };
   }
   function removeDay(i: number) {
+    const day = doc.days[i];
+    const values = new Map(doc.state_order.map((name) => [name, counts(name)[i]]));
     for (const name of doc.state_order) {
       doc.states[name] = counts(name).filter((_, idx) => idx !== i);
     }
     doc.days = doc.days.filter((_, idx) => idx !== i);
     doc.states = { ...doc.states };
+    offerUndo(t('chart.dayDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        for (const name of doc.state_order) {
+          doc.states[name] = insertAt(counts(name), values.get(name) ?? null, i);
+        }
+        doc.days = insertAt(doc.days, day, i);
+        doc.states = { ...doc.states };
+      }),
+    });
   }
   function addState() {
     const name = newStateName.trim();
@@ -59,9 +73,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     newStateName = '';
   }
   function removeState(name: string) {
+    const index = doc.state_order.indexOf(name);
+    const days = [...doc.days];
+    const values = counts(name);
     doc.state_order = doc.state_order.filter((s) => s !== name);
     delete doc.states[name];
     doc.states = { ...doc.states };
+    offerUndo(t('chart.stateDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        if (doc.state_order.includes(name)) return void offerUndo(t('cfd.stateExists', { name }), { type: 'error' });
+        doc.states = { ...doc.states, [name]: valuesFor(days, values, doc.days) };
+        doc.state_order = insertAt(doc.state_order, name, index);
+      }),
+    });
   }
   function moveState(name: string, dir: -1 | 1) {
     const i = doc.state_order.indexOf(name);

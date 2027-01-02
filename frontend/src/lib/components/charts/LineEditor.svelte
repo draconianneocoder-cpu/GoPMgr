@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts, valuesFor } from './undo-restore';
 
   interface SeriesDef {
     name: string;
@@ -25,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     series: SeriesDef[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<LineDoc>({
     title: '',
     x_label: '',
@@ -39,16 +41,36 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.x_str = [...points, ''];
   }
   function removeX(i: number) {
-    const points = doc.x_str ?? [];
+    const points = [...(doc.x_str ?? [])];
+    const names = doc.series.map((s) => s.name);
+    const values = doc.series.map((s) => aligned(s.y, points.length)[i]);
     for (const s of doc.series) s.y = aligned(s.y, points.length).filter((_, idx) => idx !== i);
     doc.x_str = points.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.rowDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const back = valuesFor(names, values, doc.series.map((s) => s.name));
+        const now = doc.x_str ?? [];
+        doc.series.forEach((s, n) => (s.y = insertAt(aligned(s.y, now.length), back[n], i)));
+        doc.x_str = insertAt(now, points[i], i);
+      }),
+    });
   }
   function addSeries() {
     const n = (doc.x_str ?? []).length;
     doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), y: new Array(n).fill(null) }];
   }
   function removeSeries(i: number) {
+    const points = [...(doc.x_str ?? [])];
+    const removed = $state.snapshot(doc.series[i]);
     doc.series = doc.series.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.seriesDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const y = valuesFor(points, aligned(removed.y, points.length), doc.x_str ?? []);
+        doc.series = insertAt(doc.series, { ...removed, y }, i);
+      }),
+    });
   }
 </script>
 
