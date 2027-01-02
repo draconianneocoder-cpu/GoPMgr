@@ -357,7 +357,8 @@ items. GoPMgr validates every row first and leaves the existing chart
 unchanged if IDs or probability/impact values are invalid.
 
 In the schedule editors, dependencies are created with the Connect
-action (select the source node, click Connect, click the destination).
+action (select the source node, click Connect, click the destination;
+**Cancel connect** leaves it).
 CPM and Gantt link labels set the dependency type and lag in days: `FS`,
 `SS`, `FF`, or `SF` with optional `+n`/`-n` — for example `SS+2` or
 `FS-1`; blank means `FS`. These labels drive the computed schedule. The
@@ -1078,6 +1079,11 @@ the current write. Navigation remains guarded while a write is pending or newer
 changes remain unsaved. A “Saved, but layout failed” message means the chart data
 was saved, but its preview could not refresh; use Save again to refresh it.
 Discard cannot undo a write already submitted to the database.
+
+In a chart editor, a deleted item can be put back with **Undo** while its message
+shows and the chart is open. Undo keeps what was changed since. Set baseline,
+levelling and the earned-value figures store the last edit first; if that fails,
+they say so and do not run.
 
 All document and chart editors support Ctrl+S / Cmd+S. Auto-save is also
 available from Application Settings. Auto-save is snapshot-based, so idle
