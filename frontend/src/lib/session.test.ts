@@ -41,6 +41,20 @@ describe('guarded navigation', () => {
     unregister();
   });
 
+  // A chart opened from far down the dashboard was shown from its middle
+  // (REL-118).
+  it('opens a page at its top, and leaves the scroll position of a page that stays', async () => {
+    document.documentElement.scrollTop = 300;
+    requestNavigation(session.view, session.editingId);
+    await Promise.resolve();
+    expect(document.documentElement.scrollTop).toBe(300);
+    requestNavigation('gantt', 'c');
+    await Promise.resolve();
+    expect(session.view).toBe('gantt');
+    expect(document.documentElement.scrollTop).toBe(0);
+    session.editingId = null;
+  });
+
   it('requires explicit discard before leaving', async () => {
     let value = 'saved';
     const unregister = autosave.register(() => value, () => true, false);
