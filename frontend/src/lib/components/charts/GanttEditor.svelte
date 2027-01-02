@@ -85,12 +85,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function loadChart() {
     if (!session.editingId) return;
     try {
-      showChart(await desktopApi.GetChart(session.editingId));
+      const loaded = await desktopApi.GetChart(session.editingId);
+      if (destroyed) return;
+      showChart(loaded);
     } catch (err: any) {
+      if (destroyed) return;
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
+    // Before the first layout: an edit made while that is under way counts.
+    stopAutosave = autosave.register(
+      () => JSON.stringify(doc),
+      () => save('registered'),
+      true,
+      writer.storedText,
+    );
     await refreshLayout();
+    if (destroyed) return;
     opening = false;
     void baseline.load();
   }
@@ -368,19 +379,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let stopAutosave: (() => void) | null = null;
 
-  onMount(async () => {
+  onMount(() => {
     window.addEventListener('keydown', handleKeyDown);
-    // Await (rather than a floating .then chain) so a load failure can't
-    // become an unhandled rejection, and register auto-save only after a
-    // successful load so the baseline snapshot is the saved doc.
-    await loadChart();
-    if (loadError) return; // failed load: no editor to auto-save
-    stopAutosave = autosave.register(
-      () => JSON.stringify(doc),
-      () => save('registered'),
-      true,
-      writer.storedText,
-    );
+    void loadChart();
   });
   onDestroy(() => {
     destroyed = true;

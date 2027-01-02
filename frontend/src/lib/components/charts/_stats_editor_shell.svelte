@@ -109,27 +109,31 @@ JSON.stringified back to db.charts.data.
   }
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     window.addEventListener('keydown', handleKeyDown);
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject(loaded.data, initialDocValue());
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     writer.opened(chart, JSON.stringify(doc));
-    await refreshLayout();
-    // Register after load so the baseline snapshot is the saved doc.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -189,6 +193,7 @@ JSON.stringified back to db.charts.data.
   // Concurrency hardening: cancel pending debounce on unmount.
   // (DEVELOPER_HANDBOOK.md §10.5 — every editor with a setTimeout MUST clean up.)
   onDestroy(() => {
+    closed = true;
     window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     if (debounceTimer) {

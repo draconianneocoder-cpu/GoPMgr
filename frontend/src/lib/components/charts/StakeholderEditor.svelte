@@ -85,30 +85,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const H = 480;
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<StakeholderDoc>(loaded.data, { stakeholders: [] });
       repaired = separateRepeatedIDs(stored.stakeholders, 'sh', (person) => person.name);
       doc = stored;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -195,6 +199,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Concurrency hardening: cancel pending debounce on unmount.
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);

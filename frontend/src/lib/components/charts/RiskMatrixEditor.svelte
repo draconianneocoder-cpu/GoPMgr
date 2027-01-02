@@ -58,6 +58,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
   let lastSavedAt = $state<Date | null>(null);
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   let selected = $derived(selectedIndex === null ? null : doc.items[selectedIndex]);
@@ -66,14 +68,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject<RiskDocument>(loaded.data, { items: [] });
       chart = loaded;
-      writer.opened(chart, JSON.stringify(doc));
-      await refreshLayout();
-      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, writer.storedText);
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this risk matrix: ${err?.message ?? err}`;
+      return;
     }
+    writer.opened(chart, JSON.stringify(doc));
+    // Before the first layout: an edit made while that is under way counts.
+    stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, writer.storedText);
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -164,6 +170,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) clearTimeout(debounceTimer);
   });

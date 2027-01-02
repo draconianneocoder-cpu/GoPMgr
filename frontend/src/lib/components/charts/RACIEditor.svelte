@@ -86,12 +86,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newTaskTitle = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<RACIDoc>(loaded.data, { roles: [], tasks: [], assignments: {} });
       repaired = separateRepeatedIDs(stored.tasks, 't', (task) => task.title, {
         // Both tasks showed the row kept under the shared ID.
@@ -102,22 +105,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
       doc = stored;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
   });
 

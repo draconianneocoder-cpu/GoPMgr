@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi, type Mock } from 'vitest';
 import type { Component } from 'svelte';
 
 import { autosave } from '../../autosave.svelte';
@@ -56,8 +56,8 @@ const editors = [
   ['workflow', WorkflowEditor, { nodes: [{ id: 'n', label: 'Before', shape: 'process' }], edges: [] }, /Before/],
 ] as [string, Component, unknown, RegExp?][];
 
-// open shows a stored chart and returns the field that holds 'Before'.
-async function open(kind: string, Editor: Component, doc: unknown, select?: RegExp) {
+// start shows a stored chart, and does not wait for its first layout.
+function start(kind: string, Editor: Component, doc: unknown) {
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
   const node = { id: 'n', label: 'Before', title: 'Before', shape: 'process', x: 0, y: 0, width: 10, height: 10 };
@@ -70,13 +70,18 @@ async function open(kind: string, Editor: Component, doc: unknown, select?: RegE
   // The three layered charts answer with the stored document too, less its empty fields.
   const omitEmpty = (_: string, value: unknown) => (value === 0 || value === '' || value === false || value === null ? undefined : value);
   const answer = () => ({ layout: body, doc: JSON.parse(SaveChart.mock.lastCall?.[0].data ?? chart.data, omitEmpty) });
-  const LayoutChart = vi.fn(async () => ({ body: ['cpm', 'network', 'pert'].includes(kind) ? answer() : body }));
+  const LayoutChart = vi.fn(async (): Promise<unknown> => ({ body: ['cpm', 'network', 'pert'].includes(kind) ? answer() : body }));
   backend.current = new Proxy({ GetChart: vi.fn(async () => chart), SaveChart, LayoutChart } as Record<string, unknown>, {
     get: (target, name: string) => target[name] ?? vi.fn(async () => []),
   });
   session.editingId = 'c';
+  return { ui: render(Editor), chart, app: backend.current as Record<string, Mock>, SaveChart, LayoutChart };
+}
+
+// open shows a stored chart and returns the field that holds 'Before'.
+async function open(kind: string, Editor: Component, doc: unknown, select?: RegExp) {
   const register = vi.spyOn(autosave, 'register');
-  const ui = render(Editor);
+  const { ui, chart, SaveChart, LayoutChart } = start(kind, Editor, doc);
   await waitFor(() => expect(register).toHaveBeenCalled()); // an edit before this is part of the baseline
   expect(autosave.hasDirty()).toBe(false); // or the timer would store an untouched chart
   if (select) await fireEvent.click((await ui.findAllByText(select))[0]);
@@ -171,4 +176,40 @@ it('cpm: a 0 stays in its box when the chart is laid out', async () => {
   await vi.advanceTimersByTimeAsync(2000);
   expect(box.value).toBe('0');
   expect(autosave.hasDirty()).toBe(false);
+});
+
+// The editors registered with auto-save only after their first layout, even
+// when the user had left by then. The closed editor then stayed registered: its
+// text counted as unsaved on every page, and could not be saved (REL-111).
+it.each(editors)('%s: an editor left during its first layout is gone', async (kind, Editor, doc) => {
+  const { ui, app, SaveChart, LayoutChart } = start(kind, Editor, doc);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const layout = LayoutChart.getMockImplementation()!;
+  LayoutChart.mockImplementation(() => held.then(layout));
+  if (kind !== 'matrix') await waitFor(() => expect(LayoutChart).toHaveBeenCalled()); // a matrix draws itself
+  ui.unmount();
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(app.GetChart).toHaveBeenCalledTimes(1);
+  await autosave.saveAllNow();
+  expect(SaveChart).not.toHaveBeenCalled();
+});
+
+it.each(editors)('%s: an editor left before its chart is read is gone', async (kind, Editor, doc) => {
+  const { ui, LayoutChart, SaveChart } = start(kind, Editor, doc);
+  ui.unmount();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(LayoutChart).not.toHaveBeenCalled();
+  await autosave.saveAllNow();
+  expect(SaveChart).not.toHaveBeenCalled();
+});
+
+// Text typed before the first layout answered was dropped without asking.
+it('activity: text typed during the first layout is unsaved', async () => {
+  const [kind, Editor, doc] = editors[0];
+  const { ui, LayoutChart } = start(kind, Editor, doc);
+  LayoutChart.mockImplementation(() => new Promise(() => {}));
+  await fireEvent.input(await ui.findByDisplayValue('Before'), { target: { value: 'After' } });
+  expect(autosave.hasDirty()).toBe(true);
 });
