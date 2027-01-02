@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
-  import { insertAt, once, undoToasts, valuesFor } from './undo-restore';
+  import { insertAt, ItemKeys, once, undoToasts, valuesFor } from './undo-restore';
   import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
@@ -31,6 +31,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // (KRN-05). The types refuse such a change in script, but not a plain
   // `bind:value={doc.title}`.
   const offerUndo = undoToasts();
+  const categoryKeys = new ItemKeys();
+  const seriesKeys = new ItemKeys();
   let doc = $state.raw<BarDoc>({
     title: '',
     x_label: '',
@@ -80,6 +82,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeCategory(i: number) {
     const { categories, series } = doc;
+    const key = categoryKeys.remove(i, categories.length);
+    const seriesThen = seriesKeys.now(series.length);
     change({
       categories: without(doc.categories, i),
       series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
@@ -87,7 +91,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     offerUndo(t('chart.categoryDeleted'), {
       type: 'info',
       undo: once(() => {
-        const back = valuesFor(series.map((s) => s.name), series.map((s) => s.values[i] ?? null), doc.series.map((s) => s.name));
+        const back = valuesFor(seriesThen, series.map((s) => s.values[i] ?? null), seriesKeys.now(doc.series.length), null);
+        categoryKeys.insert(key, i, doc.categories.length);
         change({
           categories: insertAt(doc.categories, categories[i], i),
           series: doc.series.map((s, n) => ({ ...s, values: insertAt(aligned(s.values, doc.categories.length), back[n], i) })),
@@ -101,13 +106,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     seriesPage = lastPage(doc.series.length, SERIES_SHOWN);
   }
   function removeSeries(i: number) {
-    const { categories, series } = doc;
+    const removed = doc.series[i];
+    const categoriesThen = categoryKeys.now(doc.categories.length);
+    const key = seriesKeys.remove(i, doc.series.length);
     change({ series: without(doc.series, i) });
     offerUndo(t('chart.seriesDeleted'), {
       type: 'info',
       undo: once(() => {
-        const values = valuesFor(categories, aligned(series[i].values, categories.length), doc.categories);
-        change({ series: insertAt(doc.series, { ...series[i], values }, i) });
+        const values = valuesFor(categoriesThen, aligned(removed.values, categoriesThen.length), categoryKeys.now(doc.categories.length), null);
+        seriesKeys.insert(key, i, doc.series.length);
+        change({ series: insertAt(doc.series, { ...removed, values }, i) });
       }),
     });
   }

@@ -101,6 +101,21 @@ it.each([
   expect(await stored()).toEqual(expected);
 });
 
+// A label is not what a value belongs to: renamed meanwhile, its value came
+// back empty.
+it.each([
+  ['line', 'Remove row', 'S', LineEditor, { ...line, series: [{ ...line.series[0], name: 'New' }, line.series[1]] }, line],
+  ['line', 'Remove series', 'b', LineEditor, { ...line, x_str: ['a', 'New', 'c'] }, line],
+  ['bar', 'Remove category', 'S', BarEditor, { ...bar, series: [{ ...bar.series[0], name: 'New' }, bar.series[1]] }, bar],
+  ['bar', 'Remove series', 'b', BarEditor, { ...bar, categories: ['a', 'New', 'c'] }, bar],
+] as [string, string, string, Component, unknown, unknown][])('%s: "%s" can be undone after "%s" is renamed', async (kind, remove, label, Editor, expected, doc) => {
+  const { ui, stored } = await open(kind, Editor, doc);
+  await fireEvent.click(ui.getAllByRole('button', { name: remove })[0]);
+  await fireEvent.input(ui.getByDisplayValue(label), { target: { value: 'New' } });
+  await undo();
+  expect(await stored()).toEqual(expected);
+});
+
 it('cumulative flow: a state is not put back over a new one of that name', async () => {
   const { ui, stored } = await open('cumulative flow', CumulativeFlowEditor, flow);
   await fireEvent.click(ui.getAllByRole('button', { name: 'Remove state' })[0]);

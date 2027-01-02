@@ -64,7 +64,7 @@ function start(kind: string, Editor: Component, doc: unknown, overrides: Record<
   const chart = { id: 'c', project_id: 'p', kind, title: 'Chart', data: JSON.stringify(doc), config: '{}', version: 1 };
   const SaveChart = vi.fn(async (next: typeof chart) => ({ ...next, version: next.version + 1 }));
   const place = { shape: 'process', x: 0, y: 0, width: 10, height: 10 };
-  const nodes = (doc as Partial<typeof task>).nodes?.map(({ id, label }) => ({ id, label, title: label, ...place }));
+  const nodes = (doc as Partial<typeof task>).nodes?.map(({ id, label = '' }) => ({ id, label, title: label, ...place }));
   const node = { id: 'n', label: 'Before', title: 'Before', ...place };
   const risk = { id: 'R-1', title: 'Before', probability: 1, impact: 1 };
   const body = {
@@ -464,4 +464,14 @@ it.each(editors)('%s: a save adds no line to the page', async (kind, Editor, doc
   const saved = await ui.findAllByText(/^Saved/);
   expect(saved.map((element) => element.title)).toEqual(['Charts save automatically as you edit']);
   expect(saved[0]).toHaveAttribute('role', 'status');
+});
+
+// The backend reads a task without a label as one with an empty label, and so
+// the charts drew it, until they stopped copying its reply (REL-110).
+it('cpm: a stored task without a label is drawn and stays as it is', async () => {
+  const doc = { nodes: [{ id: 'n', duration: 2 }], edges: [] };
+  const { ui, SaveChart } = start('cpm', CPMEditor, doc);
+  await fireEvent.click(await ui.findByText('Dur: 2.0 · Float: 0.00'));
+  expect(ui.getByLabelText('Label')).toHaveValue('');
+  expect(SaveChart).not.toHaveBeenCalled();
 });

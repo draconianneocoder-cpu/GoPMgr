@@ -82,25 +82,32 @@ export function restoreChild<T extends TreeNode>(root: T, parentID: string, chil
   return 'restored';
 }
 
-// matchByLabel returns, for each label in `now`, the index of the same
-// label in `then`, pairing repeated labels in order; -1 when there is none.
-export function matchByLabel(then: readonly string[], now: readonly string[]): number[] {
-  const used = new Set<number>();
-  return now.map((label) => {
-    for (let i = 0; i < then.length; i++) {
-      if (!used.has(i) && then[i] === label) {
-        used.add(i);
-        return i;
-      }
-    }
-    return -1;
-  });
+// ItemKeys tells the items of a list apart that has no IDs, such as the
+// columns of a matrix, so that an Undo finds each one again after it was
+// renamed. `count` is the length of the list before the call; items that were
+// added since the last call must be at its end.
+export class ItemKeys {
+  private keys: number[] = [];
+  private next = 0;
+  now(count: number): readonly number[] {
+    while (this.keys.length < count) this.keys.push(this.next++);
+    return [...this.keys];
+  }
+  remove(index: number, count: number): number {
+    const key = this.now(count)[index];
+    this.keys.splice(index, 1);
+    return key;
+  }
+  insert(key: number, index: number, count: number): void {
+    this.keys = insertAt(this.now(count), key, index);
+  }
 }
 
-// valuesFor lines the values of a removed row or column up with the labels
-// there are now, as matchByLabel pairs them. A new label gets an empty value.
-export function valuesFor<L>(then: readonly L[], values: readonly (number | null)[], now: readonly L[]): (number | null)[] {
-  return matchByLabel(then.map(String), now.map(String)).map((i) => values[i] ?? null);
+// valuesFor gives each item there is now the value it had `then`, and `empty`
+// to one added since.
+export function valuesFor<V>(then: readonly number[], values: readonly V[], now: readonly number[], empty: V): V[] {
+  const byKey = new Map(then.map((key, i) => [key, values[i] ?? empty]));
+  return now.map((key) => byKey.get(key) ?? empty);
 }
 
 // once wraps an Undo so a second press does nothing: whether it has run is

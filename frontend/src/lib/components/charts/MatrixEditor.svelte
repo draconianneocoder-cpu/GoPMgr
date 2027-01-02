@@ -27,7 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
   import { onSaveKey } from '../../save-key';
-  import { insertAt, matchByLabel, once, undoToasts } from './undo-restore';
+  import { insertAt, ItemKeys, once, undoToasts, valuesFor } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
@@ -43,6 +43,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const offerUndo = undoToasts();
+  const rowKeys = new ItemKeys();
+  const colKeys = new ItemKeys();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<MatrixDoc>({
     title: '',
@@ -139,7 +141,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeRow(idx: number) {
     const label = doc.rows[idx];
-    const colsThen = [...doc.cols];
+    const key = rowKeys.remove(idx, doc.rows.length);
+    const colsThen = colKeys.now(doc.cols.length);
     const cellsThen = [...doc.cells[idx]];
     doc.rows = doc.rows.filter((_, i) => i !== idx);
     doc.cells = doc.cells.filter((_, i) => i !== idx);
@@ -147,9 +150,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     offerUndo('Row deleted', {
       type: 'info',
       // Put back only this row, its cells lined up with the columns the
-      // matrix has now by column name (REL-09).
+      // matrix has now (REL-09).
       undo: once(() => {
-        const row = matchByLabel(colsThen, doc.cols).map((j) => (j < 0 ? '' : cellsThen[j]));
+        const row = valuesFor(colsThen, cellsThen, colKeys.now(doc.cols.length), '');
+        rowKeys.insert(key, idx, doc.rows.length);
         doc.rows = insertAt(doc.rows, label, idx);
         doc.cells = insertAt(doc.cells, row, idx);
         void refreshLayout();
@@ -168,7 +172,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeCol(idx: number) {
     const label = doc.cols[idx];
-    const rowsThen = [...doc.rows];
+    const key = colKeys.remove(idx, doc.cols.length);
+    const rowsThen = rowKeys.now(doc.rows.length);
     const valuesThen = doc.cells.map((row) => row[idx]);
     doc.cols = doc.cols.filter((_, i) => i !== idx);
     for (let i = 0; i < doc.cells.length; i++) {
@@ -179,11 +184,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     offerUndo('Column deleted', {
       type: 'info',
       // Put back only this column, its cells lined up with the rows the
-      // matrix has now by row name (REL-09).
+      // matrix has now (REL-09).
       undo: once(() => {
-        const from = matchByLabel(rowsThen, doc.rows);
+        const column = valuesFor(rowsThen, valuesThen, rowKeys.now(doc.rows.length), '');
+        colKeys.insert(key, idx, doc.cols.length);
         doc.cols = insertAt(doc.cols, label, idx);
-        doc.cells = doc.cells.map((row, i) => insertAt(row, from[i] < 0 ? '' : valuesThen[from[i]], idx));
+        doc.cells = doc.cells.map((row, i) => insertAt(row, column[i], idx));
         void refreshLayout();
       }),
     });

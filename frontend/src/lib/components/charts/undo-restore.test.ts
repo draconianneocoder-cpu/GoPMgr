@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { insertAt, matchByLabel, once, restoreChild, restoreEdges, restoreNode } from './undo-restore';
+import { insertAt, ItemKeys, once, restoreChild, restoreEdges, restoreNode, valuesFor } from './undo-restore';
 
 describe('insertAt', () => {
   it('puts the item back at its old place', () => {
@@ -82,9 +82,16 @@ describe('restoreChild', () => {
   });
 });
 
-describe('matchByLabel', () => {
-  it('pairs labels, repeated ones in order, and marks new ones', () => {
-    expect(matchByLabel(['A', 'B', 'A'], ['B', 'A', 'C', 'A', 'A'])).toEqual([1, 0, -1, 2, -1]);
+describe('ItemKeys', () => {
+  it('finds each item again after others were removed, added and put back', () => {
+    const keys = new ItemKeys();
+    const then = keys.now(3); // a b c
+    const a = keys.remove(0, 3); // b c
+    const c = keys.remove(1, 2); // b
+    keys.insert(a, 0, 2); // b and a new d, then a before them
+    expect(valuesFor(then, [1, 2, 3], keys.now(3), null)).toEqual([1, 2, null]);
+    keys.insert(c, 2, 3);
+    expect(valuesFor(then, [1, 2, 3], keys.now(4), null)).toEqual([1, 2, 3, null]);
   });
 });
 

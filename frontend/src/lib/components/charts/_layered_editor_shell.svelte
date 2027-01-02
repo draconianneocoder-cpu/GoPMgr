@@ -171,6 +171,8 @@ not routed directly.
   // true when it repaired repeated IDs, which are then to be stored.
   function showChart(loaded: ChartRecord): boolean {
     const stored = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+    // The backend reads a missing label as an empty one; so do the charts.
+    for (const node of stored.nodes) node.label ??= '';
     const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
     doc = stored;
     chart = loaded;
