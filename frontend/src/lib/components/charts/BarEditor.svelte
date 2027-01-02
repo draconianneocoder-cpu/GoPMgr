@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
-  import { insertAt, ItemKeys, once, undoToasts, valuesFor } from './undo-restore';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
   import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
@@ -33,6 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const offerUndo = undoToasts();
   const categoryKeys = new ItemKeys();
   const seriesKeys = new ItemKeys();
+  const removedCells = new RemovedCells<number | null>(null);
   let doc = $state.raw<BarDoc>({
     title: '',
     x_label: '',
@@ -83,7 +84,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function removeCategory(i: number) {
     const { categories, series } = doc;
     const key = categoryKeys.remove(i, categories.length);
-    const seriesThen = seriesKeys.now(series.length);
+    seriesKeys.now(series.length).forEach((column, n) => removedCells.put(key, column, series[n].values?.[i]));
     change({
       categories: without(doc.categories, i),
       series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
@@ -91,7 +92,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     offerUndo(t('chart.categoryDeleted'), {
       type: 'info',
       undo: once(() => {
-        const back = valuesFor(seriesThen, series.map((s) => s.values[i] ?? null), seriesKeys.now(doc.series.length), null);
+        const back = seriesKeys.now(doc.series.length).map((column) => removedCells.get(key, column));
         categoryKeys.insert(key, i, doc.categories.length);
         change({
           categories: insertAt(doc.categories, categories[i], i),
@@ -107,13 +108,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeSeries(i: number) {
     const removed = doc.series[i];
-    const categoriesThen = categoryKeys.now(doc.categories.length);
+    const rows = categoryKeys.now(doc.categories.length);
     const key = seriesKeys.remove(i, doc.series.length);
+    rows.forEach((row, n) => removedCells.put(row, key, removed.values?.[n]));
+    const beyond = (removed.values ?? []).slice(rows.length); // values that have no category
     change({ series: without(doc.series, i) });
     offerUndo(t('chart.seriesDeleted'), {
       type: 'info',
       undo: once(() => {
-        const values = valuesFor(categoriesThen, aligned(removed.values, categoriesThen.length), categoryKeys.now(doc.categories.length), null);
+        const values = [...categoryKeys.now(doc.categories.length).map((row) => removedCells.get(row, key)), ...beyond];
         seriesKeys.insert(key, i, doc.series.length);
         change({ series: insertAt(doc.series, { ...removed, values }, i) });
       }),

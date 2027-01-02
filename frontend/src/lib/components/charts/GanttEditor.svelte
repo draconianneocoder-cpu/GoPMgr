@@ -51,6 +51,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: GDoc['edges'][number][] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<GDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its rows need not be followed one by one.
@@ -302,7 +304,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // Put back only this task and its links, keeping later edits and a
       // later levelling run (REL-09). A newer task given the same ID wins.
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, task, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, task, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;

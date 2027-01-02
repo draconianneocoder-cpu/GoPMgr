@@ -26,11 +26,15 @@ type Edge = { from: string; to: string };
 
 // restoreEdges adds back each removed link whose two ends still exist and
 // that the chart does not have again already. Two tasks can have two links
-// (SS and FF): both come back.
-export function restoreEdges<E extends Edge>(nodeIDs: ReadonlySet<string>, edges: readonly E[], removed: readonly E[]): E[] {
+// (SS and FF): both come back. A link whose other end is deleted too goes to
+// `waiting`, the editor's list of such links, until an Undo puts that back.
+export function restoreEdges<E extends Edge>(nodeIDs: ReadonlySet<string>, edges: readonly E[], removed: readonly E[], waiting: E[]): E[] {
   const out = [...edges];
-  for (const e of removed) {
-    if (!nodeIDs.has(e.from) || !nodeIDs.has(e.to)) continue;
+  for (const e of [...removed, ...waiting.splice(0)]) {
+    if (!nodeIDs.has(e.from) || !nodeIDs.has(e.to)) {
+      waiting.push(e);
+      continue;
+    }
     if (edges.some((x) => x.from === e.from && x.to === e.to)) continue;
     out.push(e);
   }
@@ -45,11 +49,12 @@ export function restoreNode<N extends { id: string }, E extends Edge>(
   node: N,
   index: number,
   removedEdges: readonly E[],
+  waiting: E[],
 ): { outcome: 'restored'; nodes: N[]; edges: E[] } | { outcome: 'conflict' } {
   if (nodes.some((n) => n.id === node.id)) return { outcome: 'conflict' };
   const restored = insertAt(nodes, node, index);
   const ids = new Set(restored.map((n) => n.id));
-  return { outcome: 'restored', nodes: restored, edges: restoreEdges(ids, edges, removedEdges) };
+  return { outcome: 'restored', nodes: restored, edges: restoreEdges(ids, edges, removedEdges, waiting) };
 }
 
 type TreeNode = { id: string; children?: TreeNode[] };
@@ -103,11 +108,22 @@ export class ItemKeys {
   }
 }
 
-// valuesFor gives each item there is now the value it had `then`, and `empty`
-// to one added since.
-export function valuesFor<V>(then: readonly number[], values: readonly V[], now: readonly number[], empty: V): V[] {
-  const byKey = new Map(then.map((key, i) => [key, values[i] ?? empty]));
-  return now.map((key) => byKey.get(key) ?? empty);
+// RemovedCells holds the values that the removals of a table's rows and columns
+// took, by the key of each. When a row and a column were both removed, the
+// value where they cross belongs to both offers, and either Undo can come
+// first: the later one finds it here.
+export class RemovedCells<V> {
+  private cells = new Map<string, V>();
+  constructor(private empty: V) {}
+  private at = (row: number | string, column: number | string) => JSON.stringify([row, column]);
+  put(row: number | string, column: number | string, value: V | undefined): void {
+    this.cells.set(this.at(row, column), value === undefined ? this.empty : value);
+  }
+  // get is `empty` for a row or column added since.
+  get(row: number | string, column: number | string): V {
+    const at = this.at(row, column);
+    return this.cells.has(at) ? (this.cells.get(at) as V) : this.empty;
+  }
 }
 
 // once wraps an Undo so a second press does nothing: whether it has run is

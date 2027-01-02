@@ -338,6 +338,31 @@ it.each(connecting)('%s: connect mode is shown until it is used or left', async 
   expect(JSON.parse(SaveChart.mock.lastCall![0].data).edges).toEqual([]);
 });
 
+// The link of two deleted tasks came back only if the later Undo offer was
+// pressed first (REL-116).
+it.each([...connecting, ['gantt', GanttEditor, two]] as typeof connecting)('%s: two deleted tasks get their link back, the older Undo first', async (kind, Editor, doc) => {
+  const linked = { ...(doc as typeof two), edges: [{ from: 'n', to: 'm' }] };
+  const gantt = kind === 'gantt';
+  const { ui, SaveChart } = await open(kind, Editor, linked, gantt ? undefined : /Before/);
+  for (const label of ['Before', 'Other']) {
+    if (!gantt && label === 'Other') await fireEvent.click(ui.getByRole('button', { name: label }));
+    await fireEvent.click(gantt ? ui.getAllByRole('button', { name: 'Delete task' })[0] : ui.getByRole('button', { name: 'Delete node' }));
+  }
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data).nodes).toEqual([]));
+  for (const toast of getToasts().filter((t) => t.undo)) toast.undo!();
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data)).toMatchObject({ nodes: [{}, {}], edges: linked.edges }));
+});
+
+it('activity: a deleted node gets its deleted lane back, the older Undo first', async () => {
+  const doc = { swimlanes: [{ id: 'l', name: 'Lane' }], nodes: [{ id: 'n', label: 'Before', swimlane_id: 'l' }], edges: [] };
+  const { ui, SaveChart } = await open('activity', ActivityEditor, doc, /Before/);
+  await fireEvent.click(ui.getByRole('button', { name: 'Remove swimlane' }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Delete node' }));
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data).nodes).toEqual([]));
+  for (const toast of getToasts().filter((t) => t.undo)) toast.undo!();
+  await waitFor(() => expect(JSON.parse(SaveChart.mock.lastCall![0].data)).toMatchObject(doc));
+});
+
 it('gantt: a link cannot start from a deleted task', async () => {
   const { ui, SaveChart } = await open('gantt', GanttEditor, two);
   await fireEvent.change(ui.getByLabelText('Link from task'), { target: { value: 'n' } });

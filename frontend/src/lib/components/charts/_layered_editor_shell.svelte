@@ -126,6 +126,8 @@ not routed directly.
 
   // State
   const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: LayeredEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<LayeredDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its entries need not be followed one by one.
@@ -403,7 +405,7 @@ not routed directly.
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;
@@ -442,7 +444,7 @@ not routed directly.
       type: 'info',
       // Put back only these links, where both ends still exist (REL-09).
       undo: once(() => {
-        doc.edges = restoreEdges(new Set(doc.nodes.map((n) => n.id)), doc.edges, links);
+        doc.edges = restoreEdges(new Set(doc.nodes.map((n) => n.id)), doc.edges, links, waitingLinks);
         void refreshLayout();
       }),
     });

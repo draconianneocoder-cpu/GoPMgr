@@ -116,8 +116,8 @@ it.each([
   expect(await stored()).toEqual(expected);
 });
 
-// Two offers can show at once, and each finds its values among what the other
-// put back.
+// Two offers can show at once and be pressed in either order. Pressed first,
+// the older one does not know the place of a value that the other took.
 it.each([
   ['line', 'Remove series', 'Remove row', LineEditor, line],
   ['line', 'Remove row', 'Remove series', LineEditor, line],
@@ -126,10 +126,23 @@ it.each([
   ['cumulative flow', 'Remove state', 'Remove day', CumulativeFlowEditor, flow],
 ] as [string, string, string, Component, unknown][])('%s: "%s" and "%s" can both be undone', async (kind, first, second, Editor, doc) => {
   const { ui, stored } = await open(kind, Editor, doc);
-  await fireEvent.click(ui.getAllByRole('button', { name: first })[0]);
-  await fireEvent.click(ui.getAllByRole('button', { name: second })[0]);
-  for (const toast of getToasts().reverse()) toast.undo!();
-  expect(await stored()).toEqual(doc);
+  for (const order of ['newest first', 'oldest first']) {
+    const before = getToasts().length;
+    await fireEvent.click(ui.getAllByRole('button', { name: first })[0]);
+    await fireEvent.click(ui.getAllByRole('button', { name: second })[0]);
+    const offers = getToasts().slice(before).map((toast) => toast.undo!);
+    if (order === 'newest first') offers.reverse();
+    for (const offer of offers) offer();
+    expect(await stored(), order).toEqual(doc);
+  }
+});
+
+it('line: a series keeps values that have no row, as in a chart with numbers for x', async () => {
+  const doc = { title: 'T', x: [1, 2], series: [{ name: 'S', y: [5, 6] }] };
+  const { ui, stored } = await open('line', LineEditor, doc);
+  await fireEvent.click(ui.getByRole('button', { name: 'Remove series' }));
+  await undo();
+  expect(await stored()).toMatchObject(doc);
 });
 
 it('cumulative flow: a state is not put back over a new one of that name', async () => {

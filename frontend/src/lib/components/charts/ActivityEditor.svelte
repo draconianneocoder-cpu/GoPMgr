@@ -88,6 +88,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   ];
 
   const offerUndo = undoToasts();
+  // The lane, put back, of each node that was in it and is still deleted.
+  const waitingLanes = new Map<string, string>();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: AcEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<AcDoc>({ swimlanes: [], nodes: [], edges: [] });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -179,8 +183,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (doc.swimlanes.some((s) => s.id === id)) return refuseUndo('conflict');
         doc.swimlanes = insertAt(doc.swimlanes, lane, index);
         for (const n of doc.nodes) {
-          if (members.has(n.id) && n.swimlane_id === '') n.swimlane_id = id;
+          if (members.delete(n.id) && n.swimlane_id === '') n.swimlane_id = id;
         }
+        for (const gone of members) waitingLanes.set(gone, id);
         doc.nodes = [...doc.nodes];
         void refreshLayout();
       }),
@@ -230,9 +235,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
+        const lane = doc.swimlanes.find((s) => s.id === waitingLanes.get(node.id));
+        for (const n of doc.nodes) if (lane && n.id === node.id && n.swimlane_id === '') n.swimlane_id = lane.id;
         doc.edges = r.edges;
         void refreshLayout();
       }),

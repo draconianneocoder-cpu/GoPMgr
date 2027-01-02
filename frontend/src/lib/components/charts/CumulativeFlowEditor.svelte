@@ -9,7 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // stack) is editable via the up/down arrows on each state header.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
-  import { insertAt, ItemKeys, once, undoToasts, valuesFor } from './undo-restore';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface CumFlowDoc {
@@ -22,6 +22,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const offerUndo = undoToasts();
   const dayKeys = new ItemKeys();
+  // A state is known by its name, which cannot be changed.
+  const removedCells = new RemovedCells<number | null>(null);
   let doc = $state<CumFlowDoc>({
     title: '',
     y_label: 'WIP',
@@ -45,7 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function removeDay(i: number) {
     const day = doc.days[i];
     const key = dayKeys.remove(i, doc.days.length);
-    const values = new Map(doc.state_order.map((name) => [name, counts(name)[i]]));
+    for (const name of doc.state_order) removedCells.put(key, name, counts(name)[i]);
     for (const name of doc.state_order) {
       doc.states[name] = counts(name).filter((_, idx) => idx !== i);
     }
@@ -55,7 +57,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type: 'info',
       undo: once(() => {
         for (const name of doc.state_order) {
-          doc.states[name] = insertAt(counts(name), values.get(name) ?? null, i);
+          doc.states[name] = insertAt(counts(name), removedCells.get(key, name), i);
         }
         dayKeys.insert(key, i, doc.days.length);
         doc.days = insertAt(doc.days, day, i);
@@ -77,8 +79,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeState(name: string) {
     const index = doc.state_order.indexOf(name);
-    const daysThen = dayKeys.now(doc.days.length);
     const values = counts(name);
+    const days = dayKeys.now(doc.days.length);
+    days.forEach((day, n) => removedCells.put(day, name, values[n]));
+    const beyond = values.slice(days.length); // counts that have no day
     doc.state_order = doc.state_order.filter((s) => s !== name);
     delete doc.states[name];
     doc.states = { ...doc.states };
@@ -86,7 +90,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type: 'info',
       undo: once(() => {
         if (doc.state_order.includes(name)) return void offerUndo(t('cfd.stateExists', { name }), { type: 'error' });
-        doc.states = { ...doc.states, [name]: valuesFor(daysThen, values, dayKeys.now(doc.days.length), null) };
+        doc.states = { ...doc.states, [name]: [...dayKeys.now(doc.days.length).map((day) => removedCells.get(day, name)), ...beyond] };
         doc.state_order = insertAt(doc.state_order, name, index);
       }),
     });

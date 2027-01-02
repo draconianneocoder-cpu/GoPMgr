@@ -77,6 +77,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   ];
 
   const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: WfEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WfDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -179,7 +181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;

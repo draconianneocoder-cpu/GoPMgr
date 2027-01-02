@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
-  import { insertAt, ItemKeys, once, undoToasts, valuesFor } from './undo-restore';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
 
   interface SeriesDef {
     name: string;
@@ -29,6 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const offerUndo = undoToasts();
   const rowKeys = new ItemKeys();
   const seriesKeys = new ItemKeys();
+  const removedCells = new RemovedCells<number | null>(null);
   let doc = $state<LineDoc>({
     title: '',
     x_label: '',
@@ -45,14 +46,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function removeX(i: number) {
     const points = [...(doc.x_str ?? [])];
     const key = rowKeys.remove(i, points.length);
-    const seriesThen = seriesKeys.now(doc.series.length);
-    const values = doc.series.map((s) => aligned(s.y, points.length)[i]);
+    seriesKeys.now(doc.series.length).forEach((column, n) => removedCells.put(key, column, doc.series[n].y?.[i]));
     for (const s of doc.series) s.y = aligned(s.y, points.length).filter((_, idx) => idx !== i);
     doc.x_str = points.filter((_, idx) => idx !== i);
     offerUndo(t('chart.rowDeleted'), {
       type: 'info',
       undo: once(() => {
-        const back = valuesFor(seriesThen, values, seriesKeys.now(doc.series.length), null);
+        const back = seriesKeys.now(doc.series.length).map((column) => removedCells.get(key, column));
         const now = doc.x_str ?? [];
         rowKeys.insert(key, i, now.length);
         doc.series.forEach((s, n) => (s.y = insertAt(aligned(s.y, now.length), back[n], i)));
@@ -65,14 +65,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.series = [...doc.series, { name: 'Series ' + (doc.series.length + 1), y: new Array(n).fill(null) }];
   }
   function removeSeries(i: number) {
-    const rowsThen = rowKeys.now((doc.x_str ?? []).length);
+    const rows = rowKeys.now((doc.x_str ?? []).length);
     const key = seriesKeys.remove(i, doc.series.length);
     const removed = $state.snapshot(doc.series[i]);
+    rows.forEach((row, n) => removedCells.put(row, key, removed.y?.[n]));
+    const beyond = (removed.y ?? []).slice(rows.length); // values that have no row
     doc.series = doc.series.filter((_, idx) => idx !== i);
     offerUndo(t('chart.seriesDeleted'), {
       type: 'info',
       undo: once(() => {
-        const y = valuesFor(rowsThen, aligned(removed.y, rowsThen.length), rowKeys.now((doc.x_str ?? []).length), null);
+        const y = [...rowKeys.now((doc.x_str ?? []).length).map((row) => removedCells.get(row, key)), ...beyond];
         seriesKeys.insert(key, i, doc.series.length);
         doc.series = insertAt(doc.series, { ...removed, y }, i);
       }),
