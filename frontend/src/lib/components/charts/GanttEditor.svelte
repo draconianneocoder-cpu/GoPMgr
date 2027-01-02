@@ -148,12 +148,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save(source: 'manual' | 'registered' = 'manual') {
     saving = true;
     try {
-      const saved = await refreshLayout(source);
-      if (saved && !failure) {
-        status = t('chart.saved');
-        clearStatusAfter(2000);
-      }
-      return saved;
+      return await refreshLayout(source);
     } finally {
       saving = false;
     }

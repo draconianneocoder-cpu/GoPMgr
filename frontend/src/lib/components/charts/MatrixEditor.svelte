@@ -52,7 +52,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cols: [],
     cells: [],
   });
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -199,7 +198,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       normalize();
@@ -207,7 +205,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
       failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
@@ -253,7 +250,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 space-y-6">
-    <ChartMessages {status} {failure} />
+    <ChartMessages {failure} />
 
     <!-- Meta fields -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4">

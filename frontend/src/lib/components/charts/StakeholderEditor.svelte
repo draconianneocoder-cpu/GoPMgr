@@ -72,7 +72,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let doc = $state<StakeholderDoc>({ stakeholders: [] });
   let layout = $state<StakeholderLayout>({ points: [], quadrants: [] });
   let selectedId = $state<string | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -168,14 +167,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -352,7 +349,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <!-- min-w-0 lets the plot scroll inside main; without it the fixed-width
          grid widened the page past the window and squeezed the list away. -->
     <main class="flex-1 min-w-0 overflow-auto p-6">
-      <ChartMessages {status} {failure} />
+      <ChartMessages {failure} />
       <svg
         role="application"
         aria-label="Stakeholder power-interest grid"

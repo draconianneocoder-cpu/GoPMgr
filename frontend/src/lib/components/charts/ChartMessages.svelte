@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   // What a chart editor says about its last action: news in the usual colour,
   // and a failure as an alert, so a failed save never looks like a success.
-  let { status, failure }: { status: string; failure: string } = $props();
+  let { status = '', failure }: { status?: string; failure: string } = $props();
 </script>
 
 {#if failure}

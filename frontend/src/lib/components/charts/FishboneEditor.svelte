@@ -68,7 +68,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
   let layout = $state.raw<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -212,14 +211,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -299,7 +296,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <!-- Diagram -->

@@ -97,7 +97,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>(null);
   let pendingEdge = $state<string | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -269,14 +268,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -379,7 +376,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : ''} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6">

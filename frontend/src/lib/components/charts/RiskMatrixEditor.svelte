@@ -54,7 +54,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // by ID would jump to the wrong row while a duplicate-ID validation error is
   // being corrected.
   let selectedIndex = $state<number | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   let loadError = $state('');
@@ -86,20 +85,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const writer = createChartWriter();
 
-  async function refreshLayout(explicitSave = false): Promise<boolean> {
+  async function refreshLayout(force = false): Promise<boolean> {
     if (!chart) return false;
-    status = '';
     const r = await writer.refresh({
       chart: () => chart!,
       data: () => JSON.stringify(doc),
-      force: explicitSave,
+      force,
     });
     if (r.stored) {
       chart = r.stored.chart;
-      if (r.stored.wrote) {
-        lastSavedAt = new Date();
-        if (explicitSave) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
-      }
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
     failure = refreshFailure(r);
     if (r.layout) layout = r.layout.body as RiskLayout;
@@ -258,7 +253,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </aside>
 
       <main class="flex-1 p-6 overflow-auto">
-        <ChartMessages {status} {failure} />
+        <ChartMessages {failure} />
         {#if layout.validation.error_count > 0}
           <div class="mb-4 rounded border border-amber-700 bg-amber-950/40 p-3" role="alert">
             <p class="text-xs font-bold text-amber-300">Correct {layout.validation.error_count} register issue(s)</p>

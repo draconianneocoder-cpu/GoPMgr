@@ -89,7 +89,6 @@ JSON.stringified back to db.charts.data.
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
-  let status = $state('');
   let failure = $state('');
 
   function initialDocValue() {
@@ -152,14 +151,12 @@ JSON.stringified back to db.charts.data.
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -231,7 +228,7 @@ JSON.stringified back to db.charts.data.
   </header>
 
   <main class="p-6 space-y-6">
-    <ChartMessages {status} {failure} />
+    <ChartMessages {failure} />
 
     <!-- Chart preview -->
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">

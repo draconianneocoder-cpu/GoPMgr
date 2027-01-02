@@ -452,3 +452,16 @@ it('cpm: deleting the end of a list of skills leaves its comma', async () => {
   expect(box.value).toBe('welding, cutting');
   await waitFor(() => expect(SaveChart.mock.lastCall?.[0].data).toContain('"skill_tags":["welding","cutting"]'));
 });
+
+// Each save, the automatic ones included, opened a "Saved at" line above the
+// chart. The page moved down while it was in use, so a click meant for a box
+// missed it. The time in the toolbar keeps its place (REL-117).
+it.each(editors)('%s: a save adds no line to the page', async (kind, Editor, doc, select) => {
+  const { ui, field, SaveChart } = await open(kind, Editor, doc, select);
+  await fireEvent.input(field, { target: { value: 'After' } });
+  await press({ ctrlKey: true });
+  await waitFor(() => expect(SaveChart).toHaveBeenCalled());
+  const saved = await ui.findAllByText(/^Saved/);
+  expect(saved.map((element) => element.title)).toEqual(['Charts save automatically as you edit']);
+  expect(saved[0]).toHaveAttribute('role', 'status');
+});

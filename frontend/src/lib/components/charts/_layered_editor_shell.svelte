@@ -136,7 +136,6 @@ not routed directly.
     height: 0,
   });
   let selectedId = $state<string | null>(null);
-  let status = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -464,13 +463,11 @@ not routed directly.
   async function writeChart(source: 'direct' | 'registered' = 'direct'): Promise<boolean> {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const updated = await writer.saveChart(() => ({ ...chart!, data: snapshotDoc() }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       // Not awaited: the refresh waits for this save to be recorded.
       if (layoutOwed) void refreshLayout();
       return true;
@@ -608,7 +605,7 @@ not routed directly.
       </button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : ''} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>

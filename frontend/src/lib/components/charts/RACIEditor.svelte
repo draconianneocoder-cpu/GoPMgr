@@ -33,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
   import ChartLoading from './ChartLoading.svelte';
-  import { formatTime, t } from '../../i18n/i18n.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import SavedAt from './SavedAt.svelte';
 
   interface RACITask {
@@ -248,7 +248,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = t('raci.savedAt', { time: formatTime(new Date()) });
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
