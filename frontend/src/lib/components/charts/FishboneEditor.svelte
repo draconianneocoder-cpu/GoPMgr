@@ -21,12 +21,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { onSaveKey } from '../../save-key';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface FishboneCategory {
     name: string;
@@ -63,10 +64,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The canonical Ishikawa "6 Ms" preset users can apply with one click.
   const SIX_MS = ['People', 'Process', 'Equipment', 'Materials', 'Environment', 'Measurement'];
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<FishboneDoc>({ effect: '', categories: [] });
   let layout = $state.raw<FishboneLayout>({ nodes: [], edges: [], width: 0, height: 0 });
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -76,26 +77,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject<FishboneDoc>(loaded.data, { effect: '', categories: [] });
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     writer.opened(chart, JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -164,7 +169,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const category = $state.snapshot(doc.categories[i]);
     doc.categories = doc.categories.filter((_, idx) => idx !== i);
     void refreshLayout();
-    showToast('Category deleted', {
+    offerUndo('Category deleted', {
       type: 'info',
       undo: once(() => {
         doc.categories = insertAt(doc.categories, category, i);
@@ -183,7 +188,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.categories[catIdx].causes = doc.categories[catIdx].causes.filter((_, idx) => idx !== cIdx);
     doc.categories = [...doc.categories];
     void refreshLayout();
-    showToast('Cause deleted', {
+    offerUndo('Cause deleted', {
       type: 'info',
       // Put back only this cause, into its category (REL-09): the one in the
       // same place if it still has that name; else the only category with
@@ -206,14 +211,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -241,6 +244,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Concurrency hardening: cancel pending debounce on unmount.
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -248,6 +252,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -258,6 +264,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.fishbone')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -288,7 +296,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <!-- Diagram -->

@@ -24,12 +24,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
-  import { once, refuseUndo, restoreChild } from './undo-restore';
+  import { once, refuseUndo, restoreChild, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface CauseNode {
     id: string;
@@ -62,6 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     height: number;
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<CausalDoc>({
     effect: '',
@@ -73,7 +75,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let layout = $state.raw<Layout>({ nodes: [], edges: [], width: 0, height: 0 });
   const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>('r');
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -83,31 +84,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<CausalDoc>(loaded.data, { effect: '', root: { id: 'r', label: 'Root cause', children: [] } });
       repaired = separateRepeatedIDs(withDescendants(stored.root), 'c', (cause) => cause.label);
       doc = stored;
       selectedId = stored.root?.id ?? null;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -174,7 +179,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     parent.children = parent.children.filter((c) => c.id !== id);
     selectedId = null;
     void refreshLayout();
-    showToast('Cause deleted', {
+    offerUndo('Cause deleted', {
       type: 'info',
       // Put the cause and its children back under its parent, keeping later
       // edits (REL-09).
@@ -190,14 +195,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -215,9 +218,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
     doc.effect;
-    if (!selectedNode) return;
-    selectedNode.label;
-    selectedNode.note;
+    selectedNode?.label;
+    selectedNode?.note;
     untrack(() => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => void refreshLayout(), 350);
@@ -226,6 +228,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Concurrency hardening: cancel pending debounce on unmount.
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -233,6 +236,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -243,6 +248,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.causeEffect')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -255,7 +262,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="flex items-center gap-2">
       <SavedAt at={lastSavedAt} />
       <Button variant="secondary" size="sm" onclick={addChild}>+ Child cause</Button>
-      <Button variant="secondary" size="sm" onclick={addSibling}>+ Sibling</Button>
+      <Button variant="secondary" size="sm" onclick={addSibling} disabled={!selectedId || selectedId === doc.root?.id}>+ Sibling</Button>
       <Button
         variant="canvas-danger"
         size="sm"
@@ -269,7 +276,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6">

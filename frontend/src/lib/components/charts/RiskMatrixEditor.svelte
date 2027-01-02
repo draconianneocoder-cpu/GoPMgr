@@ -15,11 +15,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, onMount } from 'svelte';
   import { autosave } from '../../autosave.svelte';
   import { goto, session } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { onSaveKey } from '../../save-key';
+  import { insertAt, once, refuseUndo, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface RiskItem {
     id: string;
@@ -45,6 +46,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     validation: { issues?: string[]; error_count: number };
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<RiskDocument>({ items: [] });
   let layout = $state<RiskLayout>({ cells: [], validation: { error_count: 0 } });
@@ -52,12 +54,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // by ID would jump to the wrong row while a duplicate-ID validation error is
   // being corrected.
   let selectedIndex = $state<number | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   let loadError = $state('');
   let lastSavedAt = $state<Date | null>(null);
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   let selected = $derived(selectedIndex === null ? null : doc.items[selectedIndex]);
@@ -66,32 +69,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject<RiskDocument>(loaded.data, { items: [] });
       chart = loaded;
-      writer.opened(chart, JSON.stringify(doc));
-      await refreshLayout();
-      stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, writer.storedText);
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this risk matrix: ${err?.message ?? err}`;
+      return;
     }
+    writer.opened(chart, JSON.stringify(doc));
+    // Before the first layout: an edit made while that is under way counts.
+    stopAutosave = autosave.register(() => JSON.stringify(doc), () => save(), true, writer.storedText);
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
 
-  async function refreshLayout(explicitSave = false): Promise<boolean> {
+  async function refreshLayout(force = false): Promise<boolean> {
     if (!chart) return false;
-    status = '';
     const r = await writer.refresh({
       chart: () => chart!,
       data: () => JSON.stringify(doc),
-      force: explicitSave,
+      force,
     });
     if (r.stored) {
       chart = r.stored.chart;
-      if (r.stored.wrote) {
-        lastSavedAt = new Date();
-        if (explicitSave) status = `Saved at ${lastSavedAt.toLocaleTimeString()}.`;
-      }
+      if (r.stored.wrote) lastSavedAt = new Date();
     }
     failure = refreshFailure(r);
     if (r.layout) layout = r.layout.body as RiskLayout;
@@ -136,13 +139,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.items = doc.items.filter((_, itemIndex) => itemIndex !== index);
     selectedIndex = null;
     void refreshLayout();
-    showToast('Risk item deleted', {
+    offerUndo('Risk item deleted', {
       type: 'info',
       // Put back only this item, keeping later edits; a newer item given
       // the same ID wins (REL-09).
       undo: once(() => {
         if (doc.items.some((other) => other.id === item.id)) return refuseUndo('conflict');
         doc.items = insertAt(doc.items, item, index);
+        // Keep the same item selected.
+        if (selectedIndex !== null && selectedIndex >= index) selectedIndex += 1;
         void refreshLayout();
       }),
     });
@@ -164,6 +169,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) clearTimeout(debounceTimer);
   });
@@ -180,6 +186,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -187,6 +195,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="primary" size="md" onclick={() => goto('dashboard')}>Back to dashboard</Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.riskMatrix')} />
 {:else}
   <div class="min-h-screen bg-slate-950 text-slate-200">
     <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -243,7 +253,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </aside>
 
       <main class="flex-1 p-6 overflow-auto">
-        <ChartMessages {status} {failure} />
+        <ChartMessages {failure} />
         {#if layout.validation.error_count > 0}
           <div class="mb-4 rounded border border-amber-700 bg-amber-950/40 p-3" role="alert">
             <p class="text-xs font-bold text-amber-300">Correct {layout.validation.error_count} register issue(s)</p>
@@ -260,7 +270,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   <span class="absolute right-2 top-1 text-[10px] text-slate-300">{cell.score}</span>
                   <div class="mt-4 flex flex-wrap gap-1">
                     {#each cell.items as item (item.id)}
-                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-slate-100 ring-1 ring-slate-100/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
+                      <button onclick={() => (selectedIndex = doc.items.findIndex((candidate) => candidate.id.trim() === item.id))} title={item.title} class="rounded bg-slate-950/80 px-2 py-1 text-[10px] font-bold text-slate-100 ring-1 ring-slate-100/20 hover:ring-cyan-300">{item.kind === 'opportunity' ? '+' : item.kind === 'issue' ? '!' : ''}{item.id}</button>
                     {/each}
                   </div>
                 </div>

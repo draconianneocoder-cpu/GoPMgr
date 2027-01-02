@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // stack) is editable via the up/down arrows on each state header.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface CumFlowDoc {
@@ -19,6 +20,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     state_order: string[];
   }
 
+  const offerUndo = undoToasts();
+  const dayKeys = new ItemKeys();
+  // A state is known by its name, which cannot be changed.
+  const removedCells = new RemovedCells<number | null>(null);
   let doc = $state<CumFlowDoc>({
     title: '',
     y_label: 'WIP',
@@ -28,6 +33,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   let newStateName = $state('');
+  // The name that was refused because a state has it, while it is in the box.
+  let refusedName = $state('');
 
   function addDay() {
     const next = nextRowNumber(doc.days, 1);
@@ -38,24 +45,55 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.states = { ...doc.states };
   }
   function removeDay(i: number) {
+    const day = doc.days[i];
+    const key = dayKeys.remove(i, doc.days.length);
+    for (const name of doc.state_order) removedCells.put(key, name, counts(name)[i]);
     for (const name of doc.state_order) {
       doc.states[name] = counts(name).filter((_, idx) => idx !== i);
     }
     doc.days = doc.days.filter((_, idx) => idx !== i);
     doc.states = { ...doc.states };
+    offerUndo(t('chart.dayDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        for (const name of doc.state_order) {
+          doc.states[name] = insertAt(counts(name), removedCells.get(key, name), i);
+        }
+        dayKeys.insert(key, i, doc.days.length);
+        doc.days = insertAt(doc.days, day, i);
+        doc.states = { ...doc.states };
+      }),
+    });
   }
   function addState() {
     const name = newStateName.trim();
-    if (!name || doc.state_order.includes(name)) return;
+    if (!name) return;
+    if (doc.state_order.includes(name)) {
+      refusedName = name;
+      return;
+    }
     doc.state_order = [...doc.state_order, name];
     doc.states[name] = new Array(doc.days.length).fill(null);
     doc.states = { ...doc.states };
     newStateName = '';
   }
   function removeState(name: string) {
+    const index = doc.state_order.indexOf(name);
+    const values = counts(name);
+    const days = dayKeys.now(doc.days.length);
+    days.forEach((day, n) => removedCells.put(day, name, values[n]));
+    const beyond = values.slice(days.length); // counts that have no day
     doc.state_order = doc.state_order.filter((s) => s !== name);
     delete doc.states[name];
     doc.states = { ...doc.states };
+    offerUndo(t('chart.stateDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        if (doc.state_order.includes(name)) return void offerUndo(t('cfd.stateExists', { name }), { type: 'error' });
+        doc.states = { ...doc.states, [name]: [...dayKeys.now(doc.days.length).map((day) => removedCells.get(day, name)), ...beyond] };
+        doc.state_order = insertAt(doc.state_order, name, index);
+      }),
+    });
   }
   function moveState(name: string, dir: -1 | 1) {
     const i = doc.state_order.indexOf(name);
@@ -117,6 +155,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         />
         <button class="bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs rounded">+ State</button>
       </form>
+      {#if refusedName && refusedName === newStateName.trim()}
+        <p class="mt-1 text-xs text-red-400" role="alert">{t('cfd.stateExists', { name: refusedName })}</p>
+      {/if}
     </section>
 
     <!-- Daily counts grid -->

@@ -26,11 +26,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, matchByLabel, once } from './undo-restore';
+  import { onSaveKey } from '../../save-key';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface MatrixDoc {
     title?: string;
@@ -41,6 +42,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cells: string[][];
   }
 
+  const offerUndo = undoToasts();
+  const rowKeys = new ItemKeys();
+  const colKeys = new ItemKeys();
+  const removedCells = new RemovedCells('');
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<MatrixDoc>({
     title: '',
@@ -50,7 +55,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     cols: [],
     cells: [],
   });
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -64,30 +68,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newCol = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject<MatrixDoc>(loaded.data, { title: '', rows_label: '', cols_label: '', rows: [], cols: [], cells: [] });
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     normalize();
     writer.opened(chart, JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
   });
 
@@ -133,17 +142,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeRow(idx: number) {
     const label = doc.rows[idx];
-    const colsThen = [...doc.cols];
-    const cellsThen = [...doc.cells[idx]];
+    const key = rowKeys.remove(idx, doc.rows.length);
+    colKeys.now(doc.cols.length).forEach((col, c) => removedCells.put(key, col, doc.cells[idx]?.[c]));
     doc.rows = doc.rows.filter((_, i) => i !== idx);
     doc.cells = doc.cells.filter((_, i) => i !== idx);
     void refreshLayout();
-    showToast('Row deleted', {
+    offerUndo('Row deleted', {
       type: 'info',
       // Put back only this row, its cells lined up with the columns the
-      // matrix has now by column name (REL-09).
+      // matrix has now (REL-09).
       undo: once(() => {
-        const row = matchByLabel(colsThen, doc.cols).map((j) => (j < 0 ? '' : cellsThen[j]));
+        const row = colKeys.now(doc.cols.length).map((col) => removedCells.get(key, col));
+        rowKeys.insert(key, idx, doc.rows.length);
         doc.rows = insertAt(doc.rows, label, idx);
         doc.cells = insertAt(doc.cells, row, idx);
         void refreshLayout();
@@ -162,22 +172,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   function removeCol(idx: number) {
     const label = doc.cols[idx];
-    const rowsThen = [...doc.rows];
-    const valuesThen = doc.cells.map((row) => row[idx]);
+    const key = colKeys.remove(idx, doc.cols.length);
+    rowKeys.now(doc.rows.length).forEach((row, r) => removedCells.put(row, key, doc.cells[r]?.[idx]));
     doc.cols = doc.cols.filter((_, i) => i !== idx);
     for (let i = 0; i < doc.cells.length; i++) {
       doc.cells[i] = doc.cells[i].filter((_, c) => c !== idx);
     }
     doc.cells = [...doc.cells];
     void refreshLayout();
-    showToast('Column deleted', {
+    offerUndo('Column deleted', {
       type: 'info',
       // Put back only this column, its cells lined up with the rows the
-      // matrix has now by row name (REL-09).
+      // matrix has now (REL-09).
       undo: once(() => {
-        const from = matchByLabel(rowsThen, doc.rows);
+        const column = rowKeys.now(doc.rows.length).map((row) => removedCells.get(row, key));
+        colKeys.insert(key, idx, doc.cols.length);
         doc.cols = insertAt(doc.cols, label, idx);
-        doc.cells = doc.cells.map((row, i) => insertAt(row, from[i] < 0 ? '' : valuesThen[from[i]], idx));
+        doc.cells = doc.cells.map((row, i) => insertAt(row, column[i], idx));
         void refreshLayout();
       }),
     });
@@ -192,7 +203,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       normalize();
@@ -200,7 +210,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       return true;
     } catch (err: any) {
       failure = unlessChartChanged(err, t('chart.saveFailed', { error: String(err) }));
@@ -211,6 +220,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -220,6 +231,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.matrix')} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -242,7 +255,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 space-y-6">
-    <ChartMessages {status} {failure} />
+    <ChartMessages {failure} />
 
     <!-- Meta fields -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-4">

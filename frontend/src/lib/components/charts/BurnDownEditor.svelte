@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // adds it as a second series.
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import Button from '../Button.svelte';
+  import { insertAt, once, undoToasts } from './undo-restore';
   import { aligned, nextRowNumber } from './_stats_types';
 
   interface BurnDownDoc {
@@ -18,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     remaining: (number | null)[];
   }
 
+  const offerUndo = undoToasts();
   let doc = $state<BurnDownDoc>({ title: '', y_label: 'Remaining', days: [], remaining: [] });
 
   function addRow() {
@@ -27,8 +29,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.remaining = [...remaining, remaining.length > 0 ? remaining[remaining.length - 1] : 0];
   }
   function removeRow(i: number) {
+    const removed = { days: doc.days[i], remaining: aligned(doc.remaining, doc.days.length)[i] };
     doc.remaining = aligned(doc.remaining, doc.days.length).filter((_, idx) => idx !== i);
     doc.days = doc.days.filter((_, idx) => idx !== i);
+    offerUndo(t('chart.dayDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        doc.remaining = insertAt(aligned(doc.remaining, doc.days.length), removed.remaining, i);
+        doc.days = insertAt(doc.days, removed.days, i);
+      }),
+    });
   }
 </script>
 

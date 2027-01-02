@@ -132,6 +132,8 @@ export function lockPage(): () => void {
 }
 
 function commit(target: PendingNavigation): void {
+  // The pages share the window's scroll position; a new one starts at its top.
+  if (target.view !== session.view || target.editingId !== session.editingId) document.documentElement.scrollTop = 0;
   session.view = target.view;
   session.editingId = target.editingId;
 }

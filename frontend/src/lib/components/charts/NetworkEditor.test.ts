@@ -106,7 +106,10 @@ describe('NetworkEditor own snippets (nodeContent / nodeDetailPanel)', () => {
   it('shows an entered 0 and does not mark an empty duration', async () => {
     const nodes = [{ id: 'n1', label: 'Sign', duration: 0 }, { id: 'n2', label: 'Dig' }];
     const layout = { nodes: nodes.map((n, i) => ({ id: n.id, title: n.label, depth: 0, x: 0, y: i * 100, width: 160, height: 70 })), edges: [], width: 200, height: 200 };
-    installApp({ LayoutChart: vi.fn(async () => ({ body: { layout, doc: { nodes, edges: [] } } })) });
+    installApp({
+      GetChart: vi.fn(async () => ({ id: 'chart-1', project_id: 'p1', kind: 'network', title: 'N', data: JSON.stringify({ nodes, edges: [] }) })),
+      LayoutChart: vi.fn(async () => ({ body: { layout, doc: { nodes, edges: [] } } })),
+    });
     const { findByRole, getByRole, queryByText } = render(NetworkEditor);
     expect(await findByRole('button', { name: 'Sign' })).toHaveTextContent('Duration: 0');
     expect(getByRole('button', { name: 'Dig' })).toHaveTextContent(/^\s*Dig\s*$/);

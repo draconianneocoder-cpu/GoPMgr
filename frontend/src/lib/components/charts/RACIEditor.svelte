@@ -26,13 +26,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount, onDestroy } from 'svelte';
   import ChartMessages from './ChartMessages.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { insertAt, once, refuseUndo } from './undo-restore';
+  import { insertAt, once, refuseUndo, RemovedCells, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
-  import { formatTime, t } from '../../i18n/i18n.svelte';
+  import ChartLoading from './ChartLoading.svelte';
+  import { t } from '../../i18n/i18n.svelte';
   import SavedAt from './SavedAt.svelte';
 
   interface RACITask {
@@ -69,6 +70,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'I', label: 'I', tone: 'bg-slate-700 text-slate-200' },
   ];
 
+  const offerUndo = undoToasts();
+  const removedCells = new RemovedCells<string | undefined>(undefined);
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<RACIDoc>({ roles: [], tasks: [], assignments: {} });
   let layout = $state<RACILayout>({ roles: [], tasks: [], cells: [], validation: { error_count: 0 } });
@@ -86,12 +89,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newTaskTitle = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<RACIDoc>(loaded.data, { roles: [], tasks: [], assignments: {} });
       repaired = separateRepeatedIDs(stored.tasks, 't', (task) => task.title, {
         // Both tasks showed the row kept under the shared ID.
@@ -102,22 +108,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
       doc = stored;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
   });
 
@@ -145,6 +153,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.roles.push(name);
     doc.roles = [...doc.roles];
     newRole = '';
+    status = '';
     void refreshLayout();
   }
   function removeRole(name: string) {
@@ -152,26 +161,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // back the role and those cells for tasks that still exist, keeping
     // later edits. A role added since under the same name wins (REL-09).
     const index = doc.roles.indexOf(name);
-    const cells: Record<string, string> = {};
-    for (const task of doc.tasks) {
-      const value = doc.assignments[task.id]?.[name];
-      if (value !== undefined) cells[task.id] = value;
-    }
+    for (const task of doc.tasks) removedCells.put(task.id, name, doc.assignments[task.id]?.[name]);
     doc.roles = doc.roles.filter((r) => r !== name);
     for (const task of doc.tasks) {
       const row = doc.assignments[task.id];
       if (row) delete row[name];
     }
     void refreshLayout();
-    showToast(t('raci.roleDeleted', { name }), {
+    offerUndo(t('raci.roleDeleted', { name }), {
       type: 'info',
       undo: once(() => {
         if (doc.roles.includes(name)) return refuseUndo('conflict');
         doc.roles = insertAt(doc.roles, name, index);
         for (const task of doc.tasks) {
-          if (cells[task.id] === undefined) continue;
+          const value = removedCells.get(task.id, name);
+          if (value === undefined) continue;
           doc.assignments[task.id] ??= {};
-          doc.assignments[task.id][name] ??= cells[task.id];
+          doc.assignments[task.id][name] ??= value;
         }
         doc.assignments = { ...doc.assignments };
         void refreshLayout();
@@ -192,16 +198,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (index < 0) return;
     const removed = $state.snapshot(doc.tasks[index]);
     const row = $state.snapshot(doc.assignments[id]);
+    for (const role of doc.roles) removedCells.put(id, role, row?.[role]);
     doc.tasks = doc.tasks.filter((task) => task.id !== id);
     delete doc.assignments[id];
     void refreshLayout();
-    showToast(t('chart.taskDeleted'), {
+    offerUndo(t('chart.taskDeleted'), {
       type: 'info',
       // Put back only this task and its row, keeping later edits (REL-09).
       undo: once(() => {
         if (doc.tasks.some((task) => task.id === id)) return refuseUndo('conflict');
         doc.tasks = insertAt(doc.tasks, removed, index);
-        if (row) doc.assignments = { ...doc.assignments, [id]: row };
+        const cells = doc.roles.flatMap((role) => {
+          const value = removedCells.get(id, role);
+          return value === undefined ? [] : [[role, value]];
+        });
+        if (row || cells.length) doc.assignments = { ...doc.assignments, [id]: { ...row, ...Object.fromEntries(cells) } };
         void refreshLayout();
       }),
     });
@@ -240,7 +251,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = t('raci.savedAt', { time: formatTime(new Date()) });
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -252,6 +262,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -261,6 +273,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('raci.title')} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">

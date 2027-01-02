@@ -147,6 +147,35 @@ describe('RACIEditor undo keeps a later edit (REL-09)', () => {
       expect(saved(app).assignments).toEqual({ t1: { PM: 'A', Dev: 'R' }, t2: { Dev: 'R', PM: 'C' } });
     });
   });
+
+  it.each(['role', 'task'])('restores a task and a role that were both removed, the %s first and its Undo first', async (first) => {
+    const { app, getAllByRole, getByRole } = mount();
+    await waitFor(() => expect(getAllByRole('button', { name: t('raci.removeTask') })).toHaveLength(2));
+    const removals = {
+      role: () => getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) }),
+      task: () => getAllByRole('button', { name: t('raci.removeTask') })[0],
+    };
+    const offers: (() => void)[] = [];
+    for (const kind of first === 'role' ? (['role', 'task'] as const) : (['task', 'role'] as const)) {
+      await fireEvent.click(removals[kind]());
+      offers.push(getToasts().at(-1)!.undo!);
+    }
+
+    for (const undo of offers) undo();
+    await waitFor(() => expect(saved(app)).toMatchObject(data));
+  });
+
+  it('restores a task as it was, not as a role removed and put back before it was', async () => {
+    const { app, getAllByRole, getByRole } = mount();
+    await waitFor(() => expect(getAllByRole('button', { name: t('raci.removeTask') })).toHaveLength(2));
+    await fireEvent.click(getByRole('button', { name: t('raci.removeRole', { role: 'Dev' }) }));
+    getToasts().at(-1)!.undo!();
+    await fireEvent.change(await waitFor(() => getByRole('combobox', { name: cell('Plan', 'Dev') })), { target: { value: '' } });
+    await fireEvent.click(getAllByRole('button', { name: t('raci.removeTask') })[0]);
+    getToasts().at(-1)!.undo!();
+    await waitFor(() => expect(saved(app)).toMatchObject({ tasks: data.tasks, assignments: { t1: { PM: 'A' }, t2: { Dev: 'R' } } }));
+    expect(saved(app).assignments.t1).toEqual({ PM: 'A' });
+  });
 });
 
 describe('RACIEditor check of the assignments', () => {

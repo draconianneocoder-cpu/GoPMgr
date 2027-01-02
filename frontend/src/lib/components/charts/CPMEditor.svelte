@@ -89,13 +89,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (resourceMsgTimer) clearTimeout(resourceMsgTimer);
   });
 
-  async function setBaseline() {
+  // storedChartId stores the edits shown and returns the chart's ID, for a call
+  // that reads the stored chart. It throws, with the reason to show, when they
+  // could not be stored: the answer would be about an older chart (REL-112).
+  async function storedChartId(): Promise<string> {
     const chartId = baselineChartId();
-    if (!chartId || baselineBusy) return;
+    if (!chartId || !(await shellRef?.saveIfDirty())) throw new Error(t('chart.editsNotStored'));
+    return chartId;
+  }
+
+  async function setBaseline() {
+    if (baselineBusy || resourceBusy) return;
     baselineBusy = true;
     baselineMsg = failure = '';
     try {
-      await desktopApi.SetScheduleBaseline(chartId, '');
+      await desktopApi.SetScheduleBaseline(await storedChartId(), '');
       await baseline.load();
       baselineMsg = t('chart.baselineSet');
       if (baselineMsgTimer) clearTimeout(baselineMsgTimer);
@@ -119,11 +127,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let evmBusy = $state(false);
 
   async function computeEVM() {
-    if (!session.editingId || evmBusy) return;
+    if (evmBusy || resourceBusy) return;
     evmBusy = true;
     evmError = '';
     try {
-      const loaded = await desktopApi.ComputeScheduleEVM(session.editingId, evmAsOf);
+      const loaded = await desktopApi.ComputeScheduleEVM(await storedChartId(), evmAsOf);
       evm = { ...loaded, tasks: loaded.tasks ?? [] };
     } catch (err: any) {
       evm = null;
@@ -196,6 +204,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       .map((tag) => tag.trim())
       .filter(Boolean);
   }
+
+  // The list as typed, until the box is left: written from the tags at each
+  // key, the box lost its last comma and moved the cursor to its end.
+  let typedSkills = $state<{ box: string; text: string } | null>(null);
 
   function seedDurationEstimate(node: any) {
     // Without a duration there is nothing to estimate from: start empty.
@@ -273,13 +285,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // saved schedule. Splitting isn't persisted: a split task can't be stored
   // as the single levelled start the CPM editor applies.
   async function previewSplitting() {
-    if (!session.editingId || resourceBusy) return;
+    if (resourceBusy) return;
     resourceBusy = true;
     failure = resourceMsg = '';
     splitPreviewMsg = '';
     splitPreviewTitle = '';
     try {
-      const p = await desktopApi.PreviewSplitLeveling(session.editingId);
+      const p = await desktopApi.PreviewSplitLeveling(await storedChartId());
       const m = splitPreviewMessage(p);
       splitPreviewMsg = m.msg;
       splitPreviewTitle = m.title;
@@ -291,11 +303,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function generateHistogram() {
-    if (!session.editingId || resourceBusy) return;
+    if (resourceBusy) return;
     resourceBusy = true;
     failure = resourceMsg = '';
     try {
-      const chart = await desktopApi.GenerateResourceHistogram(session.editingId);
+      const chart = await desktopApi.GenerateResourceHistogram(await storedChartId());
       flashResourceMsg(t('cpm.histogramSaved', { title: chart.title }));
     } catch (err: any) {
       failure = String(err?.message ?? err);
@@ -393,13 +405,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
       variant="secondary"
       size="sm"
       onclick={setBaseline}
-      disabled={baselineBusy}
+      disabled={baselineBusy || resourceBusy}
       title={t('cpm.baseline.hint')}
     >
       {baseline.count > 0 ? t('cpm.rebaseline', { count: baseline.count }) : t('chart.setBaseline')}
     </Button>
     {#if chartId}
-      <BaselineList chartId={chartId} problem={baseline.problem} onchange={baseline.load} />
+      <BaselineList chartId={chartId} count={baseline.count} problem={baseline.problem} onchange={baseline.load} />
     {/if}
   {/snippet}
   {#snippet nodeContent(data, n)}
@@ -699,8 +711,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
               class="bg-slate-950 border border-slate-800 p-1.5 rounded text-xs font-mono focus:border-cyan-500 outline-none"
             />
             <input
-              value={skillTagsText(assignment)}
-              oninput={(e) => setSkillTags(assignment, (e.target as HTMLInputElement).value)}
+              value={typedSkills?.box === `${node.id} ${i}` ? typedSkills.text : skillTagsText(assignment)}
+              oninput={(e) => {
+                typedSkills = { box: `${node.id} ${i}`, text: e.currentTarget.value };
+                setSkillTags(assignment, e.currentTarget.value);
+              }}
+              onblur={() => (typedSkills = null)}
               autocapitalize="none"
               autocorrect="off"
               spellcheck="false"
@@ -860,12 +876,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
         aria-label={t('cpm.evm.statusDate')}
         class="flex-1 bg-slate-950 border border-slate-800 p-1.5 rounded text-xs focus:border-cyan-500 outline-none"
       />
-      <Button variant="secondary" size="compact" onclick={computeEVM} disabled={evmBusy}>
+      <Button variant="secondary" size="compact" onclick={computeEVM} disabled={evmBusy || resourceBusy}>
         {evmBusy ? t('cpm.evm.computing') : t('cpm.evm.compute')}
       </Button>
     </div>
     {#if evmError}
-      <p class="mt-2 text-xs text-amber-300">{evmError}</p>
+      <p class="mt-2 text-xs text-amber-300" role="alert">{evmError}</p>
     {/if}
     {#if evm}
       <div class="mt-2 p-2 bg-slate-950 rounded text-xs space-y-1">

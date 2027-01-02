@@ -15,10 +15,10 @@ not routed directly.
   import { storedObject } from '../../stored-object';
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreEdges, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreEdges, restoreNode, undoToasts } from './undo-restore';
   import { t } from '../../i18n/i18n.svelte';
   import { createChartWriter, LevelledChartUnreadable } from './chart-document';
   import ChartMessages from './ChartMessages.svelte';
@@ -29,6 +29,7 @@ not routed directly.
   import { emptyDurationBoxes } from './no_duration';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import type { Snippet } from 'svelte';
 
   interface LayeredNode {
@@ -124,6 +125,9 @@ not routed directly.
   } = $props();
 
   // State
+  const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: LayeredEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<LayeredDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its entries need not be followed one by one.
@@ -134,7 +138,6 @@ not routed directly.
     height: 0,
   });
   let selectedId = $state<string | null>(null);
-  let status = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
   let lastSavedAt = $state<Date | null>(null);
@@ -146,13 +149,6 @@ not routed directly.
   // The next save that works draws it again.
   let layoutOwed = false;
   let pendingEdge = $state<string | null>(null); // ID of from-node when picking the to-node
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      void save();
-    }
-  }
 
   let destroyed = false;
 
@@ -177,6 +173,8 @@ not routed directly.
   // true when it repaired repeated IDs, which are then to be stored.
   function showChart(loaded: ChartRecord): boolean {
     const stored = storedObject<LayeredDoc>(loaded.data, { nodes: [], edges: [] });
+    // The backend reads a missing label as an empty one; so do the charts.
+    for (const node of stored.nodes) node.label ??= '';
     const repaired = separateRepeatedIDs(stored.nodes, 'n', (node) => node.label, { linked: true });
     doc = stored;
     chart = loaded;
@@ -194,27 +192,40 @@ not routed directly.
     'overallocated',
   ] as const;
 
-  // The backend leaves a calculated 0 out of its reply, and the charts showed
-  // it as a dash, like a value that was not calculated.
-  function withCalculatedZeros(laidOut: LayeredDoc): LayeredDoc {
-    for (const node of laidOut.nodes) {
-      const calculated =
-        chartKind === 'cpm' ? ['es', 'ef', 'ls', 'lf', 'float']
-        : chartKind === 'pert' && emptyDurationBoxes('pert', node).length < 3 ? ['expected', 'variance', 'std_dev']
-        : [];
-      for (const key of calculated) node[key] ??= 0;
-    }
-    return laidOut;
+  // withResults adds what a layout calculated to the document it was asked
+  // for. Nothing else is taken from the reply: it leaves out every empty field
+  // and every 0, so the chart then looked edited, and a 0 being typed went.
+  function withResults(sent: LayeredDoc, laidOut: LayeredDoc): LayeredDoc {
+    const results = new Map(laidOut.nodes.map((node) => [node.id, node]));
+    return {
+      ...sent,
+      nodes: sent.nodes.map((node) => {
+        const shown: LayeredNode = { ...node };
+        const result = results.get(node.id);
+        for (const key of layoutOutputKeys) if (result?.[key] !== undefined) shown[key as string] = result[key];
+        // A calculated 0 is left out too, and the charts showed it as a dash,
+        // like a value that was not calculated.
+        const calculated =
+          chartKind === 'cpm' ? ['es', 'ef', 'ls', 'lf', 'float']
+          : chartKind === 'pert' && emptyDurationBoxes('pert', node).length < 3 ? ['expected', 'variance', 'std_dev']
+          : [];
+        for (const key of calculated) shown[key] ??= 0;
+        return shown;
+      }),
+      levelling_stale: laidOut.levelling_stale,
+    };
+  }
+
+  function storedNode(node: LayeredNode): LayeredNode {
+    const stored = { ...node };
+    for (const key of layoutOutputKeys) delete stored[key];
+    return stored;
   }
 
   function storedDoc(): LayeredDoc {
     const plain = $state.snapshot(doc);
     return {
-      nodes: plain.nodes.map((node) => {
-        const stored: LayeredNode = { ...node };
-        for (const key of layoutOutputKeys) delete stored[key];
-        return stored;
-      }),
+      nodes: plain.nodes.map(storedNode),
       edges: plain.edges,
       // Keep levelling's stored digest; levelling_stale is a layout output.
       ...(plain.levelled_inputs ? { levelled_inputs: plain.levelled_inputs } : {}),
@@ -251,7 +262,7 @@ not routed directly.
     registerAutosave();
     // Through auto-save, so an edit made meanwhile still counts as unsaved.
     if (repaired && !(await autosave.saveRegisteredNow(snapshotDoc))) return;
-    await refreshLayout(!repaired);
+    await refreshLayout();
   });
 
   // levelling is set while runLevelling runs. The editing controls are
@@ -315,20 +326,23 @@ not routed directly.
   }
 
   // Each layout request is numbered, and only the newest applies. A layout
-  // replaces the document (PERT and CPM annotate nodes), so one requested
-  // before an edit and answered after it put the old text back on screen,
-  // and auto-save could then write the old document over the new one
-  // (REL-03). A response for a document that has changed since its save is
-  // dropped, and the newer document is laid out instead.
+  // replaces the document (it annotates nodes), so one requested before an
+  // edit and answered after it put the old text back on screen, and auto-save
+  // could then write the old document over the new one (REL-03). A response
+  // for a document or stored version that has changed since is dropped, and
+  // the newer document is laid out instead.
   const writer = createChartWriter();
+  // The text of the document that the drawing shows.
+  let drawnText = '';
 
-  async function refreshLayout(initial = false) {
+  async function refreshLayout() {
     if (destroyed || !chart) return;
     const current = writer.begin();
     layoutOwed = false;
     failure = '';
     try {
-      const sent = snapshotDoc();
+      const sentDoc = storedDoc();
+      const sent = JSON.stringify(sentDoc);
       // Opening a chart does not save. After registration, persist a user
       // edit through auto-save before layout reads the stored chart.
       if (stopAutosave) {
@@ -339,9 +353,10 @@ not routed directly.
           return;
         }
       }
-      const res = await desktopApi.LayoutChart(chart.id);
+      const { id, version } = chart;
+      const res = await desktopApi.LayoutChart(id);
       if (destroyed || !current()) return;
-      if (snapshotDoc() !== sent) {
+      if (saving || chart.version !== version || snapshotDoc() !== sent) {
         void refreshLayout();
         return;
       }
@@ -350,16 +365,11 @@ not routed directly.
       const body = res.body as { layout?: any; doc?: LayeredDoc } | any;
       if (body && body.layout) {
         layout = body.layout;
-        if (body.doc) doc = withCalculatedZeros(body.doc); // display backend annotations (PERT, CPM)
+        if (body.doc) doc = withResults(sentDoc, body.doc);
       } else {
         layout = body;
       }
-      if (initial) {
-        // Only an accepted initial layout can normalize the clean document.
-        // The writer token and snapshot check above reject intervening edits.
-        stopAutosave?.();
-        registerAutosave();
-      }
+      drawnText = sent;
       onLaidOut?.();
     } catch (err: any) {
       if (destroyed || !current()) return;
@@ -389,12 +399,13 @@ not routed directly.
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
+    pendingEdge = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;
@@ -404,12 +415,12 @@ not routed directly.
   }
 
   // Edge CRUD via two-click "connect" mode
-  function startConnect() {
-    if (!selectedId) return;
-    pendingEdge = selectedId;
-    status = 'Connect mode: click the destination node.';
+  function toggleConnect() {
+    pendingEdge = pendingEdge ? null : selectedId;
   }
   function handleNodeClick(id: string) {
+    // A deleted node stays in the drawing until the next layout.
+    if (!doc.nodes.some((n) => n.id === id)) return;
     if (pendingEdge && pendingEdge !== id) {
       // Avoid duplicates and self-loops.
       const exists = doc.edges.some((e) => e.from === pendingEdge && e.to === id);
@@ -418,7 +429,6 @@ not routed directly.
         doc.edges = [...doc.edges];
       }
       pendingEdge = null;
-      status = '';
       void refreshLayout();
     } else {
       selectedId = id;
@@ -430,11 +440,11 @@ not routed directly.
     const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     void refreshLayout();
-    showToast('Edges cleared', {
+    offerUndo('Edges cleared', {
       type: 'info',
       // Put back only these links, where both ends still exist (REL-09).
       undo: once(() => {
-        doc.edges = restoreEdges(new Set(doc.nodes.map((n) => n.id)), doc.edges, links);
+        doc.edges = restoreEdges(new Set(doc.nodes.map((n) => n.id)), doc.edges, links, waitingLinks);
         void refreshLayout();
       }),
     });
@@ -457,13 +467,11 @@ not routed directly.
   async function writeChart(source: 'direct' | 'registered' = 'direct'): Promise<boolean> {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const updated = await writer.saveChart(() => ({ ...chart!, data: snapshotDoc() }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       // Not awaited: the refresh waits for this save to be recorded.
       if (layoutOwed) void refreshLayout();
       return true;
@@ -508,11 +516,7 @@ not routed directly.
   // false when the chart has no node with that ID.
   export function selectNode(id: string): boolean {
     if (!hasNode(id)) return false;
-    if (pendingEdge) {
-      // Leave connect mode rather than linking to the selected task.
-      pendingEdge = null;
-      status = '';
-    }
+    pendingEdge = null; // leave connect mode rather than link to this task
     selectedId = id;
     return true;
   }
@@ -521,22 +525,23 @@ not routed directly.
     selectedId ? doc.nodes.find((n) => n.id === selectedId) : null,
   );
 
-  // Re-layout when the selected node's user-editable fields change.
-  // (PERT/CPM annotations come back from the backend.)
+  // What the user can edit in the inspector, as text: each layout puts new
+  // objects in the document, and following those asked for the next layout,
+  // without end, for as long as a node was selected.
+  const inspectorText = $derived(
+    selectedNode
+      ? JSON.stringify([storedNode($state.snapshot(selectedNode)), doc.edges.filter((e) => e.to === selectedId)])
+      : '',
+  );
+
+  // Draw the chart again once an edit in the inspector pauses.
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
-    if (!selectedNode) return;
-    selectedNode.label;
-    selectedNode.duration;
-    selectedNode.duration_estimate?.optimistic;
-    selectedNode.duration_estimate?.most_likely;
-    selectedNode.duration_estimate?.pessimistic;
-    selectedNode.duration_estimate?.distribution;
-    selectedNode.o;
-    selectedNode.m;
-    selectedNode.p;
+    if (!inspectorText) return;
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => void refreshLayout(), 300);
+    debounceTimer = setTimeout(() => {
+      if (layoutOwed || snapshotDoc() !== drawnText) void refreshLayout();
+    }, 300);
   });
 
   // Concurrency hardening: cancel pending debounce on unmount so
@@ -554,7 +559,7 @@ not routed directly.
   });
 </script>
 
-<svelte:window onkeydown={handleKeyDown} />
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -565,6 +570,8 @@ not routed directly.
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={headingLabel} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <!-- flex-wrap: at narrow widths (WCAG 1.4.10 reflow) the toolbar drops
@@ -584,8 +591,8 @@ not routed directly.
       <button onclick={addNode} disabled={levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded">
         + Node
       </button>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={levelling || !selectedId}>
-        Connect…
+      <Button variant="canvas" size="sm" onclick={toggleConnect} disabled={levelling || !selectedId}>
+        {pendingEdge ? t('chart.connect.cancel') : t('chart.connect')}
       </Button>
       <Button variant="canvas" size="sm" onclick={clearEdgesFromSelected} disabled={levelling || !selectedId}>
         Clear edges
@@ -602,7 +609,7 @@ not routed directly.
       </button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : ''} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6" inert={levelling} aria-busy={levelling}>
@@ -617,9 +624,7 @@ not routed directly.
         {#if withoutDuration > 0}<p class="mb-2">{t('chart.noDuration.count', { count: withoutDuration })}</p>{/if}
         {#if unread.size > 0}<p class="mb-2">{unreadLinksMessage(unread, nameOf)}</p>{/if}
       </div>
-      {#if !chart}
-        <p class="text-sm text-slate-500 text-center mt-12">{t('common.loading')}</p>
-      {:else if doc.nodes.length === 0}
+      {#if doc.nodes.length === 0}
         <p class="text-sm text-slate-500 text-center mt-12">
           Empty diagram. Click <strong>+ Node</strong> to start.
         </p>

@@ -16,12 +16,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // overlay, and baseline ghost bars.
   import { onMount, onDestroy } from 'svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
-  import { showToast } from '../../toast.svelte';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import GanttBars from './GanttBars.svelte';
   import BaselineList from './BaselineList.svelte';
   import { DrawnArea } from './drawn-area.svelte';
@@ -49,6 +50,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     edges: { from: string; to: string; label?: string }[];
   }
 
+  const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: GDoc['edges'][number][] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<GDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its rows need not be followed one by one.
@@ -85,12 +89,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function loadChart() {
     if (!session.editingId) return;
     try {
-      showChart(await desktopApi.GetChart(session.editingId));
+      const loaded = await desktopApi.GetChart(session.editingId);
+      if (destroyed) return;
+      showChart(loaded);
     } catch (err: any) {
+      if (destroyed) return;
       loadError = t('chart.loadFailed', { error: String(err?.message ?? err) });
       return;
     }
+    // Before the first layout: an edit made while that is under way counts.
+    stopAutosave = autosave.register(
+      () => JSON.stringify(doc),
+      () => save('registered'),
+      true,
+      writer.storedText,
+    );
     await refreshLayout();
+    if (destroyed) return;
     opening = false;
     void baseline.load();
   }
@@ -135,28 +150,36 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save(source: 'manual' | 'registered' = 'manual') {
     saving = true;
     try {
-      const saved = await refreshLayout(source);
-      if (saved && !failure) {
-        status = t('chart.saved');
-        clearStatusAfter(2000);
-      }
-      return saved;
+      return await refreshLayout(source);
     } finally {
       saving = false;
     }
   }
 
+  // storeEdits stores the edits shown, for a call that reads the stored chart,
+  // and reports whether it holds them now. `failure` says why not: the answer
+  // would be about an older chart (REL-112).
+  async function storeEdits(): Promise<boolean> {
+    if (JSON.stringify(doc) === writer.storedText() || (await refreshLayout())) return true;
+    failure ||= t('chart.editsNotStored');
+    return false;
+  }
+
   async function setBaseline() {
     const chartId = baselineChartId;
-    if (!chartId) return;
+    if (!chartId || saving || levelling) return;
+    saving = true;
     failure = '';
     try {
+      if (!(await storeEdits())) return;
       await desktopApi.SetScheduleBaseline(chartId, '');
       await baseline.load();
       status = t('chart.baselineSet');
       clearStatusAfter(2000);
     } catch (err: any) {
       failure = String(err?.message ?? err);
+    } finally {
+      saving = false;
     }
   }
 
@@ -164,12 +187,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // non-contiguous days would resolve overallocation, without changing the
   // saved schedule — the non-destructive counterpart to levelSplit.
   async function previewSplit() {
-    if (!session.editingId || saving) return;
+    if (!chart || saving || levelling) return;
     saving = true;
     status = '';
     failure = '';
     try {
-      const p = await desktopApi.PreviewSplitLeveling(session.editingId);
+      if (!(await storeEdits())) return;
+      const p = await desktopApi.PreviewSplitLeveling(chart.id);
       status = splitPreviewMessage(p).msg;
       clearStatusAfter(4000);
     } catch (err: any) {
@@ -272,13 +296,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const links = $state.snapshot(doc.edges.filter((e) => e.from === id || e.to === id));
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
+    if (linkFrom === id) linkFrom = '';
+    if (linkTo === id) linkTo = '';
     onEdit();
-    showToast(t('chart.taskDeleted'), {
+    offerUndo(t('chart.taskDeleted'), {
       type: 'info',
       // Put back only this task and its links, keeping later edits and a
       // later levelling run (REL-09). A newer task given the same ID wins.
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, task, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, task, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;
@@ -292,9 +318,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let linkTo = $state('');
   let linkLabel = $state('');
 
+  const canLink = $derived(
+    !!linkFrom && !!linkTo && linkFrom !== linkTo && !doc.edges.some((e) => e.from === linkFrom && e.to === linkTo),
+  );
+
   function addLink() {
-    if (!linkFrom || !linkTo || linkFrom === linkTo) return;
-    if (doc.edges.some((e) => e.from === linkFrom && e.to === linkTo)) return;
+    if (!canLink) return;
     doc.edges.push({ from: linkFrom, to: linkTo, label: linkLabel || undefined });
     linkLabel = '';
     onEdit();
@@ -358,39 +387,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return t('common.sentence', { text: formatList(parts) });
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      if (levelling) return;
-      void save();
-    }
-  }
-
   let stopAutosave: (() => void) | null = null;
 
-  onMount(async () => {
-    window.addEventListener('keydown', handleKeyDown);
-    // Await (rather than a floating .then chain) so a load failure can't
-    // become an unhandled rejection, and register auto-save only after a
-    // successful load so the baseline snapshot is the saved doc.
-    await loadChart();
-    if (loadError) return; // failed load: no editor to auto-save
-    stopAutosave = autosave.register(
-      () => JSON.stringify(doc),
-      () => save('registered'),
-      true,
-      writer.storedText,
-    );
+  onMount(() => {
+    void loadChart();
   });
   onDestroy(() => {
     destroyed = true;
-    window.removeEventListener('keydown', handleKeyDown);
     stopAutosave?.();
     // Levelling that has not started must not change the chart later.
     if (levelling) void desktopApi.StopWaitingWork('levelling').catch(() => {});
     if (statusTimer) clearTimeout(statusTimer);
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(() => !levelling && save())} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -401,6 +412,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('gantt.title')} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200 flex flex-col">
   <header class="editor-bar bg-slate-950 border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -435,9 +448,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <SavedAt at={lastSavedAt} />
       <button onclick={() => (pxPerDay = Math.max(8, pxPerDay - 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')}>−</button>
       <button onclick={() => (pxPerDay = Math.min(80, pxPerDay + 6))} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded" title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')}>+</button>
-      <button onclick={setBaseline} class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
+      <button onclick={setBaseline} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.setBaseline.hint')}>{t('chart.setBaseline')}</button>
       {#if baselineChartId}
-        <BaselineList chartId={baselineChartId} problem={baseline.problem} onchange={baseline.load} />
+        <BaselineList chartId={baselineChartId} count={baseline.count} problem={baseline.problem} onchange={baseline.load} />
       {/if}
       <button onclick={previewSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('chart.previewSplitting.hint')}>{t('chart.previewSplitting')}</button>
       <button onclick={levelSplit} disabled={saving || levelling} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1 rounded" title={t('gantt.levelSplit.hint')}>{t('gantt.levelSplit')}</button>
@@ -555,7 +568,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {@render taskOptions()}
           </select>
           <input bind:value={linkLabel} placeholder={LINK_LAG_EXAMPLE} aria-label={t('gantt.link.lagLabel')} class="w-16 bg-slate-900 border border-slate-800 rounded p-1 text-xs font-mono outline-none" />
-          <button onclick={addLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 px-2 py-1 rounded">+</button>
+          <button onclick={addLink} disabled={!canLink} aria-label={t('gantt.link.add')} title={t('gantt.link.add')} class="text-xs bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-2 py-1 rounded">+</button>
         </div>
       </div>
     </aside>

@@ -142,4 +142,35 @@ describe('MatrixEditor undo keeps a later edit (REL-09)', () => {
     toast.undo!();
     await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2', 'R3'], cols: ['A', 'B'], cells: [['1', '2'], ['3', '4'], ['', '']] }));
   });
+
+  it.each([
+    ['row', 'A', { rows: ['R1', 'R2'], cols: ['New', 'B'] }],
+    ['column', 'R1', { rows: ['New', 'R2'], cols: ['A', 'B'] }],
+  ])('restores a removed %s whole after "%s" is renamed', async (kind, label, names) => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: `Remove ${kind}` })).toHaveLength(2));
+    await fireEvent.click(u.getAllByRole('button', { name: `Remove ${kind}` })[0]);
+    await fireEvent.input(u.getByDisplayValue(label), { target: { value: 'New' } });
+
+    getToasts().at(-1)!.undo!();
+    await waitFor(() => expect(saved(u.app)).toEqual({ ...names, cells: [['1', '2'], ['3', '4']] }));
+  });
+
+  it.each([
+    ['row', 'column', 'newest'],
+    ['row', 'column', 'oldest'],
+    ['column', 'row', 'newest'],
+    ['column', 'row', 'oldest'],
+  ])('restores a %s and a %s that were both removed, the %s first', async (first, second, order) => {
+    const u = mount();
+    await waitFor(() => expect(u.getAllByRole('button', { name: 'Remove row' })).toHaveLength(2));
+    const offers: (() => void)[] = [];
+    for (const kind of [first, second]) {
+      await fireEvent.click(u.getAllByRole('button', { name: `Remove ${kind}` })[0]);
+      offers.push(getToasts().at(-1)!.undo!);
+    }
+
+    for (const undo of order === 'newest' ? offers.reverse() : offers) undo();
+    await waitFor(() => expect(saved(u.app)).toEqual({ rows: ['R1', 'R2'], cols: ['A', 'B'], cells: [['1', '2'], ['3', '4']] }));
+  });
 });

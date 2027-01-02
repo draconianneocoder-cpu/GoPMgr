@@ -22,11 +22,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
-  import { insertAt, once } from './undo-restore';
+  import { onSaveKey } from '../../save-key';
+  import { insertAt, once, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   interface SWOTDoc {
     title?: string;
@@ -48,6 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     quadrants: SWOTQuadrant[];
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<SWOTDoc>({
     title: '',
@@ -57,7 +59,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     threats: [],
   });
   let layout = $state<SWOTLayout>({ quadrants: [] });
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -67,29 +68,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject<SWOTDoc>(loaded.data, { title: '', strengths: [], weaknesses: [], opportunities: [], threats: [] });
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     writer.opened(chart, JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
   });
 
@@ -135,7 +141,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const item = listFor(key)[idx];
     setList(key, listFor(key).filter((_, i) => i !== idx));
     void refreshLayout();
-    showToast('Item deleted', {
+    offerUndo('Item deleted', {
       type: 'info',
       // Put back only this item, keeping later edits (REL-09).
       undo: once(() => {
@@ -174,14 +180,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -193,6 +197,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -202,6 +208,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.swot')} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -224,7 +232,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </header>
 
   <main class="p-6 space-y-6">
-    <ChartMessages {status} {failure} />
+    <ChartMessages {failure} />
 
     <label class="block max-w-md">
       <span class="text-xs font-semibold text-slate-500 uppercase">Title (optional)</span>

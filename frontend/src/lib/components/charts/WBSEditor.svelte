@@ -11,13 +11,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SavedAt from './SavedAt.svelte';
   import { t } from '../../i18n/i18n.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs, withDescendants } from './repeated-ids';
-  import { once, refuseUndo, restoreChild } from './undo-restore';
+  import { once, refuseUndo, restoreChild, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import { currentEpoch, saveVersionedChart, unlessChartChanged } from '../../chart-conflict.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
 
   // ---------- types & state ----------
   interface WBSNode {
@@ -55,6 +56,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     height: number;
   }
 
+  const offerUndo = undoToasts();
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WBSDoc>({ root: { id: 'r', title: 'Project', children: [] } });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -70,7 +72,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
-  let status = $state('');
   let failure = $state('');
 
   // ---------- load ----------
@@ -196,7 +197,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     parent.children = parent.children!.filter((c) => c.id !== id);
     selectedId = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       undo: once(() => {
         const outcome = restoreChild(doc.root, parentID, subtree, index);
@@ -227,7 +228,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     const submission = { ...chart, data };
     saving = true;
-    status = '';
     failure = '';
     try {
       const updated = await saveVersionedChart(submission, editorEpoch);
@@ -235,7 +235,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       chart = updated;
       cleanDocument = data;
       lastSavedAt = new Date();
-      status = `Saved. Version updated at ${new Date().toLocaleTimeString()}.`;
       try {
         const res = await desktopApi.LayoutChart(updated.id);
         if (active) layout = (res.body as unknown) as Layout;
@@ -284,6 +283,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
+<svelte:window onkeydown={onSaveKey(save)} />
+
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
     <div class="text-center space-y-4 px-6">
@@ -293,6 +294,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.wbs')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -305,7 +308,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="flex items-center gap-2">
       <SavedAt at={lastSavedAt} />
       <Button variant="secondary" size="sm" onclick={addChild}>+ Child</Button>
-      <Button variant="secondary" size="sm" onclick={addSibling}>+ Sibling</Button>
+      <Button variant="secondary" size="sm" onclick={addSibling} disabled={!selectedId || selectedId === doc.root.id}>+ Sibling</Button>
       <Button
         variant="canvas-danger"
         size="sm"
@@ -319,7 +322,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <!-- Canvas -->

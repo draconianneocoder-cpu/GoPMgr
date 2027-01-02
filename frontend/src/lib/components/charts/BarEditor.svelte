@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import StatsEditorShell from './_stats_editor_shell.svelte';
   import { aligned } from './_stats_types';
   import Button from '../Button.svelte';
+  import { insertAt, ItemKeys, once, RemovedCells, undoToasts } from './undo-restore';
   import TablePager from './TablePager.svelte';
 
   interface SeriesDef {
@@ -29,6 +30,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // one. `$state` would follow each value of a resource histogram by itself
   // (KRN-05). The types refuse such a change in script, but not a plain
   // `bind:value={doc.title}`.
+  const offerUndo = undoToasts();
+  const categoryKeys = new ItemKeys();
+  const seriesKeys = new ItemKeys();
+  const removedCells = new RemovedCells<number | null>(null);
   let doc = $state.raw<BarDoc>({
     title: '',
     x_label: '',
@@ -77,9 +82,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     categoryPage = lastPage(doc.categories.length, CATEGORIES_SHOWN);
   }
   function removeCategory(i: number) {
+    const { categories, series } = doc;
+    const key = categoryKeys.remove(i, categories.length);
+    seriesKeys.now(series.length).forEach((column, n) => removedCells.put(key, column, series[n].values?.[i]));
     change({
       categories: without(doc.categories, i),
       series: doc.series.map((s) => ({ ...s, values: without(aligned(s.values, doc.categories.length), i) })),
+    });
+    offerUndo(t('chart.categoryDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const back = seriesKeys.now(doc.series.length).map((column) => removedCells.get(key, column));
+        categoryKeys.insert(key, i, doc.categories.length);
+        change({
+          categories: insertAt(doc.categories, categories[i], i),
+          series: doc.series.map((s, n) => ({ ...s, values: insertAt(aligned(s.values, doc.categories.length), back[n], i) })),
+        });
+      }),
     });
   }
   function addSeries() {
@@ -88,7 +107,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     seriesPage = lastPage(doc.series.length, SERIES_SHOWN);
   }
   function removeSeries(i: number) {
+    const removed = doc.series[i];
+    const rows = categoryKeys.now(doc.categories.length);
+    const key = seriesKeys.remove(i, doc.series.length);
+    rows.forEach((row, n) => removedCells.put(row, key, removed.values?.[n]));
+    const beyond = (removed.values ?? []).slice(rows.length); // values that have no category
     change({ series: without(doc.series, i) });
+    offerUndo(t('chart.seriesDeleted'), {
+      type: 'info',
+      undo: once(() => {
+        const values = [...categoryKeys.now(doc.categories.length).map((row) => removedCells.get(row, key)), ...beyond];
+        seriesKeys.insert(key, i, doc.series.length);
+        change({ series: insertAt(doc.series, { ...removed, values }, i) });
+      }),
+    });
   }
 </script>
 

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { insertAt, matchByLabel, once, restoreChild, restoreEdges, restoreNode } from './undo-restore';
+import { insertAt, ItemKeys, once, restoreChild, restoreEdges, restoreNode } from './undo-restore';
 
 describe('insertAt', () => {
   it('puts the item back at its old place', () => {
@@ -24,20 +24,25 @@ describe('insertAt', () => {
 describe('restoreEdges', () => {
   it('adds back links whose ends exist and are not there again', () => {
     const ids = new Set(['a', 'b', 'c']);
+    const waiting: { from: string; to: string }[] = [];
     const edges = [{ from: 'a', to: 'b' }];
     const removed = [
       { from: 'a', to: 'b' }, // re-added since: not duplicated
       { from: 'b', to: 'c' },
       { from: 'c', to: 'gone' }, // other end deleted since
     ];
-    expect(restoreEdges(ids, edges, removed)).toEqual([
+    expect(restoreEdges(ids, edges, removed, waiting)).toEqual([
       { from: 'a', to: 'b' },
       { from: 'b', to: 'c' },
     ]);
+    expect(waiting).toEqual([{ from: 'c', to: 'gone' }]);
+    // Its other end is put back: the link is too, once.
+    expect(restoreEdges(new Set(['c', 'gone']), [], [], waiting)).toEqual([{ from: 'c', to: 'gone' }]);
+    expect(waiting).toEqual([]);
   });
   it('adds back both links of two tasks that had two', () => {
     const both = [{ from: 'a', to: 'b', label: 'SS' }, { from: 'a', to: 'b', label: 'FF' }];
-    expect(restoreEdges(new Set(['a', 'b']), [], both)).toEqual(both);
+    expect(restoreEdges(new Set(['a', 'b']), [], both, [])).toEqual(both);
   });
 });
 
@@ -49,7 +54,7 @@ describe('restoreNode', () => {
   it('restores the node at its place and its links, keeping later changes', () => {
     // Since the delete: a was renamed, c was added, b was deleted.
     const nodes = [{ id: 'a', label: 'A renamed' }, { id: 'c', label: 'C' }];
-    const got = restoreNode(nodes, [], { id: 'x', label: 'X' }, 1, removedEdges);
+    const got = restoreNode(nodes, [], { id: 'x', label: 'X' }, 1, removedEdges, []);
     expect(got).toEqual({
       outcome: 'restored',
       nodes: [{ id: 'a', label: 'A renamed' }, { id: 'x', label: 'X' }, { id: 'c', label: 'C' }],
@@ -58,7 +63,7 @@ describe('restoreNode', () => {
   });
   it('refuses when a newer node took the ID', () => {
     const nodes = [{ id: 'x', label: 'a new task given the freed ID' }];
-    expect(restoreNode(nodes, [], { id: 'x', label: 'old' }, 0, removedEdges)).toEqual({ outcome: 'conflict' });
+    expect(restoreNode(nodes, [], { id: 'x', label: 'old' }, 0, removedEdges, [])).toEqual({ outcome: 'conflict' });
   });
 });
 
@@ -82,9 +87,17 @@ describe('restoreChild', () => {
   });
 });
 
-describe('matchByLabel', () => {
-  it('pairs labels, repeated ones in order, and marks new ones', () => {
-    expect(matchByLabel(['A', 'B', 'A'], ['B', 'A', 'C', 'A', 'A'])).toEqual([1, 0, -1, 2, -1]);
+describe('ItemKeys', () => {
+  it('tells the items apart after others were removed, added and put back', () => {
+    const keys = new ItemKeys();
+    const [a, b, c] = keys.now(3);
+    expect(keys.remove(2, 3)).toBe(c);
+    expect(keys.remove(0, 2)).toBe(a);
+    keys.insert(c, 2, 2); // b, and a new d before c
+    const d = keys.now(3)[1];
+    expect([a, b, c]).not.toContain(d);
+    keys.insert(a, 0, 3);
+    expect(keys.now(4)).toEqual([a, b, d, c]);
   });
 });
 

@@ -29,9 +29,11 @@ JSON.stringified back to db.charts.data.
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
+  import { onSaveKey } from '../../save-key';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import StatsChart from './StatsChart.svelte';
   import ResourceChoice from './ResourceChoice.svelte';
   import { DRAWN_WHOLE, histogramResources, onlyChosen, startingChoice, type ResourceChoice as Choice } from './histogram-resources';
@@ -87,7 +89,6 @@ JSON.stringified back to db.charts.data.
   // Set when the initial GetChart fails: renders a full-screen error with
   // a way back instead of a stuck editor + unhandled promise rejection.
   let loadError = $state('');
-  let status = $state('');
   let failure = $state('');
 
   function initialDocValue() {
@@ -101,35 +102,31 @@ JSON.stringified back to db.charts.data.
     doc = initialDocValue();
   }
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-      e.preventDefault();
-      void save();
-    }
-  }
-
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
-    window.addEventListener('keydown', handleKeyDown);
     if (!session.editingId) return;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       doc = storedObject(loaded.data, initialDocValue());
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     writer.opened(chart, JSON.stringify(doc));
-    await refreshLayout();
-    // Register after load so the baseline snapshot is the saved doc.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -154,14 +151,12 @@ JSON.stringified back to db.charts.data.
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -189,7 +184,7 @@ JSON.stringified back to db.charts.data.
   // Concurrency hardening: cancel pending debounce on unmount.
   // (DEVELOPER_HANDBOOK.md §10.5 — every editor with a setTimeout MUST clean up.)
   onDestroy(() => {
-    window.removeEventListener('keydown', handleKeyDown);
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -197,6 +192,8 @@ JSON.stringified back to db.charts.data.
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -207,6 +204,8 @@ JSON.stringified back to db.charts.data.
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={headingLabel} />
 {:else}
 <div class="min-h-screen bg-slate-950 text-slate-200">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -229,7 +228,7 @@ JSON.stringified back to db.charts.data.
   </header>
 
   <main class="p-6 space-y-6">
-    <ChartMessages {status} {failure} />
+    <ChartMessages {failure} />
 
     <!-- Chart preview -->
     <section class="bg-slate-900 border border-slate-800 rounded-lg p-4">

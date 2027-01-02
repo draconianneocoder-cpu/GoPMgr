@@ -26,12 +26,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { insertAt, once, refuseUndo, restoreNode } from './undo-restore';
+  import { insertAt, once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import { autosave } from '../../autosave.svelte';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import {
     shapePath,
     shapeFill,
@@ -86,6 +87,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'final', label: 'Final (◉)' },
   ];
 
+  const offerUndo = undoToasts();
+  // The lane, put back, of each node that was in it and is still deleted.
+  const waitingLanes = new Map<string, string>();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: AcEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<AcDoc>({ swimlanes: [], nodes: [], edges: [] });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -95,7 +101,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>(null);
   let pendingEdge = $state<string | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -105,12 +110,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<AcDoc>(loaded.data, { swimlanes: [], nodes: [], edges: [] });
       const lanes = separateRepeatedIDs(stored.swimlanes, 'sw', (lane) => lane.name, { linked: true });
       const nodes = separateRepeatedIDs(stored.nodes, 'ac', (node) => node.label, { linked: true });
@@ -118,19 +126,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
       doc = stored;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -166,7 +175,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     doc.nodes = [...doc.nodes];
     void refreshLayout();
-    showToast('Swimlane deleted', {
+    offerUndo('Swimlane deleted', {
       type: 'info',
       // Put back the lane and the nodes that were in it and still have no
       // lane; a node moved to another lane since stays there (REL-09).
@@ -174,8 +183,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         if (doc.swimlanes.some((s) => s.id === id)) return refuseUndo('conflict');
         doc.swimlanes = insertAt(doc.swimlanes, lane, index);
         for (const n of doc.nodes) {
-          if (members.has(n.id) && n.swimlane_id === '') n.swimlane_id = id;
+          if (members.delete(n.id) && n.swimlane_id === '') n.swimlane_id = id;
         }
+        for (const gone of members) waitingLanes.set(gone, id);
         doc.nodes = [...doc.nodes];
         void refreshLayout();
       }),
@@ -219,33 +229,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
+    pendingEdge = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
+        const lane = doc.swimlanes.find((s) => s.id === waitingLanes.get(node.id));
+        for (const n of doc.nodes) if (lane && n.id === node.id && n.swimlane_id === '') n.swimlane_id = lane.id;
         doc.edges = r.edges;
         void refreshLayout();
       }),
     });
   }
 
-  function startConnect() {
-    if (!selectedId) return;
-    pendingEdge = selectedId;
-    status = 'Connect mode: click the destination node.';
+  function toggleConnect() {
+    pendingEdge = pendingEdge ? null : selectedId;
   }
   function handleNodeClick(id: string) {
+    // A deleted node stays in the drawing until the next layout.
+    if (!doc.nodes.some((n) => n.id === id)) return;
     if (pendingEdge && pendingEdge !== id) {
       if (!doc.edges.some((e) => e.from === pendingEdge && e.to === id)) {
         doc.edges.push({ from: pendingEdge, to: id });
         doc.edges = [...doc.edges];
       }
       pendingEdge = null;
-      status = '';
       void refreshLayout();
     } else {
       selectedId = id;
@@ -263,14 +275,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -311,6 +321,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Concurrency hardening: cancel pending debounce on unmount.
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -318,6 +329,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -328,6 +341,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.activity')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -357,8 +372,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {/each}
         </div>
       </details>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={!selectedId}>
-        Connect…
+      <Button variant="canvas" size="sm" onclick={toggleConnect} disabled={!selectedId}>
+        {pendingEdge ? t('chart.connect.cancel') : t('chart.connect')}
       </Button>
       <Button variant="canvas-danger" size="sm" onclick={deleteNode} disabled={!selectedId}>
         Delete node
@@ -368,7 +383,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : ''} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6">

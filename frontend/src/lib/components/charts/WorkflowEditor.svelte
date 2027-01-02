@@ -30,11 +30,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ChartMessages from './ChartMessages.svelte';
   import SavedAt from './SavedAt.svelte';
   import { session, goto } from '../../session.svelte';
-  import { showToast } from '../../toast.svelte';
+  import { onSaveKey } from '../../save-key';
   import { separateRepeatedIDs } from './repeated-ids';
-  import { once, refuseUndo, restoreNode } from './undo-restore';
+  import { once, refuseUndo, restoreNode, undoToasts } from './undo-restore';
   import Button from '../Button.svelte';
   import ChartHeading from './ChartHeading.svelte';
+  import ChartLoading from './ChartLoading.svelte';
   import { autosave } from '../../autosave.svelte';
   import {
     shapePath,
@@ -75,6 +76,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'subprocess', label: 'Subprocess' },
   ];
 
+  const offerUndo = undoToasts();
+  // Links of a restored task whose other end is still deleted.
+  const waitingLinks: WfEdge[] = [];
   let chart = $state<ChartRecord | null>(null);
   let doc = $state<WfDoc>({ nodes: [], edges: [] });
   // Only replaced whole, so its items need not be followed one by one. Links
@@ -84,7 +88,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const placeById = $derived(new Map(layout.nodes.map((n) => [n.id, n])));
   let selectedId = $state<string | null>(null);
   let pendingEdge = $state<string | null>(null);
-  let status = $state('');
   let failure = $state('');
   let saving = $state(false);
   // Set on every successful SaveChart (auto-persist and manual save alike).
@@ -94,30 +97,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadError = $state('');
 
   let stopAutosave: (() => void) | null = null;
+  // Set when the editor closes, which can be before its chart is there.
+  let closed = false;
 
   onMount(async () => {
     if (!session.editingId) return;
     let repaired = false;
     try {
       const loaded = await desktopApi.GetChart(session.editingId);
+      if (closed) return;
       const stored = storedObject<WfDoc>(loaded.data, { nodes: [], edges: [] });
       repaired = separateRepeatedIDs(stored.nodes, 'wf', (node) => node.label, { linked: true });
       doc = stored;
       chart = loaded;
     } catch (err: any) {
+      if (closed) return;
       loadError = `Could not load this chart: ${err?.message ?? err}`;
       return;
     }
     // Empty for a repaired chart, so the refresh stores it.
     writer.opened(chart, repaired ? '' : JSON.stringify(doc));
-    await refreshLayout();
-    // Register for timed auto-save now the saved doc is loaded.
+    // Before the first layout: an edit made while that is under way counts.
     stopAutosave = autosave.register(
       () => JSON.stringify(doc),
       () => save(),
       true,
       writer.storedText,
     );
+    await refreshLayout();
   });
 
   const writer = createChartWriter();
@@ -168,12 +175,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     doc.nodes = doc.nodes.filter((n) => n.id !== id);
     doc.edges = doc.edges.filter((e) => e.from !== id && e.to !== id);
     selectedId = null;
+    pendingEdge = null;
     void refreshLayout();
-    showToast('Node deleted', {
+    offerUndo('Node deleted', {
       type: 'info',
       // Put back only this node and its links, keeping later edits (REL-09).
       undo: once(() => {
-        const r = restoreNode(doc.nodes, doc.edges, node, index, links);
+        const r = restoreNode(doc.nodes, doc.edges, node, index, links, waitingLinks);
         if (r.outcome !== 'restored') return refuseUndo(r.outcome);
         doc.nodes = r.nodes;
         doc.edges = r.edges;
@@ -182,20 +190,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     });
   }
 
-  function startConnect() {
-    if (!selectedId) return;
-    pendingEdge = selectedId;
-    status = 'Connect mode: click the destination node.';
+  function toggleConnect() {
+    pendingEdge = pendingEdge ? null : selectedId;
   }
 
   function handleNodeClick(id: string) {
+    // A deleted node stays in the drawing until the next layout.
+    if (!doc.nodes.some((n) => n.id === id)) return;
     if (pendingEdge && pendingEdge !== id) {
       if (!doc.edges.some((e) => e.from === pendingEdge && e.to === id)) {
         doc.edges.push({ from: pendingEdge, to: id });
         doc.edges = [...doc.edges];
       }
       pendingEdge = null;
-      status = '';
       void refreshLayout();
     } else {
       selectedId = id;
@@ -214,14 +221,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function save() {
     if (!chart) return false;
     saving = true;
-    status = '';
     failure = '';
     try {
       const data = JSON.stringify(doc);
       const updated = await writer.saveChart(() => ({ ...chart!, data }));
       chart = updated;
       lastSavedAt = new Date();
-      status = `Saved at ${new Date().toLocaleTimeString()}.`;
       if (writer.layoutOwed()) void refreshLayout();
       return true;
     } catch (err: any) {
@@ -257,6 +262,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Concurrency hardening: cancel pending debounce on unmount.
   onDestroy(() => {
+    closed = true;
     stopAutosave?.();
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -264,6 +270,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   });
 </script>
+
+<svelte:window onkeydown={onSaveKey(save)} />
 
 {#if loadError}
   <div class="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
@@ -274,6 +282,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </div>
+{:else if !chart}
+<ChartLoading kind={t('chart.kind.workflow')} />
 {:else}
 <div class="editor-page bg-slate-950 text-slate-200 flex flex-col">
   <header class="border-b border-slate-800 px-6 py-3 flex items-center justify-between">
@@ -300,8 +310,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {/each}
         </div>
       </details>
-      <Button variant="canvas" size="sm" onclick={startConnect} disabled={!selectedId}>
-        Connect…
+      <Button variant="canvas" size="sm" onclick={toggleConnect} disabled={!selectedId}>
+        {pendingEdge ? t('chart.connect.cancel') : t('chart.connect')}
       </Button>
       <Button variant="canvas-danger" size="sm" onclick={deleteNode} disabled={!selectedId}>
         Delete node
@@ -311,7 +321,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Button>
     </div>
   </header>
-  <div class="px-6 [&>p]:mt-2"><ChartMessages {status} {failure} /></div>
+  <div class="px-6 [&>p]:mt-2"><ChartMessages status={pendingEdge ? t('chart.connect.mode') : ''} {failure} /></div>
 
   <div class="flex-1 min-h-0 flex">
     <main class="relative flex-1 overflow-auto p-6">

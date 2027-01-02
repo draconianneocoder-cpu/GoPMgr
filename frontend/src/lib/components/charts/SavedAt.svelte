@@ -13,6 +13,7 @@ and the second click of a double-click would hit it.
 </script>
 
 <span
+  role="status"
   class="inline-block min-w-28 whitespace-nowrap text-right text-[10px] text-slate-500 tabular-nums"
   title={t('chart.autosaveHint')}
 >

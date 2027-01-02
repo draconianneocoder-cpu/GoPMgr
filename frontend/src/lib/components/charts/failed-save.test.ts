@@ -78,6 +78,7 @@ describe('an edit whose save fails', () => {
     const register = vi.spyOn(autosave, 'register');
     const ui = render(Editor);
     await waitFor(() => expect(register).toHaveBeenCalled());
+    if (kind !== 'matrix') await waitFor(() => expect(laidOut).not.toBe('')); // SWOT shows its lists once laid out
     // Two editors add a named item.
     const name = kind === 'raci' ? ui.getByPlaceholderText(t('raci.newTask.example')) : ui.queryByLabelText('New row');
     if (name) await fireEvent.input(name, { target: { value: 'Dig' } });

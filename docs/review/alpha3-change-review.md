@@ -56,6 +56,7 @@ repeating them:
 | `internal/charts`, `internal/schedaudit`, `internal/agile`: the chart adapters and their PDF pages, the audit rules and agile boards | Read on 2026-12-31 at `3a7d5f85`, and the PDF pages looked at on sample data. Five defects, REL-93 to REL-97, fixed, each reproduced first; the last one after an owner decision ([STATUS](../STATUS.md)). No defect found in the audit rules. Smaller corrections to other charts: a line with one value prints its point, bars that are all negative stay in the plot, and a wide matrix counts the columns it leaves out. Noted, not changed: a sprint can end before it starts, which no calculation uses |
 | The account, administrator and sign-in screens, App Settings and the app shell (`frontend/src/lib/components/auth`, `admin`, `AppSettings.svelte`, `ImportLimitsSection.svelte`, `frontend/src/App.svelte`, `native-close.ts`) | Read on 2027-01-01 at `b340071a`. Five defects, REL-99 to REL-103, fixed, each reproduced first. The orders in which an access can open and stop, and codes can be confirmed and given up, were also searched with an Alloy model, which found REL-99 and the wrong deletion message of REL-100 in the code as written and neither once fixed; the model assumes that an answer arrives before the administrator returns to the page, as a late stop could otherwise close a newer access. Not changed: the sign-in and password-reset screens show most failures, such as a database error, as a wrong name or password; saying more is a security choice for the owner |
 | The project screens (`frontend/src/lib/components/project`, with `session.svelte.ts` and `draft-guard.ts`) | Read on 2027-01-01 at `4e34f5a8`. Six defects, REL-104 to REL-109, fixed, each reproduced first by a failing test. Opening an unencrypted project, the timeline and the Settings forms were also used in a browser against the real backend at 800 x 600; that showed a seventh fault, in the new offer itself: a browser does not move the focus on a locked page, and the test environment does. Not changed: a font chosen but not applied, and a name typed for a baseline to promote, are dropped without asking, as they only say what the button beside them will do. The packaged app and a screen reader were not used |
+| The chart editors (`frontend/src/lib/components/charts`) | Read on 2027-01-01 at `ce6d5614`. Seven defects, REL-110 to REL-116, fixed, each reproduced first by a failing test. The CPM and line chart editors were also used in a browser against the real backend at 1024 x 768, and Gantt, workflow, matrix and bar charts were opened there; that showed two more, REL-117 and REL-118. Not run: the packaged app, a screen reader, the other editors in a browser |
 | Session and administrator boundaries | Not re-read. Covered by `app_session_boundary_test.go` and `app_admin_boundary_test.go`, which classify every bound App method ([STATUS](../STATUS.md), security findings) |
 
 ### Analytics review at `ed55235f`
@@ -186,8 +187,8 @@ Cost Control panel gained its draft guard (R-1); the fix replaced the comment.
 These carry most of the changed code and remain to be reviewed before the tag:
 
 - `frontend/src`, about 10,500 lines, apart from the guard paths, and the
-  account, administrator, sign-in, App Settings and project screens above:
-  the chart, document, agile and Six Sigma screens
+  account, administrator, sign-in, App Settings, project and chart screens above:
+  the document, agile and Six Sigma screens
 - `internal/pdfmeta`, `internal/pdfdoc`, `internal/printing`, `internal/fonts`
 - `.github/workflows` beyond the update-channel lines, and the release scripts
 - Developer tooling (`tools/`, `scripts/engineering`), needing only a check that it cannot pass on a failure
